@@ -90,6 +90,7 @@ func _refresh_all() -> void:
 	var tokens := GameState.get_tokens()
 	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
+	UITheme.apply_serif_title(_title_label, 28)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.text = "Palette Stamps: %d" % GameState.palette_stamps
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
@@ -98,6 +99,7 @@ func _refresh_all() -> void:
 	_status_label.add_theme_color_override("font_color", tokens["accent"])
 
 	UITheme.apply_pill_button(_back_btn, tokens, false, 18)
+	UITheme.set_button_icon(_back_btn, "back", tokens, false, false)
 	UITheme.apply_pill_button(_restore_btn, tokens, false, 18)
 
 	_packs_header.add_theme_color_override("font_color", tokens["text"])
@@ -113,6 +115,7 @@ func _refresh_all() -> void:
 func _refresh_bundle(tokens: Dictionary) -> void:
 	_bundle_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 	_bundle_badge.add_theme_color_override("font_color", tokens["accent"])
+	UITheme.apply_serif_title(_bundle_title, 22)
 	_bundle_title.add_theme_color_override("font_color", tokens["text"])
 	_bundle_desc.add_theme_color_override("font_color", tokens["text_muted"])
 

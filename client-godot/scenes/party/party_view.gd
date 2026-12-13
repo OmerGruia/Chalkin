@@ -649,6 +649,7 @@ func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
 	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
+	UITheme.apply_serif_title(_title_label, 28)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_phase_chip.add_theme_color_override("font_color", tokens["accent"])
 	_entry_status_label.add_theme_color_override("font_color", tokens["text_muted"])
@@ -659,12 +660,15 @@ func _apply_theme() -> void:
 	_countdown_sub.add_theme_color_override("font_color", tokens["text_muted"])
 	_vote_header_label.add_theme_color_override("font_color", tokens["text"])
 	_vote_timer_label.add_theme_color_override("font_color", tokens["accent"])
+	UITheme.apply_serif_title(_podium_title_label, 24)
 	_podium_title_label.add_theme_color_override("font_color", tokens["text"])
 
 	for panel in [_entry_panel, _lobby_panel, _countdown_panel, _voting_panel, _podium_panel]:
 		panel.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 
+	_back_btn.text = "Atlas"
 	UITheme.apply_pill_button(_back_btn, tokens, false, 18)
+	UITheme.set_button_icon(_back_btn, "back", tokens, false, false)
 	UITheme.apply_pill_button(_create_room_btn, tokens, true, 18)
 	UITheme.apply_pill_button(_join_room_btn, tokens, false, 18)
 	UITheme.apply_pill_button(_start_round_btn, tokens, true, 18)

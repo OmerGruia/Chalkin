@@ -405,9 +405,11 @@ func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
 	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
+	UITheme.apply_serif_title(_title_label, 28)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
 	_date_label.add_theme_color_override("font_color", tokens["accent"])
+	UITheme.apply_serif_title(_prompt_label, 22)
 	_prompt_label.add_theme_color_override("font_color", tokens["text"])
 	_status_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_streak_label.add_theme_color_override("font_color", tokens["text_muted"])
@@ -419,6 +421,7 @@ func _apply_theme() -> void:
 	_right_frame.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 
 	UITheme.apply_pill_button(_back_btn, tokens, false, 18)
+	UITheme.set_button_icon(_back_btn, "back", tokens, false, false)
 	UITheme.apply_pill_button(_enter_btn, tokens, true, 20)
 	UITheme.apply_pill_button(_vote_tab_btn, tokens, _vote_arena_panel.visible, 18)
 	UITheme.apply_pill_button(_results_tab_btn, tokens, _results_panel.visible, 18)

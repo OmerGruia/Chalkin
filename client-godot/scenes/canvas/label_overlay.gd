@@ -38,7 +38,7 @@ func _draw() -> void:
 	if not show_labels or regions.is_empty():
 		return
 
-	var font := ThemeDB.fallback_font
+	var font := UITheme.get_sans_semibold_font()
 	if font == null:
 		return
 

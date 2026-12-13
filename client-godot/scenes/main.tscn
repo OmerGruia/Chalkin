@@ -190,6 +190,10 @@ text = "All Canvases Unlocked"
 layout_mode = 2
 text = "Conservatory Ambience"
 
+[node name="HapticsCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+text = "Tactile Haptics"
+
 [node name="NavPill" type="PanelContainer" parent="."]
 layout_mode = 1
 anchors_preset = 7

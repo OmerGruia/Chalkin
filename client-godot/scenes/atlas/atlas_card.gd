@@ -83,7 +83,7 @@ func setup(
 
 	_title_label = Label.new()
 	_title_label.text = str(item.get("title", "Canvas"))
-	_title_label.add_theme_font_size_override("font_size", 22)
+	UITheme.apply_serif_title(_title_label, 22)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(_title_label)
 
@@ -147,6 +147,7 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_press_pos = mb.global_position
+				UITheme.pulse_scale(self, 0.985, 0.1)
 			elif _press_pos.x >= 0.0 and mb.global_position.distance_to(_press_pos) <= 14.0:
 				_press_pos = Vector2(-1, -1)
 				accept_event()
@@ -158,6 +159,7 @@ func _gui_input(event: InputEvent) -> void:
 		var global_pos := get_global_transform_with_canvas() * st.position
 		if st.pressed:
 			_press_pos = global_pos
+			UITheme.pulse_scale(self, 0.985, 0.1)
 		elif _press_pos.x >= 0.0 and global_pos.distance_to(_press_pos) <= 18.0:
 			_press_pos = Vector2(-1, -1)
 			accept_event()

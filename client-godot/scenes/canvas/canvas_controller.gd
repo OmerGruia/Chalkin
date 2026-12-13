@@ -687,10 +687,14 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		_write_lut_color(rid, null, 0)
 		AudioManager.play_fill_note()
 	else:
+		var fill_col := Color(str(new_hex))
 		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": ts}
-		_start_bloom(rid, tap_uv, Color(str(new_hex)), new_tex)
+		_start_bloom(rid, tap_uv, fill_col, new_tex)
+		var world_pos := Vector2(tap_uv.x * _canvas_size.x, tap_uv.y * _canvas_size.y)
+		_spawn_pigment_sparkles(world_pos, fill_col)
 		AudioManager.play_fill_note()
 		IOSBridge.trigger_haptic("light")
+		UITheme.trigger_haptic(10, 0.35)
 
 	_history.append({
 		"r": rid,
@@ -766,6 +770,8 @@ func _handle_canvas_completed() -> void:
 	_save_colored_thumbnail()
 	AudioManager.play_canvas_complete()
 	IOSBridge.trigger_haptic("success")
+	UITheme.trigger_haptic(28, 0.75)
+	_spawn_completion_confetti()
 	_camera.reset_zoom()
 	_on_timelapse_pressed()
 
@@ -1178,6 +1184,11 @@ func _check_swatch_completion(palette_idx: int) -> void:
 			return
 	AudioManager.play_swatch_complete()
 	IOSBridge.trigger_haptic("success")
+	UITheme.trigger_haptic(16, 0.5)
+	for entry in _palette_buttons:
+		if int(entry["idx"]) == palette_idx:
+			UITheme.pulse_scale(entry["btn"] as Control, 1.16, 0.22)
+			break
 	# Auto-advance to next incomplete unlocked swatch
 	for p in _palette:
 		var idx := int(p["idx"])
@@ -1265,6 +1276,11 @@ func _on_mix_unlocked(palette_idx: int) -> void:
 	GameState.unlock_canvas_mix(_canvas_id, palette_idx)
 	AudioManager.play_swatch_complete()
 	IOSBridge.trigger_haptic("success")
+	UITheme.trigger_haptic(16, 0.5)
+	for entry in _palette_buttons:
+		if int(entry["idx"]) == palette_idx:
+			UITheme.pulse_scale(entry["btn"] as Control, 1.16, 0.22)
+			break
 	_active_palette_idx = palette_idx
 	_erase_tool = false
 	if _mixing_dish != null:
@@ -1406,6 +1422,8 @@ func _rebuild_palette_buttons() -> void:
 			_erase_tool = false
 			_update_palette_buttons_in_place()
 			_sync_selected_palette_shader()
+			UITheme.pulse_scale(btn, 1.12, 0.16)
+			UITheme.trigger_haptic(8, 0.2)
 		)
 
 	_update_palette_buttons_in_place()
@@ -1684,8 +1702,11 @@ func _apply_theme() -> void:
 	if _party_banner_label != null:
 		_party_banner_label.add_theme_color_override("font_color", tokens["text"])
 	_status_label.add_theme_color_override("font_color", tokens["text"])
+	UITheme.apply_serif_title(_confirm_title, 22)
 	_confirm_title.add_theme_color_override("font_color", tokens["text"])
 	_confirm_body.add_theme_color_override("font_color", tokens["text_muted"])
+	UITheme.apply_serif_title(_completion_title_label, 28)
+	_completion_title_label.add_theme_color_override("font_color", tokens["text"])
 
 	_left_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
 	_center_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
@@ -1699,6 +1720,23 @@ func _apply_theme() -> void:
 
 	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _clear_btn, _mode_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
+	UITheme.set_button_icon(_back_btn, "back", tokens, false, true)
+	_back_btn.tooltip_text = "Back to Atlas"
+	UITheme.set_button_icon(_undo_btn, "undo", tokens, false, true)
+	_undo_btn.tooltip_text = "Undo"
+	UITheme.set_button_icon(_redo_btn, "redo", tokens, false, true)
+	_redo_btn.tooltip_text = "Redo"
+	UITheme.set_button_icon(_hint_btn, "hint", tokens, false, false)
+	_hint_btn.text = "Hint"
+	UITheme.set_button_icon(_ink_btn, "ink", tokens, false, false)
+	UITheme.set_button_icon(_menu_btn, "menu", tokens, false, true)
+	_menu_btn.tooltip_text = "Studio Menu"
+	UITheme.set_button_icon(_swap_rail_btn, "swap", tokens, false, true)
+	_swap_rail_btn.tooltip_text = "Swap Palette Side"
+	UITheme.set_button_icon(_mix_btn, "mix", tokens, false, false)
+	_mix_btn.text = "Mix"
+	UITheme.set_button_icon(_clear_btn, "clear", tokens, false, false)
+	_clear_btn.text = "Clear Canvas"
 	for child in _aux_box.get_children():
 		if child is Button:
 			UITheme.apply_pill_button(child as Button, tokens, _erase_tool and (child as Button).text.begins_with("Eraser"), 14)
@@ -1714,3 +1752,72 @@ func _apply_theme() -> void:
 	if _mixing_dish != null:
 		_mixing_dish.apply_theme(tokens)
 	_update_palette_buttons_in_place()
+
+
+func _spawn_pigment_sparkles(world_pos: Vector2, fill_color: Color) -> void:
+	if GameState.reduced_motion or _timelapse_active:
+		return
+	if _canvas_sprite == null or _canvas_sprite.get_parent() == null:
+		return
+	var p := CPUParticles2D.new()
+	p.position = world_pos
+	p.one_shot = true
+	p.emitting = true
+	p.amount = 10
+	p.lifetime = 0.42
+	p.explosiveness = 0.92
+	p.spread = 180.0
+	p.gravity = Vector2.ZERO
+	p.initial_velocity_min = 45.0
+	p.initial_velocity_max = 120.0
+	p.scale_amount_min = 3.5
+	p.scale_amount_max = 7.0
+	var spark_col := fill_color.lightened(0.18)
+	p.color = spark_col
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
+	ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	p.color_ramp = ramp
+	_canvas_sprite.get_parent().add_child(p)
+	get_tree().create_timer(0.6).timeout.connect(func():
+		if is_instance_valid(p):
+			p.queue_free()
+	)
+
+
+func _spawn_completion_confetti() -> void:
+	if GameState.reduced_motion:
+		return
+	if _canvas_sprite == null or _canvas_sprite.get_parent() == null:
+		return
+	var confetti_colors := [
+		Color("#E9C46A"),
+		Color("#81B29A"),
+		Color("#E07A5F"),
+		Color("#6B9AC4"),
+	]
+	var center := _canvas_size * 0.5
+	for col in confetti_colors:
+		var p := CPUParticles2D.new()
+		p.position = center
+		p.one_shot = true
+		p.emitting = true
+		p.amount = 7
+		p.lifetime = 1.1
+		p.explosiveness = 0.9
+		p.spread = 180.0
+		p.gravity = Vector2(0.0, 90.0)
+		p.initial_velocity_min = 90.0
+		p.initial_velocity_max = 220.0
+		p.scale_amount_min = 4.5
+		p.scale_amount_max = 8.5
+		p.color = col
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
+		ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+		p.color_ramp = ramp
+		_canvas_sprite.get_parent().add_child(p)
+		get_tree().create_timer(1.3).timeout.connect(func():
+			if is_instance_valid(p):
+				p.queue_free()
+		)

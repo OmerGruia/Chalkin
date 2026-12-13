@@ -13,6 +13,8 @@ func is_ios_plugin_available() -> bool:
 
 
 func trigger_haptic(kind: String) -> void:
+	if not GameState.haptics_enabled:
+		return
 	if _plugin != null and _plugin.has_method("triggerHaptic"):
 		_plugin.call("triggerHaptic", kind)
 

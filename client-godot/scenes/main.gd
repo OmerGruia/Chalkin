@@ -36,6 +36,7 @@ const PACK_META := {
 @onready var _handedness_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/HandednessButton
 @onready var _unlock_early_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/UnlockEarlyCheck
 @onready var _ambient_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/AmbientCheck
+@onready var _haptics_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/HapticsCheck
 
 var _paper_grain_tex: ImageTexture
 var _reveal_shader: Shader
@@ -76,6 +77,7 @@ func _ready() -> void:
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
 	_ambient_check.toggled.connect(_on_ambient_toggled)
+	_haptics_check.toggled.connect(_on_haptics_toggled)
 	_display_name_edit.text_submitted.connect(_on_display_name_submitted)
 	_display_name_edit.focus_exited.connect(_on_display_name_focus_exited)
 	_apple_signin_btn.pressed.connect(_on_apple_signin_pressed)
@@ -214,7 +216,7 @@ func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContaine
 
 	var title := Label.new()
 	title.text = "Pack Owned" if is_owned else "Biome Locked"
-	title.add_theme_font_size_override("font_size", 20)
+	UITheme.apply_serif_title(title, 22)
 	title.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title)
 
@@ -312,6 +314,11 @@ func _on_ambient_toggled(pressed: bool) -> void:
 		GameState.ambient_enabled = pressed
 
 
+func _on_haptics_toggled(pressed: bool) -> void:
+	if not _syncing_drawer:
+		GameState.haptics_enabled = pressed
+
+
 func _on_card_unlock_early() -> void:
 	GameState.unlock_early = true
 
@@ -353,6 +360,7 @@ func _sync_profile_drawer() -> void:
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
 	_unlock_early_check.button_pressed = GameState.unlock_early
 	_ambient_check.button_pressed = GameState.ambient_enabled
+	_haptics_check.button_pressed = GameState.haptics_enabled
 	_syncing_drawer = false
 
 
@@ -360,9 +368,11 @@ func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
 	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
+	UITheme.apply_serif_title(_title_label, 32)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])
+	UITheme.apply_serif_title(_drawer_title, 22)
 	_drawer_title.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
 
@@ -370,18 +380,24 @@ func _apply_theme() -> void:
 	_profile_drawer.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 
 	UITheme.apply_pill_button(_atlas_btn, tokens, true, 20)
+	UITheme.set_button_icon(_atlas_btn, "atlas", tokens, true, false)
 	UITheme.apply_pill_button(_daily_btn, tokens, false, 20)
+	UITheme.set_button_icon(_daily_btn, "daily", tokens, false, false)
 	UITheme.apply_pill_button(_party_btn, tokens, false, 20)
+	UITheme.set_button_icon(_party_btn, "party", tokens, false, false)
 	UITheme.apply_pill_button(_packs_btn, tokens, false, 20)
+	UITheme.set_button_icon(_packs_btn, "packs", tokens, false, false)
 	UITheme.apply_pill_button(_profile_btn, tokens, false, 20)
+	UITheme.set_button_icon(_profile_btn, "profile", tokens, false, false)
 	UITheme.apply_pill_button(_conservatory_btn, tokens, _active_pack_id == "starter_conservatory", 18)
 	UITheme.apply_pill_button(_observatory_btn, tokens, _active_pack_id == "paid_brass_observatory", 18)
 	UITheme.apply_pill_button(_archipelago_btn, tokens, _active_pack_id == "paid_lantern_archipelago", 18)
 	UITheme.apply_pill_button(_close_drawer_btn, tokens, false, 16)
+	UITheme.set_button_icon(_close_drawer_btn, "close", tokens, false, true)
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
 
-	for chk in [_night_check, _reduced_motion_check, _colorblind_check, _unlock_early_check, _ambient_check]:
+	for chk in [_night_check, _reduced_motion_check, _colorblind_check, _unlock_early_check, _ambient_check, _haptics_check]:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])

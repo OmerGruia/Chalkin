@@ -3,6 +3,123 @@ class_name UITheme
 
 ## Reusable Warm-Tactile Light & Studio Night StyleBoxFlat builders and helpers.
 
+static var _sans_font: Font = null
+static var _sans_semibold_font: Font = null
+static var _serif_font: Font = null
+static var _icon_cache: Dictionary = {}
+
+
+static func _make_font_variation(path: String, wght: int) -> Font:
+	if ResourceLoader.exists(path):
+		var base := ResourceLoader.load(path) as Font
+		if base != null:
+			var fv := FontVariation.new()
+			fv.base_font = base
+			var ts := TextServerManager.get_primary_interface()
+			var wght_tag: int = ts.name_to_tag("wght") if ts != null else 2003265652
+			fv.variation_opentype = {wght_tag: wght}
+			return fv
+	return ThemeDB.fallback_font
+
+
+static func get_sans_font() -> Font:
+	if _sans_font == null:
+		_sans_font = _make_font_variation("res://assets/fonts/PlusJakartaSans-Variable.ttf", 500)
+	return _sans_font
+
+
+static func get_sans_semibold_font() -> Font:
+	if _sans_semibold_font == null:
+		_sans_semibold_font = _make_font_variation("res://assets/fonts/PlusJakartaSans-Variable.ttf", 650)
+	return _sans_semibold_font
+
+
+static func get_serif_font() -> Font:
+	if _serif_font == null:
+		_serif_font = _make_font_variation("res://assets/fonts/Lora-Variable.ttf", 600)
+	return _serif_font
+
+
+static func apply_serif_title(label: Label, font_size: int = 28) -> void:
+	if label == null:
+		return
+	var f := get_serif_font()
+	if f != null:
+		label.add_theme_font_override("font", f)
+	label.add_theme_font_size_override("font_size", font_size)
+
+
+static func load_icon(icon_name: String) -> Texture2D:
+	if _icon_cache.has(icon_name):
+		return _icon_cache[icon_name] as Texture2D
+	var path := "res://assets/icons/%s.svg" % icon_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	_icon_cache[icon_name] = tex
+	return tex
+
+
+static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, primary: bool = false, icon_only: bool = false) -> void:
+	if btn == null:
+		return
+	btn.icon = load_icon(icon_name)
+	btn.expand_icon = false
+	var text_col: Color = tokens.get("text", Color("#241F1A"))
+	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
+	var fg := Color("#FAF7F2") if primary else text_col
+	btn.add_theme_color_override("icon_normal_color", fg)
+	btn.add_theme_color_override("icon_hover_color", fg)
+	btn.add_theme_color_override("icon_pressed_color", fg)
+	btn.add_theme_color_override("icon_focus_color", fg)
+	btn.add_theme_color_override("icon_disabled_color", muted_col)
+	if icon_only:
+		btn.text = ""
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_constant_override("h_separation", 6)
+
+
+static func _get_game_state() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		return tree.root.get_node_or_null("GameState")
+	return null
+
+
+static func pulse_scale(ctrl: Control, peak: float = 1.08, duration: float = 0.18) -> void:
+	if ctrl == null or not is_instance_valid(ctrl) or not ctrl.is_inside_tree():
+		return
+	var gs := _get_game_state()
+	if gs != null and bool(gs.get("reduced_motion")):
+		return
+	if ctrl.has_meta("_pulse_tween"):
+		var prev: Variant = ctrl.get_meta("_pulse_tween")
+		if prev is Tween and (prev as Tween).is_valid():
+			(prev as Tween).kill()
+	ctrl.scale = Vector2.ONE
+	ctrl.pivot_offset = ctrl.size * 0.5
+	var tw := ctrl.create_tween()
+	ctrl.set_meta("_pulse_tween", tw)
+	var half := maxf(0.02, duration * 0.45)
+	tw.tween_property(ctrl, "scale", Vector2(peak, peak), half).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, maxf(0.02, duration - half)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+static func trigger_haptic(duration_ms: int = 12, amplitude: float = 0.35) -> void:
+	var gs := _get_game_state()
+	if gs == null or not bool(gs.get("haptics_enabled")):
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		var bridge := tree.root.get_node_or_null("IOSBridge")
+		if bridge != null and bridge.has_method("is_ios_plugin_available") and bool(bridge.call("is_ios_plugin_available")):
+			return
+	var os_name := OS.get_name()
+	if os_name == "iOS" or os_name == "Android":
+		Input.vibrate_handheld(duration_ms, amplitude)
+
 
 static func make_frosted_pill(tokens: Dictionary, radius: int = 28) -> StyleBoxFlat:
 	var surface: Color = tokens.get("surface", Color("#FAF7F2"))
@@ -115,6 +232,9 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 	var border: Color = tokens.get("border", Color("#D9CEBE"))
 
 	var theme := Theme.new()
+	var sans := get_sans_font()
+	if sans != null:
+		theme.default_font = sans
 
 	# Label
 	theme.set_color("font_color", "Label", text_col)
@@ -158,6 +278,11 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 		theme.set_color("font_pressed_color", ctrl_type, text_col)
 		theme.set_color("font_focus_color", ctrl_type, text_col)
 		theme.set_color("font_disabled_color", ctrl_type, muted_col)
+		theme.set_color("icon_normal_color", ctrl_type, text_col)
+		theme.set_color("icon_hover_color", ctrl_type, text_col)
+		theme.set_color("icon_pressed_color", ctrl_type, text_col)
+		theme.set_color("icon_focus_color", ctrl_type, text_col)
+		theme.set_color("icon_disabled_color", ctrl_type, muted_col)
 
 	# CheckButton (no dark gray box or blue focus ring)
 	var empty_sb := StyleBoxEmpty.new()

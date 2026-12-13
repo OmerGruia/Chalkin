@@ -25,6 +25,7 @@ func _run_all() -> void:
 	await _test_store_view_loads()
 	await _test_party_view_loads()
 	_test_pass1_pass2(game_state)
+	_test_pass6_typography_icons_haptics(game_state)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -478,3 +479,12 @@ func _test_pass1_pass2(gs: Node) -> void:
 		var max_ratio := float(max_count) / float(maxi(1, regions.size()))
 		_assert(all_used, "ftue_sunlit_fern uses all 4 semantic swatches")
 		_assert(max_ratio <= 0.55, "ftue_sunlit_fern max swatch <= 55%% (got %.1f%%)" % (max_ratio * 100.0))
+
+
+func _test_pass6_typography_icons_haptics(gs: Node) -> void:
+	_assert(UITheme.get_sans_font() != null, "UITheme.get_sans_font() returns non-null Font")
+	_assert(UITheme.get_sans_semibold_font() != null, "UITheme.get_sans_semibold_font() returns non-null Font")
+	_assert(UITheme.get_serif_font() != null, "UITheme.get_serif_font() returns non-null Font")
+	_assert(UITheme.load_icon("undo") != null, "UITheme.load_icon('undo') returns non-null Texture2D")
+	_assert(typeof(gs.haptics_enabled) == TYPE_BOOL and gs.haptics_enabled == true, "GameState.haptics_enabled defaults to true")
+	UITheme.trigger_haptic(10, 0.35)
