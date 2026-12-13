@@ -1,0 +1,307 @@
+extends SceneTree
+
+var _passed: int = 0
+var _failed: int = 0
+
+
+func _initialize() -> void:
+	call_deferred("_run_all")
+
+
+func _run_all() -> void:
+	await process_frame
+
+	var game_state := root.get_node("GameState")
+	var network_client := root.get_node("NetworkClient")
+
+	_test_save_sync()
+	_test_game_state(game_state)
+	_test_mixing_dish(game_state)
+	await _test_network_client(game_state, network_client)
+	await _test_canvas_view_loads(game_state)
+
+	print("========================================")
+	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
+	print("========================================")
+	quit(0 if _failed == 0 else 1)
+
+
+func _assert(cond: bool, label: String, detail: String = "") -> void:
+	if cond:
+		_passed += 1
+		print("[PASS] %s" % label)
+	else:
+		_failed += 1
+		var suffix := (" — " + detail) if not detail.is_empty() else ""
+		printerr("[FAIL] %s%s" % [label, suffix])
+
+
+func _test_save_sync() -> void:
+	# 1a. paint_by_number: union of filled regions; non-null beats null; newer ts wins
+	var local_pbn := {
+		"canvas_id": "c1",
+		"region_state": {
+			1: {"hex": "#AA0000", "tex": 0, "ts": 100},
+			2: {"hex": null, "tex": 0, "ts": 500},
+			3: {"hex": "#00AA00", "tex": 1, "ts": 300},
+			4: {"hex": "#0000AA", "tex": 0, "ts": 150},
+		},
+		"history": [
+			{"r": 1, "hex": "#AA0000", "tex": 0, "t": 100},
+			{"r": 3, "hex": "#00AA00", "tex": 1, "t": 300},
+		],
+	}
+	var remote_pbn := {
+		"canvas_id": "c1",
+		"region_state": {
+			"2": {"hex": "#FFCC00", "tex": 2, "ts": 200},
+			"3": {"hex": "#111111", "tex": 0, "ts": 250},
+			"4": {"hex": "#222222", "tex": 1, "ts": 400},
+			"5": {"hex": "#333333", "tex": 0, "ts": 350},
+		},
+		"history": [
+			{"r": 1, "hex": "#AA0000", "tex": 0, "t": 100}, # duplicate
+			{"r": 2, "hex": "#FFCC00", "tex": 2, "t": 200},
+			{"r": 5, "hex": "#333333", "tex": 0, "t": 350},
+		],
+	}
+	var merged_pbn := SaveSync.merge_states(local_pbn, remote_pbn, "paint_by_number")
+	var rs_pbn: Dictionary = merged_pbn.get("region_state", {})
+	_assert(rs_pbn.get("1", {}).get("hex") == "#AA0000", "SaveSync PBN keeps local-only region")
+	_assert(rs_pbn.get("2", {}).get("hex") == "#FFCC00", "SaveSync PBN non-null beats null despite older ts")
+	_assert(rs_pbn.get("3", {}).get("hex") == "#00AA00", "SaveSync PBN newer local ts wins when both non-null")
+	_assert(rs_pbn.get("4", {}).get("hex") == "#222222", "SaveSync PBN newer remote ts wins when both non-null")
+	_assert(rs_pbn.get("5", {}).get("hex") == "#333333", "SaveSync PBN includes remote-only region")
+
+	var hist_pbn: Array = merged_pbn.get("history", [])
+	_assert(hist_pbn.size() == 4, "SaveSync deduplicates history (expected 4, got %d)" % hist_pbn.size())
+	var sorted_ok := true
+	for i in range(1, hist_pbn.size()):
+		if int(hist_pbn[i - 1].get("t", 0)) > int(hist_pbn[i].get("t", 0)):
+			sorted_ok = false
+	_assert(sorted_ok, "SaveSync sorts history ascending by t")
+
+	# 1b. free_expression: highest UTC ts wins, including hex: null erasure tombstones
+	var local_free := {
+		"canvas_id": "c1",
+		"region_state": {
+			"1": {"hex": "#AA0000", "tex": 0, "ts": 100},
+			"2": {"hex": null, "tex": 0, "ts": 500},
+		},
+		"history": [],
+	}
+	var remote_free := {
+		"canvas_id": "c1",
+		"region_state": {
+			"1": {"hex": null, "tex": 0, "ts": 250},
+			"2": {"hex": "#00FF00", "tex": 1, "ts": 300},
+		},
+		"history": [],
+	}
+	var merged_free := SaveSync.merge_states(local_free, remote_free, "free_expression")
+	var rs_free: Dictionary = merged_free.get("region_state", {})
+	_assert(rs_free.get("1", {}).get("hex") == null, "SaveSync Free remote null tombstone overrides older fill")
+	_assert(rs_free.get("2", {}).get("hex") == null, "SaveSync Free local null tombstone overrides older remote fill")
+
+
+func _test_game_state(gs: Node) -> void:
+	# Save isolation by (canvas_id, mode)
+	var cid := "__headless_test_canvas__"
+	var pbn_state := {"canvas_id": cid, "mode": "paint_by_number", "region_state": {"1": {"hex": "#112233", "tex": 0, "ts": 1}}}
+	var free_state := {"canvas_id": cid, "mode": "free_expression", "region_state": {"1": {"hex": "#445566", "tex": 2, "ts": 2}}}
+
+	var err1: Error = gs.save_submission_state(cid, pbn_state, "paint_by_number")
+	var err2: Error = gs.save_submission_state(cid, free_state, "free_expression")
+	_assert(err1 == OK and err2 == OK, "GameState saves both modes without error")
+
+	var loaded_pbn: Dictionary = gs.load_submission_state(cid, "paint_by_number")
+	var loaded_free: Dictionary = gs.load_submission_state(cid, "free_expression")
+	_assert(loaded_pbn.get("region_state", {}).get("1", {}).get("hex") == "#112233", "GameState PBN save isolated")
+	_assert(loaded_free.get("region_state", {}).get("1", {}).get("hex") == "#445566", "GameState Free save isolated")
+
+	# Clean up test save files
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gs.get_save_path(cid, "paint_by_number")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gs.get_save_path(cid, "free_expression")))
+
+	# Tier 2 unlock logic
+	var orig_unlock: bool = gs.unlock_early
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+
+	gs._is_loading_settings = true
+	gs.unlock_early = false
+	gs.completed_canvases = {}
+	gs._is_loading_settings = false
+	_assert(not gs.is_tier2_recommended_unlocked(), "GameState Tier 2 locked initially")
+
+	gs.unlock_early = true
+	_assert(gs.is_tier2_recommended_unlocked(), "GameState Tier 2 unlocked when unlock_early = true")
+
+	gs._is_loading_settings = true
+	gs.unlock_early = false
+	gs.completed_canvases = {"ftue_sunlit_fern": 1.0, "demo_conservatory_60": 1.0}
+	gs._is_loading_settings = false
+	_assert(gs.is_tier2_recommended_unlocked(), "GameState Tier 2 unlocked after 2 Tier 1 completions")
+
+	# Restore GameState
+	gs._is_loading_settings = true
+	gs.unlock_early = orig_unlock
+	gs.completed_canvases = orig_completed
+	gs._is_loading_settings = false
+
+
+func _test_mixing_dish(gs: Node) -> void:
+	var orig_reduced: bool = gs.reduced_motion
+	gs._is_loading_settings = true
+	gs.reduced_motion = true
+	gs._is_loading_settings = false
+
+	var dish_script := load("res://scenes/canvas/mixing_dish.gd") as GDScript
+	_assert(dish_script != null, "MixingDish script loads cleanly")
+	if dish_script == null:
+		return
+	var dish: PanelContainer = dish_script.new()
+	_assert(dish != null, "MixingDish instantiates cleanly")
+	root.add_child(dish)
+
+	var unlocked_events: Array[int] = []
+	dish.mix_unlocked.connect(func(idx: int) -> void:
+		unlocked_events.append(idx)
+	)
+
+	var palette: Array[Dictionary] = [
+		{"idx": 1, "hex": "#E05555", "is_mix": false},
+		{"idx": 2, "hex": "#4A7FB5", "is_mix": false},
+		{"idx": 3, "hex": "#8B5FA0", "is_mix": true, "recipe": [1, 2]},
+	]
+	dish.configure(palette, [])
+
+	# Order-independent: tap 2 then 1 to unlock recipe [1, 2]
+	dish.add_ingredient(2, "#4A7FB5")
+	dish.add_ingredient(1, "#E05555")
+	_assert(unlocked_events.size() == 1 and unlocked_events[0] == 3, "MixingDish unlocks recipe [1, 2] when tapping 2 then 1")
+
+	# Already-unlocked recipe should be ignored
+	dish.add_ingredient(1, "#E05555")
+	dish.add_ingredient(2, "#4A7FB5")
+	_assert(unlocked_events.size() == 1, "MixingDish ignores already-unlocked recipe")
+
+	dish.queue_free()
+	gs._is_loading_settings = true
+	gs.reduced_motion = orig_reduced
+	gs._is_loading_settings = false
+
+
+func _test_network_client(gs: Node, nc: Node) -> void:
+	# Isolate mock state in memory without clobbering user's saved stamps/mock file
+	var orig_stamps: int = gs.palette_stamps
+	var orig_mock_state: Dictionary = nc._mock_state.duplicate(true)
+	var orig_url: String = nc.supabase_url
+
+	nc.supabase_url = ""
+	nc._mock_state = {}
+
+	var battle_res: Dictionary = await nc.fetch_daily_battle("2026-12-13")
+	_assert(battle_res.get("ok", false) and battle_res.get("battle", {}).get("status", "") == "open", "NetworkClient fetch_daily_battle returns valid open battle")
+
+	# < 50% filled rejected (region_count is 66 -> needs >= 33)
+	var small_regions := {}
+	for i in range(1, 11):
+		small_regions[str(i)] = {"hex": "#AA3333", "tex": 0, "ts": 100}
+	var rej_res: Dictionary = await nc.submit_daily_battle("2026-12-13", {"region_state": small_regions})
+	_assert(not rej_res.get("ok", true), "NetworkClient submit_daily_battle rejects < 50% filled")
+
+	# >= 50% filled accepted and awards +1 stamp once
+	var full_regions := {}
+	for i in range(1, 40):
+		full_regions[str(i)] = {"hex": "#AA3333", "tex": 0, "ts": 100}
+	var stamps_before: int = gs.palette_stamps
+	var acc_res: Dictionary = await nc.submit_daily_battle("2026-12-13", {"region_state": full_regions})
+	_assert(acc_res.get("ok", false) and int(acc_res.get("stamps_awarded", 0)) == 1, "NetworkClient submit_daily_battle accepts >= 50% and awards +1 stamp")
+	_assert(gs.palette_stamps == stamps_before + 1, "NetworkClient increments GameState.palette_stamps by 1")
+
+	# Re-submitting before matches played does not award another stamp
+	var acc_res2: Dictionary = await nc.submit_daily_battle("2026-12-13", {"region_state": full_regions})
+	_assert(acc_res2.get("ok", false) and int(acc_res2.get("stamps_awarded", 0)) == 0, "NetworkClient awards +1 stamp only once")
+
+	# fetch_vote_pair returns valid ticket_id, left_state, right_state
+	var pair_res: Dictionary = await nc.fetch_vote_pair("2026-12-13")
+	var ticket_id := str(pair_res.get("ticket_id", ""))
+	_assert(
+		pair_res.get("ok", false)
+		and not ticket_id.is_empty()
+		and typeof(pair_res.get("left_state", null)) == TYPE_DICTIONARY
+		and typeof(pair_res.get("right_state", null)) == TYPE_DICTIONARY,
+		"NetworkClient fetch_vote_pair returns valid ticket_id, left_state, right_state"
+	)
+
+	# Immediate cast_vote (< 800ms) -> accepted == false, reason == "too_fast", votes_cast unchanged
+	var votes_before := int(nc._mock_state.get("votes_cast", 0))
+	var fast_res: Dictionary = await nc.cast_vote(ticket_id, "left")
+	_assert(
+		fast_res.get("accepted", true) == false and str(fast_res.get("reason", "")) == "too_fast",
+		"NetworkClient cast_vote rejects < 800ms with reason 'too_fast'"
+	)
+	_assert(int(nc._mock_state.get("votes_cast", 0)) == votes_before, "NetworkClient too_fast vote does not increment votes_cast")
+
+	# Fetch another pair, backdate issued_ms > 900ms ago, cast_vote -> accepted == true and Elo updated
+	var pair_res2: Dictionary = await nc.fetch_vote_pair("2026-12-13")
+	var ticket_id2 := str(pair_res2.get("ticket_id", ""))
+	var active_ticket: Dictionary = nc._mock_state.get("active_ticket", {})
+	var sub_a_id := str(active_ticket.get("sub_a_id", ""))
+	var elo_before := 1200.0
+	for s in nc._mock_state.get("submissions", []):
+		if str(s.get("id", "")) == sub_a_id:
+			elo_before = float(s.get("elo_rating", 1200.0))
+
+	active_ticket["issued_ms"] = Time.get_ticks_msec() - 1000
+	nc._mock_state["active_ticket"] = active_ticket
+
+	var slow_res: Dictionary = await nc.cast_vote(ticket_id2, "left")
+	var elo_after := elo_before
+	for s in nc._mock_state.get("submissions", []):
+		if str(s.get("id", "")) == sub_a_id:
+			elo_after = float(s.get("elo_rating", 1200.0))
+	_assert(slow_res.get("accepted", false) == true, "NetworkClient cast_vote accepts after > 900ms")
+	_assert(not is_equal_approx(elo_before, elo_after), "NetworkClient cast_vote updates Elo rating")
+
+	# Restore GameState & NetworkClient
+	gs._is_loading_settings = true
+	gs.palette_stamps = orig_stamps
+	gs._is_loading_settings = false
+	nc.supabase_url = orig_url
+	nc._mock_state = orig_mock_state
+	nc._save_mock_state()
+
+
+func _test_canvas_view_loads(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	_assert(canvas_scene != null, "CanvasView scene loads as PackedScene")
+	if canvas_scene == null:
+		return
+
+	var dirs := [
+		"res://assets/mock_canvases/ftue_sunlit_fern",
+		"res://assets/mock_canvases/demo_conservatory_60",
+		"res://assets/mock_canvases/demo_conservatory_tier2_mix",
+	]
+	for d in dirs:
+		gs.selected_canvas_dir = d
+		var inst := canvas_scene.instantiate()
+		root.add_child(inst)
+		await process_frame
+		var id_img: Variant = inst.get("_id_map_img")
+		var regions: Variant = inst.get("_regions_list")
+		var shader_mat: Variant = inst.get("_shader_mat")
+		var ok: bool = (
+			id_img is Image
+			and not (id_img as Image).is_empty()
+			and regions is Array
+			and (regions as Array).size() > 0
+			and shader_mat is ShaderMaterial
+		)
+		_assert(ok, "CanvasView loads %s cleanly" % d.get_file())
+		inst.queue_free()
+		await process_frame
+
+	gs.selected_canvas_dir = orig_dir

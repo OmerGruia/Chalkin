@@ -18,9 +18,11 @@ const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
 @onready var _swap_rail_btn: Button = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/SwapRailButton
 @onready var _rail_vbox: BoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox
 @onready var _hud_vbox: VBoxContainer = $HUDLayer/HUD
+@onready var _top_bar: PanelContainer = $HUDLayer/HUD/TopBar
 @onready var _main_hbox: HBoxContainer = $HUDLayer/HUD/MainHBox
 @onready var _status_label: Label = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/StatusLabel
 @onready var _ftue_sweep_chip: PanelContainer = $HUDLayer/FTUESweepChip
+@onready var _ftue_chip_label: Label = $HUDLayer/FTUESweepChip/ChipMargin/ChipLabel
 @onready var _celebration_banner: PanelContainer = $HUDLayer/CelebrationBanner
 @onready var _return_atlas_btn: Button = $HUDLayer/CelebrationBanner/BannerMargin/ReturnAtlasButton
 
@@ -1136,6 +1138,18 @@ func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
 	_bg_rect.color = tokens["bg"]
 	_status_label.add_theme_color_override("font_color", tokens["text"])
+	_top_bar.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	_ftue_sweep_chip.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
+	_ftue_chip_label.add_theme_color_override("font_color", tokens["text"])
+	_celebration_banner.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
+
+	for btn in [_back_btn, _undo_btn, _redo_btn, _mode_btn, _ink_btn, _hint_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn]:
+		UITheme.apply_pill_button(btn, tokens, false, 16)
+	UITheme.apply_pill_button(_return_atlas_btn, tokens, true, 22)
+	if _submit_daily_btn != null:
+		UITheme.apply_pill_button(_submit_daily_btn, tokens, true, 16)
+
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	if _mixing_dish != null:

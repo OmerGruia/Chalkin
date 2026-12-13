@@ -22,10 +22,12 @@ const ANTI_SPAM_LOCK_SEC := 0.85
 @onready var _vote_progress_bar: ProgressBar = $Margin/RootVBox/VoteArenaPanel/ProgressHBox/VoteProgressBar
 @onready var _arena_status_label: Label = $Margin/RootVBox/VoteArenaPanel/ProgressHBox/ArenaStatusLabel
 
+@onready var _left_frame: PanelContainer = $Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame
 @onready var _left_viewport: SubViewport = $Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame/LeftViewportContainer/LeftViewport
 @onready var _left_sprite: Sprite2D = $Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame/LeftViewportContainer/LeftViewport/LeftSprite
 @onready var _pick_left_btn: Button = $Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/PickLeftButton
 
+@onready var _right_frame: PanelContainer = $Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame
 @onready var _right_viewport: SubViewport = $Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame/RightViewportContainer/RightViewport
 @onready var _right_sprite: Sprite2D = $Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame/RightViewportContainer/RightViewport/RightSprite
 @onready var _pick_right_btn: Button = $Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/PickRightButton
@@ -380,12 +382,16 @@ func _apply_theme() -> void:
 	_vote_progress_label.add_theme_color_override("font_color", tokens["text"])
 	_arena_status_label.add_theme_color_override("font_color", tokens["text_muted"])
 
-	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = tokens["surface"]
-	card_style.border_color = tokens["border"]
-	card_style.set_border_width_all(1)
-	card_style.set_corner_radius_all(12)
-	_theme_card.add_theme_stylebox_override("panel", card_style)
+	_theme_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	_left_frame.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	_right_frame.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+
+	UITheme.apply_pill_button(_back_btn, tokens, false, 18)
+	UITheme.apply_pill_button(_enter_btn, tokens, true, 20)
+	UITheme.apply_pill_button(_vote_tab_btn, tokens, false, 18)
+	UITheme.apply_pill_button(_results_tab_btn, tokens, false, 18)
+	UITheme.apply_pill_button(_pick_left_btn, tokens, true, 22)
+	UITheme.apply_pill_button(_pick_right_btn, tokens, true, 22)
 
 
 func _load_png_image(res_path: String) -> Image:

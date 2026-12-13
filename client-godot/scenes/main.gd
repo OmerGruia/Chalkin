@@ -5,23 +5,23 @@ const ATLAS_CANVASES := [
 		"id": "ftue_sunlit_fern",
 		"dir": "res://assets/mock_canvases/ftue_sunlit_fern",
 		"title": "Sunlit Fern Leaf",
-		"subtitle": "16 Regions · FTUE Starter",
+		"subtitle": "19 Regions · FTUE Starter",
 		"badge": "FTUE · Tier 1",
 		"tier": 1,
 	},
 	{
 		"id": "demo_conservatory_60",
 		"dir": "res://assets/mock_canvases/demo_conservatory_60",
-		"title": "Conservatory Mosaic",
-		"subtitle": "66 Regions · Tier 1",
+		"title": "Terracotta Potting Bench",
+		"subtitle": "85 Regions · Tier 1",
 		"badge": "Tier 1",
 		"tier": 1,
 	},
 	{
 		"id": "demo_conservatory_tier2_mix",
 		"dir": "res://assets/mock_canvases/demo_conservatory_tier2_mix",
-		"title": "Conservatory Rose (Mix)",
-		"subtitle": "100 Regions · Pigment Mixing",
+		"title": "Sunlit Fern Arch",
+		"subtitle": "174 Regions · Pigment Mixing",
 		"badge": "Tier 2 · Mixing",
 		"tier": 2,
 	},
@@ -48,6 +48,7 @@ const ATLAS_CANVASES := [
 @onready var _colorblind_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ColorblindCheck
 @onready var _handedness_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/HandednessButton
 @onready var _unlock_early_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/UnlockEarlyCheck
+@onready var _ambient_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/AmbientCheck
 
 var _paper_grain_tex: ImageTexture
 var _reveal_shader: Shader
@@ -76,6 +77,7 @@ func _ready() -> void:
 	_colorblind_check.toggled.connect(_on_colorblind_toggled)
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
+	_ambient_check.toggled.connect(_on_ambient_toggled)
 	_display_name_edit.text_submitted.connect(_on_display_name_submitted)
 	_display_name_edit.focus_exited.connect(_on_display_name_focus_exited)
 	_apple_signin_btn.pressed.connect(_on_apple_signin_pressed)
@@ -218,6 +220,11 @@ func _on_unlock_early_toggled(pressed: bool) -> void:
 		GameState.unlock_early = pressed
 
 
+func _on_ambient_toggled(pressed: bool) -> void:
+	if not _syncing_drawer:
+		GameState.ambient_enabled = pressed
+
+
 func _on_card_unlock_early() -> void:
 	GameState.unlock_early = true
 
@@ -257,6 +264,7 @@ func _sync_profile_drawer() -> void:
 	_colorblind_check.button_pressed = GameState.colorblind_symbols
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
 	_unlock_early_check.button_pressed = GameState.unlock_early
+	_ambient_check.button_pressed = GameState.ambient_enabled
 	_syncing_drawer = false
 
 
@@ -269,28 +277,16 @@ func _apply_theme() -> void:
 	_drawer_title.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
 
-	var pill_style := StyleBoxFlat.new()
-	pill_style.bg_color = Color(tokens["surface"].r, tokens["surface"].g, tokens["surface"].b, 0.92)
-	pill_style.border_color = tokens["border"]
-	pill_style.border_width_left = 1
-	pill_style.border_width_right = 1
-	pill_style.border_width_top = 1
-	pill_style.border_width_bottom = 1
-	pill_style.corner_radius_top_left = 26
-	pill_style.corner_radius_top_right = 26
-	pill_style.corner_radius_bottom_left = 26
-	pill_style.corner_radius_bottom_right = 26
-	_nav_pill.add_theme_stylebox_override("panel", pill_style)
+	_nav_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
+	_profile_drawer.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 
-	var drawer_style := StyleBoxFlat.new()
-	drawer_style.bg_color = Color(tokens["surface"].r, tokens["surface"].g, tokens["surface"].b, 0.96)
-	drawer_style.border_color = tokens["border"]
-	drawer_style.border_width_left = 1
-	drawer_style.border_width_right = 1
-	drawer_style.border_width_top = 1
-	drawer_style.border_width_bottom = 1
-	drawer_style.corner_radius_top_left = 16
-	drawer_style.corner_radius_top_right = 16
-	drawer_style.corner_radius_bottom_left = 16
-	drawer_style.corner_radius_bottom_right = 16
-	_profile_drawer.add_theme_stylebox_override("panel", drawer_style)
+	UITheme.apply_pill_button(_atlas_btn, tokens, true, 20)
+	UITheme.apply_pill_button(_daily_btn, tokens, false, 20)
+	UITheme.apply_pill_button(_profile_btn, tokens, false, 20)
+	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
+	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
+
+	for chk in [_night_check, _reduced_motion_check, _colorblind_check, _unlock_early_check, _ambient_check]:
+		chk.add_theme_color_override("font_color", tokens["text"])
+		chk.add_theme_color_override("font_hover_color", tokens["text"])
+		chk.add_theme_color_override("font_pressed_color", tokens["text"])

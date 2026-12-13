@@ -83,7 +83,7 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -180.0
-offset_top = -470.0
+offset_top = -516.0
 offset_right = 180.0
 offset_bottom = -88.0
 grow_horizontal = 2
@@ -146,6 +146,10 @@ text = "Palette Side: Right"
 [node name="UnlockEarlyCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
 text = "Unlock Tier 2 Early"
+
+[node name="AmbientCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+text = "Conservatory Ambience"
 
 [node name="NavPill" type="PanelContainer" parent="."]
 layout_mode = 1

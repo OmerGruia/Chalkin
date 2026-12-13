@@ -30,18 +30,7 @@ func setup(
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	custom_minimum_size = Vector2(300, 400)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = tokens["surface"]
-	style.border_color = tokens["border"]
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 14
-	style.corner_radius_top_right = 14
-	style.corner_radius_bottom_left = 14
-	style.corner_radius_bottom_right = 14
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 18)
@@ -117,12 +106,14 @@ func setup(
 		_unlock_btn.text = "Unlock Early"
 		_unlock_btn.custom_minimum_size = Vector2(104, 30)
 		_unlock_btn.pressed.connect(_on_unlock_early_pressed)
+		UITheme.apply_pill_button(_unlock_btn, tokens, false, 14)
 		lock_row.add_child(_unlock_btn)
 
 	_open_btn = Button.new()
 	_open_btn.text = "Open Canvas"
 	_open_btn.custom_minimum_size = Vector2(0, 44)
 	_open_btn.pressed.connect(_on_open_pressed)
+	UITheme.apply_pill_button(_open_btn, tokens, true, 22)
 	vbox.add_child(_open_btn)
 
 	animate_reveal(progress, animate_from_zero, reduced_motion)

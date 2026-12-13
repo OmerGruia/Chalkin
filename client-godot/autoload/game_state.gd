@@ -67,6 +67,13 @@ var muted: bool = false:
 			settings_changed.emit()
 			save_settings()
 
+var ambient_enabled: bool = true:
+	set(v):
+		if ambient_enabled != v:
+			ambient_enabled = v
+			settings_changed.emit()
+			save_settings()
+
 var ftue_completed: bool = false:
 	set(v):
 		if ftue_completed != v:
@@ -214,6 +221,7 @@ func save_settings() -> void:
 		"colorblind_symbols": colorblind_symbols,
 		"palette_on_right": palette_on_right,
 		"muted": muted,
+		"ambient_enabled": ambient_enabled,
 		"ftue_completed": ftue_completed,
 		"unlock_early": unlock_early,
 		"display_name": display_name,
@@ -243,6 +251,7 @@ func load_settings() -> void:
 	colorblind_symbols = bool(parsed.get("colorblind_symbols", false))
 	palette_on_right = bool(parsed.get("palette_on_right", true))
 	muted = bool(parsed.get("muted", false))
+	ambient_enabled = bool(parsed.get("ambient_enabled", true))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
 	display_name = str(parsed.get("display_name", "Botanist"))

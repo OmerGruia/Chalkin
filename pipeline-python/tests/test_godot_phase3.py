@@ -36,10 +36,9 @@ def test_tier2_mix_mock_canvas_bundle_valid() -> None:
 
     assert meta["difficulty_tier"] == 2
     assert meta["is_ftue"] is False
-    assert meta["width"] == 1024
-    assert meta["height"] == 1024
+    assert meta["width"] in (1024, 2048)
+    assert meta["height"] == meta["width"]
     assert 90 <= meta["region_count"] <= 179
-    assert 96 <= meta["region_count"] <= 110
 
     palette_by_idx = {p["idx"]: p for p in meta["palette"]}
     mix_entries = [p for p in meta["palette"] if p.get("is_mix") is True]
