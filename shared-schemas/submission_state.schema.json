@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chalkin.app/schemas/v1/submission_state.schema.json",
+  "title": "Chalkin Submission State",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "canvas_id",
+    "mode",
+    "updated_at_ms",
+    "region_state",
+    "history"
+  ],
+  "properties": {
+    "canvas_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["paint_by_number", "free_expression"]
+    },
+    "updated_at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "region_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[1-9][0-9]*$": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["hex", "tex", "ts"],
+          "properties": {
+            "hex": {
+              "anyOf": [
+                { "type": "null" },
+                { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+              ]
+            },
+            "tex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "ts": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["r", "hex", "tex", "t"],
+        "properties": {
+          "r": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hex": {
+            "anyOf": [
+              { "type": "null" },
+              { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+            ]
+          },
+          "tex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "t": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chalkin.app/schemas/v1/party_ws_protocol.json",
+  "title": "Chalkin Party WebSocket Protocol",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["type"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "room.configure" } },
+        "required": ["type"]
+      },
+      "then": { "$ref": "#/$defs/room.configure" }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "room.state" } },
+        "required": ["type"]
+      },
+      "then": { "$ref": "#/$defs/room.state" }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "vote.cast" } },
+        "required": ["type"]
+      },
+      "then": { "$ref": "#/$defs/vote.cast" }
+    }
+  ],
+  "$defs": {
+    "modifier_name": {
+      "type": "string",
+      "enum": [
+        "limited_4_palette",
+        "speed_60s",
+        "blind_theme",
+        "mystery_ink",
+        "no_undo"
+      ]
+    },
+    "room.configure": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "payload"],
+      "properties": {
+        "type": {
+          "const": "room.configure"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["modifiers"],
+          "properties": {
+            "modifiers": {
+              "type": "array",
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/modifier_name"
+              }
+            }
+          }
+        }
+      }
+    },
+    "room.state": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "payload"],
+      "properties": {
+        "type": {
+          "const": "room.state"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": [
+            "phase",
+            "phase_ends_at_ms",
+            "modifiers",
+            "modifier_state",
+            "active_matchup"
+          ],
+          "properties": {
+            "phase": {
+              "type": "string",
+              "minLength": 1
+            },
+            "phase_ends_at_ms": {
+              "anyOf": [
+                { "type": "null" },
+                { "type": "integer", "minimum": 0 }
+              ]
+            },
+            "modifiers": {
+              "type": "array",
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/modifier_name"
+              }
+            },
+            "modifier_state": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "active_matchup": {
+              "anyOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "required": ["matchup_id"],
+                  "properties": {
+                    "matchup_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "vote.cast": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "payload"],
+      "properties": {
+        "type": {
+          "const": "vote.cast"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["matchup_id", "choice"],
+          "properties": {
+            "matchup_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "choice": {
+              "type": "string",
+              "enum": ["left", "right"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

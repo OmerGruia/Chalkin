@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chalkin.app/schemas/v1/canvas_meta.schema.json",
+  "title": "Chalkin Canvas Metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "canvas_id",
+    "pack_id",
+    "title",
+    "difficulty_tier",
+    "is_ftue",
+    "width",
+    "height",
+    "layer_count",
+    "region_count",
+    "palette",
+    "regions"
+  ],
+  "properties": {
+    "canvas_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pack_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "difficulty_tier": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "is_ftue": {
+      "type": "boolean"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 64
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 64
+    },
+    "layer_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "region_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "palette": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["idx", "hex", "name", "is_mix"],
+        "properties": {
+          "idx": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "is_mix": {
+            "type": "boolean"
+          },
+          "recipe": {
+            "anyOf": [
+              { "type": "null" },
+              {
+                "type": "array",
+                "prefixItems": [
+                  { "type": "integer", "minimum": 1 },
+                  { "type": "integer", "minimum": 1 }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            ]
+          }
+        },
+        "if": {
+          "properties": { "is_mix": { "const": true } },
+          "required": ["is_mix"]
+        },
+        "then": {
+          "required": ["recipe"],
+          "properties": {
+            "recipe": { "type": "array" }
+          }
+        }
+      }
+    },
+    "regions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id",
+          "target_palette_idx",
+          "layer_idx",
+          "centroid_uv",
+          "inscribed_radius_px",
+          "area_px",
+          "neighbors",
+          "echo_config"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "target_palette_idx": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "layer_idx": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "centroid_uv": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "inscribed_radius_px": {
+            "type": "number",
+            "exclusiveMinimum": 0.0
+          },
+          "area_px": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "neighbors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "echo_config": {
+            "anyOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["targets", "tint_strength"],
+                "properties": {
+                  "targets": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "tint_strength": {
+                    "type": "number",
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 1.0
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
