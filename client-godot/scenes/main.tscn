@@ -40,6 +40,13 @@ theme_override_constants/separation = 20
 layout_mode = 2
 theme_override_constants/separation = 16
 
+[node name="BackToBooksButton" type="Button" parent="Margin/VBox/Header"]
+visible = false
+custom_minimum_size = Vector2(128, 48)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Books"
+
 [node name="TitleVBox" type="VBoxContainer" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -47,13 +54,13 @@ theme_override_constants/separation = 2
 
 [node name="TitleLabel" type="Label" parent="Margin/VBox/Header/TitleVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
-text = "The Glass Conservatory"
+theme_override_font_sizes/font_size = 42
+text = "Chalkin"
 
 [node name="SubtitleLabel" type="Label" parent="Margin/VBox/Header/TitleVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Living Atlas · Biome I"
+theme_override_font_sizes/font_size = 16
+text = "Morning light"
 
 [node name="StatusChip" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
@@ -61,7 +68,14 @@ theme_override_font_sizes/font_size = 14
 text = ""
 vertical_alignment = 1
 
+[node name="SettingsButton" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(132, 48)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Settings"
+
 [node name="PackSwitcher" type="HBoxContainer" parent="Margin/VBox"]
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -145,11 +159,11 @@ theme_override_constants/separation = 8
 [node name="DrawerTitle" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Studio Profile & Accessibility"
+theme_override_font_sizes/font_size = 22
+text = "Settings"
 
 [node name="CloseDrawerButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader"]
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 text = "×"
 
@@ -181,13 +195,14 @@ text = "Night Mode"
 
 [node name="ReducedMotionCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-text = "Reduced Motion"
+text = "Gentle Motion"
 
 [node name="ColorblindCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-text = "Colorblind Symbols"
+text = "Color Symbols"
 
 [node name="HandednessButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Palette Side: Right"
 
@@ -197,11 +212,11 @@ text = "All Canvases Unlocked"
 
 [node name="AmbientCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-text = "Conservatory Ambience"
+text = "Relaxing Music"
 
 [node name="HapticsCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-text = "Tactile Haptics"
+text = "Touch Vibration"
 
 [node name="NavPill" type="PanelContainer" parent="."]
 layout_mode = 1

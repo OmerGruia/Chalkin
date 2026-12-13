@@ -108,6 +108,64 @@ static func pulse_scale(ctrl: Control, peak: float = 1.08, duration: float = 0.1
 	tw.tween_property(ctrl, "scale", Vector2.ONE, maxf(0.02, duration - half)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
+static func attach_button_feedback(btn: Button, heavy: bool = false) -> void:
+	if btn == null or btn.has_meta("_feedback_wired"):
+		return
+	btn.set_meta("_feedback_wired", true)
+
+	btn.button_down.connect(func() -> void:
+		if not is_instance_valid(btn) or not btn.is_inside_tree() or btn.disabled:
+			return
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and tree.root != null:
+			var am := tree.root.get_node_or_null("AudioManager")
+			if am != null and am.has_method("play_button_tap"):
+				am.call("play_button_tap")
+			var bridge := tree.root.get_node_or_null("IOSBridge")
+			if bridge != null and bridge.has_method("trigger_haptic"):
+				bridge.call("trigger_haptic", "medium" if heavy else "light")
+		trigger_haptic(12 if heavy else 8, 0.35 if heavy else 0.25)
+		var gs := _get_game_state()
+		if gs != null and bool(gs.get("reduced_motion")):
+			return
+		if btn.has_meta("_pulse_tween"):
+			var prev: Variant = btn.get_meta("_pulse_tween")
+			if prev is Tween and (prev as Tween).is_valid():
+				(prev as Tween).kill()
+		btn.pivot_offset = btn.size * 0.5
+		var tw := btn.create_tween()
+		btn.set_meta("_pulse_tween", tw)
+		tw.tween_property(btn, "scale", Vector2(0.95, 0.95), 0.06).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+
+	var restore_scale := func(animated: bool) -> void:
+		if not is_instance_valid(btn):
+			return
+		if btn.has_meta("_pulse_tween"):
+			var prev: Variant = btn.get_meta("_pulse_tween")
+			if prev is Tween and (prev as Tween).is_valid():
+				(prev as Tween).kill()
+		var gs := _get_game_state()
+		if not animated or not btn.is_inside_tree() or (gs != null and bool(gs.get("reduced_motion"))):
+			btn.scale = Vector2.ONE
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var tw := btn.create_tween()
+		btn.set_meta("_pulse_tween", tw)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	btn.button_up.connect(func() -> void:
+		restore_scale.call(true)
+	)
+	btn.mouse_exited.connect(func() -> void:
+		if not btn.keep_pressed_outside and btn.scale != Vector2.ONE:
+			restore_scale.call(true)
+	)
+	btn.hidden.connect(func() -> void:
+		restore_scale.call(false)
+	)
+
+
 static func trigger_haptic(duration_ms: int = 12, amplitude: float = 0.35) -> void:
 	var gs := _get_game_state()
 	if gs == null or not bool(gs.get("haptics_enabled")):
@@ -220,6 +278,7 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 	btn.add_theme_color_override("font_pressed_color", fg)
 	btn.add_theme_color_override("font_focus_color", fg)
 	btn.add_theme_color_override("font_disabled_color", muted_col)
+	attach_button_feedback(btn)
 
 
 static func apply_global_theme(root: Control, tokens: Dictionary) -> void:

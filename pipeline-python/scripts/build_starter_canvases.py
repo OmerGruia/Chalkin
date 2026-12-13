@@ -181,6 +181,8 @@ def build_all() -> None:
     specs = [
         {
             "canvas_id": "ftue_sunlit_fern",
+            "pack_id": "starter_conservatory",
+            "pack_title": "The Glass Conservatory",
             "title": "Sunlit Fern Leaf",
             "difficulty_tier": 1,
             "is_ftue": True,
@@ -188,20 +190,51 @@ def build_all() -> None:
             "size": 2048,
             "raw_file": "ftue_sunlit_fern.jpg",
             "absorb_below_radius": 0.0,
+            "palette_theme": "conservatory",
+        },
+        {
+            "canvas_id": "conservatory_teacup",
+            "pack_id": "starter_conservatory",
+            "pack_title": "The Glass Conservatory",
+            "title": "Teacup & Camellia",
+            "difficulty_tier": 1,
+            "is_ftue": False,
+            "border_mode": "full_bleed",
+            "size": 2048,
+            "raw_file": "teacup_camellia.png",
+            "absorb_below_radius": 12.0,
+            "palette_theme": "conservatory_easy",
+        },
+        {
+            "canvas_id": "conservatory_robin",
+            "pack_id": "starter_conservatory",
+            "pack_title": "The Glass Conservatory",
+            "title": "Garden Robin",
+            "difficulty_tier": 1,
+            "is_ftue": False,
+            "border_mode": "full_bleed",
+            "size": 2048,
+            "raw_file": "garden_robin.jpg",
+            "absorb_below_radius": 12.0,
+            "palette_theme": "conservatory_easy",
         },
         {
             "canvas_id": "demo_conservatory_60",
-            "title": "Terracotta Potting Bench",
+            "pack_id": "starter_conservatory",
+            "pack_title": "The Glass Conservatory",
+            "title": "Potting Bench",
             "difficulty_tier": 1,
             "is_ftue": False,
             "border_mode": "full_bleed",
             "size": 2048,
             "raw_file": "tier1_potting_bench.jpg",
             "absorb_below_radius": 16.4,
+            "palette_theme": "conservatory",
         },
         {
             "canvas_id": "demo_conservatory_tier2_mix",
             "pack_id": "starter_conservatory",
+            "pack_title": "The Glass Conservatory",
             "title": "Sunlit Fern Arch",
             "difficulty_tier": 2,
             "is_ftue": False,
@@ -210,6 +243,19 @@ def build_all() -> None:
             "raw_file": "tier2_fern_arch.jpg",
             "absorb_below_radius": 0.0,
             "palette_theme": "conservatory",
+        },
+        {
+            "canvas_id": "brass_crescent_moon",
+            "pack_id": "paid_brass_observatory",
+            "pack_title": "The Brass Observatory",
+            "title": "Crescent Moon & Star",
+            "difficulty_tier": 1,
+            "is_ftue": False,
+            "border_mode": "full_bleed",
+            "size": 2048,
+            "raw_file": "crescent_moon_star.jpg",
+            "absorb_below_radius": 12.0,
+            "palette_theme": "brass_easy",
         },
         {
             "canvas_id": "brass_pocket_astrolabe",
@@ -225,10 +271,23 @@ def build_all() -> None:
             "palette_theme": "brass_observatory",
         },
         {
+            "canvas_id": "lantern_lotus",
+            "pack_id": "paid_lantern_archipelago",
+            "pack_title": "The Lantern Archipelago",
+            "title": "Lantern & Lotus",
+            "difficulty_tier": 1,
+            "is_ftue": False,
+            "border_mode": "full_bleed",
+            "size": 2048,
+            "raw_file": "lantern_lotus.jpg",
+            "absorb_below_radius": 12.0,
+            "palette_theme": "lantern_easy",
+        },
+        {
             "canvas_id": "lantern_paper_harbor",
             "pack_id": "paid_lantern_archipelago",
             "pack_title": "The Lantern Archipelago",
-            "title": "Harbor of Paper Boats",
+            "title": "Paper Boat Harbor",
             "difficulty_tier": 2,
             "is_ftue": False,
             "border_mode": "full_bleed",
@@ -248,19 +307,40 @@ def build_all() -> None:
         theme = spec.get("palette_theme", "conservatory")
         if spec["is_ftue"]:
             palette = _assign_ftue_semantic_palette(seg.regions, seg.width * seg.height)
+        elif theme == "conservatory_easy":
+            palette = _assign_themed_semantic_palette(
+                regions=seg.regions,
+                swatches=CURATED_STANDARD_PALETTE[:7],
+                bands=([1, 2, 3], [5, 6, 7, 2], [4, 2, 3, 5]),
+                mix_recipes=None,
+            )
+        elif theme == "brass_easy":
+            palette = _assign_themed_semantic_palette(
+                regions=seg.regions,
+                swatches=CURATED_BRASS_OBSERVATORY_PALETTE[:7],
+                bands=([1, 2, 7], [4, 5, 3, 6], [1, 2, 3, 4]),
+                mix_recipes=None,
+            )
+        elif theme == "lantern_easy":
+            palette = _assign_themed_semantic_palette(
+                regions=seg.regions,
+                swatches=CURATED_LANTERN_ARCHIPELAGO_PALETTE[:7],
+                bands=([7, 1, 5], [3, 4, 5, 6], [1, 2, 6, 3]),
+                mix_recipes=None,
+            )
         elif theme == "brass_observatory":
             palette = _assign_themed_semantic_palette(
                 regions=seg.regions,
                 swatches=CURATED_BRASS_OBSERVATORY_PALETTE,
                 bands=([1, 2, 7, 10, 12], [4, 5, 6, 3, 9, 11], [1, 2, 8, 11, 4, 3]),
-                mix_recipes={6: [4, 2], 10: [9, 2]},
+                mix_recipes=None,
             )
         elif theme == "lantern_archipelago":
             palette = _assign_themed_semantic_palette(
                 regions=seg.regions,
                 swatches=CURATED_LANTERN_ARCHIPELAGO_PALETTE,
                 bands=([7, 1, 5, 12, 3], [3, 4, 8, 9, 10, 11], [1, 2, 6, 5, 3, 12]),
-                mix_recipes={6: [1, 5], 9: [3, 8]},
+                mix_recipes=None,
             )
         else:
             palette = _assign_conservatory_semantic_palette(
@@ -291,26 +371,25 @@ def build_all() -> None:
             shutil.rmtree(out_dir)
         write_canvas_bundle(canvas_dir=out_dir, seg=seg, meta=meta, seeds=seeds)
 
-        if pack_id != "starter_conservatory":
-            manifest = pack_manifests.setdefault(
-                pack_id,
-                {
-                    "pack_id": pack_id,
-                    "title": spec.get("pack_title", pack_id),
-                    "version": 1,
-                    "canvases": [],
-                },
-            )
-            manifest["canvases"].append(
-                {
-                    "canvas_id": spec["canvas_id"],
-                    "title": spec["title"],
-                    "difficulty_tier": spec["difficulty_tier"],
-                    "is_ftue": spec["is_ftue"],
-                    "order_index": len(manifest["canvases"]),
-                    "thumb_path": "thumb.webp",
-                }
-            )
+        manifest = pack_manifests.setdefault(
+            pack_id,
+            {
+                "pack_id": pack_id,
+                "title": spec.get("pack_title", pack_id),
+                "version": 1,
+                "canvases": [],
+            },
+        )
+        manifest["canvases"].append(
+            {
+                "canvas_id": spec["canvas_id"],
+                "title": spec["title"],
+                "difficulty_tier": spec["difficulty_tier"],
+                "is_ftue": spec["is_ftue"],
+                "order_index": len(manifest["canvases"]),
+                "thumb_path": "thumb.webp",
+            }
+        )
 
         print(
             f"Built {spec['canvas_id']}: {len(seg.regions)} regions, "

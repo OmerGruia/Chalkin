@@ -49,7 +49,7 @@ var _pending_feedback: String = ""
 var _id_map_tex: ImageTexture
 var _lineart_tex: ImageTexture
 var _lut_meta_tex: ImageTexture
-var _paper_grain_tex: ImageTexture
+var _paper_grain_tex: Texture2D
 var _canvas_size: Vector2 = Vector2(512, 512)
 var _fill_shader: Shader
 

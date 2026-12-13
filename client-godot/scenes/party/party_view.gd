@@ -71,7 +71,7 @@ var _warning_label: Label = null
 var _warning_tween: Tween = null
 
 var _fill_shader: Shader
-var _paper_grain_tex: ImageTexture
+var _paper_grain_tex: Texture2D
 var _loaded_canvas_id: String = ""
 var _id_map_tex: ImageTexture
 var _lineart_tex: ImageTexture

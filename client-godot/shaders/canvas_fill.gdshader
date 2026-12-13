@@ -27,17 +27,20 @@ void vertex() {
 }
 
 vec3 shade_ink(vec3 rgb, int tex_id, vec2 uv) {
-	float grain_fine = texture(paper_grain_tex, uv * 3.1).r;
-	float grain_coarse = texture(paper_grain_tex, uv * 7.3).g;
+	vec3 cotton = texture(paper_grain_tex, uv * 4.0).rgb;
+	vec3 cotton_detail = texture(paper_grain_tex, uv * 8.5).rgb;
+	float grain_fine = mix(cotton.r, cotton_detail.b, 0.35);
+	float grain_coarse = cotton.g;
+	float micro_fiber = cotton_detail.b;
 
 	if (tex_id == 0) {
 		// 0: Smooth Watercolor — clean velvety wash with subtle organic edge settling
-		float mod_wc = mix(0.94, 1.04, grain_coarse * 0.65 + grain_fine * 0.35);
+		float mod_wc = mix(0.94, 1.04, grain_coarse * 0.62 + grain_fine * 0.28 + micro_fiber * 0.10);
 		return clamp(rgb * mod_wc, vec3(0.0), vec3(1.0));
 	} else if (tex_id == 1) {
-		// 1: Cold-Press Paper — pronounced tactile cotton-rag tooth + dry-brush sparkle
-		float tooth = mix(0.76, 1.12, grain_fine);
-		float fiber_lift = smoothstep(0.55, 0.95, 1.0 - grain_fine) * 0.16;
+		// 1: Cold-Press Paper — pronounced tactile cotton-rag tooth + dry-brush micro-fiber lift
+		float tooth = mix(0.78, 1.11, grain_fine * 0.70 + grain_coarse * 0.30);
+		float fiber_lift = smoothstep(0.54, 0.94, 1.0 - micro_fiber) * 0.16;
 		vec3 lifted = mix(rgb, paper_base_rgb, fiber_lift);
 		return clamp(lifted * tooth, vec3(0.0), vec3(1.0));
 	} else if (tex_id == 2) {
@@ -70,12 +73,9 @@ void fragment() {
 	vec4 raw_ink = texture(lineart_tex, UV);
 	float ink_fw = clamp(fwidth(raw_ink.a) * 0.65, 0.03, 0.22);
 	vec4 ink = vec4(raw_ink.rgb, smoothstep(0.48 - ink_fw, 0.48 + ink_fw, raw_ink.a));
-	float paper_grain = mix(
-		texture(paper_grain_tex, UV * 3.1).r,
-		texture(paper_grain_tex, UV * 7.3).g,
-		0.45
-	);
-	float paper_grain_mod = mix(0.965, 1.02, paper_grain);
+	vec3 paper_sample = texture(paper_grain_tex, UV * 4.0).rgb;
+	float paper_grain = paper_sample.r * 0.50 + paper_sample.g * 0.32 + paper_sample.b * 0.18;
+	float paper_grain_mod = mix(0.955, 1.025, paper_grain);
 
 	if (id == 0) {
 		if (is_base_layer) {

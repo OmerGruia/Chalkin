@@ -4,11 +4,19 @@
   "version": 1,
   "canvases": [
     {
-      "canvas_id": "lantern_paper_harbor",
-      "title": "Harbor of Paper Boats",
-      "difficulty_tier": 2,
+      "canvas_id": "lantern_lotus",
+      "title": "Lantern & Lotus",
+      "difficulty_tier": 1,
       "is_ftue": false,
       "order_index": 0,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_paper_harbor",
+      "title": "Paper Boat Harbor",
+      "difficulty_tier": 2,
+      "is_ftue": false,
+      "order_index": 1,
       "thumb_path": "thumb.webp"
     }
   ]

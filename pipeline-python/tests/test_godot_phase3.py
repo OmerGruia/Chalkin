@@ -138,6 +138,7 @@ def test_gd_scripts_ios_invariants_and_phase3_contracts() -> None:
     assert "demo_conservatory_tier2_mix" in asset_cache_gd
 
     main_tscn = (CLIENT_GODOT / "scenes" / "main.tscn").read_text(encoding="utf-8")
-    assert "The Glass Conservatory" in main_tscn
+    assert "Chalkin" in main_tscn
+    assert "The Glass Conservatory" in main_gd
     assert "NavPill" in main_tscn
     assert "ProfileDrawer" in main_tscn

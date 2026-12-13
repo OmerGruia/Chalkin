@@ -15,7 +15,7 @@ from .segmenter import CanvasSegmentationResult
 DEFAULT_SCHEMAS_DIR = Path(__file__).resolve().parents[2] / "shared-schemas"
 
 TIER_REGION_BOUNDS: dict[int, tuple[int, int]] = {
-    1: (40, 89),
+    1: (20, 89),
     2: (90, 179),
     3: (180, 299),
     4: (300, 500),

@@ -86,7 +86,7 @@ var _lut_color_img: Image
 var _lut_color_tex: ImageTexture
 var _lut_meta_img: Image
 var _lut_meta_tex: ImageTexture
-var _paper_grain_tex: ImageTexture
+var _paper_grain_tex: Texture2D
 var _shader_mat: ShaderMaterial
 
 var _bloom_origins: Array[Vector3] = []
@@ -415,7 +415,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_load_saved_state()
 	_mixing_dish.configure(_palette, GameState.unlocked_mixes_by_canvas.get(_canvas_id, []))
 	_mixing_dish.visible = false
-	_mix_btn.visible = _has_mix_swatches and _mode == "paint_by_number"
+	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 	_rebuild_palette_buttons()
 	_sync_selected_palette_shader()
@@ -781,24 +781,26 @@ func _handle_canvas_completed() -> void:
 	var badge := "+1 Palette Stamp" if got_stamp else "Masterpiece Complete"
 	_completion_title_label.text = "Artwork Restored!"
 	_completion_subtitle_label.text = "%s  •  %s" % [canvas_title, badge]
-	_next_canvas_btn.visible = not _find_next_canvas_dir().is_empty()
+	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
 	_celebration_banner.visible = true
 
 
-func _find_next_canvas_dir() -> String:
-	var canvases := AssetCache.list_atlas_canvases()
+func _find_next_canvas_entry() -> Dictionary:
+	var pack_id := str(_meta.get("pack_id", "starter_conservatory"))
+	var canvases := AssetCache.list_atlas_canvases(pack_id)
 	if canvases.size() <= 1:
-		return ""
+		return {}
 	for i in range(canvases.size()):
 		if str(canvases[i].get("id", "")) == _canvas_id:
 			var next_item: Dictionary = canvases[(i + 1) % canvases.size()]
 			if str(next_item.get("id", "")) != _canvas_id:
-				return str(next_item.get("dir", ""))
-	return ""
+				return next_item
+	return {}
 
 
 func _on_next_canvas_pressed() -> void:
-	var next_dir := _find_next_canvas_dir()
+	var next_entry := _find_next_canvas_entry()
+	var next_dir := str(next_entry.get("dir", ""))
 	if next_dir.is_empty():
 		_on_back_pressed()
 		return
@@ -806,7 +808,7 @@ func _on_next_canvas_pressed() -> void:
 	_save_colored_thumbnail()
 	GameState.active_daily_mode = false
 	GameState.selected_canvas_dir = next_dir
-	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn")
+	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", str(next_entry.get("title", "")))
 
 
 func _start_bloom(rid: int, tap_uv: Vector2, col: Color, tex_id: int) -> void:
@@ -998,7 +1000,7 @@ func _on_mode_pressed() -> void:
 	_undo_stack.clear()
 	_redo_stack.clear()
 	_load_saved_state_for_mode(_mode)
-	_mix_btn.visible = _has_mix_swatches and _mode == "paint_by_number"
+	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	if _mixing_dish != null and not _mix_btn.visible:
 		_mixing_dish.visible = false
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
@@ -1068,7 +1070,7 @@ func _on_hint_pressed() -> void:
 
 	if best_region.is_empty():
 		# Only locked Tier 2 mix regions remain: open MixingDish popover and hint first locked mix recipe
-		if _mixing_dish != null and _has_mix_swatches:
+		if GameState.mixing_enabled and _mixing_dish != null and _has_mix_swatches:
 			for p in _palette:
 				var idx := int(p["idx"])
 				if _is_palette_locked(idx):
@@ -1181,9 +1183,10 @@ func _on_submit_daily_pressed() -> void:
 
 
 func _check_swatch_completion(palette_idx: int) -> void:
-	for r in _regions_list:
-		if int(r["target_palette_idx"]) == palette_idx and not _is_region_filled(int(r["id"])):
-			return
+	if _completed_this_session:
+		return
+	if not _is_swatch_complete(palette_idx):
+		return
 	AudioManager.play_swatch_complete()
 	IOSBridge.trigger_haptic("success")
 	UITheme.trigger_haptic(16, 0.5)
@@ -1191,7 +1194,13 @@ func _check_swatch_completion(palette_idx: int) -> void:
 		if int(entry["idx"]) == palette_idx:
 			UITheme.pulse_scale(entry["btn"] as Control, 1.16, 0.22)
 			break
-	# Auto-advance to next incomplete unlocked swatch
+	# Auto-advance to next incomplete unlocked swatch after a brief pause so the checkmark is seen
+	var completed_idx := palette_idx
+	await get_tree().create_timer(0.35).timeout
+	if not is_inside_tree() or _mode != "paint_by_number" or _timelapse_active or _completed_this_session:
+		return
+	if _active_palette_idx != completed_idx or not _is_swatch_complete(completed_idx):
+		return
 	for p in _palette:
 		var idx := int(p["idx"])
 		if _is_palette_locked(idx):
@@ -1201,6 +1210,10 @@ func _check_swatch_completion(palette_idx: int) -> void:
 				_active_palette_idx = idx
 				_update_palette_buttons_in_place()
 				_sync_selected_palette_shader()
+				for entry in _palette_buttons:
+					if int(entry["idx"]) == idx:
+						UITheme.pulse_scale(entry["btn"] as Control, 1.10, 0.18)
+						break
 				return
 
 
@@ -1264,7 +1277,7 @@ func _get_palette_entry(palette_idx: int) -> Dictionary:
 
 
 func _is_palette_locked(palette_idx: int) -> bool:
-	if _mode == "free_expression":
+	if _mode == "free_expression" or not GameState.mixing_enabled:
 		return false
 	var p := _get_palette_entry(palette_idx)
 	if p.is_empty():
@@ -1376,7 +1389,7 @@ func _rebuild_palette_buttons() -> void:
 	else:
 		_palette_list.columns = 1 if effective_pal.size() <= 6 else 2
 
-	var well_px := 44 if _is_compact_layout else 48
+	var well_px := 44 if _is_compact_layout else 54
 	for p in effective_pal:
 		var idx := int(p["idx"])
 		var hex := str(p["hex"])
@@ -1396,7 +1409,7 @@ func _rebuild_palette_buttons() -> void:
 
 		var caption := Label.new()
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.add_theme_font_size_override("font_size", 10)
+		caption.add_theme_font_size_override("font_size", 12)
 		caption.visible = (_mode == "paint_by_number")
 
 		slot.add_child(btn)
@@ -1458,7 +1471,7 @@ func _update_palette_buttons_in_place() -> void:
 		var style := StyleBoxFlat.new()
 		var base_col := Color(hex)
 		style.bg_color = base_col.darkened(0.42) if locked else base_col
-		style.set_corner_radius_all(24)
+		style.set_corner_radius_all(27)
 		style.set_border_width_all(3 if is_selected else (2 if locked else 1))
 		if is_selected:
 			style.border_color = Color.WHITE
@@ -1673,7 +1686,7 @@ func _refresh_hud_labels() -> void:
 	_mode_btn.text = "Mode: Paint-by-Number" if _mode == "paint_by_number" else "Mode: Free Expression"
 	_ink_btn.text = INK_NAMES[_active_ink_tex]
 	_hint_btn.visible = (_mode == "paint_by_number")
-	_mix_btn.visible = _has_mix_swatches and _mode == "paint_by_number"
+	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	_night_btn.text = "Night Mode: On" if GameState.night_mode else "Night Mode: Off"
 	_symbols_btn.text = "Colorblind Symbols: On" if GameState.colorblind_symbols else "Colorblind Symbols: Off"
 	_mute_btn.text = "Mute Audio: On" if GameState.muted else "Mute Audio: Off"

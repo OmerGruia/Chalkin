@@ -107,6 +107,7 @@ var completed_reward_claimed: Dictionary = {}
 var unlocked_mixes_by_canvas: Dictionary = {}
 var newly_completed_canvas_id: String = ""
 var selected_canvas_dir: String = "res://assets/mock_canvases/ftue_sunlit_fern"
+var last_home_pack_id: String = ""
 var atlas_entered_this_session: bool = false
 var last_canvas_dir: String = ""
 var last_canvas_title: String = ""
@@ -120,8 +121,13 @@ var active_daily_canvas_id: String = ""
 var owned_packs: Array[String] = ["starter_conservatory"]
 var active_swatch_tray: String = "conservatory"
 var gilded_explorer: bool = false
+var daily_enabled: bool = false
+var party_enabled: bool = false
+var packs_store_enabled: bool = false
+var mixing_enabled: bool = false
+var all_worlds_unlocked_for_preview: bool = true
 var _is_loading_settings: bool = false
-var _paper_grain_texture: ImageTexture = null
+var _paper_grain_texture: Texture2D = null
 
 
 func _ready() -> void:
@@ -137,32 +143,28 @@ func get_paper_base_rgb() -> Vector3:
 	return get_tokens()["paper_rgb"]
 
 
-func get_paper_grain_texture() -> ImageTexture:
+func get_paper_grain_texture() -> Texture2D:
 	if _paper_grain_texture != null:
 		return _paper_grain_texture
-	const SIZE := 256
-	var fine_noise := FastNoiseLite.new()
-	fine_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	fine_noise.frequency = 0.045
-	fine_noise.fractal_octaves = 3
-	fine_noise.seed = 4201
-	var fine_img: Image = fine_noise.get_seamless_image(SIZE, SIZE)
-
-	var coarse_noise := FastNoiseLite.new()
-	coarse_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	coarse_noise.frequency = 0.022
-	coarse_noise.fractal_octaves = 2
-	coarse_noise.seed = 9187
-	var coarse_img: Image = coarse_noise.get_seamless_image(SIZE, SIZE)
-
-	var out_img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	for y in range(SIZE):
-		for x in range(SIZE):
-			var r_val := fine_img.get_pixel(x, y).r
-			var g_val := coarse_img.get_pixel(x, y).r
-			out_img.set_pixel(x, y, Color(r_val, g_val, r_val, 1.0))
-	out_img.generate_mipmaps()
-	_paper_grain_texture = ImageTexture.create_from_image(out_img)
+	const PAPER_PATH := "res://assets/textures/cold_press_paper.png"
+	if ResourceLoader.exists(PAPER_PATH):
+		var loaded := ResourceLoader.load(PAPER_PATH) as Texture2D
+		if loaded != null:
+			_paper_grain_texture = loaded
+			return _paper_grain_texture
+	if FileAccess.file_exists(PAPER_PATH):
+		var bytes := FileAccess.get_file_as_bytes(PAPER_PATH)
+		if not bytes.is_empty():
+			var img := Image.new()
+			if img.load_png_from_buffer(bytes) == OK and not img.is_empty():
+				img.generate_mipmaps()
+				_paper_grain_texture = ImageTexture.create_from_image(img)
+				return _paper_grain_texture
+	# Minimal neutral cotton fallback if asset is missing in an isolated test harness
+	var fallback := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	fallback.fill(Color(0.5, 0.5, 0.5, 1.0))
+	fallback.generate_mipmaps()
+	_paper_grain_texture = ImageTexture.create_from_image(fallback)
 	return _paper_grain_texture
 
 

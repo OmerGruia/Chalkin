@@ -1,0 +1,47 @@
+{
+  "pack_id": "starter_conservatory",
+  "title": "The Glass Conservatory",
+  "version": 1,
+  "canvases": [
+    {
+      "canvas_id": "ftue_sunlit_fern",
+      "title": "Sunlit Fern Leaf",
+      "difficulty_tier": 1,
+      "is_ftue": true,
+      "order_index": 0,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "conservatory_teacup",
+      "title": "Teacup & Camellia",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 1,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "conservatory_robin",
+      "title": "Garden Robin",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 2,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "demo_conservatory_60",
+      "title": "Potting Bench",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 3,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "demo_conservatory_tier2_mix",
+      "title": "Sunlit Fern Arch",
+      "difficulty_tier": 2,
+      "is_ftue": false,
+      "order_index": 4,
+      "thumb_path": "thumb.webp"
+    }
+  ]
+}

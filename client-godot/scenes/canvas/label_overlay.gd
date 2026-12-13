@@ -62,7 +62,7 @@ func _draw() -> void:
 		var palette_idx: int = int(r.get("target_palette_idx", 1))
 		var text := str(palette_idx)
 
-		var font_size := clampi(int(round(inscribed_r * current_zoom * 0.85)), 8, 16)
+		var font_size := clampi(int(round(inscribed_r * current_zoom * 0.95)), 11, 20)
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		var text_pos := Vector2(-text_size.x * 0.5, text_size.y * 0.32)
 

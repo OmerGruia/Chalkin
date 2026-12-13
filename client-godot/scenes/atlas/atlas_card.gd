@@ -20,7 +20,7 @@ var _base_rotation_deg: float = 0.0
 func setup(
 	item: Dictionary,
 	tex: Texture2D,
-	paper_grain_tex: ImageTexture,
+	paper_grain_tex: Texture2D,
 	reveal_shader: Shader,
 	progress: float,
 	tier2_unlocked: bool,
@@ -70,8 +70,8 @@ func setup(
 	var tier := int(item.get("tier", 1))
 	_badge_label = Label.new()
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_badge_label.text = str(item.get("badge", "Tier %d" % tier))
-	_badge_label.add_theme_font_size_override("font_size", 12)
+	_badge_label.text = str(item.get("badge", "Easy"))
+	_badge_label.add_theme_font_size_override("font_size", 13)
 	_badge_label.add_theme_color_override("font_color", tokens["accent"])
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(_badge_label)
@@ -81,8 +81,13 @@ func setup(
 		_progress_label = Label.new()
 		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
-		_progress_label.text = ("%d%%" % pct) if pct > 0 else "Unpainted"
-		_progress_label.add_theme_font_size_override("font_size", 12)
+		if pct > 0:
+			_progress_label.text = "%d%% done" % pct
+		elif progress > 0.001:
+			_progress_label.text = "In progress"
+		else:
+			_progress_label.text = ""
+		_progress_label.add_theme_font_size_override("font_size", 13)
 		_progress_label.add_theme_color_override("font_color", tokens["text_muted"])
 		top_row.add_child(_progress_label)
 
@@ -134,18 +139,18 @@ func setup(
 	_title_label = Label.new()
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
-	UITheme.apply_serif_title(_title_label, 22)
+	UITheme.apply_serif_title(_title_label, 24)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(_title_label)
 
 	var sub := Label.new()
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub.text = str(item.get("subtitle", ""))
-	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", tokens["text_muted"])
 	vbox.add_child(sub)
 
-	if tier >= 2 and not tier2_unlocked:
+	if tier >= 2 and not tier2_unlocked and not GameState.all_worlds_unlocked_for_preview:
 		var lock_row := HBoxContainer.new()
 		lock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lock_row.add_theme_constant_override("separation", 8)

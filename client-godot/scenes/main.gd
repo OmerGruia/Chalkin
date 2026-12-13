@@ -1,29 +1,111 @@
 extends Control
 
+const WORLD_ORDER := [
+	"starter_conservatory",
+	"paid_brass_observatory",
+	"paid_lantern_archipelago",
+]
+
 const PACK_META := {
 	"starter_conservatory": {
-		"title": "I. The Glass Conservatory",
+		"title": "The Glass Conservatory",
 		"accent": Color("#5B8A78"),
+		"thumb_id": "ftue_sunlit_fern",
+		"subtitle": "5 Pictures · Easy to Detailed",
 	},
 	"paid_brass_observatory": {
-		"title": "II. The Brass Observatory",
+		"title": "The Brass Observatory",
 		"accent": Color("#B88B44"),
+		"thumb_id": "brass_crescent_moon",
+		"subtitle": "2 Pictures",
 	},
 	"paid_lantern_archipelago": {
-		"title": "III. The Lantern Archipelago",
+		"title": "The Lantern Archipelago",
 		"accent": Color("#C97252"),
+		"thumb_id": "lantern_lotus",
+		"subtitle": "2 Pictures",
 	},
 }
 
+
+class BotanicalSwayOverlay extends Control:
+	var _time: float = 0.0
+	var _redraw_accum: float = 0.0
+	var is_night: bool = false
+	var reduced_motion: bool = false:
+		set(v):
+			reduced_motion = v
+			set_process(not reduced_motion)
+			queue_redraw()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		set_process(not reduced_motion)
+
+	func _process(delta: float) -> void:
+		if reduced_motion:
+			set_process(false)
+			return
+		_time += delta
+		_redraw_accum += delta
+		if _redraw_accum >= 0.042:
+			_redraw_accum = 0.0
+			queue_redraw()
+
+	func _draw() -> void:
+		var sway_a := 0.0 if reduced_motion else sin(_time * 0.55) * 0.055
+		var sway_b := 0.0 if reduced_motion else sin(_time * 0.55 + 1.4) * 0.048
+		var leaf_col := Color(0.45, 0.56, 0.44, 0.14) if not is_night else Color(0.48, 0.58, 0.46, 0.10)
+		var stem_col := Color(0.38, 0.48, 0.36, 0.18) if not is_night else Color(0.42, 0.52, 0.40, 0.12)
+
+		# Top-left botanical fronds
+		_draw_frond(Vector2(-10.0, 24.0), 0.58 + sway_a, 145.0, leaf_col, stem_col)
+		_draw_frond(Vector2(28.0, -8.0), 1.05 + sway_b, 120.0, leaf_col, stem_col)
+
+		# Bottom-right botanical fronds
+		var sz := size
+		_draw_frond(Vector2(sz.x + 10.0, sz.y - 24.0), -2.56 + sway_a, 155.0, leaf_col, stem_col)
+		_draw_frond(Vector2(sz.x - 32.0, sz.y + 8.0), -2.08 + sway_b, 125.0, leaf_col, stem_col)
+
+	func _draw_frond(origin: Vector2, angle: float, length: float, leaf_col: Color, stem_col: Color) -> void:
+		var dir := Vector2.from_angle(angle)
+		var perp := Vector2(-dir.y, dir.x)
+		var tip := origin + dir * length
+		draw_line(origin, tip, stem_col, 2.0, true)
+
+		var pairs := 5
+		for i in range(1, pairs + 1):
+			var t := float(i) / float(pairs + 1)
+			var base := origin.lerp(tip, t)
+			var leaf_len := length * 0.24 * (1.0 - t * 0.35)
+			for side: float in [-1.0, 1.0]:
+				var leaf_dir := (dir * 0.65 + perp * side * 0.75).normalized()
+				var leaf_tip := base + leaf_dir * leaf_len
+				var mid := base + leaf_dir * (leaf_len * 0.52)
+				var width_vec := Vector2(-leaf_dir.y, leaf_dir.x) * (leaf_len * 0.28)
+				var pts := PackedVector2Array([
+					base,
+					mid + width_vec,
+					leaf_tip,
+					mid - width_vec,
+				])
+				draw_colored_polygon(pts, leaf_col)
+
+
 @onready var _bg_rect: ColorRect = $Background
 @onready var _margin: MarginContainer = $Margin
+@onready var _back_to_books_btn: Button = $Margin/VBox/Header/BackToBooksButton
 @onready var _title_vbox: VBoxContainer = $Margin/VBox/Header/TitleVBox
 @onready var _title_label: Label = $Margin/VBox/Header/TitleVBox/TitleLabel
 @onready var _subtitle_label: Label = $Margin/VBox/Header/TitleVBox/SubtitleLabel
 @onready var _status_chip: Label = $Margin/VBox/Header/StatusChip
+@onready var _settings_btn: Button = $Margin/VBox/Header/SettingsButton
+@onready var _pack_switcher: HBoxContainer = $Margin/VBox/PackSwitcher
 @onready var _conservatory_btn: Button = $Margin/VBox/PackSwitcher/ConservatoryButton
 @onready var _observatory_btn: Button = $Margin/VBox/PackSwitcher/ObservatoryButton
 @onready var _archipelago_btn: Button = $Margin/VBox/PackSwitcher/ArchipelagoButton
+@onready var _cards_scroll: ScrollContainer = $Margin/VBox/CardsScroll
 @onready var _cards_grid: GridContainer = $Margin/VBox/CardsScroll/CardsMargin/CardsGrid
 
 @onready var _nav_pill: PanelContainer = $NavPill
@@ -37,6 +119,7 @@ const PACK_META := {
 @onready var _profile_drawer: PanelContainer = $ProfileDrawer
 @onready var _drawer_title: Label = $ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader/DrawerTitle
 @onready var _close_drawer_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader/CloseDrawerButton
+@onready var _display_name_row: HBoxContainer = $ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow
 @onready var _display_name_edit: LineEdit = $ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow/DisplayNameEdit
 @onready var _stamps_label: Label = $ProfileDrawer/DrawerMargin/DrawerVBox/StampsLabel
 @onready var _apple_signin_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/AppleSignInButton
@@ -48,45 +131,31 @@ const PACK_META := {
 @onready var _ambient_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/AmbientCheck
 @onready var _haptics_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/HapticsCheck
 
-var _paper_grain_tex: ImageTexture
+var _paper_grain_tex: Texture2D
 var _reveal_shader: Shader
 var _atmosphere_mat: ShaderMaterial
 var _dust_motes: CPUParticles2D
-var _crest_label: Label
-var _threshold_overlay: Control
-var _threshold_eyebrow: Label
-var _threshold_wordmark: Label
-var _threshold_whisper: Label
-var _threshold_continue_btn: Button
-var _threshold_browse_btn: Button
-var _threshold_prompt_label: Label
-var _threshold_breath_tween: Tween
-var _entering_atlas: bool = false
+var _botanical_overlay: BotanicalSwayOverlay
 var _syncing_drawer: bool = false
 var _active_pack_id: String = "starter_conservatory"
+var _view_mode: String = "worlds"
+var _transitioning_view: bool = false
 
 
 func _ready() -> void:
-	if not GameState.ftue_seen and not GameState.ftue_completed:
-		GameState.ftue_seen = true
-		GameState.active_daily_mode = false
-		GameState.selected_canvas_dir = "res://assets/mock_canvases/ftue_sunlit_fern"
-		_margin.visible = false
-		_nav_pill.visible = false
-		get_tree().call_deferred("change_scene_to_file", "res://scenes/canvas/canvas_view.tscn")
-		return
-
 	_paper_grain_tex = GameState.get_paper_grain_texture()
 	_reveal_shader = load("res://shaders/atlas_reveal.gdshader") as Shader
 
 	_setup_atmosphere()
-	_setup_header_crest()
-	_build_threshold_overlay()
+	_setup_botanical_overlay()
+	_pack_switcher.visible = false
 
 	GameState.theme_changed.connect(_on_theme_changed)
 	GameState.settings_changed.connect(_on_settings_changed)
 	resized.connect(_on_viewport_resized)
 
+	_back_to_books_btn.pressed.connect(_on_back_to_books_pressed)
+	_settings_btn.pressed.connect(_on_profile_pressed)
 	_atlas_btn.pressed.connect(_on_atlas_pressed)
 	_daily_btn.pressed.connect(_on_daily_pressed)
 	_party_btn.pressed.connect(_on_party_pressed)
@@ -95,9 +164,9 @@ func _ready() -> void:
 	_close_drawer_btn.pressed.connect(func(): _set_profile_drawer_open(false))
 	_drawer_scrim.gui_input.connect(_on_drawer_scrim_gui_input)
 
-	_conservatory_btn.pressed.connect(func(): _select_pack("starter_conservatory"))
-	_observatory_btn.pressed.connect(func(): _select_pack("paid_brass_observatory"))
-	_archipelago_btn.pressed.connect(func(): _select_pack("paid_lantern_archipelago"))
+	_conservatory_btn.pressed.connect(func(): _open_world_book("starter_conservatory"))
+	_observatory_btn.pressed.connect(func(): _open_world_book("paid_brass_observatory"))
+	_archipelago_btn.pressed.connect(func(): _open_world_book("paid_lantern_archipelago"))
 
 	_night_check.toggled.connect(_on_night_toggled)
 	_reduced_motion_check.toggled.connect(_on_reduced_motion_toggled)
@@ -110,14 +179,19 @@ func _ready() -> void:
 	_display_name_edit.focus_exited.connect(_on_display_name_focus_exited)
 	_apple_signin_btn.pressed.connect(_on_apple_signin_pressed)
 
+	if not GameState.last_home_pack_id.is_empty() and PACK_META.has(GameState.last_home_pack_id):
+		_active_pack_id = GameState.last_home_pack_id
+		_view_mode = "gallery"
+	else:
+		_view_mode = "worlds"
+
 	AudioManager.set_world_biome(_active_pack_id)
 
+	_sync_feature_flag_visibility()
 	_on_viewport_resized()
 	_sync_profile_drawer()
-	_build_cards()
+	_build_current_view()
 	_apply_theme()
-	_sync_threshold_visibility()
-	GameState.newly_completed_canvas_id = ""
 
 
 func _exit_tree() -> void:
@@ -132,7 +206,7 @@ func _get_time_of_day_palette(is_night: bool) -> Dictionary:
 		return {
 			"sun_rgb": Vector3(0.42, 0.31, 0.20),
 			"shadow_rgb": Vector3(0.08, 0.07, 0.06),
-			"greeting": "Lanterns lit for evening",
+			"greeting": "Evening calm",
 			"caustic_strength": 0.16,
 		}
 	var dt := Time.get_datetime_dict_from_system()
@@ -141,27 +215,27 @@ func _get_time_of_day_palette(is_night: bool) -> Dictionary:
 		return {
 			"sun_rgb": Vector3(1.0, 0.96, 0.86),
 			"shadow_rgb": Vector3(0.82, 0.78, 0.71),
-			"greeting": "Morning light in the Conservatory",
+			"greeting": "Morning light",
 			"caustic_strength": 0.22,
 		}
 	elif hour >= 12 and hour <= 16:
 		return {
 			"sun_rgb": Vector3(1.0, 0.97, 0.90),
 			"shadow_rgb": Vector3(0.84, 0.79, 0.72),
-			"greeting": "Afternoon warmth in the Studio",
+			"greeting": "Afternoon warmth",
 			"caustic_strength": 0.20,
 		}
 	elif hour >= 17 and hour <= 19:
 		return {
 			"sun_rgb": Vector3(0.99, 0.86, 0.72),
 			"shadow_rgb": Vector3(0.76, 0.67, 0.58),
-			"greeting": "Golden hour over the Atlas",
+			"greeting": "Golden hour",
 			"caustic_strength": 0.26,
 		}
 	return {
 		"sun_rgb": Vector3(0.94, 0.84, 0.70),
 		"shadow_rgb": Vector3(0.74, 0.68, 0.61),
-		"greeting": "Lanterns lit for evening",
+		"greeting": "Evening calm",
 		"caustic_strength": 0.18,
 	}
 
@@ -209,6 +283,13 @@ func _setup_atmosphere() -> void:
 	move_child(_dust_motes, _bg_rect.get_index() + 1)
 
 
+func _setup_botanical_overlay() -> void:
+	_botanical_overlay = BotanicalSwayOverlay.new()
+	_botanical_overlay.name = "BotanicalSwayOverlay"
+	add_child(_botanical_overlay)
+	move_child(_botanical_overlay, _dust_motes.get_index() + 1)
+
+
 func _make_soft_mote_texture() -> ImageTexture:
 	const SZ := 16
 	var img := Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
@@ -223,189 +304,227 @@ func _make_soft_mote_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-func _setup_header_crest() -> void:
-	_crest_label = Label.new()
-	_crest_label.name = "ChalkinCrest"
-	_crest_label.text = "Chalkin"
-	UITheme.apply_serif_title(_crest_label, 15)
-	_title_vbox.add_child(_crest_label)
-	_title_vbox.move_child(_crest_label, 0)
+func _sync_feature_flag_visibility() -> void:
+	_daily_btn.visible = GameState.daily_enabled
+	_party_btn.visible = GameState.party_enabled
+	_packs_btn.visible = GameState.packs_store_enabled
+	_nav_pill.visible = GameState.daily_enabled or GameState.party_enabled or GameState.packs_store_enabled
 
 
-func _build_threshold_overlay() -> void:
-	_threshold_overlay = Control.new()
-	_threshold_overlay.name = "ThresholdOverlay"
-	_threshold_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_threshold_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_threshold_overlay.gui_input.connect(_on_threshold_gui_input)
-	add_child(_threshold_overlay)
-	# Place above Margin & NavPill, below DrawerScrim & ProfileDrawer
-	move_child(_threshold_overlay, _nav_pill.get_index() + 1)
+func _build_current_view() -> void:
+	if _view_mode == "gallery":
+		_build_cards()
+	else:
+		_build_world_books()
+	_update_header_for_view()
+	_update_grid_columns()
 
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_threshold_overlay.add_child(center)
+
+func _update_header_for_view() -> void:
+	var tod := _get_time_of_day_palette(GameState.night_mode)
+	_subtitle_label.text = str(tod["greeting"])
+	if _view_mode == "gallery":
+		_back_to_books_btn.visible = true
+		var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
+		_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
+		UITheme.apply_serif_title(_title_label, 32)
+	else:
+		_back_to_books_btn.visible = false
+		_title_label.text = "Chalkin"
+		UITheme.apply_serif_title(_title_label, 42)
+
+
+func _build_world_books() -> void:
+	for child in _cards_grid.get_children():
+		child.queue_free()
+
+	var tokens := GameState.get_tokens()
+	for idx in range(WORLD_ORDER.size()):
+		var pack_id: String = WORLD_ORDER[idx]
+		var card := _make_world_book_card(pack_id, tokens, idx)
+		_cards_grid.add_child(card)
+
+
+func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int) -> PanelContainer:
+	var info: Dictionary = PACK_META.get(pack_id, {})
+	var book_title := str(info.get("title", pack_id))
+	var book_accent: Color = info.get("accent", tokens.get("accent", Color("#5B8A78")))
+	var thumb_id := str(info.get("thumb_id", ""))
+	var canvases := AssetCache.list_atlas_canvases(pack_id)
+	var done_count := 0
+	for item in canvases:
+		if GameState.get_canvas_completion(str(item.get("id", ""))) >= 0.999:
+			done_count += 1
+
+	var subtitle_text := str(info.get("subtitle", "%d Pictures" % canvases.size()))
+	if done_count > 0 and not canvases.is_empty():
+		subtitle_text = "%d of %d Done" % [done_count, canvases.size()]
+
+	var card := PanelContainer.new()
+	card.name = "WorldBook_%s" % pack_id
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(280, 410)
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	var card_style := UITheme.make_paper_card(tokens, 14)
+	card_style.border_color = book_accent.lerp(tokens.get("border", Color("#D9CEBE")), 0.45)
+	card_style.border_width_left = 10
+	card_style.border_width_top = 1
+	card_style.border_width_right = 1
+	card_style.border_width_bottom = 2
+	card_style.shadow_color = Color(0.20, 0.15, 0.10, 0.14)
+	card_style.shadow_size = 14
+	card_style.shadow_offset = Vector2(0, 6)
+	card.add_theme_stylebox_override("panel", card_style)
+	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
+
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
-	center.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 12)
+	margin.add_child(vbox)
 
-	_threshold_eyebrow = Label.new()
-	_threshold_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_threshold_eyebrow.text = "T H E   L I V I N G   A T L A S"
-	_threshold_eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_threshold_eyebrow.add_theme_font_size_override("font_size", 12)
-	vbox.add_child(_threshold_eyebrow)
+	# Artwork folio preview
+	var mat_frame := PanelContainer.new()
+	mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mat_frame.custom_minimum_size = Vector2(210, 220)
+	var mat_style := StyleBoxFlat.new()
+	var surface_alt: Color = tokens.get("surface_alt", Color("#EFE8DA"))
+	mat_style.bg_color = Color(surface_alt.r, surface_alt.g, surface_alt.b, 0.45)
+	mat_style.border_color = Color(book_accent.r, book_accent.g, book_accent.b, 0.42)
+	mat_style.set_border_width_all(1)
+	mat_style.set_corner_radius_all(8)
+	mat_style.content_margin_left = 10
+	mat_style.content_margin_right = 10
+	mat_style.content_margin_top = 10
+	mat_style.content_margin_bottom = 10
+	mat_frame.add_theme_stylebox_override("panel", mat_style)
+	vbox.add_child(mat_frame)
 
-	_threshold_wordmark = Label.new()
-	_threshold_wordmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_threshold_wordmark.text = "Chalkin"
-	_threshold_wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(_threshold_wordmark, 68)
-	vbox.add_child(_threshold_wordmark)
+	var thumb := TextureRect.new()
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var thumb_dir := AssetCache.get_canvas_dir(pack_id, thumb_id)
+	var tex := _load_texture(thumb_dir + "/thumb.webp")
+	if tex != null:
+		thumb.texture = tex
+	mat_frame.add_child(thumb)
 
-	_threshold_whisper = Label.new()
-	_threshold_whisper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_threshold_whisper.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(_threshold_whisper, 17)
-	vbox.add_child(_threshold_whisper)
+	var title_lbl := Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = book_title
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_serif_title(title_lbl, 26)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	vbox.add_child(title_lbl)
 
-	var spacer := Control.new()
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spacer.custom_minimum_size = Vector2(0, 18)
-	vbox.add_child(spacer)
+	var sub_lbl := Label.new()
+	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_lbl.text = subtitle_text
+	sub_lbl.add_theme_font_size_override("font_size", 16)
+	sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	vbox.add_child(sub_lbl)
 
-	var has_last := _has_valid_last_canvas()
-	if has_last:
-		var title := GameState.last_canvas_title
-		if title.is_empty():
-			title = "Your Piece"
-		_threshold_continue_btn = Button.new()
-		_threshold_continue_btn.text = "Continue · %s" % title
-		_threshold_continue_btn.custom_minimum_size = Vector2(260, 48)
-		_threshold_continue_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_threshold_continue_btn.pressed.connect(_on_threshold_continue_pressed)
-		vbox.add_child(_threshold_continue_btn)
+	var open_btn := Button.new()
+	open_btn.text = "Open Book"
+	open_btn.custom_minimum_size = Vector2(0, 48)
+	UITheme.apply_pill_button(open_btn, tokens, true, 22)
+	open_btn.pressed.connect(func(): _open_world_book(pack_id))
+	vbox.add_child(open_btn)
 
-		_threshold_browse_btn = Button.new()
-		_threshold_browse_btn.text = "Browse the Atlas"
-		_threshold_browse_btn.custom_minimum_size = Vector2(180, 36)
-		_threshold_browse_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_threshold_browse_btn.flat = true
-		_threshold_browse_btn.pressed.connect(_enter_atlas_from_threshold)
-		vbox.add_child(_threshold_browse_btn)
-	else:
-		_threshold_prompt_label = Label.new()
-		_threshold_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_threshold_prompt_label.text = "Tap anywhere to open the Atlas"
-		_threshold_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_threshold_prompt_label.add_theme_font_size_override("font_size", 14)
-		vbox.add_child(_threshold_prompt_label)
+	card.set_meta("_press_pos", Vector2(-1.0, -1.0))
+	card.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					card.set_meta("_press_pos", mb.global_position)
+					UITheme.pulse_scale(card, 0.985, 0.1)
+				else:
+					var start_pos: Vector2 = card.get_meta("_press_pos", Vector2(-1.0, -1.0))
+					card.set_meta("_press_pos", Vector2(-1.0, -1.0))
+					if start_pos.x >= 0.0 and mb.global_position.distance_to(start_pos) <= 14.0:
+						card.accept_event()
+						AudioManager.play_button_tap()
+						_open_world_book(pack_id)
+		elif event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			var global_pos := card.get_global_transform_with_canvas() * st.position
+			if st.pressed:
+				card.set_meta("_press_pos", global_pos)
+				UITheme.pulse_scale(card, 0.985, 0.1)
+			else:
+				var start_pos: Vector2 = card.get_meta("_press_pos", Vector2(-1.0, -1.0))
+				card.set_meta("_press_pos", Vector2(-1.0, -1.0))
+				if start_pos.x >= 0.0 and global_pos.distance_to(start_pos) <= 18.0:
+					card.accept_event()
+					AudioManager.play_button_tap()
+					_open_world_book(pack_id)
+	)
 
-
-func _has_valid_last_canvas() -> bool:
-	var dir_path := GameState.last_canvas_dir
-	if dir_path.is_empty():
-		return false
-	return FileAccess.file_exists(dir_path + "/meta.json")
-
-
-func _sync_threshold_visibility() -> void:
-	var show_threshold := not GameState.atlas_entered_this_session
-	_threshold_overlay.visible = show_threshold
-	_margin.visible = not show_threshold
-	_nav_pill.visible = not show_threshold
-	_update_threshold_breath()
+	return card
 
 
-func _update_threshold_breath() -> void:
-	if _threshold_breath_tween != null and _threshold_breath_tween.is_valid():
-		_threshold_breath_tween.kill()
-	if _threshold_prompt_label == null:
+func _open_world_book(pack_id: String) -> void:
+	if _transitioning_view:
 		return
-	if GameState.reduced_motion or not _threshold_overlay.visible:
-		_threshold_prompt_label.modulate.a = 0.85
-		return
-	_threshold_prompt_label.modulate.a = 0.55
-	_threshold_breath_tween = create_tween()
-	_threshold_breath_tween.set_loops()
-	_threshold_breath_tween.tween_property(_threshold_prompt_label, "modulate:a", 1.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_threshold_breath_tween.tween_property(_threshold_prompt_label, "modulate:a", 0.55, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-
-func _on_threshold_gui_input(event: InputEvent) -> void:
-	var tapped := false
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		tapped = mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed
-	elif event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		tapped = st.pressed
-	if tapped:
-		_threshold_overlay.accept_event()
-		_enter_atlas_from_threshold()
-
-
-func _on_threshold_continue_pressed() -> void:
-	if _entering_atlas:
-		return
-	if not _has_valid_last_canvas():
-		_enter_atlas_from_threshold()
-		return
-	_entering_atlas = true
-	GameState.atlas_entered_this_session = true
+	_active_pack_id = pack_id
+	GameState.last_home_pack_id = pack_id
+	_view_mode = "gallery"
+	AudioManager.set_world_biome(pack_id)
 	AudioManager.play_page_turn()
-	UITheme.trigger_haptic(10, 0.3)
-	IOSBridge.trigger_haptic("light")
-	_open_canvas(GameState.last_canvas_dir)
+	await _animate_view_switch(-1.0)
 
 
-func _enter_atlas_from_threshold() -> void:
-	if _entering_atlas:
+func _on_back_to_books_pressed() -> void:
+	if _transitioning_view:
 		return
-	_entering_atlas = true
-	GameState.atlas_entered_this_session = true
+	GameState.last_home_pack_id = ""
+	_view_mode = "worlds"
 	AudioManager.play_page_turn()
-	UITheme.trigger_haptic(10, 0.3)
-	IOSBridge.trigger_haptic("light")
+	await _animate_view_switch(1.0)
 
-	if _threshold_breath_tween != null and _threshold_breath_tween.is_valid():
-		_threshold_breath_tween.kill()
 
+func _animate_view_switch(slide_dir: float) -> void:
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
-		_threshold_overlay.visible = false
-		_margin.visible = true
-		_nav_pill.visible = true
-		_entering_atlas = false
+		_build_current_view()
+		_apply_theme()
+		_cards_scroll.scroll_vertical = 0
+		return
+	_transitioning_view = true
+	var orig_x := _cards_scroll.position.x
+	var tw_out := create_tween()
+	tw_out.set_parallel(true)
+	tw_out.tween_property(_cards_scroll, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw_out.tween_property(_cards_scroll, "position:x", orig_x + slide_dir * 22.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	await tw_out.finished
+	if not is_inside_tree():
 		return
 
-	_margin.visible = true
-	_nav_pill.visible = true
-	_margin.modulate.a = 0.0
-	_nav_pill.modulate.a = 0.0
-	var margin_target_y := _margin.position.y
-	var pill_target_y := _nav_pill.position.y
-	_margin.position.y = margin_target_y + 18.0
-	_nav_pill.position.y = pill_target_y + 18.0
+	_build_current_view()
+	_apply_theme()
+	_cards_scroll.scroll_vertical = 0
+	_cards_scroll.position.x = orig_x - slide_dir * 22.0
 
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_threshold_overlay, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_threshold_overlay, "position:y", _threshold_overlay.position.y - 24.0, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_margin, "modulate:a", 1.0, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_margin, "position:y", margin_target_y, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_nav_pill, "modulate:a", 1.0, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_nav_pill, "position:y", pill_target_y, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	await tw.finished
-
-	if is_inside_tree():
-		_threshold_overlay.visible = false
-		_threshold_overlay.position = Vector2.ZERO
-		_threshold_overlay.modulate.a = 1.0
-	_entering_atlas = false
+	var tw_in := create_tween()
+	tw_in.set_parallel(true)
+	tw_in.tween_property(_cards_scroll, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(_cards_scroll, "position:x", orig_x, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await tw_in.finished
+	if not is_inside_tree():
+		return
+	_transitioning_view = false
 
 
 func _build_cards() -> void:
@@ -416,12 +535,7 @@ func _build_cards() -> void:
 	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
 	var newly_id := GameState.newly_completed_canvas_id
 
-	var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
-	_title_label.text = str(pack_info.get("title", "I. The Glass Conservatory"))
-	var tod := _get_time_of_day_palette(GameState.night_mode)
-	_subtitle_label.text = str(tod["greeting"])
-
-	var is_owned := GameState.has_pack(_active_pack_id)
+	var is_owned := GameState.all_worlds_unlocked_for_preview or GameState.has_pack(_active_pack_id)
 	if not is_owned:
 		var empty_card := _build_pack_empty_card(tokens, false)
 		_cards_grid.add_child(empty_card)
@@ -462,24 +576,34 @@ func _build_cards() -> void:
 		)
 		card.open_requested.connect(_open_canvas)
 		card.unlock_early_toggled.connect(_on_card_unlock_early)
+	if not newly_id.is_empty():
+		GameState.newly_completed_canvas_id = ""
 
 
-func _on_viewport_resized() -> void:
-	var insets := UITheme.get_safe_insets(self)
-	UITheme.apply_safe_margin(_margin, insets, 36, 28, 36, 92)
-	var bottom_pad := float(insets.get("bottom", 0.0))
-	_nav_pill.offset_top = -72.0 - bottom_pad
-	_nav_pill.offset_bottom = -18.0 - bottom_pad
-	if _dust_motes != null:
-		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
-		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
+func _update_grid_columns() -> void:
 	var w := size.x
+	if _view_mode == "worlds":
+		_cards_grid.columns = 1 if w < 780.0 else 3
+		return
 	if w < 720.0:
 		_cards_grid.columns = 1
 	elif w < 1080.0:
 		_cards_grid.columns = 2
 	else:
 		_cards_grid.columns = 3
+
+
+func _on_viewport_resized() -> void:
+	var insets := UITheme.get_safe_insets(self)
+	var bottom_margin := 92 if _nav_pill.visible else 28
+	UITheme.apply_safe_margin(_margin, insets, 36, 28, 36, bottom_margin)
+	var bottom_pad := float(insets.get("bottom", 0.0))
+	_nav_pill.offset_top = -72.0 - bottom_pad
+	_nav_pill.offset_bottom = -18.0 - bottom_pad
+	if _dust_motes != null:
+		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
+		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
+	_update_grid_columns()
 
 
 func _load_texture(res_path: String) -> Texture2D:
@@ -511,15 +635,7 @@ func _open_canvas(canvas_dir: String) -> void:
 		if typeof(parsed) == TYPE_DICTIONARY:
 			title = str(parsed.get("title", ""))
 	GameState.set_last_canvas(canvas_dir, title)
-	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn")
-
-
-func _select_pack(pack_id: String) -> void:
-	_active_pack_id = pack_id
-	AudioManager.set_world_biome(pack_id)
-	AudioManager.play_page_turn()
-	_build_cards()
-	_apply_theme()
+	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", title)
 
 
 func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContainer:
@@ -541,27 +657,21 @@ func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContaine
 	m.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "Pack Owned" if is_owned else "Biome Locked"
+	title.text = "Book Ready" if is_owned else "Book Locked"
 	UITheme.apply_serif_title(title, 22)
 	title.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title)
 
 	var body := Label.new()
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 14)
+	body.add_theme_font_size_override("font_size", 15)
 	body.add_theme_color_override("font_color", tokens["text_muted"])
 	if is_owned:
-		body.text = "New canvases arriving soon — check back after your next update."
+		body.text = "New pictures arriving soon."
 		vbox.add_child(body)
 	else:
-		body.text = "Unlock this biome in Packs to expand your Living Atlas and pigment trays."
+		body.text = "Unlock this book to paint its pictures."
 		vbox.add_child(body)
-		var btn := Button.new()
-		btn.text = "Unlock in Packs"
-		btn.custom_minimum_size = Vector2(180, 42)
-		btn.pressed.connect(_on_packs_pressed)
-		UITheme.apply_pill_button(btn, tokens, true, 20)
-		vbox.add_child(btn)
 
 	return card
 
@@ -651,12 +761,12 @@ func _on_card_unlock_early() -> void:
 
 func _on_theme_changed(_is_night: bool) -> void:
 	_apply_theme()
-	_build_cards()
+	_build_current_view()
 
 
 func _on_settings_changed() -> void:
 	_sync_profile_drawer()
-	_build_cards()
+	_build_current_view()
 	_apply_atmosphere_uniforms()
 
 
@@ -676,9 +786,15 @@ func _on_apple_signin_pressed() -> void:
 
 func _sync_profile_drawer() -> void:
 	_syncing_drawer = true
+	var show_social := GameState.packs_store_enabled or GameState.daily_enabled or GameState.party_enabled
+	_display_name_row.visible = show_social
+	_stamps_label.visible = show_social
+	_apple_signin_btn.visible = show_social and GameState.apple_signin_enabled
+	_unlock_early_check.visible = show_social
+
+	_drawer_title.text = "Settings"
 	_display_name_edit.text = GameState.display_name
-	_stamps_label.text = "Palette Stamps: %d" % GameState.palette_stamps
-	_apple_signin_btn.visible = GameState.apple_signin_enabled
+	_stamps_label.text = "Stamps: %d" % GameState.palette_stamps
 	_apple_signin_btn.disabled = not GameState.apple_signin_enabled
 	_apple_signin_btn.text = "Sign in with Apple"
 	_night_check.button_pressed = GameState.night_mode
@@ -689,6 +805,14 @@ func _sync_profile_drawer() -> void:
 	_ambient_check.button_pressed = GameState.ambient_enabled
 	_haptics_check.button_pressed = GameState.haptics_enabled
 	_syncing_drawer = false
+
+	# Resize drawer cleanly to fit visible toggles without empty bottom gap
+	_profile_drawer.reset_size()
+	var min_h := _profile_drawer.get_combined_minimum_size().y
+	if min_h > 0.0:
+		var bottom_y := -24.0 if not _nav_pill.visible else -88.0
+		_profile_drawer.offset_bottom = bottom_y
+		_profile_drawer.offset_top = bottom_y - min_h
 
 
 func _apply_atmosphere_uniforms() -> void:
@@ -704,50 +828,10 @@ func _apply_atmosphere_uniforms() -> void:
 	if _dust_motes != null:
 		_dust_motes.emitting = not GameState.reduced_motion
 		_dust_motes.color = Color(0.95, 0.78, 0.48, 0.85) if GameState.night_mode else Color(1.0, 0.93, 0.76, 1.0)
-
-
-func _apply_bookmark_tab_style(btn: Button, tokens: Dictionary, biome_accent: Color, active: bool) -> void:
-	var surface: Color = tokens.get("surface", Color("#FAF7F2"))
-	var surface_alt: Color = tokens.get("surface_alt", Color("#EFE8DA"))
-	var border: Color = tokens.get("border", Color("#D9CEBE"))
-	var text_col: Color = tokens.get("text", Color("#241F1A"))
-	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
-
-	for st_name in ["normal", "hover", "pressed", "focus"]:
-		var style := StyleBoxFlat.new()
-		style.corner_radius_top_left = 10
-		style.corner_radius_top_right = 10
-		style.corner_radius_bottom_left = 2
-		style.corner_radius_bottom_right = 2
-		style.content_margin_left = 14
-		style.content_margin_right = 14
-		style.content_margin_top = 8
-		style.content_margin_bottom = 8
-		if active:
-			style.bg_color = surface.lerp(biome_accent, 0.14)
-			style.border_color = biome_accent
-			style.border_width_left = 1
-			style.border_width_right = 1
-			style.border_width_top = 1
-			style.border_width_bottom = 3
-			style.shadow_size = 4
-			style.shadow_color = Color(0.20, 0.16, 0.12, 0.08)
-			style.shadow_offset = Vector2(0, 2)
-		else:
-			var hover_boost := 0.06 if st_name == "hover" else 0.0
-			style.bg_color = Color(surface_alt.r, surface_alt.g, surface_alt.b, 0.65 + hover_boost)
-			style.border_color = biome_accent.lerp(border, 0.65)
-			style.border_width_left = 1
-			style.border_width_right = 1
-			style.border_width_top = 1
-			style.border_width_bottom = 1
-		btn.add_theme_stylebox_override(st_name, style)
-
-	var fg := text_col if active else muted_col
-	btn.add_theme_color_override("font_color", fg)
-	btn.add_theme_color_override("font_hover_color", text_col)
-	btn.add_theme_color_override("font_pressed_color", text_col)
-	btn.add_theme_color_override("font_focus_color", fg)
+	if _botanical_overlay != null:
+		_botanical_overlay.is_night = GameState.night_mode
+		_botanical_overlay.reduced_motion = GameState.reduced_motion
+		_botanical_overlay.queue_redraw()
 
 
 func _apply_theme() -> void:
@@ -756,21 +840,23 @@ func _apply_theme() -> void:
 	_bg_rect.color = tokens["bg"]
 	_apply_atmosphere_uniforms()
 
-	if _crest_label != null:
-		_crest_label.add_theme_color_override("font_color", tokens["text_muted"])
-
-	UITheme.apply_serif_title(_title_label, 32)
+	_update_header_for_view()
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
-	var tod := _get_time_of_day_palette(GameState.night_mode)
-	_subtitle_label.text = str(tod["greeting"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])
-	UITheme.apply_serif_title(_drawer_title, 22)
+	UITheme.apply_serif_title(_drawer_title, 24)
 	_drawer_title.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
 
 	_nav_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_profile_drawer.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+
+	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
+	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, false)
+	_back_to_books_btn.text = "Books"
+	UITheme.apply_pill_button(_settings_btn, tokens, false, 22)
+	UITheme.set_button_icon(_settings_btn, "profile", tokens, false, false)
+	_settings_btn.text = "Settings"
 
 	UITheme.apply_pill_button(_atlas_btn, tokens, true, 20)
 	UITheme.set_button_icon(_atlas_btn, "atlas", tokens, true, false)
@@ -783,10 +869,6 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_profile_btn, tokens, false, 20)
 	UITheme.set_button_icon(_profile_btn, "profile", tokens, false, false)
 
-	_apply_bookmark_tab_style(_conservatory_btn, tokens, PACK_META["starter_conservatory"]["accent"], _active_pack_id == "starter_conservatory")
-	_apply_bookmark_tab_style(_observatory_btn, tokens, PACK_META["paid_brass_observatory"]["accent"], _active_pack_id == "paid_brass_observatory")
-	_apply_bookmark_tab_style(_archipelago_btn, tokens, PACK_META["paid_lantern_archipelago"]["accent"], _active_pack_id == "paid_lantern_archipelago")
-
 	UITheme.apply_pill_button(_close_drawer_btn, tokens, false, 16)
 	UITheme.set_button_icon(_close_drawer_btn, "close", tokens, false, true)
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
@@ -796,18 +878,3 @@ func _apply_theme() -> void:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])
-
-	if _threshold_overlay != null:
-		var wordmark_col := Color("#F4EFE6") if GameState.night_mode else Color("#2F2822")
-		_threshold_eyebrow.add_theme_color_override("font_color", tokens["text_muted"])
-		_threshold_wordmark.add_theme_color_override("font_color", wordmark_col)
-		_threshold_whisper.text = str(tod["greeting"])
-		_threshold_whisper.add_theme_color_override("font_color", tokens["text_muted"])
-		if _threshold_continue_btn != null:
-			UITheme.apply_pill_button(_threshold_continue_btn, tokens, false, 24)
-		if _threshold_browse_btn != null:
-			_threshold_browse_btn.add_theme_color_override("font_color", tokens["text_muted"])
-			_threshold_browse_btn.add_theme_color_override("font_hover_color", tokens["text"])
-		if _threshold_prompt_label != null:
-			_threshold_prompt_label.add_theme_color_override("font_color", tokens["text_muted"])
-		_update_threshold_breath()

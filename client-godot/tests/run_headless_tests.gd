@@ -329,12 +329,14 @@ func _test_canvas_view_loads(gs: Node) -> void:
 
 func _test_asset_cache(ac: Node) -> void:
 	var canvases: Array = ac.list_atlas_canvases("starter_conservatory")
-	_assert(canvases.size() == 3, "AssetCache.list_atlas_canvases returns 3 starter canvases (got %d)" % canvases.size())
-	if canvases.size() >= 3:
+	_assert(canvases.size() == 5, "AssetCache.list_atlas_canvases returns 5 starter canvases (got %d)" % canvases.size())
+	if canvases.size() >= 5:
 		_assert(
 			str(canvases[0].get("id", "")) == "ftue_sunlit_fern"
-			and str(canvases[1].get("id", "")) == "demo_conservatory_60"
-			and str(canvases[2].get("id", "")) == "demo_conservatory_tier2_mix",
+			and str(canvases[1].get("id", "")) == "conservatory_teacup"
+			and str(canvases[2].get("id", "")) == "conservatory_robin"
+			and str(canvases[3].get("id", "")) == "demo_conservatory_60"
+			and str(canvases[4].get("id", "")) == "demo_conservatory_tier2_mix",
 			"AssetCache.list_atlas_canvases returns ordered starter canvas IDs"
 		)
 		var first_dir := str(canvases[0].get("dir", ""))
@@ -442,9 +444,9 @@ func _test_party_view_loads() -> void:
 
 
 func _test_pass1_pass2(gs: Node) -> void:
-	var grain1: ImageTexture = gs.get_paper_grain_texture()
-	var grain2: ImageTexture = gs.get_paper_grain_texture()
-	_assert(grain1 != null and grain1.get_size() == Vector2(256, 256), "GameState.get_paper_grain_texture returns 256x256 ImageTexture")
+	var grain1: Texture2D = gs.get_paper_grain_texture()
+	var grain2: Texture2D = gs.get_paper_grain_texture()
+	_assert(grain1 != null and grain1.get_size().x >= 256.0, "GameState.get_paper_grain_texture returns >=256px cotton Texture2D")
 	_assert(grain1 == grain2, "GameState.get_paper_grain_texture caches texture instance")
 
 	var orig_seen: bool = gs.ftue_seen
@@ -495,17 +497,19 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	var tm := root.get_node_or_null("TransitionManager")
 	_assert(tm != null, "TransitionManager autoload exists")
 	_assert(tm != null and tm.has_method("transition_to_scene"), "TransitionManager has transition_to_scene")
+	tm.call("transition_to_scene", "", "Test Loading")
 
 	var am := root.get_node_or_null("AudioManager")
 	_assert(am != null and am.has_method("set_world_biome"), "AudioManager has set_world_biome")
 	_assert(am != null and am.has_method("play_page_turn"), "AudioManager has play_page_turn")
+	_assert(am != null and am.has_method("play_button_tap"), "AudioManager has play_button_tap")
+	if am != null:
+		am.call("play_button_tap")
 
-	var orig_ftue_seen: bool = gs.ftue_seen
-	var orig_entered: bool = gs.atlas_entered_this_session
-	gs._is_loading_settings = true
-	gs.ftue_seen = true
-	gs.atlas_entered_this_session = false
-	gs._is_loading_settings = false
+	var test_btn := Button.new()
+	UITheme.attach_button_feedback(test_btn)
+	_assert(test_btn.has_meta("_feedback_wired"), "UITheme.attach_button_feedback wires _feedback_wired meta")
+	test_btn.queue_free()
 
 	var main_packed := load("res://scenes/main.tscn") as PackedScene
 	_assert(main_packed != null, "Main scene loads as PackedScene")
@@ -514,9 +518,29 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	await process_frame
 
 	var threshold := main_inst.get_node_or_null("ThresholdOverlay")
-	_assert(threshold != null and threshold.visible, "Main instantiates cleanly with ThresholdOverlay visible on cold boot")
+	_assert(threshold == null, "Main lands straight on World Books without ThresholdOverlay")
+	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books on Home")
+
+	var nav_pill := main_inst.get_node_or_null("NavPill")
+	_assert(nav_pill != null and not (nav_pill as Control).visible, "NavPill hidden when daily/party/packs flags are false")
+
+	# Verify no 'FTUE' text visible in Main (World Books or Gallery)
+	var has_ftue_text := false
+	for lbl in main_inst.find_children("*", "Label", true, false):
+		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
+			has_ftue_text = true
+	await main_inst.call("_open_world_book", "starter_conservatory")
+	await process_frame
+	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening World Book switches Main to 'gallery' view mode")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 5, "Glass Conservatory gallery shows 5 AtlasCard plates")
+	for lbl in main_inst.find_children("*", "Label", true, false):
+		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
+			has_ftue_text = true
+	_assert(not has_ftue_text, "Main has no visible 'FTUE' text in World Books or Gallery")
+
 	var first_card: Node = cards_grid.get_child(0) if (cards_grid != null and cards_grid.get_child_count() > 0) else null
 	var has_open_canvas_btn := false
 	if first_card != null:
@@ -527,8 +551,3 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 
 	main_inst.queue_free()
 	await process_frame
-
-	gs._is_loading_settings = true
-	gs.ftue_seen = orig_ftue_seen
-	gs.atlas_entered_this_session = orig_entered
-	gs._is_loading_settings = false

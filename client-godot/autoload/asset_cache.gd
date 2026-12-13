@@ -8,29 +8,47 @@ const FALLBACK_STARTER_CANVASES := [
 	{
 		"id": "ftue_sunlit_fern",
 		"title": "Sunlit Fern Leaf",
-		"subtitle": "19 Regions · FTUE Starter",
-		"badge": "FTUE · Tier 1",
+		"subtitle": "Simple · Big shapes",
+		"badge": "Easy",
 		"tier": 1,
 		"is_ftue": true,
 		"order_index": 0,
 	},
 	{
-		"id": "demo_conservatory_60",
-		"title": "Terracotta Potting Bench",
-		"subtitle": "86 Regions · Tier 1",
-		"badge": "Tier 1",
+		"id": "conservatory_teacup",
+		"title": "Teacup & Camellia",
+		"subtitle": "Simple · Big shapes",
+		"badge": "Easy",
 		"tier": 1,
 		"is_ftue": false,
 		"order_index": 1,
 	},
 	{
-		"id": "demo_conservatory_tier2_mix",
-		"title": "Sunlit Fern Arch",
-		"subtitle": "174 Regions · Pigment Mixing",
-		"badge": "Tier 2 · Mixing",
-		"tier": 2,
+		"id": "conservatory_robin",
+		"title": "Garden Robin",
+		"subtitle": "Simple · Big shapes",
+		"badge": "Easy",
+		"tier": 1,
 		"is_ftue": false,
 		"order_index": 2,
+	},
+	{
+		"id": "demo_conservatory_60",
+		"title": "Potting Bench",
+		"subtitle": "Relaxing",
+		"badge": "Medium",
+		"tier": 1,
+		"is_ftue": false,
+		"order_index": 3,
+	},
+	{
+		"id": "demo_conservatory_tier2_mix",
+		"title": "Sunlit Fern Arch",
+		"subtitle": "Many details",
+		"badge": "Detailed",
+		"tier": 2,
+		"is_ftue": false,
+		"order_index": 4,
 	},
 ]
 
@@ -93,27 +111,20 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 			var thumb_abs := _resolve_thumb_path(pack_id, canvas_dir, thumb_rel)
 			var region_count := _read_region_count(canvas_dir)
 
-			var badge := "Tier %d" % tier
-			if is_ftue:
-				badge = "FTUE · Tier %d" % tier
-			elif tier >= 2:
-				badge = "Tier %d · Mixing" % tier
-
-			var sub_parts: Array[String] = []
-			if region_count > 0:
-				sub_parts.append("%d Regions" % region_count)
-			if is_ftue:
-				sub_parts.append("FTUE Starter")
-			elif tier >= 2:
-				sub_parts.append("Pigment Mixing")
-			else:
-				sub_parts.append("Tier %d" % tier)
+			var badge := "Easy"
+			var subtitle := "Simple · Big shapes"
+			if region_count > 95:
+				badge = "Detailed"
+				subtitle = "Many details"
+			elif region_count > 45:
+				badge = "Medium"
+				subtitle = "Relaxing"
 
 			out.append({
 				"id": cid,
 				"dir": canvas_dir,
 				"title": str(entry.get("title", cid)),
-				"subtitle": " · ".join(sub_parts),
+				"subtitle": subtitle,
 				"badge": badge,
 				"tier": tier,
 				"is_ftue": is_ftue,

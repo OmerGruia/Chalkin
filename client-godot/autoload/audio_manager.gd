@@ -5,6 +5,7 @@ const STREAK_RESET_SEC := 1.8
 const AMBIENT_PAD_AMP := 0.025
 const BRUSH_DAB_DUR := 0.022
 const PAGE_TURN_DUR := 0.14
+const BUTTON_TAP_DUR := 0.014
 # C-major pentatonic scale from C5 to E6
 const PENTATONIC_HZ := [
 	523.25, # C5
@@ -156,6 +157,14 @@ func _process(delta: float) -> void:
 				v["prev_lp"] = lp
 				var swish_env := sin(PI * clampf(t / dur, 0.0, 1.0)) * exp(-t * 6.5)
 				mix += hp * swish_env * amp
+			elif kind == "button_tap":
+				# 14ms warm wooden-tap / soft paper click
+				var tap_env := clampf(t / 0.0015, 0.0, 1.0) * exp(-t * 230.0)
+				var wood := sin(TAU * 380.0 * t) * 0.60 + sin(TAU * 760.0 * t) * 0.25
+				var click_noise := randf_range(-1.0, 1.0)
+				var lp: float = lerpf(float(v.get("lp", 0.0)), click_noise, 0.28)
+				v["lp"] = lp
+				mix += (wood + lp * 0.35) * tap_env * amp
 			elif kind == "felt":
 				var freq: float = v["freq"]
 				var felt_attack := clampf(t / 0.018, 0.0, 1.0)
@@ -279,6 +288,19 @@ func play_page_turn() -> void:
 		"t": 0.0,
 		"lp": 0.0,
 		"prev_lp": 0.0,
+	})
+
+
+func play_button_tap() -> void:
+	if GameState.muted:
+		return
+	_evict_voices_for(false)
+	_voices.append({
+		"kind": "button_tap",
+		"dur": BUTTON_TAP_DUR,
+		"amp": 0.14,
+		"t": 0.0,
+		"lp": 0.0,
 	})
 
 

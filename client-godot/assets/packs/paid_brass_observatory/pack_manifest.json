@@ -4,11 +4,19 @@
   "version": 1,
   "canvases": [
     {
+      "canvas_id": "brass_crescent_moon",
+      "title": "Crescent Moon & Star",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 0,
+      "thumb_path": "thumb.webp"
+    },
+    {
       "canvas_id": "brass_pocket_astrolabe",
       "title": "Pocket Astrolabe",
       "difficulty_tier": 2,
       "is_ftue": false,
-      "order_index": 0,
+      "order_index": 1,
       "thumb_path": "thumb.webp"
     }
   ]

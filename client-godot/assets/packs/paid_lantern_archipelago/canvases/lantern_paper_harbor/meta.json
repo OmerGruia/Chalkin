@@ -1,7 +1,7 @@
 {
   "canvas_id": "lantern_paper_harbor",
   "pack_id": "paid_lantern_archipelago",
-  "title": "Harbor of Paper Boats",
+  "title": "Paper Boat Harbor",
   "difficulty_tier": 2,
   "is_ftue": false,
   "width": 2048,
@@ -43,11 +43,7 @@
       "idx": 6,
       "hex": "#8AB6B2",
       "name": "Seafoam Mist",
-      "is_mix": true,
-      "recipe": [
-        1,
-        5
-      ]
+      "is_mix": false
     },
     {
       "idx": 7,
@@ -65,11 +61,7 @@
       "idx": 9,
       "hex": "#D29651",
       "name": "Warm Ochre",
-      "is_mix": true,
-      "recipe": [
-        3,
-        8
-      ]
+      "is_mix": false
     },
     {
       "idx": 10,
