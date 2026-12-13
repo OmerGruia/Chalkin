@@ -1,0 +1,154 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/canvas/canvas_controller.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scenes/canvas/canvas_camera.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scenes/canvas/label_overlay.gd" id="3_lbl"]
+
+[node name="CanvasView" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_ctrl")
+
+[node name="BackgroundLayer" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Background" type="ColorRect" parent="BackgroundLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.960784, 0.941176, 0.901961, 1)
+
+[node name="WorldViewport" type="Node2D" parent="."]
+
+[node name="CanvasCamera" type="Camera2D" parent="WorldViewport"]
+script = ExtResource("2_cam")
+
+[node name="CanvasSprite" type="Sprite2D" parent="WorldViewport"]
+centered = false
+
+[node name="LabelOverlay" type="Node2D" parent="WorldViewport"]
+script = ExtResource("3_lbl")
+
+[node name="HUDLayer" type="CanvasLayer" parent="."]
+layer = 1
+
+[node name="HUD" type="VBoxContainer" parent="HUDLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopBar" type="PanelContainer" parent="HUDLayer/HUD"]
+layout_mode = 2
+
+[node name="TopMargin" type="MarginContainer" parent="HUDLayer/HUD/TopBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="TopHBox" type="HBoxContainer" parent="HUDLayer/HUD/TopBar/TopMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BackButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Back"
+
+[node name="UndoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Undo"
+
+[node name="RedoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Redo"
+
+[node name="ModeButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Mode: PBN"
+
+[node name="InkButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Ink: Smooth"
+
+[node name="HintButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Hint"
+
+[node name="TimelapseButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Timelapse"
+
+[node name="ZoomResetButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "1x"
+
+[node name="NightButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Night"
+
+[node name="SymbolsButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Sym: Off"
+
+[node name="MuteButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "Mute"
+
+[node name="Spacer" type="Control" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatusLabel" type="Label" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+layout_mode = 2
+text = "0 / 0"
+
+[node name="MainHBox" type="HBoxContainer" parent="HUDLayer/HUD"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="CanvasAreaSpacer" type="Control" parent="HUDLayer/HUD/MainHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="PaletteRail" type="PanelContainer" parent="HUDLayer/HUD/MainHBox"]
+custom_minimum_size = Vector2(124, 0)
+layout_mode = 2
+
+[node name="RailMargin" type="MarginContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="RailVBox" type="VBoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SwapRailButton" type="Button" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+layout_mode = 2
+text = "⇄"
+
+[node name="Scroll" type="ScrollContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="PaletteList" type="VBoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8

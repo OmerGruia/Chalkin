@@ -1,0 +1,13 @@
+[config]
+name="ChalkinIOS"
+binary="ChalkinIOS.xcframework"
+initialization="chalkin_ios_init"
+deinitialization="chalkin_ios_deinit"
+
+[dependencies]
+linked=[]
+embedded=[]
+system=["CoreHaptics.framework", "UIKit.framework", "AVFoundation.framework", "CoreVideo.framework", "StoreKit.framework"]
+
+[plist]
+CFBundleDisplayName="Chalkin"

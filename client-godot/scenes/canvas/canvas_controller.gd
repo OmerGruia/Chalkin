@@ -1,0 +1,863 @@
+extends Control
+
+const BLOOM_SLOTS := 32
+const BLOOM_DURATION_DEFAULT := 0.22
+const BLOOM_DURATION_TIMELAPSE := 0.06
+const MAX_UNDO_ACTIONS := 100
+const MAX_SAVE_BYTES := 64000
+const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
+const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
+
+@onready var _bg_rect: ColorRect = $BackgroundLayer/Background
+@onready var _camera: Camera2D = $WorldViewport/CanvasCamera
+@onready var _canvas_sprite: Sprite2D = $WorldViewport/CanvasSprite
+@onready var _label_overlay: Node2D = $WorldViewport/LabelOverlay
+@onready var _palette_rail: PanelContainer = $HUDLayer/HUD/MainHBox/PaletteRail
+@onready var _palette_list: VBoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll/PaletteList
+@onready var _swap_rail_btn: Button = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/SwapRailButton
+@onready var _main_hbox: HBoxContainer = $HUDLayer/HUD/MainHBox
+@onready var _status_label: Label = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/StatusLabel
+
+@onready var _back_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/BackButton
+@onready var _undo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/UndoButton
+@onready var _redo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/RedoButton
+@onready var _mode_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/ModeButton
+@onready var _ink_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/InkButton
+@onready var _hint_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/HintButton
+@onready var _timelapse_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/TimelapseButton
+@onready var _zoom_reset_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/ZoomResetButton
+@onready var _night_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/NightButton
+@onready var _symbols_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/SymbolsButton
+@onready var _mute_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/MuteButton
+
+var _canvas_id: String = ""
+var _canvas_size: Vector2 = Vector2(512, 512)
+var _meta: Dictionary = {}
+var _palette: Array[Dictionary] = []
+var _regions_by_id: Dictionary = {}
+var _regions_list: Array[Dictionary] = []
+
+var _id_map_img: Image
+var _lut_color_img: Image
+var _lut_color_tex: ImageTexture
+var _lut_meta_img: Image
+var _lut_meta_tex: ImageTexture
+var _paper_grain_tex: ImageTexture
+var _shader_mat: ShaderMaterial
+
+var _bloom_origins: Array[Vector3] = []
+var _bloom_region_ids: Array[int] = []
+var _bloom_colors: Array[Color] = []
+var _current_time: float = 0.0
+
+var _mode: String = "paint_by_number" # or "free_expression"
+var _active_palette_idx: int = 1
+var _active_ink_tex: int = 0
+var _erase_tool: bool = false
+
+var _region_state: Dictionary = {} # int(id) -> { "hex": String|null, "tex": int, "ts": int }
+var _history: Array[Dictionary] = [] # { "r": int, "hex": String|null, "tex": int, "t": int }
+var _undo_stack: Array[Dictionary] = []
+var _redo_stack: Array[Dictionary] = []
+
+var _is_painting: bool = false
+var _last_swept_region_id: int = 0
+var _hovered_region_id: int = 0
+var _highlighted_palette_idx: int = -1
+var _hint_timer: float = 0.0
+
+var _timelapse_active: bool = false
+var _timelapse_events: Array[Dictionary] = []
+var _timelapse_idx: int = 0
+var _timelapse_elapsed: float = 0.0
+var _timelapse_step_sec: float = 0.08
+
+
+func _ready() -> void:
+	_init_bloom_arrays()
+	_connect_ui()
+	_load_canvas_bundle(GameState.selected_canvas_dir)
+	_apply_theme()
+	_update_palette_rail_side()
+	_refresh_hud_labels()
+
+
+func _init_bloom_arrays() -> void:
+	_bloom_origins.resize(BLOOM_SLOTS)
+	_bloom_region_ids.resize(BLOOM_SLOTS)
+	_bloom_colors.resize(BLOOM_SLOTS)
+	for i in range(BLOOM_SLOTS):
+		_bloom_origins[i] = Vector3.ZERO
+		_bloom_region_ids[i] = 0
+		_bloom_colors[i] = Color(0, 0, 0, 0)
+
+
+func _connect_ui() -> void:
+	_back_btn.pressed.connect(_on_back_pressed)
+	_undo_btn.pressed.connect(_on_undo_pressed)
+	_redo_btn.pressed.connect(_on_redo_pressed)
+	_mode_btn.pressed.connect(_on_mode_pressed)
+	_ink_btn.pressed.connect(_on_ink_pressed)
+	_hint_btn.pressed.connect(_on_hint_pressed)
+	_timelapse_btn.pressed.connect(_on_timelapse_pressed)
+	_zoom_reset_btn.pressed.connect(_on_zoom_reset_pressed)
+	_night_btn.pressed.connect(func(): GameState.night_mode = not GameState.night_mode)
+	_symbols_btn.pressed.connect(func():
+		GameState.colorblind_symbols = not GameState.colorblind_symbols
+		_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
+		_rebuild_palette_buttons()
+		_refresh_hud_labels()
+	)
+	_mute_btn.pressed.connect(func():
+		GameState.muted = not GameState.muted
+		_refresh_hud_labels()
+	)
+	_swap_rail_btn.pressed.connect(func():
+		GameState.palette_on_right = not GameState.palette_on_right
+		_update_palette_rail_side()
+	)
+	_camera.zoom_changed.connect(_on_camera_zoom_changed)
+	GameState.theme_changed.connect(_on_theme_changed)
+
+
+func _exit_tree() -> void:
+	if GameState.theme_changed.is_connected(_on_theme_changed):
+		GameState.theme_changed.disconnect(_on_theme_changed)
+
+
+func _on_camera_zoom_changed(z: float) -> void:
+	_label_overlay.set_zoom(z)
+
+
+func _on_theme_changed(_is_night: bool) -> void:
+	_apply_theme()
+
+
+func _load_png_image(res_or_user_path: String) -> Image:
+	var bytes := FileAccess.get_file_as_bytes(res_or_user_path)
+	if bytes.is_empty():
+		push_error("Failed to read image bytes from: " + res_or_user_path)
+		return null
+	var img := Image.new()
+	var err := img.load_png_from_buffer(bytes)
+	if err != OK or img.is_empty():
+		push_error("Failed to decode PNG from: " + res_or_user_path)
+		return null
+	return img
+
+
+func _load_canvas_bundle(canvas_dir: String) -> void:
+	var meta_path := canvas_dir + "/meta.json"
+	var meta_file := FileAccess.open(meta_path, FileAccess.READ)
+	if meta_file == null:
+		push_error("Failed to open meta.json at: " + meta_path)
+		return
+	var parsed: Variant = JSON.parse_string(meta_file.get_as_text())
+	meta_file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("Invalid meta.json format")
+		return
+
+	_meta = parsed
+	_canvas_id = str(_meta.get("canvas_id", "unknown"))
+	_canvas_size = Vector2(float(_meta.get("width", 512)), float(_meta.get("height", 512)))
+
+	_palette.clear()
+	for p in _meta.get("palette", []):
+		_palette.append(p)
+	if not _palette.is_empty():
+		_active_palette_idx = int(_palette[0].get("idx", 1))
+
+	_regions_by_id.clear()
+	_regions_list.clear()
+	for r in _meta.get("regions", []):
+		var rid := int(r.get("id", 0))
+		_regions_by_id[rid] = r
+		_regions_list.append(r)
+
+	# Load lineart.png via buffer (works in editor and exported iOS .pck) and generate mipmaps
+	var lineart_img := _load_png_image(canvas_dir + "/lineart.png")
+	if lineart_img == null:
+		return
+	lineart_img.generate_mipmaps()
+	var lineart_tex := ImageTexture.create_from_image(lineart_img)
+
+	# Load id_map.png (no mipmaps, kept in RAM for O(1) hit-testing)
+	_id_map_img = _load_png_image(canvas_dir + "/id_map.png")
+	if _id_map_img == null:
+		return
+	var id_map_tex := ImageTexture.create_from_image(_id_map_img)
+
+	# Create 256x256 LUT images & textures
+	_lut_color_img = Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	_lut_color_img.fill(Color(0, 0, 0, 0))
+	_lut_color_tex = ImageTexture.create_from_image(_lut_color_img)
+
+	_lut_meta_img = Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	_lut_meta_img.fill(Color(0, 0, 0, 1))
+	for rid in _regions_by_id.keys():
+		var r: Dictionary = _regions_by_id[rid]
+		var target_idx := int(r.get("target_palette_idx", 1))
+		_lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color8(target_idx, 0, 0, 255))
+	_lut_meta_tex = ImageTexture.create_from_image(_lut_meta_img)
+
+	_paper_grain_tex = _generate_paper_grain_texture(256)
+
+	# Configure Canvas Sprite & ShaderMaterial
+	var shader := load("res://shaders/canvas_fill.gdshader") as Shader
+	_shader_mat = ShaderMaterial.new()
+	_shader_mat.shader = shader
+	_shader_mat.set_shader_parameter("id_map_tex", id_map_tex)
+	_shader_mat.set_shader_parameter("lineart_tex", lineart_tex)
+	_shader_mat.set_shader_parameter("lut_color_tex", _lut_color_tex)
+	_shader_mat.set_shader_parameter("lut_meta_tex", _lut_meta_tex)
+	_shader_mat.set_shader_parameter("paper_grain_tex", _paper_grain_tex)
+	_shader_mat.set_shader_parameter("is_base_layer", true)
+	_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
+	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
+	_shader_mat.set_shader_parameter("reduced_motion", GameState.reduced_motion)
+	_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
+	_shader_mat.set_shader_parameter("hovered_region_id", 0)
+	_push_bloom_uniforms()
+
+	# Use opaque id_map_tex as Sprite2D base texture so world dimensions match and alpha stays 1.0
+	_canvas_sprite.texture = id_map_tex
+	_canvas_sprite.centered = false
+	_canvas_sprite.position = Vector2.ZERO
+	_canvas_sprite.material = _shader_mat
+
+	_label_overlay.setup(_regions_list, _canvas_size)
+	_camera.configure_bounds(_canvas_size)
+	_label_overlay.set_zoom(_camera.zoom.x)
+
+	_load_saved_state()
+	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
+	_rebuild_palette_buttons()
+	_sync_label_overlay()
+
+
+func _generate_paper_grain_texture(size: int) -> ImageTexture:
+	var noise := FastNoiseLite.new()
+	noise.seed = 4219
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.09
+	noise.fractal_octaves = 3
+
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			# Tileable 2D torus-like sampling approximation via sin/cos blend
+			var u := float(x) / float(size)
+			var v := float(y) / float(size)
+			var n1 := noise.get_noise_2d(cos(u * TAU) * 32.0 + 64.0, sin(v * TAU) * 32.0 + 64.0)
+			var n2 := noise.get_noise_2d(sin(u * TAU) * 48.0 + 128.0, cos(v * TAU) * 48.0 + 128.0)
+			var g := clampf(0.5 + 0.35 * n1 + 0.25 * n2, 0.0, 1.0)
+			var c := clampf(0.5 + 0.4 * n2, 0.0, 1.0)
+			img.set_pixel(x, y, Color(g, c, g, 1.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _process(delta: float) -> void:
+	_current_time += delta
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("current_time", _current_time)
+
+	# Hint highlight timeout
+	if _highlighted_palette_idx >= 1:
+		_hint_timer -= delta
+		if _hint_timer <= 0.0:
+			_highlighted_palette_idx = -1
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
+
+	# Commit completed blooms to lut_color_tex
+	var bloom_dur := BLOOM_DURATION_TIMELAPSE if _timelapse_active else BLOOM_DURATION_DEFAULT
+	var lut_dirty := false
+	var uniform_dirty := false
+	for i in range(BLOOM_SLOTS):
+		var rid := _bloom_region_ids[i]
+		if rid > 0 and (_current_time - _bloom_origins[i].z) >= bloom_dur:
+			var col := _bloom_colors[i]
+			_lut_color_img.set_pixel(rid & 0xFF, rid >> 8, col)
+			_bloom_region_ids[i] = 0
+			lut_dirty = true
+			uniform_dirty = true
+
+	if lut_dirty:
+		_lut_color_tex.update(_lut_color_img)
+	if uniform_dirty:
+		_push_bloom_uniforms()
+
+	# Timelapse replay step
+	if _timelapse_active:
+		_timelapse_elapsed += delta
+		while _timelapse_idx < _timelapse_events.size() and _timelapse_elapsed >= float(_timelapse_idx) * _timelapse_step_sec:
+			var ev := _timelapse_events[_timelapse_idx]
+			_timelapse_idx += 1
+			var rid := int(ev.get("r", 0))
+			var hex: Variant = ev.get("hex", null)
+			var tex_id := int(ev.get("tex", 0))
+			if hex == null:
+				_cancel_bloom_for_region(rid)
+				_write_lut_color(rid, null, 0)
+			else:
+				var uv := _get_region_centroid_uv(rid)
+				_start_bloom(rid, uv, Color(str(hex)), tex_id)
+
+		if _timelapse_idx >= _timelapse_events.size() and not _has_active_blooms():
+			_finish_timelapse()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _timelapse_active:
+		return
+
+	if _camera.handle_input_event(event):
+		if _camera.is_multi_touch_active():
+			_is_painting = false
+			_last_swept_region_id = 0
+		return
+
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_is_painting = true
+				_last_swept_region_id = 0
+				_try_paint_at_screen_pos(mb.position)
+			else:
+				_is_painting = false
+				_last_swept_region_id = 0
+
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if mm.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if _is_painting and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_try_paint_at_screen_pos(mm.position)
+		else:
+			_update_hover_at_screen_pos(mm.position)
+
+	elif event is InputEventScreenTouch:
+		var te := event as InputEventScreenTouch
+		if _camera.is_multi_touch_active():
+			_is_painting = false
+			_last_swept_region_id = 0
+			return
+		if te.pressed:
+			_is_painting = true
+			_last_swept_region_id = 0
+			_try_paint_at_screen_pos(te.position)
+		else:
+			_is_painting = false
+			_last_swept_region_id = 0
+
+	elif event is InputEventScreenDrag:
+		var de := event as InputEventScreenDrag
+		if _camera.is_multi_touch_active():
+			_is_painting = false
+			_last_swept_region_id = 0
+			return
+		if _is_painting:
+			_try_paint_at_screen_pos(de.position)
+
+
+func _screen_to_canvas_uv(screen_pos: Vector2) -> Vector2:
+	var inv := get_viewport().get_canvas_transform().affine_inverse()
+	var world_pos := inv * screen_pos
+	return Vector2(world_pos.x / _canvas_size.x, world_pos.y / _canvas_size.y)
+
+
+func _hit_test_region_id(uv: Vector2) -> int:
+	if _id_map_img == null:
+		return 0
+	if uv.x < 0.0 or uv.x >= 1.0 or uv.y < 0.0 or uv.y >= 1.0:
+		return 0
+	var px := clampi(int(uv.x * _canvas_size.x), 0, int(_canvas_size.x) - 1)
+	var py := clampi(int(uv.y * _canvas_size.y), 0, int(_canvas_size.y) - 1)
+	var c := _id_map_img.get_pixel(px, py)
+	return int(round(c.r * 255.0)) + (int(round(c.g * 255.0)) << 8)
+
+
+func _update_hover_at_screen_pos(screen_pos: Vector2) -> void:
+	var uv := _screen_to_canvas_uv(screen_pos)
+	var rid := _hit_test_region_id(uv)
+	if rid != _hovered_region_id:
+		_hovered_region_id = rid
+		if _shader_mat != null:
+			_shader_mat.set_shader_parameter("hovered_region_id", _hovered_region_id)
+
+
+func _try_paint_at_screen_pos(screen_pos: Vector2) -> void:
+	var uv := _screen_to_canvas_uv(screen_pos)
+	var rid := _hit_test_region_id(uv)
+	if rid <= 0 or rid == _last_swept_region_id:
+		return
+	_last_swept_region_id = rid
+
+	var region: Dictionary = _regions_by_id.get(rid, {})
+	if region.is_empty():
+		return
+
+	if _mode == "paint_by_number":
+		var target_idx := int(region.get("target_palette_idx", 1))
+		if target_idx != _active_palette_idx:
+			AudioManager.play_error_tap()
+			IOSBridge.trigger_haptic("error")
+			return
+		var existing: Dictionary = _region_state.get(rid, {})
+		if existing.get("hex", null) != null:
+			return
+		var hex := _get_palette_hex(_active_palette_idx)
+		_apply_paint_action(rid, uv, hex, _active_ink_tex)
+		_check_swatch_completion(_active_palette_idx)
+	else:
+		if _erase_tool:
+			var existing: Dictionary = _region_state.get(rid, {})
+			if existing.get("hex", null) == null:
+				return
+			_apply_paint_action(rid, uv, null, 0)
+		else:
+			var hex := _get_palette_hex(_active_palette_idx)
+			var existing: Dictionary = _region_state.get(rid, {})
+			if existing.get("hex", null) == hex and int(existing.get("tex", 0)) == _active_ink_tex:
+				return
+			_apply_paint_action(rid, uv, hex, _active_ink_tex)
+
+
+func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: int) -> void:
+	var prev: Dictionary = _region_state.get(rid, {"hex": null, "tex": 0})
+	var prev_hex: Variant = prev.get("hex", null)
+	var prev_tex: int = int(prev.get("tex", 0))
+
+	_undo_stack.append({
+		"region_id": rid,
+		"prev_hex": prev_hex,
+		"prev_tex": prev_tex,
+		"new_hex": new_hex,
+		"new_tex": new_tex,
+	})
+	if _undo_stack.size() > MAX_UNDO_ACTIONS:
+		_undo_stack.pop_front()
+	_redo_stack.clear()
+
+	var ts := Time.get_ticks_msec()
+	if new_hex == null:
+		_cancel_bloom_for_region(rid)
+		_region_state.erase(rid)
+		_write_lut_color(rid, null, 0)
+		AudioManager.play_fill_note()
+	else:
+		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": ts}
+		_start_bloom(rid, tap_uv, Color(str(new_hex)), new_tex)
+		AudioManager.play_fill_note()
+		IOSBridge.trigger_haptic("light")
+
+	_history.append({
+		"r": rid,
+		"hex": new_hex,
+		"tex": new_tex,
+		"t": ts,
+	})
+
+	_sync_label_overlay()
+	_rebuild_palette_buttons()
+	_refresh_hud_labels()
+	_save_state()
+
+
+func _start_bloom(rid: int, tap_uv: Vector2, col: Color, tex_id: int) -> void:
+	_cancel_bloom_for_region(rid)
+	var slot := -1
+	var oldest_slot := 0
+	var oldest_time := INF
+
+	for i in range(BLOOM_SLOTS):
+		if _bloom_region_ids[i] == 0:
+			slot = i
+			break
+		if _bloom_origins[i].z < oldest_time:
+			oldest_time = _bloom_origins[i].z
+			oldest_slot = i
+
+	if slot == -1:
+		# Evict oldest slot and commit it to LUT first
+		var evict_rid := _bloom_region_ids[oldest_slot]
+		if evict_rid > 0:
+			_lut_color_img.set_pixel(evict_rid & 0xFF, evict_rid >> 8, _bloom_colors[oldest_slot])
+			_lut_color_tex.update(_lut_color_img)
+		slot = oldest_slot
+
+	_bloom_region_ids[slot] = rid
+	_bloom_origins[slot] = Vector3(tap_uv.x, tap_uv.y, _current_time)
+	_bloom_colors[slot] = Color(col.r, col.g, col.b, float(clampi(tex_id, 0, 3) + 1) / 255.0)
+	_push_bloom_uniforms()
+
+
+func _cancel_bloom_for_region(rid: int) -> void:
+	var changed := false
+	for i in range(BLOOM_SLOTS):
+		if _bloom_region_ids[i] == rid:
+			_bloom_region_ids[i] = 0
+			changed = true
+	if changed:
+		_push_bloom_uniforms()
+
+
+func _has_active_blooms() -> bool:
+	for rid in _bloom_region_ids:
+		if rid > 0:
+			return true
+	return false
+
+
+func _push_bloom_uniforms() -> void:
+	if _shader_mat == null:
+		return
+	_shader_mat.set_shader_parameter("bloom_origins", _bloom_origins)
+	_shader_mat.set_shader_parameter("bloom_region_ids", _bloom_region_ids)
+	_shader_mat.set_shader_parameter("bloom_colors", _bloom_colors)
+
+
+func _write_lut_color(rid: int, hex: Variant, tex_id: int) -> void:
+	if hex == null:
+		_lut_color_img.set_pixel(rid & 0xFF, rid >> 8, Color(0, 0, 0, 0))
+	else:
+		var c := Color(str(hex))
+		_lut_color_img.set_pixel(rid & 0xFF, rid >> 8, Color(c.r, c.g, c.b, float(clampi(tex_id, 0, 3) + 1) / 255.0))
+	_lut_color_tex.update(_lut_color_img)
+
+
+func _on_undo_pressed() -> void:
+	if _undo_stack.is_empty() or _timelapse_active:
+		return
+	var act: Dictionary = _undo_stack.pop_back()
+	_redo_stack.append(act)
+	var rid := int(act["region_id"])
+	var prev_hex: Variant = act["prev_hex"]
+	var prev_tex := int(act["prev_tex"])
+
+	_cancel_bloom_for_region(rid)
+	if prev_hex == null:
+		_region_state.erase(rid)
+		_write_lut_color(rid, null, 0)
+	else:
+		_region_state[rid] = {"hex": str(prev_hex), "tex": prev_tex, "ts": Time.get_ticks_msec()}
+		_write_lut_color(rid, prev_hex, prev_tex)
+
+	_history.append({
+		"r": rid,
+		"hex": prev_hex,
+		"tex": prev_tex,
+		"t": int(_current_time * 1000.0),
+	})
+
+	_sync_label_overlay()
+	_rebuild_palette_buttons()
+	_refresh_hud_labels()
+	_save_state()
+
+
+func _on_redo_pressed() -> void:
+	if _redo_stack.is_empty() or _timelapse_active:
+		return
+	var act: Dictionary = _redo_stack.pop_back()
+	_undo_stack.append(act)
+	var rid := int(act["region_id"])
+	var new_hex: Variant = act["new_hex"]
+	var new_tex := int(act["new_tex"])
+
+	_cancel_bloom_for_region(rid)
+	if new_hex == null:
+		_region_state.erase(rid)
+		_write_lut_color(rid, null, 0)
+	else:
+		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": Time.get_ticks_msec()}
+		_write_lut_color(rid, new_hex, new_tex)
+
+	_history.append({
+		"r": rid,
+		"hex": new_hex,
+		"tex": new_tex,
+		"t": int(_current_time * 1000.0),
+	})
+
+	_sync_label_overlay()
+	_rebuild_palette_buttons()
+	_refresh_hud_labels()
+	_save_state()
+
+
+func _on_mode_pressed() -> void:
+	_mode = "free_expression" if _mode == "paint_by_number" else "paint_by_number"
+	if _mode == "paint_by_number":
+		_erase_tool = false
+	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
+	_rebuild_palette_buttons()
+	_refresh_hud_labels()
+	_save_state()
+
+
+func _on_ink_pressed() -> void:
+	_active_ink_tex = (_active_ink_tex + 1) % 4
+	_refresh_hud_labels()
+
+
+func _on_hint_pressed() -> void:
+	var best_region: Dictionary = {}
+	var best_dist := INF
+	var cam_pos := _camera.position
+
+	# Prefer unfilled region matching active swatch; fallback to any unfilled region
+	for r in _regions_list:
+		var rid := int(r["id"])
+		if _region_state.has(rid):
+			continue
+		if int(r["target_palette_idx"]) == _active_palette_idx:
+			var uv: Array = r["centroid_uv"]
+			var wp := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
+			var d := cam_pos.distance_to(wp)
+			if d < best_dist:
+				best_dist = d
+				best_region = r
+
+	if best_region.is_empty():
+		for r in _regions_list:
+			var rid := int(r["id"])
+			if not _region_state.has(rid):
+				best_region = r
+				_active_palette_idx = int(r["target_palette_idx"])
+				_rebuild_palette_buttons()
+				break
+
+	if best_region.is_empty():
+		return
+
+	var uv: Array = best_region["centroid_uv"]
+	var world_pos := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
+	_highlighted_palette_idx = int(best_region["target_palette_idx"])
+	_hint_timer = 2.4
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
+	_camera.focus_on_world_point(world_pos, 2.2)
+
+
+func _on_timelapse_pressed() -> void:
+	if _timelapse_active or _history.is_empty():
+		return
+	_timelapse_active = true
+	_timelapse_events = _history.duplicate(true)
+	_timelapse_idx = 0
+	_timelapse_elapsed = 0.0
+	var total_dur := clampf(float(_timelapse_events.size()) * 0.08, 1.5, 5.0)
+	_timelapse_step_sec = total_dur / maxf(1.0, float(_timelapse_events.size()))
+
+	for i in range(BLOOM_SLOTS):
+		_bloom_region_ids[i] = 0
+	_push_bloom_uniforms()
+	_lut_color_img.fill(Color(0, 0, 0, 0))
+	_lut_color_tex.update(_lut_color_img)
+	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
+	_label_overlay.visible = false
+	_refresh_hud_labels()
+
+
+func _finish_timelapse() -> void:
+	_timelapse_active = false
+	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
+	_label_overlay.visible = true
+	_restore_lut_from_region_state()
+	_refresh_hud_labels()
+
+
+func _on_zoom_reset_pressed() -> void:
+	_camera.reset_zoom()
+
+
+func _on_back_pressed() -> void:
+	_save_state()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _check_swatch_completion(palette_idx: int) -> void:
+	for r in _regions_list:
+		if int(r["target_palette_idx"]) == palette_idx and not _region_state.has(int(r["id"])):
+			return
+	AudioManager.play_swatch_complete()
+	IOSBridge.trigger_haptic("success")
+	# Auto-advance to next incomplete swatch
+	for p in _palette:
+		var idx := int(p["idx"])
+		for r in _regions_list:
+			if int(r["target_palette_idx"]) == idx and not _region_state.has(int(r["id"])):
+				_active_palette_idx = idx
+				_rebuild_palette_buttons()
+				return
+
+
+func _get_palette_hex(palette_idx: int) -> String:
+	for p in _palette:
+		if int(p["idx"]) == palette_idx:
+			return str(p["hex"])
+	return "#E07A5F"
+
+
+func _get_region_centroid_uv(rid: int) -> Vector2:
+	var r: Dictionary = _regions_by_id.get(rid, {})
+	if r.is_empty():
+		return Vector2(0.5, 0.5)
+	var uv: Array = r.get("centroid_uv", [0.5, 0.5])
+	return Vector2(float(uv[0]), float(uv[1]))
+
+
+func _is_swatch_complete(palette_idx: int) -> bool:
+	var total := 0
+	for r in _regions_list:
+		if int(r["target_palette_idx"]) == palette_idx:
+			total += 1
+			if not _region_state.has(int(r["id"])):
+				return false
+	return total > 0
+
+
+func _rebuild_palette_buttons() -> void:
+	for child in _palette_list.get_children():
+		child.queue_free()
+
+	if _mode == "free_expression":
+		var erase_btn := Button.new()
+		erase_btn.text = "Eraser" + (" ✓" if _erase_tool else "")
+		erase_btn.custom_minimum_size = Vector2(96, 40)
+		erase_btn.pressed.connect(func():
+			_erase_tool = not _erase_tool
+			_rebuild_palette_buttons()
+		)
+		_palette_list.add_child(erase_btn)
+
+	for p in _palette:
+		var idx := int(p["idx"])
+		var hex := str(p["hex"])
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(96, 44)
+		var label_str := str(idx)
+		if GameState.colorblind_symbols:
+			label_str += " " + SYMBOL_GLYPHS[(idx - 1) % 8]
+		if _mode == "paint_by_number" and _is_swatch_complete(idx):
+			label_str += " ✓"
+		elif idx == _active_palette_idx and not _erase_tool:
+			label_str = "▸ " + label_str
+		btn.text = label_str
+
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(hex)
+		style.corner_radius_top_left = 8
+		style.corner_radius_top_right = 8
+		style.corner_radius_bottom_left = 8
+		style.corner_radius_bottom_right = 8
+		style.border_width_left = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
+		style.border_width_right = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
+		style.border_width_top = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
+		style.border_width_bottom = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
+		style.border_color = Color.WHITE if (idx == _active_palette_idx and not _erase_tool) else Color(0, 0, 0, 0.25)
+		btn.add_theme_stylebox_override("normal", style)
+		btn.add_theme_stylebox_override("hover", style)
+		btn.add_theme_stylebox_override("pressed", style)
+
+		var col := Color(hex)
+		var text_col := Color("#241F1A") if col.get_luminance() > 0.45 else Color("#FAF7F2")
+		btn.add_theme_color_override("font_color", text_col)
+		btn.add_theme_color_override("font_hover_color", text_col)
+		btn.add_theme_color_override("font_pressed_color", text_col)
+
+		btn.pressed.connect(func():
+			_active_palette_idx = idx
+			_erase_tool = false
+			_rebuild_palette_buttons()
+		)
+		_palette_list.add_child(btn)
+
+
+func _sync_label_overlay() -> void:
+	_label_overlay.set_filled_regions(_region_state)
+
+
+func _restore_lut_from_region_state() -> void:
+	_lut_color_img.fill(Color(0, 0, 0, 0))
+	for rid in _region_state.keys():
+		var st: Dictionary = _region_state[rid]
+		var hex: Variant = st.get("hex", null)
+		var tex_id := int(st.get("tex", 0))
+		if hex != null:
+			var c := Color(str(hex))
+			_lut_color_img.set_pixel(int(rid) & 0xFF, int(rid) >> 8, Color(c.r, c.g, c.b, float(clampi(tex_id, 0, 3) + 1) / 255.0))
+	_lut_color_tex.update(_lut_color_img)
+
+
+func _save_state() -> void:
+	if _canvas_id.is_empty():
+		return
+	var serialized_regions := {}
+	for rid in _region_state.keys():
+		serialized_regions[str(rid)] = _region_state[rid]
+
+	var payload := {
+		"canvas_id": _canvas_id,
+		"mode": _mode,
+		"updated_at_ms": Time.get_ticks_msec(),
+		"region_state": serialized_regions,
+		"history": _history,
+	}
+	while JSON.stringify(payload).to_utf8_buffer().size() > MAX_SAVE_BYTES and not _history.is_empty():
+		var drop_count := maxi(1, _history.size() / 4)
+		_history = _history.slice(drop_count)
+		payload["history"] = _history
+
+	GameState.save_submission_state(_canvas_id, payload)
+
+
+func _load_saved_state() -> void:
+	var saved := GameState.load_submission_state(_canvas_id)
+	if saved.is_empty():
+		return
+	_mode = str(saved.get("mode", "paint_by_number"))
+	var rs: Dictionary = saved.get("region_state", {})
+	_region_state.clear()
+	for k in rs.keys():
+		_region_state[int(k)] = rs[k]
+	var hist: Array = saved.get("history", [])
+	_history.clear()
+	for h in hist:
+		_history.append(h)
+	_restore_lut_from_region_state()
+	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
+
+
+func _update_palette_rail_side() -> void:
+	if GameState.palette_on_right:
+		_main_hbox.move_child(_palette_rail, _main_hbox.get_child_count() - 1)
+	else:
+		_main_hbox.move_child(_palette_rail, 0)
+
+
+func _refresh_hud_labels() -> void:
+	_mode_btn.text = "Mode: PBN" if _mode == "paint_by_number" else "Mode: Free"
+	_ink_btn.text = "Ink: " + INK_NAMES[_active_ink_tex]
+	_night_btn.text = "Light" if GameState.night_mode else "Night"
+	_symbols_btn.text = "Sym: On" if GameState.colorblind_symbols else "Sym: Off"
+	_mute_btn.text = "Unmute" if GameState.muted else "Mute"
+	_undo_btn.disabled = _undo_stack.is_empty()
+	_redo_btn.disabled = _redo_stack.is_empty()
+	var filled_count := _region_state.size()
+	var total_count := _regions_list.size()
+	_status_label.text = "%d / %d" % [filled_count, total_count]
+
+
+func _apply_theme() -> void:
+	var tokens := GameState.get_tokens()
+	_bg_rect.color = tokens["bg"]
+	_status_label.add_theme_color_override("font_color", tokens["text"])
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())

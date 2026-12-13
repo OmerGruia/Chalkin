@@ -1,0 +1,103 @@
+extends Node2D
+
+const LABEL_INK := Color("#241F1A")
+const MIN_SCREEN_RADIUS_PX := 10.0
+
+var regions: Array[Dictionary] = []
+var filled_regions: Dictionary = {}
+var canvas_size: Vector2 = Vector2(512, 512)
+var current_zoom: float = 1.0
+var show_labels: bool = true
+var show_symbols: bool = false
+
+
+func setup(p_regions: Array[Dictionary], p_canvas_size: Vector2) -> void:
+	regions = p_regions
+	canvas_size = p_canvas_size
+	queue_redraw()
+
+
+func set_filled_regions(p_filled: Dictionary) -> void:
+	filled_regions = p_filled
+	queue_redraw()
+
+
+func set_zoom(p_zoom: float) -> void:
+	if not is_equal_approx(current_zoom, p_zoom):
+		current_zoom = p_zoom
+		queue_redraw()
+
+
+func set_display_flags(p_show_labels: bool, p_show_symbols: bool) -> void:
+	show_labels = p_show_labels
+	show_symbols = p_show_symbols
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not show_labels or regions.is_empty():
+		return
+
+	var font := ThemeDB.fallback_font
+	if font == null:
+		return
+
+	for r in regions:
+		var rid: int = int(r.get("id", 0))
+		if rid <= 0 or filled_regions.has(rid):
+			continue
+
+		var inscribed_r: float = float(r.get("inscribed_radius_px", 0.0))
+		if inscribed_r * current_zoom < MIN_SCREEN_RADIUS_PX:
+			continue
+
+		var uv: Array = r.get("centroid_uv", [0.5, 0.5])
+		var pos := Vector2(float(uv[0]) * canvas_size.x, float(uv[1]) * canvas_size.y)
+		var palette_idx: int = int(r.get("target_palette_idx", 1))
+		var text := str(palette_idx)
+
+		var font_size := clampi(int(round(inscribed_r * 0.65)), 11, 22)
+		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+		var text_pos := pos + Vector2(-text_size.x * 0.5, text_size.y * 0.32)
+
+		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, LABEL_INK)
+
+		if show_symbols:
+			var sym_pos := pos + Vector2(0.0, text_size.y * 0.55 + 5.0)
+			_draw_colorblind_symbol(sym_pos, (palette_idx - 1) % 8, 3.8)
+
+
+func _draw_colorblind_symbol(center: Vector2, symbol_id: int, r: float) -> void:
+	match symbol_id:
+		0: # Solid dot
+			draw_circle(center, r * 0.75, LABEL_INK)
+		1: # Hollow ring
+			draw_arc(center, r * 0.85, 0.0, TAU, 14, LABEL_INK, 1.4)
+		2: # Triangle
+			var pts := PackedVector2Array([
+				center + Vector2(0, -r),
+				center + Vector2(r * 0.9, r * 0.75),
+				center + Vector2(-r * 0.9, r * 0.75),
+				center + Vector2(0, -r),
+			])
+			draw_polyline(pts, LABEL_INK, 1.4)
+		3: # Square
+			draw_rect(Rect2(center - Vector2(r * 0.75, r * 0.75), Vector2(r * 1.5, r * 1.5)), LABEL_INK, false, 1.4)
+		4: # Diamond
+			var pts := PackedVector2Array([
+				center + Vector2(0, -r),
+				center + Vector2(r, 0),
+				center + Vector2(0, r),
+				center + Vector2(-r, 0),
+				center + Vector2(0, -r),
+			])
+			draw_polyline(pts, LABEL_INK, 1.4)
+		5: # Plus
+			draw_line(center + Vector2(-r, 0), center + Vector2(r, 0), LABEL_INK, 1.5)
+			draw_line(center + Vector2(0, -r), center + Vector2(0, r), LABEL_INK, 1.5)
+		6: # Cross X
+			var d := r * 0.75
+			draw_line(center + Vector2(-d, -d), center + Vector2(d, d), LABEL_INK, 1.5)
+			draw_line(center + Vector2(d, -d), center + Vector2(-d, d), LABEL_INK, 1.5)
+		7: # Horizontal bar
+			draw_line(center + Vector2(-r, 0), center + Vector2(r, 0), LABEL_INK, 2.2)
