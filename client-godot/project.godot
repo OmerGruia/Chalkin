@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.3", "Mobile")
 GameState="*res://autoload/game_state.gd"
 AudioManager="*res://autoload/audio_manager.gd"
 IOSBridge="*res://autoload/ios_bridge.gd"
+NetworkClient="*res://autoload/network_client.gd"
 
 [display]
 

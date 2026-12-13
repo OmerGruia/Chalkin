@@ -40,6 +40,9 @@ const ATLAS_CANVASES := [
 
 @onready var _profile_drawer: PanelContainer = $ProfileDrawer
 @onready var _drawer_title: Label = $ProfileDrawer/DrawerMargin/DrawerVBox/DrawerTitle
+@onready var _display_name_edit: LineEdit = $ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow/DisplayNameEdit
+@onready var _stamps_label: Label = $ProfileDrawer/DrawerMargin/DrawerVBox/StampsLabel
+@onready var _apple_signin_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/AppleSignInButton
 @onready var _night_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/NightCheck
 @onready var _reduced_motion_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ReducedMotionCheck
 @onready var _colorblind_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ColorblindCheck
@@ -73,6 +76,9 @@ func _ready() -> void:
 	_colorblind_check.toggled.connect(_on_colorblind_toggled)
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
+	_display_name_edit.text_submitted.connect(_on_display_name_submitted)
+	_display_name_edit.focus_exited.connect(_on_display_name_focus_exited)
+	_apple_signin_btn.pressed.connect(_on_apple_signin_pressed)
 
 	_on_viewport_resized()
 	_sync_profile_drawer()
@@ -177,7 +183,8 @@ func _on_atlas_pressed() -> void:
 
 func _on_daily_pressed() -> void:
 	_profile_drawer.visible = false
-	_status_chip.text = "Daily Canvas · Coming in Phase 4"
+	GameState.active_daily_mode = false
+	get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
 
 
 func _on_profile_pressed() -> void:
@@ -225,8 +232,26 @@ func _on_settings_changed() -> void:
 	_build_cards()
 
 
+func _on_display_name_submitted(new_text: String) -> void:
+	GameState.set_display_name(new_text)
+
+
+func _on_display_name_focus_exited() -> void:
+	GameState.set_display_name(_display_name_edit.text)
+
+
+func _on_apple_signin_pressed() -> void:
+	if not GameState.apple_signin_enabled:
+		return
+	_status_chip.text = "Apple Sign-In ready"
+
+
 func _sync_profile_drawer() -> void:
 	_syncing_drawer = true
+	_display_name_edit.text = GameState.display_name
+	_stamps_label.text = "Palette Stamps: %d" % GameState.palette_stamps
+	_apple_signin_btn.disabled = not GameState.apple_signin_enabled
+	_apple_signin_btn.text = "Sign in with Apple" if GameState.apple_signin_enabled else "Sign in with Apple (Requires Dev Account)"
 	_night_check.button_pressed = GameState.night_mode
 	_reduced_motion_check.button_pressed = GameState.reduced_motion
 	_colorblind_check.button_pressed = GameState.colorblind_symbols
@@ -242,6 +267,7 @@ func _apply_theme() -> void:
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])
 	_drawer_title.add_theme_color_override("font_color", tokens["text"])
+	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
 
 	var pill_style := StyleBoxFlat.new()
 	pill_style.bg_color = Color(tokens["surface"].r, tokens["surface"].g, tokens["surface"].b, 0.92)

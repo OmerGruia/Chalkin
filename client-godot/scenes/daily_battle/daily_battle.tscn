@@ -1,0 +1,230 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/daily_battle/daily_battle.gd" id="1_daily"]
+
+[node name="DailyBattle" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_daily")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.960784, 0.941176, 0.901961, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_bottom = 22
+
+[node name="RootVBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TopBar" type="HBoxContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackButton" type="Button" parent="Margin/RootVBox/TopBar"]
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+text = "Back"
+
+[node name="TitleLabel" type="Label" parent="Margin/RootVBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 26
+text = "Daily Battle"
+
+[node name="StampsLabel" type="Label" parent="Margin/RootVBox/TopBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Palette Stamps: 0"
+vertical_alignment = 1
+
+[node name="ThemeCard" type="PanelContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+
+[node name="ThemeMargin" type="MarginContainer" parent="Margin/RootVBox/ThemeCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="ThemeHBox" type="HBoxContainer" parent="Margin/RootVBox/ThemeCard/ThemeMargin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ThemeVBox" type="VBoxContainer" parent="Margin/RootVBox/ThemeCard/ThemeMargin/ThemeHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="DateLabel" type="Label" parent="Margin/RootVBox/ThemeCard/ThemeMargin/ThemeHBox/ThemeVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "TODAY'S THEME"
+
+[node name="PromptLabel" type="Label" parent="Margin/RootVBox/ThemeCard/ThemeMargin/ThemeHBox/ThemeVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Loading theme..."
+autowrap_mode = 2
+
+[node name="StatusLabel" type="Label" parent="Margin/RootVBox/ThemeCard/ThemeMargin/ThemeHBox/ThemeVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="EnterBattleButton" type="Button" parent="Margin/RootVBox/ThemeCard/ThemeMargin/ThemeHBox"]
+custom_minimum_size = Vector2(180, 44)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Enter Daily Battle"
+
+[node name="TabBar" type="HBoxContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="VoteTabButton" type="Button" parent="Margin/RootVBox/TabBar"]
+custom_minimum_size = Vector2(130, 38)
+layout_mode = 2
+text = "Vote Arena"
+
+[node name="ResultsTabButton" type="Button" parent="Margin/RootVBox/TabBar"]
+custom_minimum_size = Vector2(130, 38)
+layout_mode = 2
+text = "Results"
+
+[node name="StreakSpacer" type="Control" parent="Margin/RootVBox/TabBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StreakLabel" type="Label" parent="Margin/RootVBox/TabBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Pressed Flower Streak: 1/3 days"
+vertical_alignment = 1
+
+[node name="VoteArenaPanel" type="VBoxContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="ProgressHBox" type="HBoxContainer" parent="Margin/RootVBox/VoteArenaPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="VoteProgressLabel" type="Label" parent="Margin/RootVBox/VoteArenaPanel/ProgressHBox"]
+layout_mode = 2
+text = "Daily Votes: 0 / 5"
+
+[node name="VoteProgressBar" type="ProgressBar" parent="Margin/RootVBox/VoteArenaPanel/ProgressHBox"]
+custom_minimum_size = Vector2(220, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 5.0
+show_percentage = false
+
+[node name="ArenaStatusLabel" type="Label" parent="Margin/RootVBox/VoteArenaPanel/ProgressHBox"]
+layout_mode = 2
+text = ""
+
+[node name="PairHBox" type="HBoxContainer" parent="Margin/RootVBox/VoteArenaPanel"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="LeftCard" type="VBoxContainer" parent="Margin/RootVBox/VoteArenaPanel/PairHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="LeftFrame" type="PanelContainer" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LeftViewportContainer" type="SubViewportContainer" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame"]
+layout_mode = 2
+stretch = true
+
+[node name="LeftViewport" type="SubViewport" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame/LeftViewportContainer"]
+transparent_bg = false
+handle_input_locally = false
+size = Vector2i(400, 400)
+render_target_update_mode = 4
+
+[node name="LeftSprite" type="Sprite2D" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame/LeftViewportContainer/LeftViewport"]
+centered = false
+
+[node name="PickLeftButton" type="Button" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+disabled = true
+text = "Pick Left"
+
+[node name="RightCard" type="VBoxContainer" parent="Margin/RootVBox/VoteArenaPanel/PairHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="RightFrame" type="PanelContainer" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RightViewportContainer" type="SubViewportContainer" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame"]
+layout_mode = 2
+stretch = true
+
+[node name="RightViewport" type="SubViewport" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame/RightViewportContainer"]
+transparent_bg = false
+handle_input_locally = false
+size = Vector2i(400, 400)
+render_target_update_mode = 4
+
+[node name="RightSprite" type="Sprite2D" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame/RightViewportContainer/RightViewport"]
+centered = false
+
+[node name="PickRightButton" type="Button" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+disabled = true
+text = "Pick Right"
+
+[node name="ResultsPanel" type="VBoxContainer" parent="Margin/RootVBox"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="ResultsHeader" type="Label" parent="Margin/RootVBox/ResultsPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Leaderboard"
+
+[node name="ResultsScroll" type="ScrollContainer" parent="Margin/RootVBox/ResultsPanel"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ResultsList" type="VBoxContainer" parent="Margin/RootVBox/ResultsPanel/ResultsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

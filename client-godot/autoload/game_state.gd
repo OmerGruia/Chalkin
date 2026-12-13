@@ -85,6 +85,13 @@ var completed_canvases: Dictionary = {}
 var unlocked_mixes_by_canvas: Dictionary = {}
 var newly_completed_canvas_id: String = ""
 var selected_canvas_dir: String = "res://assets/mock_canvases/ftue_sunlit_fern"
+var apple_signin_enabled: bool = false
+var display_name: String = "Botanist"
+var palette_stamps: int = 0
+var active_daily_mode: bool = false
+var active_daily_date: String = ""
+var active_daily_theme: String = ""
+var active_daily_canvas_id: String = ""
 var _is_loading_settings: bool = false
 
 
@@ -180,6 +187,24 @@ func is_canvas_mix_unlocked(canvas_id: String, palette_idx: int) -> bool:
 	return arr.has(palette_idx)
 
 
+func add_palette_stamps(delta: int) -> void:
+	if delta == 0:
+		return
+	palette_stamps = maxi(0, palette_stamps + delta)
+	settings_changed.emit()
+	save_settings()
+
+
+func set_display_name(new_name: String) -> void:
+	var cleaned := new_name.strip_edges()
+	if cleaned.is_empty():
+		cleaned = "Botanist"
+	if display_name != cleaned:
+		display_name = cleaned
+		settings_changed.emit()
+		save_settings()
+
+
 func save_settings() -> void:
 	if _is_loading_settings:
 		return
@@ -191,6 +216,8 @@ func save_settings() -> void:
 		"muted": muted,
 		"ftue_completed": ftue_completed,
 		"unlock_early": unlock_early,
+		"display_name": display_name,
+		"palette_stamps": palette_stamps,
 		"completed_canvases": completed_canvases,
 		"unlocked_mixes_by_canvas": unlocked_mixes_by_canvas,
 	}
@@ -218,6 +245,8 @@ func load_settings() -> void:
 	muted = bool(parsed.get("muted", false))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
+	display_name = str(parsed.get("display_name", "Botanist"))
+	palette_stamps = int(parsed.get("palette_stamps", 0))
 	var cc: Variant = parsed.get("completed_canvases", {})
 	if typeof(cc) == TYPE_DICTIONARY:
 		completed_canvases = cc

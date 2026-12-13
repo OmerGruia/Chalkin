@@ -82,9 +82,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -170.0
-offset_top = -370.0
-offset_right = 170.0
+offset_left = -180.0
+offset_top = -470.0
+offset_right = 180.0
 offset_bottom = -88.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -104,6 +104,28 @@ theme_override_constants/separation = 10
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Studio Profile & Accessibility"
+
+[node name="DisplayNameRow" type="HBoxContainer" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DisplayNameLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow"]
+layout_mode = 2
+text = "Name:"
+
+[node name="DisplayNameEdit" type="LineEdit" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Botanist"
+
+[node name="StampsLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+text = "Palette Stamps: 0"
+
+[node name="AppleSignInButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+disabled = true
+text = "Sign in with Apple (Requires Dev Account)"
 
 [node name="NightCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
@@ -159,7 +181,7 @@ text = "Atlas"
 [node name="DailyButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
 custom_minimum_size = Vector2(126, 38)
 layout_mode = 2
-text = "Daily (Phase 4)"
+text = "Daily"
 
 [node name="ProfileButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
 custom_minimum_size = Vector2(96, 38)

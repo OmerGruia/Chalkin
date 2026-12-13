@@ -35,6 +35,9 @@ const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
 @onready var _night_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/NightButton
 @onready var _symbols_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/SymbolsButton
 @onready var _mute_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/MuteButton
+@onready var _top_hbox: HBoxContainer = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox
+
+var _submit_daily_btn: Button
 
 var _canvas_id: String = ""
 var _canvas_size: Vector2 = Vector2(512, 512)
@@ -89,14 +92,29 @@ var _ftue_sweep_dismissed: bool = false
 
 
 func _ready() -> void:
+	if GameState.active_daily_mode:
+		_mode = "free_expression"
 	_init_bloom_arrays()
 	_setup_mixing_dish()
+	_setup_daily_mode_ui()
 	_connect_ui()
 	_load_canvas_bundle(GameState.selected_canvas_dir)
 	_apply_theme()
 	_update_responsive_layout()
 	_update_palette_rail_side()
 	_refresh_hud_labels()
+
+
+func _setup_daily_mode_ui() -> void:
+	if not GameState.active_daily_mode:
+		return
+	_mode_btn.disabled = true
+	_submit_daily_btn = Button.new()
+	_submit_daily_btn.text = "Submit to Daily Battle"
+	_submit_daily_btn.disabled = true
+	_submit_daily_btn.pressed.connect(_on_submit_daily_pressed)
+	_top_hbox.add_child(_submit_daily_btn)
+	_top_hbox.move_child(_submit_daily_btn, _top_hbox.get_child_count() - 2)
 
 
 func _init_bloom_arrays() -> void:
@@ -817,7 +835,27 @@ func _on_zoom_reset_pressed() -> void:
 
 func _on_back_pressed() -> void:
 	_save_state()
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	if GameState.active_daily_mode:
+		get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
+	else:
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _on_submit_daily_pressed() -> void:
+	if _submit_daily_btn == null:
+		return
+	_submit_daily_btn.disabled = true
+	_submit_daily_btn.text = "Submitting..."
+	_save_state()
+	var payload := _build_state_payload()
+	var res: Dictionary = await NetworkClient.submit_daily_battle(GameState.active_daily_date, payload)
+	if not is_inside_tree():
+		return
+	if res.get("ok", false):
+		get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
+	else:
+		_refresh_hud_labels()
+		_status_label.text = str(res.get("error", "Submit failed"))
 
 
 func _check_swatch_completion(palette_idx: int) -> void:
@@ -981,9 +1019,7 @@ func _restore_lut_from_region_state() -> void:
 	_lut_color_tex.update(_lut_color_img)
 
 
-func _save_state() -> void:
-	if _canvas_id.is_empty():
-		return
+func _build_state_payload() -> Dictionary:
 	var serialized_regions := {}
 	for rid in _region_state.keys():
 		serialized_regions[str(rid)] = _region_state[rid]
@@ -999,7 +1035,13 @@ func _save_state() -> void:
 		var drop_count := maxi(1, _history.size() / 4)
 		_history = _history.slice(drop_count)
 		payload["history"] = _history
+	return payload
 
+
+func _save_state() -> void:
+	if _canvas_id.is_empty():
+		return
+	var payload := _build_state_payload()
 	GameState.save_submission_state(_canvas_id, payload, _mode)
 
 
@@ -1083,6 +1125,11 @@ func _refresh_hud_labels() -> void:
 	var filled_count := _count_filled_regions()
 	var total_count := _regions_list.size()
 	_status_label.text = "%d / %d" % [filled_count, total_count]
+	if _submit_daily_btn != null:
+		var min_req := ceili(float(total_count) * 0.5)
+		var can_submit := filled_count >= min_req and total_count > 0
+		_submit_daily_btn.disabled = not can_submit
+		_submit_daily_btn.text = "Submit to Daily Battle" if can_submit else "Daily: %d/%d (50%%)" % [filled_count, min_req]
 
 
 func _apply_theme() -> void:
