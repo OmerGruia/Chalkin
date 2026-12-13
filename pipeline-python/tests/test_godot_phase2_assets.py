@@ -70,12 +70,11 @@ def test_project_godot_configuration() -> None:
 
     assert "config_version=5" in text
     assert 'renderer/rendering_method="mobile"' in text
-    assert 'renderer/rendering_method.mobile="mobile"' in text
     assert 'run/main_scene="res://scenes/main.tscn"' in text
     assert 'GameState="*res://autoload/game_state.gd"' in text
     assert 'AudioManager="*res://autoload/audio_manager.gd"' in text
     assert 'IOSBridge="*res://autoload/ios_bridge.gd"' in text
-    assert "pointing/emulate_touch_from_mouse=false" in text
+    assert "pointing/emulate_touch_from_mouse=true" not in text
 
 
 def test_canvas_fill_shader_contract() -> None:

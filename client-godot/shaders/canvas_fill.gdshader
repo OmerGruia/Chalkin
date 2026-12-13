@@ -16,6 +16,7 @@ uniform float bloom_duration = 0.22;
 uniform bool reduced_motion = false;
 
 uniform int highlighted_palette_idx = -1;
+uniform int selected_palette_idx = -1;
 uniform int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
 
@@ -26,8 +27,8 @@ void vertex() {
 }
 
 vec3 shade_ink(vec3 rgb, int tex_id, vec2 uv) {
-	float grain_fine = texture(paper_grain_tex, uv * 6.0).r;
-	float grain_coarse = texture(paper_grain_tex, uv * 2.25).g;
+	float grain_fine = texture(paper_grain_tex, uv * 3.1).r;
+	float grain_coarse = texture(paper_grain_tex, uv * 7.3).g;
 
 	if (tex_id == 0) {
 		// 0: Smooth Watercolor — subtle organic pigment settling and soft paper tooth
@@ -60,8 +61,14 @@ void fragment() {
 	vec4 id_px = texelFetch(id_map_tex, px, 0);
 	highp int id = int(round(id_px.r * 255.0)) + (int(round(id_px.g * 255.0)) << 8);
 
-	vec4 ink = texture(lineart_tex, UV);
-	float paper_grain = texture(paper_grain_tex, UV * 6.0).r;
+	vec4 raw_ink = texture(lineart_tex, UV);
+	float ink_fw = clamp(fwidth(raw_ink.a) * 0.65, 0.03, 0.22);
+	vec4 ink = vec4(raw_ink.rgb, smoothstep(0.45 - ink_fw, 0.45 + ink_fw, raw_ink.a));
+	float paper_grain = mix(
+		texture(paper_grain_tex, UV * 3.1).r,
+		texture(paper_grain_tex, UV * 7.3).g,
+		0.45
+	);
 	float paper_grain_mod = mix(0.965, 1.02, paper_grain);
 
 	if (id == 0) {
@@ -83,6 +90,7 @@ void fragment() {
 			: shade_ink(committed.rgb, prev_a - 1, UV);
 
 		vec3 fill_rgb = prev_rgb;
+		float bloom_cov = 0.0;
 
 		for (int i = 0; i < 32; i++) {
 			if (bloom_region_ids[i] == id) {
@@ -92,16 +100,18 @@ void fragment() {
 				vec3 target_rgb = shade_ink(bloom_colors[i].rgb, target_tex_id, UV);
 
 				if (reduced_motion) {
+					bloom_cov = t;
 					fill_rgb = mix(prev_rgb, target_rgb, t);
 				} else {
 					float inv_t = 1.0 - t;
 					float ease = 1.0 - inv_t * inv_t * inv_t;
 					float dist = distance(UV, bloom_origins[i].xy);
-					float wave = ease * 0.55;
+					float wave = ease * 1.15;
 					float bloom_mask = 1.0 - smoothstep(wave - 0.04, wave + 0.02, dist);
 					if (t >= 0.999) {
 						bloom_mask = 1.0;
 					}
+					bloom_cov = bloom_mask;
 					float ring_d = (dist - wave) / 0.018;
 					float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t) * 0.10;
 					fill_rgb = mix(prev_rgb, target_rgb, bloom_mask) * (1.0 - wet_ring);
@@ -110,11 +120,19 @@ void fragment() {
 			}
 		}
 
-		// Hint pulse on unfilled regions matching the highlighted palette swatch
+		// Clear live highlight on unfilled regions matching the currently selected swatch (fades out cleanly as bloom fills)
 		int target_palette_idx = int(round(meta_px.r * 255.0));
-		if (highlighted_palette_idx >= 1 && target_palette_idx == highlighted_palette_idx && prev_a == 0) {
-			float pulse = 0.5 + 0.5 * sin(current_time * 5.2);
-			fill_rgb = mix(fill_rgb, vec3(0.95, 0.78, 0.35), 0.22 + 0.18 * pulse);
+		float unfilled_vis = 1.0 - bloom_cov;
+		if (selected_palette_idx >= 1 && target_palette_idx == selected_palette_idx && prev_a == 0 && unfilled_vis > 0.001) {
+			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 3.2));
+			float hatch = 0.5 + 0.5 * sin((UV.x + UV.y) * 180.0);
+			fill_rgb = mix(fill_rgb, vec3(0.95, 0.85, 0.55), (0.18 + 0.10 * sel_pulse + 0.04 * hatch) * unfilled_vis);
+		}
+
+		// Hint pulse on unfilled regions matching the highlighted palette swatch
+		if (highlighted_palette_idx >= 1 && target_palette_idx == highlighted_palette_idx && prev_a == 0 && unfilled_vis > 0.001) {
+			float pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 5.2));
+			fill_rgb = mix(fill_rgb, vec3(0.95, 0.78, 0.35), (0.22 + 0.18 * pulse) * unfilled_vis);
 		}
 
 		// Apple Pencil hover rim/tint

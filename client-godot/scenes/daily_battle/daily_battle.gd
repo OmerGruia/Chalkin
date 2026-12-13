@@ -3,6 +3,7 @@ extends Control
 const ANTI_SPAM_LOCK_SEC := 0.85
 
 @onready var _bg_rect: ColorRect = $Background
+@onready var _margin: MarginContainer = $Margin
 @onready var _back_btn: Button = $Margin/RootVBox/TopBar/BackButton
 @onready var _title_label: Label = $Margin/RootVBox/TopBar/TitleLabel
 @onready var _stamps_label: Label = $Margin/RootVBox/TopBar/StampsLabel
@@ -63,11 +64,13 @@ func _ready() -> void:
 
 	GameState.theme_changed.connect(_on_theme_changed)
 	NetworkClient.stamps_updated.connect(_on_stamps_updated)
+	resized.connect(_on_viewport_resized)
 	_left_viewport.size_changed.connect(_on_left_viewport_resized)
 	_right_viewport.size_changed.connect(_on_right_viewport_resized)
 
 	_fill_shader = load("res://shaders/canvas_fill.gdshader") as Shader
-	_paper_grain_tex = _generate_paper_grain_texture(128)
+	_paper_grain_tex = GameState.get_paper_grain_texture()
+	_on_viewport_resized()
 	_apply_theme()
 	_refresh_stamps()
 	_load_daily_battle()
@@ -78,6 +81,11 @@ func _exit_tree() -> void:
 		GameState.theme_changed.disconnect(_on_theme_changed)
 	if NetworkClient.stamps_updated.is_connected(_on_stamps_updated):
 		NetworkClient.stamps_updated.disconnect(_on_stamps_updated)
+
+
+func _on_viewport_resized() -> void:
+	var insets := UITheme.get_safe_insets(self)
+	UITheme.apply_safe_margin(_margin, insets, 28, 22, 28, 22)
 
 
 func _process(delta: float) -> void:
@@ -395,6 +403,16 @@ func _apply_theme() -> void:
 
 
 func _load_png_image(res_path: String) -> Image:
+	if res_path.begins_with("res://") and ResourceLoader.exists(res_path):
+		var res := ResourceLoader.load(res_path)
+		if res is Texture2D:
+			var tex_img := (res as Texture2D).get_image()
+			if tex_img != null and not tex_img.is_empty():
+				if tex_img.is_compressed():
+					tex_img.decompress()
+				if tex_img.get_format() != Image.FORMAT_RGBA8:
+					tex_img.convert(Image.FORMAT_RGBA8)
+				return tex_img
 	var bytes := FileAccess.get_file_as_bytes(res_path)
 	if bytes.is_empty():
 		return null
@@ -403,22 +421,3 @@ func _load_png_image(res_path: String) -> Image:
 		return null
 	return img
 
-
-func _generate_paper_grain_texture(tex_size: int) -> ImageTexture:
-	var noise := FastNoiseLite.new()
-	noise.seed = 4219
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.09
-	noise.fractal_octaves = 3
-	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
-	for y in range(tex_size):
-		for x in range(tex_size):
-			var u := float(x) / float(tex_size)
-			var v := float(y) / float(tex_size)
-			var n1 := noise.get_noise_2d(cos(u * TAU) * 24.0 + 48.0, sin(v * TAU) * 24.0 + 48.0)
-			var n2 := noise.get_noise_2d(sin(u * TAU) * 36.0 + 96.0, cos(v * TAU) * 36.0 + 96.0)
-			var g := clampf(0.5 + 0.35 * n1 + 0.25 * n2, 0.0, 1.0)
-			var c := clampf(0.5 + 0.4 * n2, 0.0, 1.0)
-			img.set_pixel(x, y, Color(g, c, g, 1.0))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)

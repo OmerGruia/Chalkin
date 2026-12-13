@@ -40,128 +40,273 @@ script = ExtResource("3_lbl")
 [node name="HUDLayer" type="CanvasLayer" parent="."]
 layer = 1
 
-[node name="HUD" type="VBoxContainer" parent="HUDLayer"]
+[node name="HUDMargin" type="MarginContainer" parent="HUDLayer"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-
-[node name="TopBar" type="PanelContainer" parent="HUDLayer/HUD"]
-layout_mode = 2
-
-[node name="TopMargin" type="MarginContainer" parent="HUDLayer/HUD/TopBar"]
-layout_mode = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_right = 12
 theme_override_constants/margin_top = 8
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
 
-[node name="TopScroll" type="ScrollContainer" parent="HUDLayer/HUD/TopBar/TopMargin"]
+[node name="HUD" type="VBoxContainer" parent="HUDLayer/HUDMargin"]
 layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 40)
-vertical_scroll_mode = 0
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="TopHBox" type="HBoxContainer" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll"]
+[node name="TopRow" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="BackButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
+[node name="LeftPill" type="PanelContainer" parent="HUDLayer/HUDMargin/HUD/TopRow"]
 layout_mode = 2
-text = "Back"
 
-[node name="UndoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
+[node name="LeftMargin" type="MarginContainer" parent="HUDLayer/HUDMargin/HUD/TopRow/LeftPill"]
 layout_mode = 2
-text = "Undo"
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
 
-[node name="RedoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
+[node name="LeftHBox" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin"]
 layout_mode = 2
-text = "Redo"
+theme_override_constants/separation = 10
 
-[node name="ModeButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
+[node name="BackButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin/LeftHBox"]
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
-text = "Mode: PBN"
+tooltip_text = "Back to Atlas"
+text = "←"
 
-[node name="InkButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "Ink: Smooth"
-
-[node name="HintButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "Hint"
-
-[node name="TimelapseButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "Timelapse"
-
-[node name="ZoomResetButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "1x"
-
-[node name="NightButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "Night"
-
-[node name="SymbolsButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "Sym: Off"
-
-[node name="MuteButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-text = "Mute"
-
-[node name="Spacer" type="Control" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="StatusLabel" type="Label" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
+[node name="StatusLabel" type="Label" parent="HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin/LeftHBox"]
 layout_mode = 2
 text = "0 / 0"
 
-[node name="MainHBox" type="HBoxContainer" parent="HUDLayer/HUD"]
-layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 2
-
-[node name="CanvasAreaSpacer" type="Control" parent="HUDLayer/HUD/MainHBox"]
+[node name="LeftSpacer" type="Control" parent="HUDLayer/HUDMargin/HUD/TopRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="PaletteRail" type="PanelContainer" parent="HUDLayer/HUD/MainHBox"]
-custom_minimum_size = Vector2(124, 0)
+[node name="CenterPill" type="PanelContainer" parent="HUDLayer/HUDMargin/HUD/TopRow"]
+visible = false
 layout_mode = 2
 
-[node name="RailMargin" type="MarginContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail"]
+[node name="CenterMargin" type="MarginContainer" parent="HUDLayer/HUDMargin/HUD/TopRow/CenterPill"]
 layout_mode = 2
 theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="CenterHBox" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD/TopRow/CenterPill/CenterMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RightSpacer" type="Control" parent="HUDLayer/HUDMargin/HUD/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="RightPill" type="PanelContainer" parent="HUDLayer/HUDMargin/HUD/TopRow"]
+layout_mode = 2
+
+[node name="RightMargin" type="MarginContainer" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="RightHBox" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="UndoButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Undo"
+
+[node name="RedoButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Redo"
+
+[node name="HintButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Hint"
+
+[node name="InkButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Smooth"
+
+[node name="MenuButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+custom_minimum_size = Vector2(40, 36)
+layout_mode = 2
+tooltip_text = "Studio Menu"
+text = "•••"
+
+[node name="MainHBox" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="CanvasAreaSpacer" type="Control" parent="HUDLayer/HUDMargin/HUD/MainHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="PaletteRail" type="PanelContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox"]
+custom_minimum_size = Vector2(132, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="RailMargin" type="MarginContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
 theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
 theme_override_constants/margin_bottom = 10
 
-[node name="RailVBox" type="BoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin"]
+[node name="RailVBox" type="BoxContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin"]
 layout_mode = 2
 theme_override_constants/separation = 8
 vertical = true
 
-[node name="SwapRailButton" type="Button" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+[node name="SwapRailButton" type="Button" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
 layout_mode = 2
 text = "⇄"
 
-[node name="Scroll" type="ScrollContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+[node name="MixButton" type="Button" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+visible = false
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
+text = "Mix"
 
-[node name="PaletteList" type="BoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll"]
+[node name="AuxBox" type="BoxContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 vertical = true
+
+[node name="PaletteList" type="GridContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="StudioMenu" type="PanelContainer" parent="HUDLayer"]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -244.0
+offset_top = 64.0
+offset_right = -12.0
+offset_bottom = 356.0
+grow_horizontal = 0
+
+[node name="MenuMargin" type="MarginContainer" parent="HUDLayer/StudioMenu"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="MenuVBox" type="VBoxContainer" parent="HUDLayer/StudioMenu/MenuMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModeButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Mode: Paint-by-Number"
+
+[node name="TimelapseButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Replay Timelapse"
+
+[node name="ZoomResetButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Reset Zoom (1x)"
+
+[node name="NightButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Night Mode: Off"
+
+[node name="SymbolsButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Colorblind Symbols: Off"
+
+[node name="MuteButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Mute Audio: Off"
+
+[node name="ClearButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Clear Canvas..."
+
+[node name="ClearConfirm" type="PanelContainer" parent="HUDLayer"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = -88.0
+offset_right = 180.0
+offset_bottom = 88.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ConfirmMargin" type="MarginContainer" parent="HUDLayer/ClearConfirm"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="ConfirmVBox" type="VBoxContainer" parent="HUDLayer/ClearConfirm/ConfirmMargin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ConfirmTitle" type="Label" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Clear Canvas?"
+horizontal_alignment = 1
+
+[node name="ConfirmBody" type="Label" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox"]
+layout_mode = 2
+text = "Clear this artwork? This cannot be undone."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ConfirmButtons" type="HBoxContainer" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="CancelClearButton" type="Button" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons"]
+custom_minimum_size = Vector2(110, 40)
+layout_mode = 2
+text = "Cancel"
+
+[node name="ConfirmClearButton" type="Button" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons"]
+custom_minimum_size = Vector2(110, 40)
+layout_mode = 2
+text = "Clear"
 
 [node name="FTUESweepChip" type="PanelContainer" parent="HUDLayer"]
 visible = false
@@ -177,8 +322,8 @@ grow_horizontal = 2
 [node name="ChipMargin" type="MarginContainer" parent="HUDLayer/FTUESweepChip"]
 layout_mode = 2
 theme_override_constants/margin_left = 14
-theme_override_constants/margin_right = 14
 theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
 theme_override_constants/margin_bottom = 8
 
 [node name="ChipLabel" type="Label" parent="HUDLayer/FTUESweepChip/ChipMargin"]
@@ -194,21 +339,52 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -150.0
-offset_top = -104.0
-offset_right = 150.0
-offset_bottom = -32.0
+offset_left = -240.0
+offset_top = -176.0
+offset_right = 240.0
+offset_bottom = -28.0
 grow_horizontal = 2
 grow_vertical = 0
 
 [node name="BannerMargin" type="MarginContainer" parent="HUDLayer/CelebrationBanner"]
 layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
 
-[node name="ReturnAtlasButton" type="Button" parent="HUDLayer/CelebrationBanner/BannerMargin"]
-custom_minimum_size = Vector2(220, 46)
+[node name="BannerVBox" type="VBoxContainer" parent="HUDLayer/CelebrationBanner/BannerMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CompletionTitleLabel" type="Label" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Artwork Restored!"
+horizontal_alignment = 1
+
+[node name="CompletionSubtitleLabel" type="Label" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "+1 Palette Stamp"
+horizontal_alignment = 1
+
+[node name="ButtonsRow" type="HBoxContainer" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 10
+
+[node name="ReplayTimelapseButton" type="Button" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow"]
+custom_minimum_size = Vector2(130, 44)
+layout_mode = 2
+text = "Replay Timelapse"
+
+[node name="NextCanvasButton" type="Button" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow"]
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+text = "Next Canvas"
+
+[node name="ReturnAtlasButton" type="Button" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow"]
+custom_minimum_size = Vector2(130, 44)
 layout_mode = 2
 text = "Return to Atlas"

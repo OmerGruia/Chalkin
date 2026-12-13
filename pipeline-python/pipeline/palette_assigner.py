@@ -3,77 +3,106 @@
 from __future__ import annotations
 
 from collections import deque
+import math
 from typing import Any
 
 CURATED_STANDARD_PALETTE: list[tuple[str, str]] = [
-    ("#E07A5F", "Terracotta"),
-    ("#3D405B", "Slate Indigo"),
-    ("#81B29A", "Sage Meadow"),
-    ("#F2CC8F", "Warm Ochre"),
-    ("#F4F1DE", "Chalk Cream"),
-    ("#9B5DE5", "Violet Chalk"),
-    ("#00BBF9", "Sky Cerulean"),
-    ("#00F5D4", "Seafoam Mint"),
-    ("#F15BB5", "Wild Rose"),
-    ("#FEE440", "Sunburst"),
-    ("#577590", "Harbor Blue"),
-    ("#43AA8B", "Pine Verdigris"),
-    ("#F8961E", "Marigold"),
-    ("#F94144", "Poppy Red"),
-    ("#277DA1", "Deep Teal"),
-    ("#C77DFF", "Lavender Mist"),
+    ("#C5DCE6", "Morning Sky"),
+    ("#F4EBD9", "Warm Cream"),
+    ("#E9B949", "Sunlit Ochre"),
+    ("#4B7596", "Ceramic Cobalt"),
+    ("#7FA886", "Sage Leaf"),
+    ("#3D6B4F", "Deep Fern"),
+    ("#9EB36B", "Moss Olive"),
+    ("#D47255", "Terracotta"),
+    ("#A8543A", "Burnt Sienna"),
+    ("#D9CFC1", "Limestone"),
+    ("#5E7180", "Slate Arch"),
+    ("#DF9A8B", "Blush Petal"),
 ]
 
 CURATED_FTUE_PALETTE: list[tuple[str, str]] = [
-    ("#E07A5F", "Terracotta"),
-    ("#81B29A", "Sage Meadow"),
-    ("#F2CC8F", "Warm Ochre"),
-    ("#577590", "Harbor Blue"),
+    ("#C5DCE6", "Morning Sky"),
+    ("#4E855F", "Botanical Fern"),
+    ("#E9B949", "Sunlit Ochre"),
+    ("#D47255", "Terracotta Clay"),
 ]
 
 
 def _assign_ftue_clusters(regions: list[dict[str, Any]], k_swatches: int) -> None:
-    """Assign 3-5 curated swatches in contiguous multi-region clusters via BFS."""
+    """Assign 3-5 curated swatches in balanced contiguous multi-region clusters."""
     if not regions:
         return
 
     by_id = {r["id"]: r for r in regions}
-    all_ids = [r["id"] for r in regions]
-    k_swatches = max(3, min(5, k_swatches, len(all_ids)))
+    # Order regions spatially (top-to-bottom, left-to-right) when centroid_uv is available.
+    ordered = sorted(
+        regions,
+        key=lambda r: (
+            float(r.get("centroid_uv", [0.5, 0.5])[1]),
+            float(r.get("centroid_uv", [0.5, 0.5])[0]),
+            int(r["id"]),
+        ),
+    )
+    all_ids = [r["id"] for r in ordered]
+    n_regions = len(all_ids)
+    k_swatches = max(3, min(5, k_swatches, n_regions))
 
-    # Pick well-spaced seed regions across the region list.
-    step = max(1, len(all_ids) // k_swatches)
-    seeds = [all_ids[min(i * step, len(all_ids) - 1)] for i in range(k_swatches)]
+    soft_cap = max(1, math.ceil(n_regions / k_swatches))
+    hard_cap = max(soft_cap, int(math.floor(n_regions * 0.45))) if n_regions >= 4 else n_regions
 
-    # Multi-source BFS so each swatch forms a contiguous cluster.
+    # Pick well-spaced seed regions across the spatially ordered list.
+    step = max(1, n_regions // k_swatches)
+    seeds = [all_ids[min(i * step, n_regions - 1)] for i in range(k_swatches)]
+
     assigned: dict[int, int] = {}
-    queue: deque[tuple[int, int]] = deque()
+    counts: dict[int, int] = {s: 0 for s in range(1, k_swatches + 1)}
+    queues: dict[int, deque[int]] = {s: deque() for s in range(1, k_swatches + 1)}
+
     for swatch_idx, seed_id in enumerate(seeds, start=1):
         if seed_id not in assigned:
             assigned[seed_id] = swatch_idx
-            queue.append((seed_id, swatch_idx))
+            counts[swatch_idx] += 1
+            queues[swatch_idx].append(seed_id)
 
-    while queue:
-        rid, swatch_idx = queue.popleft()
-        for nbr in by_id[rid]["neighbors"]:
-            if nbr not in assigned and nbr in by_id:
-                assigned[nbr] = swatch_idx
-                queue.append((nbr, swatch_idx))
-
-    # Handle any disconnected components by BFS-clustering each component to one swatch.
-    comp_idx = 0
-    for rid in all_ids:
-        if rid not in assigned:
-            swatch_idx = (comp_idx % k_swatches) + 1
-            comp_idx += 1
-            comp_q: deque[int] = deque([rid])
-            assigned[rid] = swatch_idx
-            while comp_q:
-                curr = comp_q.popleft()
-                for nbr in by_id[curr]["neighbors"]:
+    # Round-robin BFS expansion capped at soft_cap per swatch so no hub swallows the canvas.
+    progressed = True
+    while progressed:
+        progressed = False
+        for swatch_idx in range(1, k_swatches + 1):
+            if counts[swatch_idx] >= soft_cap:
+                continue
+            q = queues[swatch_idx]
+            while q and counts[swatch_idx] < soft_cap:
+                rid = q.popleft()
+                for nbr in by_id[rid]["neighbors"]:
                     if nbr not in assigned and nbr in by_id:
                         assigned[nbr] = swatch_idx
-                        comp_q.append(nbr)
+                        counts[swatch_idx] += 1
+                        queues[swatch_idx].append(nbr)
+                        progressed = True
+                        if counts[swatch_idx] >= soft_cap:
+                            break
+                if counts[swatch_idx] >= soft_cap:
+                    break
+
+    # Assign any remaining regions to the least-used swatch (preferring neighbor under hard_cap).
+    for rid in all_ids:
+        if rid in assigned:
+            continue
+        nbr_swatches = {
+            assigned[nbr]
+            for nbr in by_id[rid]["neighbors"]
+            if nbr in assigned and counts[assigned[nbr]] < hard_cap
+        }
+        if nbr_swatches:
+            chosen = min(nbr_swatches, key=lambda s: (counts[s], s))
+        else:
+            under_cap = [s for s in range(1, k_swatches + 1) if counts[s] < hard_cap]
+            pool = under_cap if under_cap else list(range(1, k_swatches + 1))
+            chosen = min(pool, key=lambda s: (counts[s], s))
+        assigned[rid] = chosen
+        counts[chosen] += 1
 
     for r in regions:
         r["target_palette_idx"] = assigned[r["id"]]

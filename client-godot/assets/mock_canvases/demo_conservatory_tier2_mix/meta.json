@@ -11,89 +11,89 @@
   "palette": [
     {
       "idx": 1,
-      "hex": "#E07A5F",
-      "name": "Terracotta",
+      "hex": "#C5DCE6",
+      "name": "Morning Sky",
       "is_mix": false
     },
     {
       "idx": 2,
-      "hex": "#3D405B",
-      "name": "Slate Indigo",
+      "hex": "#F4EBD9",
+      "name": "Warm Cream",
       "is_mix": false
     },
     {
       "idx": 3,
-      "hex": "#81B29A",
-      "name": "Sage Meadow",
+      "hex": "#E9B949",
+      "name": "Sunlit Ochre",
       "is_mix": false
     },
     {
       "idx": 4,
-      "hex": "#F2CC8F",
-      "name": "Warm Ochre",
-      "is_mix": true,
-      "recipe": [
-        1,
-        2
-      ]
+      "hex": "#4B7596",
+      "name": "Ceramic Cobalt",
+      "is_mix": false
     },
     {
       "idx": 5,
-      "hex": "#F4F1DE",
-      "name": "Chalk Cream",
+      "hex": "#7FA886",
+      "name": "Sage Leaf",
       "is_mix": true,
       "recipe": [
-        2,
-        3
+        3,
+        4
       ]
     },
     {
       "idx": 6,
-      "hex": "#9B5DE5",
-      "name": "Violet Chalk",
+      "hex": "#3D6B4F",
+      "name": "Deep Fern",
       "is_mix": false
     },
     {
       "idx": 7,
-      "hex": "#00BBF9",
-      "name": "Sky Cerulean",
-      "is_mix": false
+      "hex": "#9EB36B",
+      "name": "Moss Olive",
+      "is_mix": true,
+      "recipe": [
+        3,
+        6
+      ]
     },
     {
       "idx": 8,
-      "hex": "#00F5D4",
-      "name": "Seafoam Mint",
+      "hex": "#D47255",
+      "name": "Terracotta",
       "is_mix": false
     },
     {
       "idx": 9,
-      "hex": "#F15BB5",
-      "name": "Wild Rose",
+      "hex": "#A8543A",
+      "name": "Burnt Sienna",
       "is_mix": false
     },
     {
       "idx": 10,
-      "hex": "#FEE440",
-      "name": "Sunburst",
+      "hex": "#D9CFC1",
+      "name": "Limestone",
       "is_mix": false
     },
     {
       "idx": 11,
-      "hex": "#577590",
-      "name": "Harbor Blue",
+      "hex": "#5E7180",
+      "name": "Slate Arch",
       "is_mix": false
     },
     {
       "idx": 12,
-      "hex": "#43AA8B",
-      "name": "Pine Verdigris",
+      "hex": "#DF9A8B",
+      "name": "Blush Petal",
       "is_mix": false
     }
   ],
   "regions": [
     {
       "id": 1,
-      "target_palette_idx": 6,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.236572265625,
@@ -122,7 +122,7 @@
     },
     {
       "id": 2,
-      "target_palette_idx": 5,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.499267578125,
@@ -140,7 +140,7 @@
     },
     {
       "id": 3,
-      "target_palette_idx": 8,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.414794921875,
@@ -159,7 +159,7 @@
     },
     {
       "id": 4,
-      "target_palette_idx": 9,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.584716796875,
@@ -178,7 +178,7 @@
     },
     {
       "id": 5,
-      "target_palette_idx": 12,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.926513671875,
@@ -199,7 +199,7 @@
     },
     {
       "id": 6,
-      "target_palette_idx": 7,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.162353515625,
@@ -219,7 +219,7 @@
     },
     {
       "id": 7,
-      "target_palette_idx": 1,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.073486328125,
@@ -240,7 +240,7 @@
     },
     {
       "id": 8,
-      "target_palette_idx": 8,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.839111328125,
@@ -260,7 +260,7 @@
     },
     {
       "id": 9,
-      "target_palette_idx": 9,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.333740234375,
@@ -280,7 +280,7 @@
     },
     {
       "id": 10,
-      "target_palette_idx": 10,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.667724609375,
@@ -300,7 +300,7 @@
     },
     {
       "id": 11,
-      "target_palette_idx": 10,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.021728515625,
@@ -319,7 +319,7 @@
     },
     {
       "id": 12,
-      "target_palette_idx": 8,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.114013671875,
@@ -336,7 +336,7 @@
     },
     {
       "id": 13,
-      "target_palette_idx": 2,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.244384765625,
@@ -357,7 +357,7 @@
     },
     {
       "id": 14,
-      "target_palette_idx": 3,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.757568359375,
@@ -378,7 +378,7 @@
     },
     {
       "id": 15,
-      "target_palette_idx": 11,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.978759765625,
@@ -397,7 +397,7 @@
     },
     {
       "id": 16,
-      "target_palette_idx": 9,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.885009765625,
@@ -414,7 +414,7 @@
     },
     {
       "id": 17,
-      "target_palette_idx": 11,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.494384765625,
@@ -434,7 +434,7 @@
     },
     {
       "id": 18,
-      "target_palette_idx": 12,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.557861328125,
@@ -453,7 +453,7 @@
     },
     {
       "id": 19,
-      "target_palette_idx": 2,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.440185546875,
@@ -472,7 +472,7 @@
     },
     {
       "id": 20,
-      "target_palette_idx": 10,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.946044921875,
@@ -489,7 +489,7 @@
     },
     {
       "id": 21,
-      "target_palette_idx": 11,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.055419921875,
@@ -506,7 +506,7 @@
     },
     {
       "id": 22,
-      "target_palette_idx": 12,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.181396484375,
@@ -540,7 +540,7 @@
     },
     {
       "id": 24,
-      "target_palette_idx": 3,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.344482421875,
@@ -559,7 +559,7 @@
     },
     {
       "id": 25,
-      "target_palette_idx": 4,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.624267578125,
@@ -578,7 +578,7 @@
     },
     {
       "id": 26,
-      "target_palette_idx": 1,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.310302734375,
@@ -621,7 +621,7 @@
     },
     {
       "id": 27,
-      "target_palette_idx": 12,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.272216796875,
@@ -641,7 +641,7 @@
     },
     {
       "id": 28,
-      "target_palette_idx": 1,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.727294921875,
@@ -661,7 +661,7 @@
     },
     {
       "id": 29,
-      "target_palette_idx": 6,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.520751953125,
@@ -679,7 +679,7 @@
     },
     {
       "id": 30,
-      "target_palette_idx": 8,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.478759765625,
@@ -697,7 +697,7 @@
     },
     {
       "id": 31,
-      "target_palette_idx": 9,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.435791015625,
@@ -715,7 +715,7 @@
     },
     {
       "id": 32,
-      "target_palette_idx": 10,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.563720703125,
@@ -733,7 +733,7 @@
     },
     {
       "id": 33,
-      "target_palette_idx": 5,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.055419921875,
@@ -752,7 +752,7 @@
     },
     {
       "id": 34,
-      "target_palette_idx": 1,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.961181640625,
@@ -771,7 +771,7 @@
     },
     {
       "id": 35,
-      "target_palette_idx": 3,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.183349609375,
@@ -788,7 +788,7 @@
     },
     {
       "id": 36,
-      "target_palette_idx": 6,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.321533203125,
@@ -807,7 +807,7 @@
     },
     {
       "id": 37,
-      "target_palette_idx": 7,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.677978515625,
@@ -826,7 +826,7 @@
     },
     {
       "id": 38,
-      "target_palette_idx": 7,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.819580078125,
@@ -844,7 +844,7 @@
     },
     {
       "id": 39,
-      "target_palette_idx": 8,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.035400390625,
@@ -863,7 +863,7 @@
     },
     {
       "id": 40,
-      "target_palette_idx": 9,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.173095703125,
@@ -886,7 +886,7 @@
     },
     {
       "id": 41,
-      "target_palette_idx": 8,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.828369140625,
@@ -910,7 +910,7 @@
     },
     {
       "id": 42,
-      "target_palette_idx": 9,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.962646484375,
@@ -947,7 +947,7 @@
     },
     {
       "id": 44,
-      "target_palette_idx": 12,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.605224609375,
@@ -982,7 +982,7 @@
     },
     {
       "id": 46,
-      "target_palette_idx": 7,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.499755859375,
@@ -1028,7 +1028,7 @@
     },
     {
       "id": 48,
-      "target_palette_idx": 4,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.877685546875,
@@ -1069,7 +1069,7 @@
     },
     {
       "id": 50,
-      "target_palette_idx": 4,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.764892578125,
@@ -1089,7 +1089,7 @@
     },
     {
       "id": 51,
-      "target_palette_idx": 1,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.106201171875,
@@ -1125,7 +1125,7 @@
     },
     {
       "id": 53,
-      "target_palette_idx": 10,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.427978515625,
@@ -1163,7 +1163,7 @@
     },
     {
       "id": 55,
-      "target_palette_idx": 12,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.288818359375,
@@ -1182,7 +1182,7 @@
     },
     {
       "id": 56,
-      "target_palette_idx": 2,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.710693359375,
@@ -1201,7 +1201,7 @@
     },
     {
       "id": 57,
-      "target_palette_idx": 3,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.351806640625,
@@ -1219,7 +1219,7 @@
     },
     {
       "id": 58,
-      "target_palette_idx": 4,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.647216796875,
@@ -1237,7 +1237,7 @@
     },
     {
       "id": 59,
-      "target_palette_idx": 5,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.421142578125,
@@ -1257,7 +1257,7 @@
     },
     {
       "id": 60,
-      "target_palette_idx": 6,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.538818359375,
@@ -1277,7 +1277,7 @@
     },
     {
       "id": 61,
-      "target_palette_idx": 5,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.010009765625,
@@ -1298,7 +1298,7 @@
     },
     {
       "id": 62,
-      "target_palette_idx": 6,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.482177734375,
@@ -1316,7 +1316,7 @@
     },
     {
       "id": 63,
-      "target_palette_idx": 5,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.517822265625,
@@ -1334,7 +1334,7 @@
     },
     {
       "id": 64,
-      "target_palette_idx": 6,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.868896484375,
@@ -1355,7 +1355,7 @@
     },
     {
       "id": 65,
-      "target_palette_idx": 7,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.844482421875,
@@ -1373,7 +1373,7 @@
     },
     {
       "id": 66,
-      "target_palette_idx": 8,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.155029296875,
@@ -1391,7 +1391,7 @@
     },
     {
       "id": 67,
-      "target_palette_idx": 5,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.040771484375,
@@ -1421,7 +1421,7 @@
     },
     {
       "id": 68,
-      "target_palette_idx": 2,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.958740234375,
@@ -1453,7 +1453,7 @@
     },
     {
       "id": 69,
-      "target_palette_idx": 4,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.337158203125,
@@ -1470,7 +1470,7 @@
     },
     {
       "id": 70,
-      "target_palette_idx": 6,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.004638671875,
@@ -1487,7 +1487,7 @@
     },
     {
       "id": 71,
-      "target_palette_idx": 9,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.119384765625,
@@ -1505,7 +1505,7 @@
     },
     {
       "id": 72,
-      "target_palette_idx": 10,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.856201171875,
@@ -1523,7 +1523,7 @@
     },
     {
       "id": 73,
-      "target_palette_idx": 11,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.880126953125,
@@ -1541,7 +1541,7 @@
     },
     {
       "id": 74,
-      "target_palette_idx": 5,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.900146484375,
@@ -1558,7 +1558,7 @@
     },
     {
       "id": 75,
-      "target_palette_idx": 12,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.143310546875,
@@ -1576,7 +1576,7 @@
     },
     {
       "id": 76,
-      "target_palette_idx": 7,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.634521484375,
@@ -1593,7 +1593,7 @@
     },
     {
       "id": 77,
-      "target_palette_idx": 7,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.207763671875,
@@ -1613,7 +1613,7 @@
     },
     {
       "id": 78,
-      "target_palette_idx": 8,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.750732421875,
@@ -1633,7 +1633,7 @@
     },
     {
       "id": 79,
-      "target_palette_idx": 3,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.283447265625,
@@ -1652,7 +1652,7 @@
     },
     {
       "id": 80,
-      "target_palette_idx": 4,
+      "target_palette_idx": 1,
       "layer_idx": 0,
       "centroid_uv": [
         0.716064453125,
@@ -1671,7 +1671,7 @@
     },
     {
       "id": 81,
-      "target_palette_idx": 9,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.091552734375,
@@ -1688,7 +1688,7 @@
     },
     {
       "id": 82,
-      "target_palette_idx": 1,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.887939453125,
@@ -1706,7 +1706,7 @@
     },
     {
       "id": 83,
-      "target_palette_idx": 1,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.244384765625,
@@ -1725,7 +1725,7 @@
     },
     {
       "id": 84,
-      "target_palette_idx": 5,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.757568359375,
@@ -1744,7 +1744,7 @@
     },
     {
       "id": 85,
-      "target_palette_idx": 9,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.280517578125,
@@ -1764,7 +1764,7 @@
     },
     {
       "id": 86,
-      "target_palette_idx": 4,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.320556640625,
@@ -1795,7 +1795,7 @@
     },
     {
       "id": 87,
-      "target_palette_idx": 3,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.523681640625,
@@ -1827,7 +1827,7 @@
     },
     {
       "id": 88,
-      "target_palette_idx": 10,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.719482421875,
@@ -1847,7 +1847,7 @@
     },
     {
       "id": 89,
-      "target_palette_idx": 2,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.557373046875,
@@ -1863,7 +1863,7 @@
     },
     {
       "id": 90,
-      "target_palette_idx": 3,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.358642578125,
@@ -1879,7 +1879,7 @@
     },
     {
       "id": 91,
-      "target_palette_idx": 7,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.403076171875,
@@ -1900,7 +1900,7 @@
     },
     {
       "id": 92,
-      "target_palette_idx": 5,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.442138671875,
@@ -1916,7 +1916,7 @@
     },
     {
       "id": 93,
-      "target_palette_idx": 8,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.596923828125,
@@ -1937,7 +1937,7 @@
     },
     {
       "id": 94,
-      "target_palette_idx": 6,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.640869140625,
@@ -1953,7 +1953,7 @@
     },
     {
       "id": 95,
-      "target_palette_idx": 12,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.182373046875,
@@ -1973,7 +1973,7 @@
     },
     {
       "id": 96,
-      "target_palette_idx": 9,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.817138671875,
@@ -1994,7 +1994,7 @@
     },
     {
       "id": 97,
-      "target_palette_idx": 6,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.229736328125,
@@ -2013,7 +2013,7 @@
     },
     {
       "id": 98,
-      "target_palette_idx": 7,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.757568359375,
@@ -2032,7 +2032,7 @@
     },
     {
       "id": 99,
-      "target_palette_idx": 1,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.280517578125,
@@ -2052,7 +2052,7 @@
     },
     {
       "id": 100,
-      "target_palette_idx": 11,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.719482421875,
@@ -2072,7 +2072,7 @@
     },
     {
       "id": 101,
-      "target_palette_idx": 8,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.089111328125,
@@ -2091,7 +2091,7 @@
     },
     {
       "id": 102,
-      "target_palette_idx": 8,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.921142578125,
@@ -2108,7 +2108,7 @@
     },
     {
       "id": 103,
-      "target_palette_idx": 11,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.216064453125,
@@ -2129,7 +2129,7 @@
     },
     {
       "id": 104,
-      "target_palette_idx": 8,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.358642578125,
@@ -2145,7 +2145,7 @@
     },
     {
       "id": 105,
-      "target_palette_idx": 9,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.442138671875,
@@ -2161,7 +2161,7 @@
     },
     {
       "id": 106,
-      "target_palette_idx": 7,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.557373046875,
@@ -2177,7 +2177,7 @@
     },
     {
       "id": 107,
-      "target_palette_idx": 10,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.640869140625,
@@ -2193,7 +2193,7 @@
     },
     {
       "id": 108,
-      "target_palette_idx": 10,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.790283203125,
@@ -2214,7 +2214,7 @@
     },
     {
       "id": 109,
-      "target_palette_idx": 2,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.253662109375,
@@ -2232,7 +2232,7 @@
     },
     {
       "id": 110,
-      "target_palette_idx": 9,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.868896484375,
@@ -2251,7 +2251,7 @@
     },
     {
       "id": 111,
-      "target_palette_idx": 3,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.740478515625,
@@ -2269,7 +2269,7 @@
     },
     {
       "id": 112,
-      "target_palette_idx": 4,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.144287109375,
@@ -2287,7 +2287,7 @@
     },
     {
       "id": 113,
-      "target_palette_idx": 10,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.854248046875,
@@ -2304,7 +2304,7 @@
     },
     {
       "id": 114,
-      "target_palette_idx": 11,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.280517578125,
@@ -2323,7 +2323,7 @@
     },
     {
       "id": 115,
-      "target_palette_idx": 10,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.718994140625,
@@ -2342,7 +2342,7 @@
     },
     {
       "id": 116,
-      "target_palette_idx": 11,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.130615234375,
@@ -2359,7 +2359,7 @@
     },
     {
       "id": 117,
-      "target_palette_idx": 11,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.071044921875,
@@ -2375,7 +2375,7 @@
     },
     {
       "id": 118,
-      "target_palette_idx": 10,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.235107421875,
@@ -2397,7 +2397,7 @@
     },
     {
       "id": 119,
-      "target_palette_idx": 11,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.762451171875,
@@ -2419,7 +2419,7 @@
     },
     {
       "id": 120,
-      "target_palette_idx": 5,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.931884765625,
@@ -2434,7 +2434,7 @@
     },
     {
       "id": 121,
-      "target_palette_idx": 1,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.841064453125,
@@ -2453,7 +2453,7 @@
     },
     {
       "id": 122,
-      "target_palette_idx": 1,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.156982421875,
@@ -2489,7 +2489,7 @@
     },
     {
       "id": 124,
-      "target_palette_idx": 2,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.813232421875,
@@ -2508,7 +2508,7 @@
     },
     {
       "id": 125,
-      "target_palette_idx": 5,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.201904296875,
@@ -2526,7 +2526,7 @@
     },
     {
       "id": 126,
-      "target_palette_idx": 4,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.913330078125,
@@ -2543,7 +2543,7 @@
     },
     {
       "id": 127,
-      "target_palette_idx": 6,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.796142578125,
@@ -2561,7 +2561,7 @@
     },
     {
       "id": 128,
-      "target_palette_idx": 12,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.086181640625,
@@ -2599,7 +2599,7 @@
     },
     {
       "id": 130,
-      "target_palette_idx": 3,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.165283203125,
@@ -2618,7 +2618,7 @@
     },
     {
       "id": 131,
-      "target_palette_idx": 1,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.163330078125,
@@ -2639,7 +2639,7 @@
     },
     {
       "id": 132,
-      "target_palette_idx": 3,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.876220703125,
@@ -2660,7 +2660,7 @@
     },
     {
       "id": 133,
-      "target_palette_idx": 2,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.281005859375,
@@ -2681,7 +2681,7 @@
     },
     {
       "id": 134,
-      "target_palette_idx": 12,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.358642578125,
@@ -2697,7 +2697,7 @@
     },
     {
       "id": 135,
-      "target_palette_idx": 1,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.442138671875,
@@ -2713,7 +2713,7 @@
     },
     {
       "id": 136,
-      "target_palette_idx": 2,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.557373046875,
@@ -2745,7 +2745,7 @@
     },
     {
       "id": 138,
-      "target_palette_idx": 4,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.718994140625,
@@ -2766,7 +2766,7 @@
     },
     {
       "id": 139,
-      "target_palette_idx": 4,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.233642578125,
@@ -2785,7 +2785,7 @@
     },
     {
       "id": 140,
-      "target_palette_idx": 6,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.765869140625,
@@ -2804,7 +2804,7 @@
     },
     {
       "id": 141,
-      "target_palette_idx": 7,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.136474609375,
@@ -2822,7 +2822,7 @@
     },
     {
       "id": 142,
-      "target_palette_idx": 8,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.845947265625,
@@ -2840,7 +2840,7 @@
     },
     {
       "id": 143,
-      "target_palette_idx": 5,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.280517578125,
@@ -2859,7 +2859,7 @@
     },
     {
       "id": 144,
-      "target_palette_idx": 7,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.719482421875,
@@ -2878,7 +2878,7 @@
     },
     {
       "id": 145,
-      "target_palette_idx": 3,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.012939453125,
@@ -2898,7 +2898,7 @@
     },
     {
       "id": 146,
-      "target_palette_idx": 5,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.775146484375,
@@ -2918,7 +2918,7 @@
     },
     {
       "id": 147,
-      "target_palette_idx": 8,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.244873046875,
@@ -2937,7 +2937,7 @@
     },
     {
       "id": 148,
-      "target_palette_idx": 9,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.750244140625,
@@ -2956,7 +2956,7 @@
     },
     {
       "id": 149,
-      "target_palette_idx": 9,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.010986328125,
@@ -2974,7 +2974,7 @@
     },
     {
       "id": 150,
-      "target_palette_idx": 10,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.782958984375,
@@ -2992,7 +2992,7 @@
     },
     {
       "id": 151,
-      "target_palette_idx": 2,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.245849609375,
@@ -3012,7 +3012,7 @@
     },
     {
       "id": 152,
-      "target_palette_idx": 4,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.753173828125,
@@ -3032,7 +3032,7 @@
     },
     {
       "id": 153,
-      "target_palette_idx": 10,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.035888671875,
@@ -3051,7 +3051,7 @@
     },
     {
       "id": 154,
-      "target_palette_idx": 11,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.810791015625,
@@ -3070,7 +3070,7 @@
     },
     {
       "id": 155,
-      "target_palette_idx": 7,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.307373046875,
@@ -3090,7 +3090,7 @@
     },
     {
       "id": 156,
-      "target_palette_idx": 12,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.408447265625,
@@ -3109,7 +3109,7 @@
     },
     {
       "id": 157,
-      "target_palette_idx": 11,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.518798828125,
@@ -3127,7 +3127,7 @@
     },
     {
       "id": 158,
-      "target_palette_idx": 6,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.633544921875,
@@ -3147,7 +3147,7 @@
     },
     {
       "id": 159,
-      "target_palette_idx": 5,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.680419921875,
@@ -3168,7 +3168,7 @@
     },
     {
       "id": 160,
-      "target_palette_idx": 6,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.276123046875,
@@ -3189,7 +3189,7 @@
     },
     {
       "id": 161,
-      "target_palette_idx": 1,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.404052734375,
@@ -3208,7 +3208,7 @@
     },
     {
       "id": 162,
-      "target_palette_idx": 2,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.537841796875,
@@ -3227,7 +3227,7 @@
     },
     {
       "id": 163,
-      "target_palette_idx": 12,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.019775390625,
@@ -3245,7 +3245,7 @@
     },
     {
       "id": 164,
-      "target_palette_idx": 3,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.104248046875,
@@ -3264,7 +3264,7 @@
     },
     {
       "id": 165,
-      "target_palette_idx": 4,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.822021484375,
@@ -3283,7 +3283,7 @@
     },
     {
       "id": 166,
-      "target_palette_idx": 1,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.979248046875,
@@ -3301,7 +3301,7 @@
     },
     {
       "id": 167,
-      "target_palette_idx": 3,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.004638671875,
@@ -3317,7 +3317,7 @@
     },
     {
       "id": 168,
-      "target_palette_idx": 2,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.041748046875,
@@ -3335,7 +3335,7 @@
     },
     {
       "id": 169,
-      "target_palette_idx": 4,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.204833984375,
@@ -3353,7 +3353,7 @@
     },
     {
       "id": 170,
-      "target_palette_idx": 3,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.368408203125,
@@ -3371,7 +3371,7 @@
     },
     {
       "id": 171,
-      "target_palette_idx": 6,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.536376953125,
@@ -3389,7 +3389,7 @@
     },
     {
       "id": 172,
-      "target_palette_idx": 7,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.712646484375,
@@ -3407,7 +3407,7 @@
     },
     {
       "id": 173,
-      "target_palette_idx": 5,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.894287109375,
@@ -3425,7 +3425,7 @@
     },
     {
       "id": 174,
-      "target_palette_idx": 6,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.994873046875,

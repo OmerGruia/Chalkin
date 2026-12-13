@@ -11,6 +11,7 @@ const MODIFIER_DEFS := [
 const DURATION_OPTIONS := [60, 120, 180, 240]
 
 @onready var _bg_rect: ColorRect = $Background
+@onready var _margin: MarginContainer = $Margin
 @onready var _back_btn: Button = $Margin/RootVBox/TopBar/BackButton
 @onready var _title_label: Label = $Margin/RootVBox/TopBar/TitleLabel
 @onready var _phase_chip: Label = $Margin/RootVBox/TopBar/PhaseChip
@@ -79,12 +80,19 @@ func _ready() -> void:
 	add_child(_client)
 
 	_fill_shader = load("res://shaders/canvas_fill.gdshader") as Shader
-	_paper_grain_tex = _generate_paper_grain_texture(128)
+	_paper_grain_tex = GameState.get_paper_grain_texture()
 
 	_setup_static_controls()
 	_connect_signals()
+	resized.connect(_on_viewport_resized)
+	_on_viewport_resized()
 	_apply_theme()
 	_show_only_panel(_entry_panel)
+
+
+func _on_viewport_resized() -> void:
+	var insets := UITheme.get_safe_insets(self)
+	UITheme.apply_safe_margin(_margin, insets, 24, 20, 24, 20)
 
 
 func _exit_tree() -> void:
@@ -484,6 +492,16 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 
 
 func _load_png(path: String) -> Image:
+	if path.begins_with("res://") and ResourceLoader.exists(path):
+		var res := ResourceLoader.load(path)
+		if res is Texture2D:
+			var tex_img := (res as Texture2D).get_image()
+			if tex_img != null and not tex_img.is_empty():
+				if tex_img.is_compressed():
+					tex_img.decompress()
+				if tex_img.get_format() != Image.FORMAT_RGBA8:
+					tex_img.convert(Image.FORMAT_RGBA8)
+				return tex_img
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if bytes.is_empty():
 		return null
@@ -543,11 +561,6 @@ func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state
 	sprite.material = mat
 	_fit_sprite_to_viewport(viewport, sprite)
 
-
-func _generate_paper_grain_texture(tex_size: int) -> ImageTexture:
-	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.5, 0.5, 0.5, 1.0))
-	return ImageTexture.create_from_image(img)
 
 
 func _show_only_panel(target: Control) -> void:

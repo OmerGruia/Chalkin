@@ -16,7 +16,7 @@ var _open_btn: Button
 
 func setup(
 	item: Dictionary,
-	tex: ImageTexture,
+	tex: Texture2D,
 	paper_grain_tex: ImageTexture,
 	reveal_shader: Shader,
 	progress: float,

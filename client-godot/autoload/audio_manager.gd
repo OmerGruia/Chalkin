@@ -71,6 +71,11 @@ func _process(delta: float) -> void:
 		var i := _voices.size() - 1
 		while i >= 0:
 			var v := _voices[i]
+			var delay: float = float(v.get("delay", 0.0))
+			if delay > 0.0:
+				v["delay"] = delay - dt
+				i -= 1
+				continue
 			var t: float = v["t"]
 			var dur: float = v["dur"]
 			if t >= dur:
@@ -155,7 +160,16 @@ func play_error_tap() -> void:
 	_spawn_voice(196.0, 0.14, 0.18)
 
 
-func _spawn_voice(freq: float, dur: float, amp: float) -> void:
+func play_canvas_complete() -> void:
+	if GameState.muted:
+		return
+	# Warm ascending C-major 9th arpeggio: C5, E5, G5, D6
+	var notes := [523.25, 659.25, 783.99, 1174.66]
+	for idx in range(notes.size()):
+		_spawn_voice(notes[idx], 0.65, 0.24, float(idx) * 0.09)
+
+
+func _spawn_voice(freq: float, dur: float, amp: float, delay: float = 0.0) -> void:
 	if _voices.size() >= 12:
 		_voices.pop_front()
 	_voices.append({
@@ -164,6 +178,7 @@ func _spawn_voice(freq: float, dur: float, amp: float) -> void:
 		"dur": dur,
 		"amp": amp,
 		"t": 0.0,
+		"delay": delay,
 	})
 
 

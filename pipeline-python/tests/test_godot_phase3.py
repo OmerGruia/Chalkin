@@ -123,7 +123,7 @@ def test_gd_scripts_ios_invariants_and_phase3_contracts() -> None:
     )
     assert "GameState.theme_changed.disconnect(_on_theme_changed)" in canvas_ctrl
     assert "720.0" in canvas_ctrl
-    assert "Vector2(0, 108)" in canvas_ctrl
+    assert "Vector2(0, 96)" in canvas_ctrl
     assert "MixingDish" in canvas_ctrl
     assert "_ftue_sweep_chip" in canvas_ctrl
 

@@ -24,6 +24,7 @@ func _run_all() -> void:
 	await _test_canvas_view_loads(game_state)
 	await _test_store_view_loads()
 	await _test_party_view_loads()
+	_test_pass1_pass2(game_state)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -306,6 +307,16 @@ func _test_canvas_view_loads(gs: Node) -> void:
 			and shader_mat is ShaderMaterial
 		)
 		_assert(ok, "CanvasView loads %s cleanly" % d.get_file())
+		if d == dirs[0]:
+			var insets := UITheme.get_safe_insets(inst)
+			_assert(
+				insets.has("left") and insets.has("top") and insets.has("right") and insets.has("bottom"),
+				"UITheme.get_safe_insets returns left/top/right/bottom keys"
+			)
+			var studio_menu := inst.get_node_or_null("HUDLayer/StudioMenu")
+			var clear_confirm := inst.get_node_or_null("HUDLayer/ClearConfirm")
+			_assert(studio_menu != null and studio_menu is Control and not (studio_menu as Control).visible, "CanvasView has StudioMenu (initially hidden)")
+			_assert(clear_confirm != null and clear_confirm is Control and not (clear_confirm as Control).visible, "CanvasView has ClearConfirm (initially hidden)")
 		inst.queue_free()
 		await process_frame
 
@@ -424,3 +435,44 @@ func _test_party_view_loads() -> void:
 
 	inst.queue_free()
 	await process_frame
+
+
+func _test_pass1_pass2(gs: Node) -> void:
+	var grain1: ImageTexture = gs.get_paper_grain_texture()
+	var grain2: ImageTexture = gs.get_paper_grain_texture()
+	_assert(grain1 != null and grain1.get_size() == Vector2(256, 256), "GameState.get_paper_grain_texture returns 256x256 ImageTexture")
+	_assert(grain1 == grain2, "GameState.get_paper_grain_texture caches texture instance")
+
+	var orig_seen: bool = gs.ftue_seen
+	gs._is_loading_settings = true
+	gs.ftue_seen = true
+	gs._is_loading_settings = false
+	_assert(gs.ftue_seen == true, "GameState.ftue_seen updates cleanly")
+	gs._is_loading_settings = true
+	gs.ftue_seen = orig_seen
+	gs._is_loading_settings = false
+
+	var f := FileAccess.open("res://assets/mock_canvases/ftue_sunlit_fern/meta.json", FileAccess.READ)
+	_assert(f != null, "ftue_sunlit_fern/meta.json readable")
+	if f != null:
+		var meta: Variant = JSON.parse_string(f.get_as_text())
+		f.close()
+		var palette: Array = meta.get("palette", [])
+		var regions: Array = meta.get("regions", [])
+		var counts := {}
+		for p in palette:
+			counts[int(p["idx"])] = 0
+		for r in regions:
+			var idx := int(r.get("target_palette_idx", 0))
+			counts[idx] = int(counts.get(idx, 0)) + 1
+		var all_used := palette.size() == 4
+		var max_count := 0
+		for k in counts.keys():
+			var c := int(counts[k])
+			if c <= 0:
+				all_used = false
+			if c > max_count:
+				max_count = c
+		var max_ratio := float(max_count) / float(maxi(1, regions.size()))
+		_assert(all_used, "ftue_sunlit_fern uses all 4 semantic swatches")
+		_assert(max_ratio <= 0.55, "ftue_sunlit_fern max swatch <= 55%% (got %.1f%%)" % (max_ratio * 100.0))

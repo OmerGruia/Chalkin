@@ -102,3 +102,43 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 	btn.add_theme_color_override("font_pressed_color", fg)
 	btn.add_theme_color_override("font_focus_color", fg)
 	btn.add_theme_color_override("font_disabled_color", muted_col)
+
+
+static func get_safe_insets(control: Control) -> Dictionary:
+	var left := 0.0
+	var top := 0.0
+	var right := 0.0
+	var bottom := 0.0
+
+	if control != null and control.is_inside_tree():
+		var vp_size := control.get_viewport_rect().size
+		var screen_size := Vector2(DisplayServer.screen_get_size())
+		var safe_rect := DisplayServer.get_display_safe_area()
+		if vp_size.x > 0.0 and vp_size.y > 0.0 and screen_size.x > 0.0 and screen_size.y > 0.0 and safe_rect.size.x > 0 and safe_rect.size.y > 0:
+			var scale_x := vp_size.x / screen_size.x
+			var scale_y := vp_size.y / screen_size.y
+			var screen_pos := Vector2(DisplayServer.screen_get_position())
+			left = maxf(0.0, (float(safe_rect.position.x) - screen_pos.x) * scale_x)
+			top = maxf(0.0, (float(safe_rect.position.y) - screen_pos.y) * scale_y)
+			right = maxf(0.0, (screen_size.x - (float(safe_rect.end.x) - screen_pos.x)) * scale_x)
+			bottom = maxf(0.0, (screen_size.y - (float(safe_rect.end.y) - screen_pos.y)) * scale_y)
+
+	if OS.get_name() == "iOS":
+		top = maxf(top, 18.0)
+		bottom = maxf(bottom, 16.0)
+
+	return {
+		"left": left,
+		"top": top,
+		"right": right,
+		"bottom": bottom,
+	}
+
+
+static func apply_safe_margin(margin: MarginContainer, insets: Dictionary, base_left: int = 0, base_top: int = 0, base_right: int = 0, base_bottom: int = 0) -> void:
+	if margin == null:
+		return
+	margin.add_theme_constant_override("margin_left", base_left + int(round(float(insets.get("left", 0.0)))))
+	margin.add_theme_constant_override("margin_top", base_top + int(round(float(insets.get("top", 0.0)))))
+	margin.add_theme_constant_override("margin_right", base_right + int(round(float(insets.get("right", 0.0)))))
+	margin.add_theme_constant_override("margin_bottom", base_bottom + int(round(float(insets.get("bottom", 0.0)))))

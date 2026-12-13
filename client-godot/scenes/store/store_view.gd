@@ -32,6 +32,7 @@ const INK_CATALOG := [
 ]
 
 @onready var _bg_rect: ColorRect = $Background
+@onready var _margin: MarginContainer = $Margin
 @onready var _back_btn: Button = $Margin/RootVBox/TopBar/BackButton
 @onready var _title_label: Label = $Margin/RootVBox/TopBar/TitleLabel
 @onready var _badge_chip: Label = $Margin/RootVBox/TopBar/BadgeChip
@@ -75,6 +76,8 @@ func _exit_tree() -> void:
 
 
 func _on_viewport_resized() -> void:
+	var insets := UITheme.get_safe_insets(self)
+	UITheme.apply_safe_margin(_margin, insets, 32, 24, 32, 24)
 	if size.x < 760.0:
 		_packs_grid.columns = 1
 	elif size.x < 1080.0:

@@ -11,36 +11,59 @@ const MAX_SAVE_BYTES := 64000
 const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
 const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
 
+const TOUCH_GRACE_SEC := 0.055
+const TOUCH_DRAG_COMMIT_PX := 6.0
+
 @onready var _bg_rect: ColorRect = $BackgroundLayer/Background
 @onready var _camera: Camera2D = $WorldViewport/CanvasCamera
 @onready var _canvas_sprite: Sprite2D = $WorldViewport/CanvasSprite
 @onready var _label_overlay: Node2D = $WorldViewport/LabelOverlay
-@onready var _palette_rail: PanelContainer = $HUDLayer/HUD/MainHBox/PaletteRail
-@onready var _palette_scroll: ScrollContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll
-@onready var _palette_list: BoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll/PaletteList
-@onready var _swap_rail_btn: Button = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/SwapRailButton
-@onready var _rail_vbox: BoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox
-@onready var _hud_vbox: VBoxContainer = $HUDLayer/HUD
-@onready var _top_bar: PanelContainer = $HUDLayer/HUD/TopBar
-@onready var _main_hbox: HBoxContainer = $HUDLayer/HUD/MainHBox
-@onready var _status_label: Label = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/StatusLabel
+@onready var _hud_layer: CanvasLayer = $HUDLayer
+@onready var _hud_margin: MarginContainer = $HUDLayer/HUDMargin
+@onready var _hud_vbox: VBoxContainer = $HUDLayer/HUDMargin/HUD
+@onready var _left_pill: PanelContainer = $HUDLayer/HUDMargin/HUD/TopRow/LeftPill
+@onready var _center_pill: PanelContainer = $HUDLayer/HUDMargin/HUD/TopRow/CenterPill
+@onready var _center_hbox: HBoxContainer = $HUDLayer/HUDMargin/HUD/TopRow/CenterPill/CenterMargin/CenterHBox
+@onready var _right_pill: PanelContainer = $HUDLayer/HUDMargin/HUD/TopRow/RightPill
+@onready var _main_hbox: HBoxContainer = $HUDLayer/HUDMargin/HUD/MainHBox
+@onready var _canvas_area_spacer: Control = $HUDLayer/HUDMargin/HUD/MainHBox/CanvasAreaSpacer
+@onready var _palette_rail: PanelContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail
+@onready var _aux_box: BoxContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/AuxBox
+@onready var _palette_list: GridContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/PaletteList
+@onready var _swap_rail_btn: Button = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/SwapRailButton
+@onready var _mix_btn: Button = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/MixButton
+@onready var _rail_vbox: BoxContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox
+@onready var _status_label: Label = $HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin/LeftHBox/StatusLabel
 @onready var _ftue_sweep_chip: PanelContainer = $HUDLayer/FTUESweepChip
 @onready var _ftue_chip_label: Label = $HUDLayer/FTUESweepChip/ChipMargin/ChipLabel
 @onready var _celebration_banner: PanelContainer = $HUDLayer/CelebrationBanner
-@onready var _return_atlas_btn: Button = $HUDLayer/CelebrationBanner/BannerMargin/ReturnAtlasButton
+@onready var _completion_title_label: Label = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/CompletionTitleLabel
+@onready var _completion_subtitle_label: Label = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/CompletionSubtitleLabel
+@onready var _replay_timelapse_btn: Button = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow/ReplayTimelapseButton
+@onready var _next_canvas_btn: Button = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow/NextCanvasButton
+@onready var _return_atlas_btn: Button = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow/ReturnAtlasButton
 
-@onready var _back_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/BackButton
-@onready var _undo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/UndoButton
-@onready var _redo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/RedoButton
-@onready var _mode_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/ModeButton
-@onready var _ink_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/InkButton
-@onready var _hint_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/HintButton
-@onready var _timelapse_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/TimelapseButton
-@onready var _zoom_reset_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/ZoomResetButton
-@onready var _night_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/NightButton
-@onready var _symbols_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/SymbolsButton
-@onready var _mute_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/MuteButton
-@onready var _top_hbox: HBoxContainer = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox
+@onready var _back_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin/LeftHBox/BackButton
+@onready var _undo_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/UndoButton
+@onready var _redo_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/RedoButton
+@onready var _hint_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/HintButton
+@onready var _ink_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/InkButton
+@onready var _menu_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/MenuButton
+
+@onready var _studio_menu: PanelContainer = $HUDLayer/StudioMenu
+@onready var _mode_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ModeButton
+@onready var _timelapse_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/TimelapseButton
+@onready var _zoom_reset_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ZoomResetButton
+@onready var _night_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/NightButton
+@onready var _symbols_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/SymbolsButton
+@onready var _mute_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/MuteButton
+@onready var _clear_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ClearButton
+
+@onready var _clear_confirm: PanelContainer = $HUDLayer/ClearConfirm
+@onready var _confirm_title: Label = $HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmTitle
+@onready var _confirm_body: Label = $HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmBody
+@onready var _cancel_clear_btn: Button = $HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons/CancelClearButton
+@onready var _confirm_clear_btn: Button = $HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons/ConfirmClearButton
 
 var _submit_daily_btn: Button
 var _submit_party_btn: Button = null
@@ -56,6 +79,7 @@ var _regions_by_id: Dictionary = {}
 var _regions_list: Array[Dictionary] = []
 
 var _id_map_img: Image
+var _lineart_img: Image
 var _lut_color_img: Image
 var _lut_color_tex: ImageTexture
 var _lut_meta_img: Image
@@ -79,6 +103,9 @@ var _undo_stack: Array[Dictionary] = []
 var _redo_stack: Array[Dictionary] = []
 
 var _is_painting: bool = false
+var _pending_touch_id: int = -1
+var _pending_touch_pos: Vector2 = Vector2.ZERO
+var _pending_touch_time: float = 0.0
 var _last_swept_region_id: int = 0
 var _hovered_region_id: int = 0
 var _highlighted_palette_idx: int = -1
@@ -93,11 +120,13 @@ var _timelapse_step_sec: float = 0.08
 var _mixing_dish: MixingDish
 var _has_mix_swatches: bool = false
 var _is_compact_layout: bool = false
+var _palette_buttons: Array[Dictionary] = []
 
 var _ftue_active: bool = false
 var _ftue_taps: int = 0
 var _ftue_drag_swept_count: int = 0
 var _ftue_sweep_dismissed: bool = false
+var _completed_this_session: bool = false
 
 
 func _ready() -> void:
@@ -112,9 +141,11 @@ func _ready() -> void:
 	_connect_ui()
 	_load_canvas_bundle(GameState.selected_canvas_dir)
 	_apply_theme()
+	_apply_safe_area_insets()
 	_update_responsive_layout()
 	_update_palette_rail_side()
 	_refresh_hud_labels()
+	call_deferred("_sync_camera_bounds", true)
 
 
 func _setup_party_mode_ui() -> void:
@@ -128,11 +159,12 @@ func _setup_party_mode_ui() -> void:
 		_redo_btn.disabled = true
 	_submit_party_btn = Button.new()
 	_submit_party_btn.text = "Submit Entry"
+	_submit_party_btn.custom_minimum_size = Vector2(0, 36)
 	_submit_party_btn.pressed.connect(func():
 		party_submit_requested.emit(get_party_submission_payload())
 	)
-	_top_hbox.add_child(_submit_party_btn)
-	_top_hbox.move_child(_submit_party_btn, _top_hbox.get_child_count() - 2)
+	_center_hbox.add_child(_submit_party_btn)
+	_center_pill.visible = true
 
 
 func get_party_submission_payload() -> Dictionary:
@@ -145,10 +177,11 @@ func _setup_daily_mode_ui() -> void:
 	_mode_btn.disabled = true
 	_submit_daily_btn = Button.new()
 	_submit_daily_btn.text = "Submit to Daily Battle"
+	_submit_daily_btn.custom_minimum_size = Vector2(0, 36)
 	_submit_daily_btn.disabled = true
 	_submit_daily_btn.pressed.connect(_on_submit_daily_pressed)
-	_top_hbox.add_child(_submit_daily_btn)
-	_top_hbox.move_child(_submit_daily_btn, _top_hbox.get_child_count() - 2)
+	_center_hbox.add_child(_submit_daily_btn)
+	_center_pill.visible = true
 
 
 func _init_bloom_arrays() -> void:
@@ -164,21 +197,39 @@ func _init_bloom_arrays() -> void:
 func _setup_mixing_dish() -> void:
 	_mixing_dish = MixingDish.new()
 	_mixing_dish.visible = false
-	_main_hbox.add_child(_mixing_dish)
+	_hud_layer.add_child(_mixing_dish)
 	_mixing_dish.mix_unlocked.connect(_on_mix_unlocked)
+	_mixing_dish.close_requested.connect(func(): _mixing_dish.visible = false)
 
 
 func _connect_ui() -> void:
 	_back_btn.pressed.connect(_on_back_pressed)
 	_return_atlas_btn.pressed.connect(_on_back_pressed)
+	_replay_timelapse_btn.pressed.connect(_on_timelapse_pressed)
+	_next_canvas_btn.pressed.connect(_on_next_canvas_pressed)
 	_undo_btn.pressed.connect(_on_undo_pressed)
 	_redo_btn.pressed.connect(_on_redo_pressed)
-	_mode_btn.pressed.connect(_on_mode_pressed)
-	_ink_btn.pressed.connect(_on_ink_pressed)
 	_hint_btn.pressed.connect(_on_hint_pressed)
-	_timelapse_btn.pressed.connect(_on_timelapse_pressed)
-	_zoom_reset_btn.pressed.connect(_on_zoom_reset_pressed)
-	_night_btn.pressed.connect(func(): GameState.night_mode = not GameState.night_mode)
+	_ink_btn.pressed.connect(_on_ink_pressed)
+	_menu_btn.pressed.connect(_on_menu_pressed)
+	_mix_btn.pressed.connect(_on_mix_btn_pressed)
+
+	_mode_btn.pressed.connect(func():
+		_studio_menu.visible = false
+		_on_mode_pressed()
+	)
+	_timelapse_btn.pressed.connect(func():
+		_studio_menu.visible = false
+		_on_timelapse_pressed()
+	)
+	_zoom_reset_btn.pressed.connect(func():
+		_studio_menu.visible = false
+		_on_zoom_reset_pressed()
+	)
+	_night_btn.pressed.connect(func():
+		GameState.night_mode = not GameState.night_mode
+		_refresh_hud_labels()
+	)
 	_symbols_btn.pressed.connect(func():
 		GameState.colorblind_symbols = not GameState.colorblind_symbols
 		_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
@@ -189,9 +240,16 @@ func _connect_ui() -> void:
 		GameState.muted = not GameState.muted
 		_refresh_hud_labels()
 	)
+	_clear_btn.pressed.connect(_on_clear_requested)
+	_cancel_clear_btn.pressed.connect(func(): _clear_confirm.visible = false)
+	_confirm_clear_btn.pressed.connect(func():
+		_clear_confirm.visible = false
+		_on_clear_pressed()
+	)
 	_swap_rail_btn.pressed.connect(func():
 		GameState.palette_on_right = not GameState.palette_on_right
 		_update_palette_rail_side()
+		call_deferred("_sync_camera_bounds", false)
 	)
 	_camera.zoom_changed.connect(_on_camera_zoom_changed)
 	resized.connect(_on_viewport_resized)
@@ -212,6 +270,16 @@ func _on_theme_changed(_is_night: bool) -> void:
 
 
 func _load_png_image(res_or_user_path: String) -> Image:
+	if res_or_user_path.begins_with("res://") and ResourceLoader.exists(res_or_user_path):
+		var res := ResourceLoader.load(res_or_user_path)
+		if res is Texture2D:
+			var tex_img := (res as Texture2D).get_image()
+			if tex_img != null and not tex_img.is_empty():
+				if tex_img.is_compressed():
+					tex_img.decompress()
+				if tex_img.get_format() != Image.FORMAT_RGBA8:
+					tex_img.convert(Image.FORMAT_RGBA8)
+				return tex_img
 	var bytes := FileAccess.get_file_as_bytes(res_or_user_path)
 	if bytes.is_empty():
 		push_error("Failed to read image bytes from: " + res_or_user_path)
@@ -221,6 +289,8 @@ func _load_png_image(res_or_user_path: String) -> Image:
 	if err != OK or img.is_empty():
 		push_error("Failed to decode PNG from: " + res_or_user_path)
 		return null
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
 	return img
 
 
@@ -262,11 +332,12 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_regions_list.append(r)
 
 	# Load lineart.png via buffer (works in editor and exported iOS .pck) and generate mipmaps
-	var lineart_img := _load_png_image(canvas_dir + "/lineart.png")
-	if lineart_img == null:
+	_lineart_img = _load_png_image(canvas_dir + "/lineart.png")
+	if _lineart_img == null:
 		return
-	lineart_img.generate_mipmaps()
-	var lineart_tex := ImageTexture.create_from_image(lineart_img)
+	var lineart_mip := _lineart_img.duplicate() as Image
+	lineart_mip.generate_mipmaps()
+	var lineart_tex := ImageTexture.create_from_image(lineart_mip)
 
 	# Load id_map.png (no mipmaps, kept in RAM for O(1) hit-testing)
 	_id_map_img = _load_png_image(canvas_dir + "/id_map.png")
@@ -287,7 +358,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color8(target_idx, 0, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(_lut_meta_img)
 
-	_paper_grain_tex = _generate_paper_grain_texture(256)
+	_paper_grain_tex = GameState.get_paper_grain_texture()
 
 	# Configure Canvas Sprite & ShaderMaterial
 	var shader := load("res://shaders/canvas_fill.gdshader") as Shader
@@ -313,17 +384,20 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_canvas_sprite.material = _shader_mat
 
 	_label_overlay.setup(_regions_list, _canvas_size)
-	_camera.configure_bounds(_canvas_size)
+	_sync_camera_bounds(true)
 	_label_overlay.set_zoom(_camera.zoom.x)
 
 	_load_saved_state()
 	_mixing_dish.configure(_palette, GameState.unlocked_mixes_by_canvas.get(_canvas_id, []))
-	_mixing_dish.visible = _has_mix_swatches
+	_mixing_dish.visible = false
+	_mix_btn.visible = _has_mix_swatches and _mode == "paint_by_number"
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 	_rebuild_palette_buttons()
+	_sync_selected_palette_shader()
 	_sync_label_overlay()
 
 	_ftue_active = bool(_meta.get("is_ftue", false)) and not GameState.ftue_completed
+	_completed_this_session = false
 	_ftue_taps = 0
 	_ftue_drag_swept_count = 0
 	_ftue_sweep_dismissed = false
@@ -338,32 +412,15 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_rebuild_palette_buttons()
 
 
-func _generate_paper_grain_texture(size: int) -> ImageTexture:
-	var noise := FastNoiseLite.new()
-	noise.seed = 4219
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.09
-	noise.fractal_octaves = 3
-
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for y in range(size):
-		for x in range(size):
-			# Tileable 2D torus-like sampling approximation via sin/cos blend
-			var u := float(x) / float(size)
-			var v := float(y) / float(size)
-			var n1 := noise.get_noise_2d(cos(u * TAU) * 32.0 + 64.0, sin(v * TAU) * 32.0 + 64.0)
-			var n2 := noise.get_noise_2d(sin(u * TAU) * 48.0 + 128.0, cos(v * TAU) * 48.0 + 128.0)
-			var g := clampf(0.5 + 0.35 * n1 + 0.25 * n2, 0.0, 1.0)
-			var c := clampf(0.5 + 0.4 * n2, 0.0, 1.0)
-			img.set_pixel(x, y, Color(g, c, g, 1.0))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
 
 func _process(delta: float) -> void:
 	_current_time += delta
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("current_time", _current_time)
+
+	# Commit single-finger touch after 0.055s grace window if no second finger landed
+	if _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
+		_commit_pending_touch()
 
 	# Hint highlight timeout
 	if _highlighted_palette_idx >= 1:
@@ -412,11 +469,19 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _timelapse_active:
+	if _timelapse_active or _clear_confirm.visible:
 		return
+
+	if _is_primary_press(event):
+		var press_pos := _get_event_pos(event)
+		if _studio_menu.visible and not _studio_menu.get_global_rect().has_point(press_pos):
+			_studio_menu.visible = false
+		if _mixing_dish != null and _mixing_dish.visible and not _mixing_dish.get_global_rect().has_point(press_pos):
+			_mixing_dish.visible = false
 
 	if _camera.handle_input_event(event):
 		if _camera.is_multi_touch_active():
+			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
 		return
@@ -448,15 +513,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		var te := event as InputEventScreenTouch
 		if _camera.is_multi_touch_active():
+			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
 			return
 		if te.pressed:
-			_is_painting = true
-			_last_swept_region_id = 0
-			_ftue_drag_swept_count = 0
-			_try_paint_at_screen_pos(te.position)
+			_pending_touch_id = te.index
+			_pending_touch_pos = te.position
+			_pending_touch_time = _current_time
 		else:
+			if te.index == _pending_touch_id:
+				_commit_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
 			_ftue_drag_swept_count = 0
@@ -464,11 +531,47 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var de := event as InputEventScreenDrag
 		if _camera.is_multi_touch_active():
+			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
 			return
-		if _is_painting:
+		if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
+			_commit_pending_touch()
 			_try_paint_at_screen_pos(de.position)
+		elif _is_painting:
+			_try_paint_at_screen_pos(de.position)
+
+
+func _commit_pending_touch() -> void:
+	if _pending_touch_id < 0:
+		return
+	var pos := _pending_touch_pos
+	_pending_touch_id = -1
+	_is_painting = true
+	_last_swept_region_id = 0
+	_ftue_drag_swept_count = 0
+	_try_paint_at_screen_pos(pos)
+
+
+func _cancel_pending_touch() -> void:
+	_pending_touch_id = -1
+
+
+func _is_primary_press(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).pressed
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		return mb.device != InputEvent.DEVICE_ID_EMULATION and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed
+	return false
+
+
+func _get_event_pos(event: InputEvent) -> Vector2:
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).position
+	if event is InputEventMouseButton:
+		return (event as InputEventMouseButton).position
+	return Vector2.ZERO
 
 
 func _screen_to_canvas_uv(screen_pos: Vector2) -> Vector2:
@@ -574,7 +677,7 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	})
 
 	_sync_label_overlay()
-	_rebuild_palette_buttons()
+	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_save_state()
 
@@ -596,7 +699,7 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 			_ftue_sweep_dismissed = true
 			_ftue_sweep_chip.visible = false
 
-	if _mode == "paint_by_number" and not _regions_list.is_empty() and filled_count >= _regions_list.size():
+	if _mode == "paint_by_number" and not _regions_list.is_empty() and filled_count >= _regions_list.size() and not _completed_this_session and not party_mode and not GameState.active_daily_mode:
 		_handle_canvas_completed()
 
 
@@ -620,14 +723,59 @@ func _count_filled_regions() -> int:
 
 
 func _handle_canvas_completed() -> void:
+	if _completed_this_session:
+		return
+	_completed_this_session = true
 	GameState.set_canvas_completion(_canvas_id, 1.0)
 	GameState.newly_completed_canvas_id = _canvas_id
 	if _ftue_active:
 		_ftue_active = false
 		_ftue_sweep_chip.visible = false
 		GameState.ftue_completed = true
-		_celebration_banner.visible = true
-		_on_timelapse_pressed()
+
+	var got_stamp := false
+	if not bool(GameState.completed_reward_claimed.get(_canvas_id, false)):
+		GameState.completed_reward_claimed[_canvas_id] = true
+		GameState.palette_stamps += 1
+		GameState.save_settings()
+		got_stamp = true
+
+	_save_colored_thumbnail()
+	AudioManager.play_canvas_complete()
+	IOSBridge.trigger_haptic("success")
+	_camera.reset_zoom()
+	_on_timelapse_pressed()
+
+	var canvas_title := str(_meta.get("title", _canvas_id))
+	var badge := "+1 Palette Stamp" if got_stamp else "Masterpiece Complete"
+	_completion_title_label.text = "Artwork Restored!"
+	_completion_subtitle_label.text = "%s  •  %s" % [canvas_title, badge]
+	_next_canvas_btn.visible = not _find_next_canvas_dir().is_empty()
+	_celebration_banner.visible = true
+
+
+func _find_next_canvas_dir() -> String:
+	var canvases := AssetCache.list_atlas_canvases()
+	if canvases.size() <= 1:
+		return ""
+	for i in range(canvases.size()):
+		if str(canvases[i].get("id", "")) == _canvas_id:
+			var next_item: Dictionary = canvases[(i + 1) % canvases.size()]
+			if str(next_item.get("id", "")) != _canvas_id:
+				return str(next_item.get("dir", ""))
+	return ""
+
+
+func _on_next_canvas_pressed() -> void:
+	var next_dir := _find_next_canvas_dir()
+	if next_dir.is_empty():
+		_on_back_pressed()
+		return
+	_save_state()
+	_save_colored_thumbnail()
+	GameState.active_daily_mode = false
+	GameState.selected_canvas_dir = next_dir
+	get_tree().change_scene_to_file("res://scenes/canvas/canvas_view.tscn")
 
 
 func _start_bloom(rid: int, tap_uv: Vector2, col: Color, tex_id: int) -> void:
@@ -720,7 +868,7 @@ func _on_undo_pressed() -> void:
 	})
 
 	_sync_label_overlay()
-	_rebuild_palette_buttons()
+	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_save_state()
 
@@ -755,7 +903,7 @@ func _on_redo_pressed() -> void:
 	})
 
 	_sync_label_overlay()
-	_rebuild_palette_buttons()
+	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_save_state()
 
@@ -763,8 +911,38 @@ func _on_redo_pressed() -> void:
 	if _mode == "paint_by_number" and not _regions_list.is_empty():
 		var pct := float(filled_count) / float(_regions_list.size())
 		GameState.set_canvas_completion(_canvas_id, pct)
-		if filled_count >= _regions_list.size():
+		if filled_count >= _regions_list.size() and not _completed_this_session and not party_mode and not GameState.active_daily_mode:
 			_handle_canvas_completed()
+
+
+func _on_clear_pressed() -> void:
+	if _timelapse_active or (party_mode and party_modifiers.has("no_undo")):
+		return
+	var ts := _now_utc_ms()
+	for i in range(BLOOM_SLOTS):
+		_bloom_region_ids[i] = 0
+	_push_bloom_uniforms()
+
+	for rid in _region_state.keys():
+		if _is_region_filled(int(rid)):
+			_region_state[int(rid)] = {"hex": null, "tex": 0, "ts": ts}
+	_undo_stack.clear()
+	_redo_stack.clear()
+	_history.clear()
+	_lut_color_img.fill(Color(0, 0, 0, 0))
+	_lut_color_tex.update(_lut_color_img)
+
+	if _mode == "paint_by_number" and not party_mode:
+		GameState.set_canvas_completion(_canvas_id, 0.0)
+	_completed_this_session = false
+	_celebration_banner.visible = false
+	var thumb_path := "user://thumbs/%s.png" % _canvas_id
+	if FileAccess.file_exists(thumb_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
+	_sync_label_overlay()
+	_update_palette_buttons_in_place()
+	_refresh_hud_labels()
+	_save_state()
 
 
 func _on_mode_pressed() -> void:
@@ -777,12 +955,25 @@ func _on_mode_pressed() -> void:
 	_mode = "free_expression" if _mode == "paint_by_number" else "paint_by_number"
 	if _mode == "paint_by_number":
 		_erase_tool = false
+	var eff_palette := _get_effective_palette()
+	if not eff_palette.is_empty():
+		var valid_idx := false
+		for p in eff_palette:
+			if int(p.get("idx", 0)) == _active_palette_idx:
+				valid_idx = true
+				break
+		if not valid_idx:
+			_active_palette_idx = int(eff_palette[0].get("idx", 1))
 	_undo_stack.clear()
 	_redo_stack.clear()
 	_load_saved_state_for_mode(_mode)
+	_mix_btn.visible = _has_mix_swatches and _mode == "paint_by_number"
+	if _mixing_dish != null and not _mix_btn.visible:
+		_mixing_dish.visible = false
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 	_sync_label_overlay()
 	_rebuild_palette_buttons()
+	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 	_save_state()
 
@@ -825,17 +1016,20 @@ func _on_hint_pressed() -> void:
 			if not _is_region_filled(rid) and not _is_palette_locked(tidx):
 				best_region = r
 				_active_palette_idx = tidx
-				_rebuild_palette_buttons()
+				_update_palette_buttons_in_place()
+				_sync_selected_palette_shader()
 				break
 
 	if best_region.is_empty():
-		# Only locked Tier 2 mix regions remain: hint the first locked mix recipe on the MixingDish
-		if _mixing_dish != null and _mixing_dish.visible:
+		# Only locked Tier 2 mix regions remain: open MixingDish popover and hint first locked mix recipe
+		if _mixing_dish != null and _has_mix_swatches:
 			for p in _palette:
 				var idx := int(p["idx"])
 				if _is_palette_locked(idx):
 					var recipe: Variant = p.get("recipe", null)
 					if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
+						_mixing_dish.visible = true
+						_position_mixing_dish()
 						_mixing_dish.show_recipe_hint(recipe)
 					break
 		return
@@ -866,6 +1060,7 @@ func _on_timelapse_pressed() -> void:
 	_lut_color_tex.update(_lut_color_img)
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
 	_label_overlay.visible = false
+	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 
 
@@ -874,6 +1069,7 @@ func _finish_timelapse() -> void:
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
 	_label_overlay.visible = true
 	_restore_lut_from_region_state()
+	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 
 
@@ -886,10 +1082,42 @@ func _on_back_pressed() -> void:
 		party_back_requested.emit()
 		return
 	_save_state()
+	_save_colored_thumbnail()
 	if GameState.active_daily_mode:
 		get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _save_colored_thumbnail() -> void:
+	if _id_map_img == null or _lineart_img == null or _canvas_id.is_empty():
+		return
+	const THUMB_SIZE := 256
+	var id_small := _id_map_img.duplicate() as Image
+	id_small.resize(THUMB_SIZE, THUMB_SIZE, Image.INTERPOLATE_NEAREST)
+	var line_small := _lineart_img.duplicate() as Image
+	line_small.resize(THUMB_SIZE, THUMB_SIZE, Image.INTERPOLATE_BILINEAR)
+
+	var fill_colors := {}
+	for rid in _region_state.keys():
+		var st: Variant = _region_state[rid]
+		if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
+			fill_colors[int(rid)] = Color(str(st["hex"]))
+
+	var paper_col := Color("#FAF7F2")
+	var out_img := Image.create(THUMB_SIZE, THUMB_SIZE, false, Image.FORMAT_RGB8)
+	for y in range(THUMB_SIZE):
+		for x in range(THUMB_SIZE):
+			var id_px := id_small.get_pixel(x, y)
+			var rid := int(round(id_px.r * 255.0)) + (int(round(id_px.g * 255.0)) << 8)
+			var base_col: Color = fill_colors.get(rid, paper_col)
+			var ink_px := line_small.get_pixel(x, y)
+			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a)
+			out_img.set_pixel(x, y, final_col)
+
+	var thumbs_dir := ProjectSettings.globalize_path("user://thumbs")
+	DirAccess.make_dir_recursive_absolute(thumbs_dir)
+	out_img.save_png("user://thumbs/%s.png" % _canvas_id)
 
 
 func _on_submit_daily_pressed() -> void:
@@ -923,18 +1151,73 @@ func _check_swatch_completion(palette_idx: int) -> void:
 		for r in _regions_list:
 			if int(r["target_palette_idx"]) == idx and not _is_region_filled(int(r["id"])):
 				_active_palette_idx = idx
-				_rebuild_palette_buttons()
+				_update_palette_buttons_in_place()
+				_sync_selected_palette_shader()
 				return
 
 
+func _is_free_tray_mode() -> bool:
+	return _mode == "free_expression" and not (party_mode and party_modifiers.has("limited_4_palette"))
+
+
+func _get_active_tray_info() -> Dictionary:
+	var trays := GameState.get_available_swatch_trays()
+	var first_unlocked: Dictionary = {}
+	for t in trays:
+		if bool(t.get("unlocked", false)):
+			if first_unlocked.is_empty():
+				first_unlocked = t
+			if str(t.get("id", "")) == GameState.active_swatch_tray:
+				return t
+	return first_unlocked
+
+
+func _cycle_swatch_tray() -> void:
+	var unlocked_trays: Array[Dictionary] = []
+	for t in GameState.get_available_swatch_trays():
+		if bool(t.get("unlocked", false)):
+			unlocked_trays.append(t)
+	if unlocked_trays.size() <= 1:
+		return
+	var cur_idx := 0
+	for i in range(unlocked_trays.size()):
+		if str(unlocked_trays[i].get("id", "")) == GameState.active_swatch_tray:
+			cur_idx = i
+			break
+	var next_tray := unlocked_trays[(cur_idx + 1) % unlocked_trays.size()]
+	GameState.set_active_swatch_tray(str(next_tray.get("id", "conservatory")))
+	_active_palette_idx = 1
+	_erase_tool = false
+	_rebuild_palette_buttons()
+
+
+func _get_effective_palette() -> Array[Dictionary]:
+	if not _is_free_tray_mode():
+		return _palette
+	var tray := _get_active_tray_info()
+	var swatches: Variant = tray.get("swatches", [])
+	if typeof(swatches) != TYPE_ARRAY or swatches.is_empty():
+		return _palette
+	var out: Array[Dictionary] = []
+	for i in range(swatches.size()):
+		out.append({
+			"idx": i + 1,
+			"hex": str(swatches[i]),
+			"is_mix": false,
+		})
+	return out
+
+
 func _get_palette_entry(palette_idx: int) -> Dictionary:
-	for p in _palette:
+	for p in _get_effective_palette():
 		if int(p["idx"]) == palette_idx:
 			return p
 	return {}
 
 
 func _is_palette_locked(palette_idx: int) -> bool:
+	if _mode == "free_expression":
+		return false
 	var p := _get_palette_entry(palette_idx)
 	if p.is_empty():
 		return false
@@ -949,11 +1232,14 @@ func _on_mix_unlocked(palette_idx: int) -> void:
 	IOSBridge.trigger_haptic("success")
 	_active_palette_idx = palette_idx
 	_erase_tool = false
-	_rebuild_palette_buttons()
+	if _mixing_dish != null:
+		_mixing_dish.visible = false
+	_update_palette_buttons_in_place()
+	_sync_selected_palette_shader()
 
 
 func _get_palette_hex(palette_idx: int) -> String:
-	for p in _palette:
+	for p in _get_effective_palette():
 		if int(p["idx"]) == palette_idx:
 			return str(p["hex"])
 	return "#E07A5F"
@@ -977,59 +1263,156 @@ func _is_swatch_complete(palette_idx: int) -> bool:
 	return total > 0
 
 
+func _count_remaining_for_swatch(palette_idx: int) -> int:
+	var rem := 0
+	for r in _regions_list:
+		if int(r["target_palette_idx"]) == palette_idx and not _is_region_filled(int(r["id"])):
+			rem += 1
+	return rem
+
+
+func _sync_selected_palette_shader() -> void:
+	if _shader_mat == null:
+		return
+	var sel := -1
+	if _mode == "paint_by_number" and not _timelapse_active and not _erase_tool and not _is_palette_locked(_active_palette_idx):
+		sel = _active_palette_idx
+	_shader_mat.set_shader_parameter("selected_palette_idx", sel)
+
+
 func _rebuild_palette_buttons() -> void:
+	_palette_buttons.clear()
+	for child in _aux_box.get_children():
+		_aux_box.remove_child(child)
+		child.queue_free()
 	for child in _palette_list.get_children():
+		_palette_list.remove_child(child)
 		child.queue_free()
 
-	var btn_min_size := Vector2(88, 56) if _is_compact_layout else Vector2(96, 44)
+	var tokens := GameState.get_tokens()
+	var aux_size := Vector2(72, 34) if _is_compact_layout else Vector2(106, 34)
+
+	if _is_free_tray_mode():
+		var tray_info := _get_active_tray_info()
+		var tray_btn := Button.new()
+		tray_btn.text = "Tray: " + str(tray_info.get("name", "Conservatory")).split(" ")[0]
+		tray_btn.tooltip_text = "Cycle unlocked swatch tray (%s)" % str(tray_info.get("name", ""))
+		tray_btn.custom_minimum_size = aux_size
+		tray_btn.focus_mode = Control.FOCUS_NONE
+		UITheme.apply_pill_button(tray_btn, tokens, false, 14)
+		tray_btn.pressed.connect(_cycle_swatch_tray)
+		_aux_box.add_child(tray_btn)
 
 	if _mode == "free_expression" and not (party_mode and party_modifiers.has("no_undo")):
 		var erase_btn := Button.new()
 		erase_btn.text = "Eraser" + (" ✓" if _erase_tool else "")
-		erase_btn.custom_minimum_size = btn_min_size
+		erase_btn.custom_minimum_size = aux_size
+		erase_btn.focus_mode = Control.FOCUS_NONE
+		UITheme.apply_pill_button(erase_btn, tokens, _erase_tool, 14)
 		erase_btn.pressed.connect(func():
 			_erase_tool = not _erase_tool
 			_rebuild_palette_buttons()
 		)
-		_palette_list.add_child(erase_btn)
+		_aux_box.add_child(erase_btn)
 
-	for p in _palette:
+	_aux_box.visible = _aux_box.get_child_count() > 0
+
+	var effective_pal := _get_effective_palette()
+	if _is_compact_layout:
+		_palette_list.columns = maxi(4, mini(6, effective_pal.size()))
+	else:
+		_palette_list.columns = 1 if effective_pal.size() <= 6 else 2
+
+	var well_px := 44 if _is_compact_layout else 48
+	for p in effective_pal:
 		var idx := int(p["idx"])
 		var hex := str(p["hex"])
 		var is_mix := bool(p.get("is_mix", false))
-		var locked := _is_palette_locked(idx)
-		var btn := Button.new()
-		btn.custom_minimum_size = btn_min_size
+		var recipe: Variant = p.get("recipe", [1, 2])
 
-		var label_str := str(idx)
+		var slot := VBoxContainer.new()
+		slot.alignment = BoxContainer.ALIGNMENT_CENTER
+		slot.add_theme_constant_override("separation", 2)
+		slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(well_px, well_px)
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_font_size_override("font_size", 14)
+
+		var caption := Label.new()
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.add_theme_font_size_override("font_size", 10)
+		caption.visible = (_mode == "paint_by_number")
+
+		slot.add_child(btn)
+		slot.add_child(caption)
+		_palette_list.add_child(slot)
+
+		_palette_buttons.append({
+			"slot": slot,
+			"btn": btn,
+			"caption": caption,
+			"idx": idx,
+			"hex": hex,
+			"is_mix": is_mix,
+			"recipe": recipe,
+		})
+
+		btn.pressed.connect(func():
+			if _is_palette_locked(idx):
+				if typeof(recipe) == TYPE_ARRAY and _mixing_dish != null:
+					_mixing_dish.visible = true
+					_position_mixing_dish()
+					_mixing_dish.show_recipe_hint(recipe)
+				return
+			_active_palette_idx = idx
+			_erase_tool = false
+			_update_palette_buttons_in_place()
+			_sync_selected_palette_shader()
+		)
+
+	_update_palette_buttons_in_place()
+
+
+func _update_palette_buttons_in_place() -> void:
+	var tokens := GameState.get_tokens()
+	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
+	var accent_col: Color = tokens.get("accent", Color("#3D5A80"))
+
+	for entry in _palette_buttons:
+		var btn: Button = entry["btn"]
+		var caption: Label = entry["caption"]
+		var idx: int = int(entry["idx"])
+		var hex: String = str(entry["hex"])
+		var recipe: Variant = entry["recipe"]
+		var locked := _is_palette_locked(idx)
+		var complete := (_mode == "paint_by_number" and _is_swatch_complete(idx))
+		var is_selected := (idx == _active_palette_idx and not _erase_tool and not locked)
+
 		if locked:
-			var recipe: Variant = p.get("recipe", [1, 2])
-			if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
-				label_str = "🔒 %d+%d" % [int(recipe[0]), int(recipe[1])]
-			else:
-				label_str = "🔒 Mix"
+			btn.text = "•"
+		elif complete:
+			btn.text = "✓"
+		elif GameState.colorblind_symbols:
+			btn.text = "%d\n%s" % [idx, SYMBOL_GLYPHS[(idx - 1) % 8]]
 		else:
-			if GameState.colorblind_symbols:
-				label_str += " " + SYMBOL_GLYPHS[(idx - 1) % 8]
-			if _mode == "paint_by_number" and _is_swatch_complete(idx):
-				label_str += " ✓"
-			elif idx == _active_palette_idx and not _erase_tool:
-				label_str = "▸ " + label_str
-		btn.text = label_str
+			btn.text = str(idx)
 
 		var style := StyleBoxFlat.new()
 		var base_col := Color(hex)
-		style.bg_color = base_col.darkened(0.45) if locked else base_col
-		style.corner_radius_top_left = 8
-		style.corner_radius_top_right = 8
-		style.corner_radius_bottom_left = 8
-		style.corner_radius_bottom_right = 8
-		var is_selected := (idx == _active_palette_idx and not _erase_tool and not locked)
-		style.border_width_left = 3 if is_selected else 1
-		style.border_width_right = 3 if is_selected else 1
-		style.border_width_top = 3 if is_selected else 1
-		style.border_width_bottom = 3 if is_selected else 1
-		style.border_color = Color.WHITE if is_selected else Color(0, 0, 0, 0.25)
+		style.bg_color = base_col.darkened(0.42) if locked else base_col
+		style.set_corner_radius_all(24)
+		style.set_border_width_all(3 if is_selected else (2 if locked else 1))
+		if is_selected:
+			style.border_color = Color.WHITE
+			style.shadow_size = 6
+			style.shadow_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.35)
+		elif locked:
+			style.border_color = Color(1, 1, 1, 0.45)
+		else:
+			style.border_color = Color(0, 0, 0, 0.22)
 		btn.add_theme_stylebox_override("normal", style)
 		btn.add_theme_stylebox_override("hover", style)
 		btn.add_theme_stylebox_override("pressed", style)
@@ -1039,19 +1422,20 @@ func _rebuild_palette_buttons() -> void:
 		btn.add_theme_color_override("font_hover_color", text_col)
 		btn.add_theme_color_override("font_pressed_color", text_col)
 
-		btn.pressed.connect(func():
+		if _mode == "paint_by_number":
+			caption.visible = true
 			if locked:
-				var rec: Variant = p.get("recipe", [1, 2])
-				if typeof(rec) == TYPE_ARRAY and _mixing_dish != null:
-					_mixing_dish.show_recipe_hint(rec)
-				return
-			_active_palette_idx = idx
-			_erase_tool = false
-			if not is_mix and _mixing_dish != null and _mixing_dish.visible:
-				_mixing_dish.add_ingredient(idx, hex)
-			_rebuild_palette_buttons()
-		)
-		_palette_list.add_child(btn)
+				if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
+					caption.text = "Mix %d+%d" % [int(recipe[0]), int(recipe[1])]
+				else:
+					caption.text = "Mix"
+			elif complete:
+				caption.text = "Done"
+			else:
+				caption.text = "%d left" % _count_remaining_for_swatch(idx)
+			caption.add_theme_color_override("font_color", accent_col if is_selected else muted_col)
+		else:
+			caption.visible = false
 
 
 func _sync_label_overlay() -> void:
@@ -1117,7 +1501,62 @@ func _load_saved_state_for_mode(target_mode: String) -> void:
 
 
 func _on_viewport_resized() -> void:
+	_apply_safe_area_insets()
 	_update_responsive_layout()
+	call_deferred("_sync_camera_bounds", false)
+	if _mixing_dish != null and _mixing_dish.visible:
+		call_deferred("_position_mixing_dish")
+
+
+func _apply_safe_area_insets() -> void:
+	var insets := UITheme.get_safe_insets(self)
+	UITheme.apply_safe_margin(_hud_margin, insets, 12, 8, 12, 12)
+	var top_pad := float(insets.get("top", 0.0))
+	var right_pad := float(insets.get("right", 0.0))
+	var bottom_pad := float(insets.get("bottom", 0.0))
+	_studio_menu.offset_top = 64.0 + top_pad
+	_studio_menu.offset_bottom = 356.0 + top_pad
+	_studio_menu.offset_left = -244.0 - right_pad
+	_studio_menu.offset_right = -12.0 - right_pad
+	_ftue_sweep_chip.offset_top = 64.0 + top_pad
+	_ftue_sweep_chip.offset_bottom = 104.0 + top_pad
+	_celebration_banner.offset_top = -176.0 - bottom_pad
+	_celebration_banner.offset_bottom = -28.0 - bottom_pad
+
+
+func _get_canvas_visible_rect() -> Rect2:
+	if _canvas_area_spacer != null and _canvas_area_spacer.size.x > 0.0 and _canvas_area_spacer.size.y > 0.0:
+		return _canvas_area_spacer.get_global_rect()
+	var vp := get_viewport_rect().size
+	if _is_compact_layout:
+		return Rect2(12.0, 64.0, maxf(100.0, vp.x - 24.0), maxf(100.0, vp.y - 184.0))
+	var rail_w := 116.0
+	var x0 := 12.0 if GameState.palette_on_right else (12.0 + rail_w)
+	return Rect2(x0, 64.0, maxf(100.0, vp.x - rail_w - 24.0), maxf(100.0, vp.y - 80.0))
+
+
+func _sync_camera_bounds(reset_view: bool) -> void:
+	if _camera == null or _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
+		return
+	_camera.configure_bounds(_canvas_size, _get_canvas_visible_rect(), reset_view)
+
+
+func _position_mixing_dish() -> void:
+	if _mixing_dish == null:
+		return
+	var dish_size := _mixing_dish.get_combined_minimum_size()
+	var vp := get_viewport_rect().size
+	if _is_compact_layout:
+		var rail_rect := _palette_rail.get_global_rect()
+		var x := clampf((vp.x - dish_size.x) * 0.5, 12.0, maxf(12.0, vp.x - dish_size.x - 12.0))
+		var y := maxf(64.0, rail_rect.position.y - dish_size.y - 10.0)
+		_mixing_dish.position = Vector2(x, y)
+	else:
+		var rail_rect := _palette_rail.get_global_rect()
+		var x := (rail_rect.position.x - dish_size.x - 12.0) if GameState.palette_on_right else (rail_rect.end.x + 12.0)
+		x = clampf(x, 12.0, maxf(12.0, vp.x - dish_size.x - 12.0))
+		var y := clampf(rail_rect.position.y + 12.0, 64.0, maxf(64.0, vp.y - dish_size.y - 16.0))
+		_mixing_dish.position = Vector2(x, y)
 
 
 func _update_responsive_layout() -> void:
@@ -1128,21 +1567,19 @@ func _update_responsive_layout() -> void:
 			if _palette_rail.get_parent() == _main_hbox:
 				_main_hbox.remove_child(_palette_rail)
 				_hud_vbox.add_child(_palette_rail)
-			_palette_rail.custom_minimum_size = Vector2(0, 108)
-			_rail_vbox.vertical = false
-			_palette_list.vertical = false
-			_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-			_palette_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			_palette_rail.custom_minimum_size = Vector2(0, 96)
+			_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_END
+			_rail_vbox.vertical = true
+			_aux_box.vertical = false
 			_swap_rail_btn.visible = false
 		else:
 			if _palette_rail.get_parent() == _hud_vbox:
 				_hud_vbox.remove_child(_palette_rail)
 				_main_hbox.add_child(_palette_rail)
-			_palette_rail.custom_minimum_size = Vector2(124, 0)
+			_palette_rail.custom_minimum_size = Vector2(132, 0)
+			_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_rail_vbox.vertical = true
-			_palette_list.vertical = true
-			_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-			_palette_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			_aux_box.vertical = true
 			_swap_rail_btn.visible = true
 		_rebuild_palette_buttons()
 	_update_palette_rail_side()
@@ -1152,29 +1589,44 @@ func _update_palette_rail_side() -> void:
 	if not _is_compact_layout:
 		if GameState.palette_on_right:
 			_main_hbox.move_child(_palette_rail, _main_hbox.get_child_count() - 1)
-			if _mixing_dish != null and _mixing_dish.get_parent() == _main_hbox:
-				_main_hbox.move_child(_mixing_dish, 0)
 		else:
 			_main_hbox.move_child(_palette_rail, 0)
-			if _mixing_dish != null and _mixing_dish.get_parent() == _main_hbox:
-				_main_hbox.move_child(_mixing_dish, _main_hbox.get_child_count() - 1)
-	else:
-		if _mixing_dish != null and _mixing_dish.get_parent() == _main_hbox:
-			if GameState.palette_on_right:
-				_main_hbox.move_child(_mixing_dish, 0)
-			else:
-				_main_hbox.move_child(_mixing_dish, _main_hbox.get_child_count() - 1)
+	if _mixing_dish != null and _mixing_dish.visible:
+		_position_mixing_dish()
+
+
+func _on_menu_pressed() -> void:
+	_studio_menu.visible = not _studio_menu.visible
+
+
+func _on_mix_btn_pressed() -> void:
+	if _mixing_dish == null:
+		return
+	_mixing_dish.visible = not _mixing_dish.visible
+	if _mixing_dish.visible:
+		_position_mixing_dish()
+
+
+func _on_clear_requested() -> void:
+	_studio_menu.visible = false
+	if _timelapse_active or (party_mode and party_modifiers.has("no_undo")):
+		return
+	_clear_confirm.visible = true
 
 
 func _refresh_hud_labels() -> void:
-	_mode_btn.text = "Mode: PBN" if _mode == "paint_by_number" else "Mode: Free"
-	_ink_btn.text = "Ink: " + INK_NAMES[_active_ink_tex]
-	_night_btn.text = "Light" if GameState.night_mode else "Night"
-	_symbols_btn.text = "Sym: On" if GameState.colorblind_symbols else "Sym: Off"
-	_mute_btn.text = "Unmute" if GameState.muted else "Mute"
+	_mode_btn.text = "Mode: Paint-by-Number" if _mode == "paint_by_number" else "Mode: Free Expression"
+	_ink_btn.text = INK_NAMES[_active_ink_tex]
+	_hint_btn.visible = (_mode == "paint_by_number")
+	_mix_btn.visible = _has_mix_swatches and _mode == "paint_by_number"
+	_night_btn.text = "Night Mode: On" if GameState.night_mode else "Night Mode: Off"
+	_symbols_btn.text = "Colorblind Symbols: On" if GameState.colorblind_symbols else "Colorblind Symbols: Off"
+	_mute_btn.text = "Mute Audio: On" if GameState.muted else "Mute Audio: Off"
 	_undo_btn.disabled = _undo_stack.is_empty() or (party_mode and party_modifiers.has("no_undo"))
 	_redo_btn.disabled = _redo_stack.is_empty() or (party_mode and party_modifiers.has("no_undo"))
+	_timelapse_btn.disabled = _history.is_empty() or _timelapse_active
 	var filled_count := _count_filled_regions()
+	_clear_btn.disabled = filled_count == 0 or _timelapse_active or (party_mode and party_modifiers.has("no_undo"))
 	var total_count := _regions_list.size()
 	_status_label.text = "%d / %d" % [filled_count, total_count]
 	if _submit_daily_btn != null:
@@ -1188,14 +1640,25 @@ func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
 	_bg_rect.color = tokens["bg"]
 	_status_label.add_theme_color_override("font_color", tokens["text"])
-	_top_bar.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
-	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	_confirm_title.add_theme_color_override("font_color", tokens["text"])
+	_confirm_body.add_theme_color_override("font_color", tokens["text_muted"])
+
+	_left_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+	_center_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+	_right_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+	_studio_menu.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
+	_clear_confirm.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 24))
 	_ftue_sweep_chip.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_chip_label.add_theme_color_override("font_color", tokens["text"])
 	_celebration_banner.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 
-	for btn in [_back_btn, _undo_btn, _redo_btn, _mode_btn, _ink_btn, _hint_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn]:
+	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _clear_btn, _mode_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
+	for child in _aux_box.get_children():
+		if child is Button:
+			UITheme.apply_pill_button(child as Button, tokens, _erase_tool and (child as Button).text.begins_with("Eraser"), 14)
+	UITheme.apply_pill_button(_confirm_clear_btn, tokens, true, 16)
 	UITheme.apply_pill_button(_return_atlas_btn, tokens, true, 22)
 	if _submit_daily_btn != null:
 		UITheme.apply_pill_button(_submit_daily_btn, tokens, true, 16)
@@ -1206,3 +1669,4 @@ func _apply_theme() -> void:
 		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	if _mixing_dish != null:
 		_mixing_dish.apply_theme(tokens)
+	_update_palette_buttons_in_place()

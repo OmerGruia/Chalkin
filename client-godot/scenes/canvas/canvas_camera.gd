@@ -6,41 +6,71 @@ const MIN_ZOOM_FLOOR := 0.35
 const MAX_ZOOM := 6.0
 const WHEEL_STEP := 1.12
 const HINT_DURATION := 0.32
+const DOUBLE_TAP_MS := 300
+const DOUBLE_TAP_DIST := 24.0
+const DOUBLE_TAP_ZOOM := 2.4
 
 var _touches: Dictionary = {}
 var _prev_pinch_dist: float = 0.0
 var _prev_pinch_center: Vector2 = Vector2.ZERO
 var _panning_mouse: bool = false
+var _canvas_size: Vector2 = Vector2.ZERO
+var _visible_rect: Rect2 = Rect2()
 var _home_center: Vector2 = Vector2.ZERO
 var _home_zoom: float = 1.0
 var _min_zoom: float = 0.8
 var _tween: Tween = null
+var _last_tap_time_ms: int = 0
+var _last_tap_pos: Vector2 = Vector2.ZERO
 
 
-func configure_bounds(canvas_size: Vector2) -> void:
-	_home_center = canvas_size * 0.5
-	position = _home_center
+func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true) -> void:
+	_canvas_size = canvas_size
+	_visible_rect = visible_rect
 	var vp := get_viewport_rect().size
-	if vp.x > 0.0 and vp.y > 0.0 and canvas_size.x > 0.0 and canvas_size.y > 0.0:
-		var fit := minf((vp.x - 160.0) / canvas_size.x, (vp.y - 100.0) / canvas_size.y)
+	var avail_size := visible_rect.size if (visible_rect.size.x > 0.0 and visible_rect.size.y > 0.0) else Vector2(maxf(0.0, vp.x - 160.0), maxf(0.0, vp.y - 100.0))
+	if avail_size.x > 0.0 and avail_size.y > 0.0 and canvas_size.x > 0.0 and canvas_size.y > 0.0:
+		var fit := minf((avail_size.x - 24.0) / canvas_size.x, (avail_size.y - 24.0) / canvas_size.y)
 		_home_zoom = clampf(fit, MIN_ZOOM_FLOOR, 2.0)
 	else:
 		_home_zoom = 1.0
 	_min_zoom = minf(0.8, _home_zoom)
-	_set_zoom_scalar(_home_zoom)
+
+	_home_center = canvas_size * 0.5
+	if vp.x > 0.0 and vp.y > 0.0 and visible_rect.size.x > 0.0 and visible_rect.size.y > 0.0 and _home_zoom > 0.0:
+		var vp_half := vp * 0.5
+		_home_center = canvas_size * 0.5 - (visible_rect.get_center() - vp_half) / _home_zoom
+	_home_center = _clamp_world_point(_home_center)
+
+	if reset_view:
+		_kill_tween()
+		position = _home_center
+		_set_zoom_scalar(_home_zoom)
+	else:
+		_set_zoom_scalar(zoom.x)
+		_clamp_position()
 
 
 func reset_zoom() -> void:
 	_kill_tween()
-	position = _home_center
-	_set_zoom_scalar(_home_zoom)
+	if GameState.reduced_motion:
+		position = _home_center
+		_set_zoom_scalar(_home_zoom)
+		return
+	_tween = create_tween()
+	_tween.set_parallel(true)
+	_tween.set_trans(Tween.TRANS_CUBIC)
+	_tween.set_ease(Tween.EASE_OUT)
+	_tween.tween_property(self, "position", _home_center, HINT_DURATION)
+	_tween.tween_method(_set_zoom_scalar, zoom.x, _home_zoom, HINT_DURATION)
 
 
 func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_kill_tween()
+	var clamped_pos := _clamp_world_point(world_pos)
 	var clamped_zoom := clampf(maxf(target_zoom, zoom.x), _min_zoom, MAX_ZOOM)
 	if GameState.reduced_motion:
-		position = world_pos
+		position = clamped_pos
 		_set_zoom_scalar(clamped_zoom)
 		return
 
@@ -48,7 +78,7 @@ func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_tween.set_parallel(true)
 	_tween.set_trans(Tween.TRANS_CUBIC)
 	_tween.set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "position", world_pos, HINT_DURATION)
+	_tween.tween_property(self, "position", clamped_pos, HINT_DURATION)
 	_tween.tween_method(_set_zoom_scalar, zoom.x, clamped_zoom, HINT_DURATION)
 
 
@@ -61,7 +91,16 @@ func handle_input_event(event: InputEvent) -> bool:
 		var te := event as InputEventScreenTouch
 		if te.pressed:
 			_touches[te.index] = te.position
-			if _touches.size() == 2:
+			if _touches.size() == 1:
+				var now_ms := Time.get_ticks_msec()
+				if _last_tap_time_ms > 0 and (now_ms - _last_tap_time_ms) <= DOUBLE_TAP_MS and te.position.distance_to(_last_tap_pos) <= DOUBLE_TAP_DIST:
+					_last_tap_time_ms = 0
+					_handle_double_tap(te.position)
+					return true
+				_last_tap_time_ms = now_ms
+				_last_tap_pos = te.position
+			elif _touches.size() == 2:
+				_last_tap_time_ms = 0
 				var pts := _touches.values()
 				_prev_pinch_dist = pts[0].distance_to(pts[1])
 				_prev_pinch_center = (pts[0] + pts[1]) * 0.5
@@ -75,7 +114,10 @@ func handle_input_event(event: InputEvent) -> bool:
 		if not _touches.has(de.index):
 			return false
 		_touches[de.index] = de.position
+		if _touches.size() == 1 and de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
+			_last_tap_time_ms = 0
 		if _touches.size() >= 2:
+			_last_tap_time_ms = 0
 			var pts := _touches.values()
 			var p0: Vector2 = pts[0]
 			var p1: Vector2 = pts[1]
@@ -85,6 +127,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				var factor := dist / _prev_pinch_dist
 				_zoom_around_screen_point(center, zoom.x * factor)
 				position -= (center - _prev_pinch_center) / zoom.x
+				_clamp_position()
 			_prev_pinch_dist = dist
 			_prev_pinch_center = center
 			return true
@@ -105,9 +148,32 @@ func handle_input_event(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion and _panning_mouse:
 		var mm := event as InputEventMouseMotion
 		position -= mm.relative / zoom.x
+		_clamp_position()
 		return true
 
 	return false
+
+
+func _handle_double_tap(screen_pos: Vector2) -> void:
+	if zoom.x > _home_zoom * 1.15:
+		reset_zoom()
+		return
+	var target_z := clampf(maxf(DOUBLE_TAP_ZOOM, _home_zoom * 1.8), _min_zoom, MAX_ZOOM)
+	var vp_half := get_viewport_rect().size * 0.5
+	var offset_from_center := screen_pos - vp_half
+	var world_tap := position + offset_from_center / zoom.x
+	var target_cam_pos := _clamp_world_point(world_tap - offset_from_center / target_z)
+	_kill_tween()
+	if GameState.reduced_motion:
+		position = target_cam_pos
+		_set_zoom_scalar(target_z)
+		return
+	_tween = create_tween()
+	_tween.set_parallel(true)
+	_tween.set_trans(Tween.TRANS_CUBIC)
+	_tween.set_ease(Tween.EASE_OUT)
+	_tween.tween_property(self, "position", target_cam_pos, HINT_DURATION)
+	_tween.tween_method(_set_zoom_scalar, zoom.x, target_z, HINT_DURATION)
 
 
 func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:
@@ -121,6 +187,17 @@ func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:
 	var world_before := position + offset_from_center / old_zoom
 	_set_zoom_scalar(new_zoom)
 	position = world_before - offset_from_center / new_zoom
+	_clamp_position()
+
+
+func _clamp_world_point(pt: Vector2) -> Vector2:
+	if _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
+		return pt
+	return pt.clamp(-_canvas_size * 0.15, _canvas_size * 1.15)
+
+
+func _clamp_position() -> void:
+	position = _clamp_world_point(position)
 
 
 func _set_zoom_scalar(z: float) -> void:

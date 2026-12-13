@@ -1,6 +1,7 @@
 extends Control
 
 @onready var _bg_rect: ColorRect = $Background
+@onready var _margin: MarginContainer = $Margin
 @onready var _title_label: Label = $Margin/VBox/Header/TitleVBox/TitleLabel
 @onready var _subtitle_label: Label = $Margin/VBox/Header/TitleVBox/SubtitleLabel
 @onready var _status_chip: Label = $Margin/VBox/Header/StatusChip
@@ -31,12 +32,14 @@ var _syncing_drawer: bool = false
 
 
 func _ready() -> void:
-	if not GameState.ftue_completed:
+	if not GameState.ftue_seen and not GameState.ftue_completed:
+		GameState.ftue_seen = true
+		GameState.active_daily_mode = false
 		GameState.selected_canvas_dir = "res://assets/mock_canvases/ftue_sunlit_fern"
 		get_tree().call_deferred("change_scene_to_file", "res://scenes/canvas/canvas_view.tscn")
 		return
 
-	_paper_grain_tex = _generate_paper_grain_texture(128)
+	_paper_grain_tex = GameState.get_paper_grain_texture()
 	_reveal_shader = load("res://shaders/atlas_reveal.gdshader") as Shader
 
 	GameState.theme_changed.connect(_on_theme_changed)
@@ -85,7 +88,12 @@ func _build_cards() -> void:
 	for item in canvases:
 		var cid := str(item["id"])
 		var thumb_path := str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
-		var tex := _load_texture(thumb_path)
+		var user_thumb_path := "user://thumbs/%s.png" % cid
+		var tex: Texture2D = null
+		if FileAccess.file_exists(user_thumb_path):
+			tex = _load_texture(user_thumb_path)
+		if tex == null:
+			tex = _load_texture(thumb_path)
 		var progress := GameState.get_canvas_completion(cid)
 		var animate_from_zero := (cid == newly_id and progress > 0.0)
 
@@ -107,6 +115,11 @@ func _build_cards() -> void:
 
 
 func _on_viewport_resized() -> void:
+	var insets := UITheme.get_safe_insets(self)
+	UITheme.apply_safe_margin(_margin, insets, 36, 28, 36, 92)
+	var bottom_pad := float(insets.get("bottom", 0.0))
+	_nav_pill.offset_top = -72.0 - bottom_pad
+	_nav_pill.offset_bottom = -18.0 - bottom_pad
 	var w := size.x
 	if w < 720.0:
 		_cards_grid.columns = 1
@@ -116,7 +129,11 @@ func _on_viewport_resized() -> void:
 		_cards_grid.columns = 3
 
 
-func _load_texture(res_path: String) -> ImageTexture:
+func _load_texture(res_path: String) -> Texture2D:
+	if res_path.begins_with("res://") and ResourceLoader.exists(res_path):
+		var res := ResourceLoader.load(res_path)
+		if res is Texture2D:
+			return res as Texture2D
 	var bytes := FileAccess.get_file_as_bytes(res_path)
 	if bytes.is_empty():
 		return null
@@ -131,28 +148,9 @@ func _load_texture(res_path: String) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-func _generate_paper_grain_texture(tex_size: int) -> ImageTexture:
-	var noise := FastNoiseLite.new()
-	noise.seed = 4219
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.09
-	noise.fractal_octaves = 3
-
-	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
-	for y in range(tex_size):
-		for x in range(tex_size):
-			var u := float(x) / float(tex_size)
-			var v := float(y) / float(tex_size)
-			var n1 := noise.get_noise_2d(cos(u * TAU) * 24.0 + 48.0, sin(v * TAU) * 24.0 + 48.0)
-			var n2 := noise.get_noise_2d(sin(u * TAU) * 36.0 + 96.0, cos(v * TAU) * 36.0 + 96.0)
-			var g := clampf(0.5 + 0.35 * n1 + 0.25 * n2, 0.0, 1.0)
-			var c := clampf(0.5 + 0.4 * n2, 0.0, 1.0)
-			img.set_pixel(x, y, Color(g, c, g, 1.0))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
 
 func _open_canvas(canvas_dir: String) -> void:
+	GameState.active_daily_mode = false
 	GameState.selected_canvas_dir = canvas_dir
 	get_tree().change_scene_to_file("res://scenes/canvas/canvas_view.tscn")
 

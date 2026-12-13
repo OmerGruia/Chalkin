@@ -1,7 +1,7 @@
 extends Node2D
 
 const LABEL_INK := Color("#241F1A")
-const MIN_SCREEN_RADIUS_PX := 10.0
+const MIN_SCREEN_RADIUS_PX := 0.0
 
 var regions: Array[Dictionary] = []
 var filled_regions: Dictionary = {}
@@ -42,6 +42,8 @@ func _draw() -> void:
 	if font == null:
 		return
 
+	var inv_z := 1.0 / maxf(current_zoom, 0.25)
+
 	for r in regions:
 		var rid: int = int(r.get("id", 0))
 		if rid <= 0:
@@ -60,15 +62,18 @@ func _draw() -> void:
 		var palette_idx: int = int(r.get("target_palette_idx", 1))
 		var text := str(palette_idx)
 
-		var font_size := clampi(int(round(inscribed_r * 0.65)), 11, 22)
+		var font_size := clampi(int(round(inscribed_r * current_zoom * 0.85)), 8, 16)
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-		var text_pos := pos + Vector2(-text_size.x * 0.5, text_size.y * 0.32)
+		var text_pos := Vector2(-text_size.x * 0.5, text_size.y * 0.32)
 
+		draw_set_transform(pos, 0.0, Vector2(inv_z, inv_z))
 		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, LABEL_INK)
 
 		if show_symbols:
-			var sym_pos := pos + Vector2(0.0, text_size.y * 0.55 + 5.0)
+			var sym_pos := Vector2(0.0, text_size.y * 0.55 + 5.0)
 			_draw_colorblind_symbol(sym_pos, (palette_idx - 1) % 8, 3.8)
+
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_colorblind_symbol(center: Vector2, symbol_id: int, r: float) -> void:

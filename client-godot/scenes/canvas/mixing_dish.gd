@@ -2,6 +2,7 @@ extends PanelContainer
 class_name MixingDish
 
 signal mix_unlocked(palette_idx: int)
+signal close_requested
 
 var _palette: Array[Dictionary] = []
 var _unlocked_set: Dictionary = {}
@@ -14,71 +15,98 @@ var _is_swirling: bool = false
 var _swirl_tween: Tween = null
 
 var _title_label: Label
+var _close_btn: Button
 var _wells_box: HBoxContainer
 var _well_a_btn: Button
 var _well_b_btn: Button
 var _swirl_panel: PanelContainer
 var _swirl_label: Label
+var _base_swatches_grid: GridContainer
 var _clear_btn: Button
 var _base_style: StyleBoxFlat
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(132, 0)
+	custom_minimum_size = Vector2(224, 0)
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 10)
 	margin.add_child(vbox)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	vbox.add_child(header)
 
 	_title_label = Label.new()
 	_title_label.text = "Mixing Dish"
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 14)
-	vbox.add_child(_title_label)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title_label.add_theme_font_size_override("font_size", 15)
+	header.add_child(_title_label)
+
+	_close_btn = Button.new()
+	_close_btn.text = "✕"
+	_close_btn.custom_minimum_size = Vector2(30, 30)
+	_close_btn.pressed.connect(func(): close_requested.emit())
+	header.add_child(_close_btn)
 
 	_wells_box = HBoxContainer.new()
-	_wells_box.add_theme_constant_override("separation", 8)
+	_wells_box.add_theme_constant_override("separation", 10)
 	_wells_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(_wells_box)
 
 	_well_a_btn = Button.new()
-	_well_a_btn.custom_minimum_size = Vector2(46, 46)
+	_well_a_btn.custom_minimum_size = Vector2(48, 48)
 	_well_a_btn.text = "+"
 	_well_a_btn.pressed.connect(_on_well_a_pressed)
 	_wells_box.add_child(_well_a_btn)
 
+	var plus_lbl := Label.new()
+	plus_lbl.text = "+"
+	plus_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plus_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_wells_box.add_child(plus_lbl)
+
 	_well_b_btn = Button.new()
-	_well_b_btn.custom_minimum_size = Vector2(46, 46)
+	_well_b_btn.custom_minimum_size = Vector2(48, 48)
 	_well_b_btn.text = "+"
 	_well_b_btn.pressed.connect(_on_well_b_pressed)
 	_wells_box.add_child(_well_b_btn)
 
 	_swirl_panel = PanelContainer.new()
-	_swirl_panel.custom_minimum_size = Vector2(108, 34)
+	_swirl_panel.custom_minimum_size = Vector2(160, 34)
 	vbox.add_child(_swirl_panel)
 
 	_swirl_label = Label.new()
-	_swirl_label.text = "Tap 2 colors"
+	_swirl_label.text = "Tap 2 pigments"
 	_swirl_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_swirl_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_swirl_label.add_theme_font_size_override("font_size", 12)
 	_swirl_panel.add_child(_swirl_label)
 
+	_base_swatches_grid = GridContainer.new()
+	_base_swatches_grid.columns = 4
+	_base_swatches_grid.add_theme_constant_override("h_separation", 8)
+	_base_swatches_grid.add_theme_constant_override("v_separation", 8)
+	_base_swatches_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(_base_swatches_grid)
+
 	_clear_btn = Button.new()
-	_clear_btn.text = "Clear"
-	_clear_btn.custom_minimum_size = Vector2(0, 30)
+	_clear_btn.text = "Clear Wells"
+	_clear_btn.custom_minimum_size = Vector2(0, 32)
 	_clear_btn.pressed.connect(clear_wells)
 	vbox.add_child(_clear_btn)
 
 	_refresh_wells()
+	_rebuild_base_swatches()
 
 
 func configure(palette: Array[Dictionary], unlocked_indices: Array) -> void:
@@ -87,6 +115,37 @@ func configure(palette: Array[Dictionary], unlocked_indices: Array) -> void:
 	for idx in unlocked_indices:
 		_unlocked_set[int(idx)] = true
 	clear_wells()
+	_rebuild_base_swatches()
+
+
+func _rebuild_base_swatches() -> void:
+	if _base_swatches_grid == null:
+		return
+	for child in _base_swatches_grid.get_children():
+		child.queue_free()
+	for p in _palette:
+		if bool(p.get("is_mix", false)):
+			continue
+		var idx := int(p.get("idx", 0))
+		var hex := str(p.get("hex", "#FFFFFF"))
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(42, 42)
+		btn.text = str(idx)
+		var style := StyleBoxFlat.new()
+		var col := Color(hex)
+		style.bg_color = col
+		style.set_corner_radius_all(21)
+		style.set_border_width_all(2)
+		style.border_color = Color(1, 1, 1, 0.75)
+		btn.add_theme_stylebox_override("normal", style)
+		btn.add_theme_stylebox_override("hover", style)
+		btn.add_theme_stylebox_override("pressed", style)
+		var text_col := Color("#241F1A") if col.get_luminance() > 0.45 else Color("#FAF7F2")
+		btn.add_theme_color_override("font_color", text_col)
+		btn.add_theme_color_override("font_hover_color", text_col)
+		btn.add_theme_color_override("font_pressed_color", text_col)
+		btn.pressed.connect(func(): add_ingredient(idx, hex))
+		_base_swatches_grid.add_child(btn)
 
 
 func set_unlocked_indices(unlocked_indices: Array) -> void:
@@ -143,23 +202,17 @@ func show_recipe_hint(recipe: Array) -> void:
 
 
 func apply_theme(tokens: Dictionary) -> void:
-	_base_style = StyleBoxFlat.new()
-	_base_style.bg_color = tokens["surface"]
-	_base_style.border_color = tokens["border"]
-	_base_style.border_width_left = 1
-	_base_style.border_width_right = 1
-	_base_style.border_width_top = 1
-	_base_style.border_width_bottom = 1
-	_base_style.corner_radius_top_left = 12
-	_base_style.corner_radius_top_right = 12
-	_base_style.corner_radius_bottom_left = 12
-	_base_style.corner_radius_bottom_right = 12
+	_base_style = UITheme.make_frosted_pill(tokens, 20)
 	add_theme_stylebox_override("panel", _base_style)
 
 	if _title_label != null:
 		_title_label.add_theme_color_override("font_color", tokens["text"])
 	if _swirl_label != null:
 		_swirl_label.add_theme_color_override("font_color", tokens["text_muted"])
+	if _close_btn != null:
+		UITheme.apply_pill_button(_close_btn, tokens, false, 15)
+	if _clear_btn != null:
+		UITheme.apply_pill_button(_clear_btn, tokens, false, 16)
 
 
 func _try_mix() -> void:

@@ -14,31 +14,68 @@ MAX_SEED_BYTES = 65536
 
 HOUSE_SEED_THEMES: list[dict[str, Any]] = [
     {
-        "name": "Warm Sunset",
-        "swatches": ["#E07A5F", "#F2CC8F", "#F8961E", "#F94144", "#3D405B"],
+        "name": "Golden Hour",
+        "upper": ["#F4EBD9", "#E9B949", "#C5DCE6"],
+        "middle": ["#9EB36B", "#7FA886", "#E9B949", "#DF9A8B"],
+        "lower": ["#D47255", "#A8543A", "#D9CFC1"],
         "tex_pattern": [0, 1, 2, 0, 1],
     },
     {
-        "name": "Coastal Cool",
-        "swatches": ["#277DA1", "#00BBF9", "#81B29A", "#F4F1DE", "#577590"],
+        "name": "Morning Mist",
+        "upper": ["#C5DCE6", "#F4EBD9", "#D9CFC1"],
+        "middle": ["#7FA886", "#3D6B4F", "#C5DCE6", "#F4EBD9"],
+        "lower": ["#5E7180", "#D9CFC1", "#4B7596"],
         "tex_pattern": [1, 2, 1, 0, 3],
     },
     {
-        "name": "Botanical Sage",
-        "swatches": ["#81B29A", "#43AA8B", "#F2CC8F", "#E07A5F", "#F4F1DE"],
+        "name": "Botanical Dusk",
+        "upper": ["#5E7180", "#4B7596", "#DF9A8B"],
+        "middle": ["#3D6B4F", "#7FA886", "#9EB36B", "#DF9A8B"],
+        "lower": ["#A8543A", "#5E7180", "#D47255"],
         "tex_pattern": [2, 0, 2, 1, 0],
     },
     {
-        "name": "Twilight Jewel",
-        "swatches": ["#3D405B", "#9B5DE5", "#F15BB5", "#00F5D4", "#FEE440"],
+        "name": "Autumn Clay",
+        "upper": ["#F4EBD9", "#D9CFC1", "#E9B949"],
+        "middle": ["#D47255", "#9EB36B", "#E9B949", "#DF9A8B"],
+        "lower": ["#A8543A", "#D47255", "#5E7180"],
         "tex_pattern": [3, 1, 3, 2, 0],
     },
     {
-        "name": "Pastel Chalk",
-        "swatches": ["#F4F1DE", "#C77DFF", "#F2CC8F", "#81B29A", "#00BBF9"],
+        "name": "Porcelain Blue",
+        "upper": ["#F4EBD9", "#C5DCE6", "#D9CFC1"],
+        "middle": ["#4B7596", "#7FA886", "#C5DCE6", "#F4EBD9"],
+        "lower": ["#5E7180", "#4B7596", "#D9CFC1"],
         "tex_pattern": [0, 0, 1, 1, 2],
     },
 ]
+
+
+def _pick_band_hex(
+    region: dict[str, Any],
+    theme: dict[str, Any],
+    theme_idx: int,
+    assigned_hex: dict[int, str],
+) -> str:
+    """Choose a harmonious mood color from the region's vertical spatial band."""
+    uv = region.get("centroid_uv", [0.5, 0.5])
+    v = float(uv[1]) if len(uv) >= 2 else 0.5
+    if v < 0.36:
+        band = theme["upper"]
+    elif v < 0.68:
+        band = theme["middle"]
+    else:
+        band = theme["lower"]
+
+    nbr_hexes = {
+        assigned_hex[int(n)]
+        for n in region.get("neighbors", [])
+        if int(n) in assigned_hex
+    }
+    valid = [h for h in band if h not in nbr_hexes]
+    pool = valid if valid else band
+    rid = int(region["id"])
+    return pool[(rid + theme_idx + int(region.get("target_palette_idx", 1))) % len(pool)]
 
 
 def generate_house_seeds(
@@ -52,17 +89,15 @@ def generate_house_seeds(
     seeds: list[dict[str, Any]] = []
 
     for theme_idx, theme in enumerate(HOUSE_SEED_THEMES):
-        swatches: list[str] = theme["swatches"]
         tex_pattern: list[int] = theme["tex_pattern"]
         region_state: dict[str, dict[str, Any]] = {}
+        assigned_hex: dict[int, str] = {}
         history: list[dict[str, Any]] = []
 
         for step_idx, region in enumerate(regions):
             rid = int(region["id"])
-            swatch_idx = (rid + theme_idx + int(region.get("target_palette_idx", 1))) % len(
-                swatches
-            )
-            hex_color = swatches[swatch_idx]
+            hex_color = _pick_band_hex(region, theme, theme_idx, assigned_hex)
+            assigned_hex[rid] = hex_color
             tex = tex_pattern[(rid + theme_idx) % len(tex_pattern)]
             ts = base_ts_ms + theme_idx * 100_000 + step_idx * 250
 
