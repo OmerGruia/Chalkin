@@ -131,8 +131,11 @@ def test_gd_scripts_ios_invariants_and_phase3_contracts() -> None:
     assert "GameState.theme_changed.disconnect(_on_theme_changed)" in main_gd
     assert "GameState.settings_changed.disconnect(_on_settings_changed)" in main_gd
     assert "ftue_sunlit_fern" in main_gd
-    assert "demo_conservatory_tier2_mix" in main_gd
+    assert "AssetCache.list_atlas_canvases" in main_gd
     assert "AtlasCard" in main_gd
+
+    asset_cache_gd = (CLIENT_GODOT / "autoload" / "asset_cache.gd").read_text(encoding="utf-8")
+    assert "demo_conservatory_tier2_mix" in asset_cache_gd
 
     main_tscn = (CLIENT_GODOT / "scenes" / "main.tscn").read_text(encoding="utf-8")
     assert "The Glass Conservatory" in main_tscn

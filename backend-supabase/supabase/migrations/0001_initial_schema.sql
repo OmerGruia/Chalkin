@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS public.vote_tickets (
     submission_b UUID NOT NULL REFERENCES public.battle_submissions(id) ON DELETE CASCADE,
     left_is_a BOOLEAN NOT NULL,
     issued_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    expires_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT now() + interval '15 minutes',
     used_at TIMESTAMPTZ,
     CONSTRAINT chk_ticket_order CHECK (submission_a < submission_b)
 );

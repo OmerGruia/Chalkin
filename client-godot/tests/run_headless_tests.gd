@@ -13,12 +13,17 @@ func _run_all() -> void:
 
 	var game_state := root.get_node("GameState")
 	var network_client := root.get_node("NetworkClient")
+	var asset_cache := root.get_node("AssetCache")
 
 	_test_save_sync()
 	_test_game_state(game_state)
+	_test_asset_cache(asset_cache)
+	_test_ink_unions_and_trays(game_state)
 	_test_mixing_dish(game_state)
 	await _test_network_client(game_state, network_client)
 	await _test_canvas_view_loads(game_state)
+	await _test_store_view_loads()
+	await _test_party_view_loads()
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -305,3 +310,117 @@ func _test_canvas_view_loads(gs: Node) -> void:
 		await process_frame
 
 	gs.selected_canvas_dir = orig_dir
+
+
+func _test_asset_cache(ac: Node) -> void:
+	var canvases: Array = ac.list_atlas_canvases("starter_conservatory")
+	_assert(canvases.size() == 3, "AssetCache.list_atlas_canvases returns 3 starter canvases (got %d)" % canvases.size())
+	if canvases.size() >= 3:
+		_assert(
+			str(canvases[0].get("id", "")) == "ftue_sunlit_fern"
+			and str(canvases[1].get("id", "")) == "demo_conservatory_60"
+			and str(canvases[2].get("id", "")) == "demo_conservatory_tier2_mix",
+			"AssetCache.list_atlas_canvases returns ordered starter canvas IDs"
+		)
+		var first_dir := str(canvases[0].get("dir", ""))
+		_assert(FileAccess.file_exists(first_dir + "/meta.json"), "AssetCache resolved canvas dir has meta.json")
+
+	var test_path := "user://__headless_sha_test.txt"
+	var f := FileAccess.open(test_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string("chalkin-sha256-test")
+		f.close()
+	# sha256("chalkin-sha256-test") computed dynamically via HashingContext for ground truth
+	var raw_bytes := FileAccess.get_file_as_bytes(test_path)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(raw_bytes)
+	var expected_hex := ctx.finish().hex_encode()
+	_assert(ac.verify_file_sha256(test_path, expected_hex), "AssetCache.verify_file_sha256 returns true for matching hash")
+	_assert(not ac.verify_file_sha256(test_path, "0".repeat(64)), "AssetCache.verify_file_sha256 returns false for mismatched hash")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+
+
+func _test_ink_unions_and_trays(gs: Node) -> void:
+	var orig_stamps: int = gs.palette_stamps
+	var orig_packs: Array[String] = gs.owned_packs.duplicate()
+	var orig_tray: String = gs.active_swatch_tray
+	var orig_gilded: bool = gs.gilded_explorer
+
+	gs._is_loading_settings = true
+	gs.palette_stamps = 0
+	var default_packs: Array[String] = ["starter_conservatory"]
+	gs.owned_packs = default_packs
+	gs.gilded_explorer = false
+	gs._is_loading_settings = false
+
+	_assert(gs.get_effective_ink_textures() == [0, 1], "GameState base ink textures == [0, 1]")
+
+	gs._is_loading_settings = true
+	gs.palette_stamps = 15
+	gs._is_loading_settings = false
+	_assert(gs.get_effective_ink_textures() == [0, 1, 2], "GameState 15 stamps unlocks ink texture 2")
+
+	gs._is_loading_settings = true
+	gs.palette_stamps = 0
+	gs._is_loading_settings = false
+	var granted: bool = gs.grant_local_dev_sku("bundle_launch_01")
+	_assert(granted and gs.has_pack("paid_brass_observatory") and gs.has_pack("paid_lantern_archipelago") and gs.gilded_explorer, "GameState.grant_local_dev_sku('bundle_launch_01') unlocks both paid packs and Gilded Explorer")
+	_assert(gs.get_effective_ink_textures() == [0, 1, 2, 3], "GameState bundle_launch_01 unlocks inks [0, 1, 2, 3]")
+
+	# Restore GameState without clobbering user settings
+	gs._is_loading_settings = true
+	gs.palette_stamps = orig_stamps
+	gs.owned_packs = orig_packs
+	gs.active_swatch_tray = orig_tray
+	gs.gilded_explorer = orig_gilded
+	gs._is_loading_settings = false
+	gs.save_settings()
+
+
+func _test_store_view_loads() -> void:
+	var store_scene := load("res://scenes/store/store_view.tscn") as PackedScene
+	_assert(store_scene != null, "StoreView scene loads as PackedScene")
+	if store_scene == null:
+		return
+	var inst := store_scene.instantiate()
+	root.add_child(inst)
+	await process_frame
+	_assert(inst != null and is_instance_valid(inst), "StoreView instantiates cleanly")
+	inst.queue_free()
+	await process_frame
+
+
+func _test_party_view_loads() -> void:
+	var party_scene := load("res://scenes/party/party_view.tscn") as PackedScene
+	_assert(party_scene != null, "PartyView scene loads as PackedScene")
+	if party_scene == null:
+		return
+	var inst := party_scene.instantiate()
+	root.add_child(inst)
+	await process_frame
+	_assert(inst != null and is_instance_valid(inst), "PartyView instantiates cleanly")
+
+	# Local party room creation
+	inst.create_local_preview_room()
+	await process_frame
+	var client: Variant = inst.get("_client")
+	var state: Dictionary = client.get("current_state") if client != null else {}
+	var room_code := str(state.get("room_code", ""))
+	_assert(
+		room_code.length() == 4 and str(state.get("phase", "")) == "LOBBY",
+		"PartyView creates local preview room with 4-letter code in LOBBY (got '%s')" % room_code
+	)
+
+	# Modifier max-2 enforcement
+	var ok1: bool = inst.toggle_modifier("limited_4_palette", true)
+	var ok2: bool = inst.toggle_modifier("speed_60s", true)
+	var ok3: bool = inst.toggle_modifier("no_undo", true)
+	var mods: Array[String] = inst.get_selected_modifiers()
+	_assert(
+		ok1 and ok2 and not ok3 and mods.size() == 2,
+		"PartyView enforces max 2 House Rules modifiers (got %d)" % mods.size()
+	)
+
+	inst.queue_free()
+	await process_frame

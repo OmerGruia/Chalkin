@@ -1,5 +1,8 @@
 extends Control
 
+signal party_back_requested
+signal party_submit_requested(payload: Dictionary)
+
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.22
 const BLOOM_DURATION_TIMELAPSE := 0.06
@@ -40,6 +43,10 @@ const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
 @onready var _top_hbox: HBoxContainer = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox
 
 var _submit_daily_btn: Button
+var _submit_party_btn: Button = null
+var party_mode: bool = false
+var party_modifiers: Array[String] = []
+var party_modifier_state: Dictionary = {}
 
 var _canvas_id: String = ""
 var _canvas_size: Vector2 = Vector2(512, 512)
@@ -94,17 +101,42 @@ var _ftue_sweep_dismissed: bool = false
 
 
 func _ready() -> void:
-	if GameState.active_daily_mode:
+	if GameState.active_daily_mode or party_mode:
 		_mode = "free_expression"
+	if party_mode and party_modifiers.has("mystery_ink"):
+		_active_ink_tex = clampi(int(party_modifier_state.get("mystery_ink_tex", 1)), 0, 3)
 	_init_bloom_arrays()
 	_setup_mixing_dish()
 	_setup_daily_mode_ui()
+	_setup_party_mode_ui()
 	_connect_ui()
 	_load_canvas_bundle(GameState.selected_canvas_dir)
 	_apply_theme()
 	_update_responsive_layout()
 	_update_palette_rail_side()
 	_refresh_hud_labels()
+
+
+func _setup_party_mode_ui() -> void:
+	if not party_mode:
+		return
+	_mode_btn.disabled = true
+	if party_modifiers.has("mystery_ink"):
+		_ink_btn.disabled = true
+	if party_modifiers.has("no_undo"):
+		_undo_btn.disabled = true
+		_redo_btn.disabled = true
+	_submit_party_btn = Button.new()
+	_submit_party_btn.text = "Submit Entry"
+	_submit_party_btn.pressed.connect(func():
+		party_submit_requested.emit(get_party_submission_payload())
+	)
+	_top_hbox.add_child(_submit_party_btn)
+	_top_hbox.move_child(_submit_party_btn, _top_hbox.get_child_count() - 2)
+
+
+func get_party_submission_payload() -> Dictionary:
+	return _build_state_payload()
 
 
 func _setup_daily_mode_ui() -> void:
@@ -210,10 +242,15 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 
 	_palette.clear()
 	_has_mix_swatches = false
-	for p in _meta.get("palette", []):
-		_palette.append(p)
-		if bool(p.get("is_mix", false)):
-			_has_mix_swatches = true
+	if party_mode and party_modifiers.has("limited_4_palette"):
+		var allowed: Array = party_modifier_state.get("allowed_palette", [])
+		for i in range(allowed.size()):
+			_palette.append({"idx": i + 1, "hex": str(allowed[i]), "is_mix": false})
+	else:
+		for p in _meta.get("palette", []):
+			_palette.append(p)
+			if bool(p.get("is_mix", false)):
+				_has_mix_swatches = true
 	if not _palette.is_empty():
 		_active_palette_idx = int(_palette[0].get("idx", 1))
 
@@ -656,6 +693,8 @@ func _write_lut_color(rid: int, hex: Variant, tex_id: int) -> void:
 
 
 func _on_undo_pressed() -> void:
+	if party_mode and party_modifiers.has("no_undo"):
+		return
 	if _undo_stack.is_empty() or _timelapse_active:
 		return
 	var act: Dictionary = _undo_stack.pop_back()
@@ -749,7 +788,14 @@ func _on_mode_pressed() -> void:
 
 
 func _on_ink_pressed() -> void:
-	_active_ink_tex = (_active_ink_tex + 1) % 4
+	if party_mode and party_modifiers.has("mystery_ink"):
+		return
+	var unlocked: Array[int] = GameState.get_effective_ink_textures()
+	if unlocked.is_empty():
+		_active_ink_tex = 0
+	else:
+		var idx := unlocked.find(_active_ink_tex)
+		_active_ink_tex = unlocked[(idx + 1) % unlocked.size()]
 	_refresh_hud_labels()
 
 
@@ -836,6 +882,9 @@ func _on_zoom_reset_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	if party_mode:
+		party_back_requested.emit()
+		return
 	_save_state()
 	if GameState.active_daily_mode:
 		get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
@@ -934,7 +983,7 @@ func _rebuild_palette_buttons() -> void:
 
 	var btn_min_size := Vector2(88, 56) if _is_compact_layout else Vector2(96, 44)
 
-	if _mode == "free_expression":
+	if _mode == "free_expression" and not (party_mode and party_modifiers.has("no_undo")):
 		var erase_btn := Button.new()
 		erase_btn.text = "Eraser" + (" ✓" if _erase_tool else "")
 		erase_btn.custom_minimum_size = btn_min_size
@@ -1041,7 +1090,7 @@ func _build_state_payload() -> Dictionary:
 
 
 func _save_state() -> void:
-	if _canvas_id.is_empty():
+	if party_mode or _canvas_id.is_empty():
 		return
 	var payload := _build_state_payload()
 	GameState.save_submission_state(_canvas_id, payload, _mode)
@@ -1054,14 +1103,15 @@ func _load_saved_state() -> void:
 func _load_saved_state_for_mode(target_mode: String) -> void:
 	_region_state.clear()
 	_history.clear()
-	var saved := GameState.load_submission_state(_canvas_id, target_mode)
-	if not saved.is_empty():
-		var rs: Dictionary = saved.get("region_state", {})
-		for k in rs.keys():
-			_region_state[int(k)] = rs[k]
-		var hist: Array = saved.get("history", [])
-		for h in hist:
-			_history.append(h)
+	if not party_mode:
+		var saved := GameState.load_submission_state(_canvas_id, target_mode)
+		if not saved.is_empty():
+			var rs: Dictionary = saved.get("region_state", {})
+			for k in rs.keys():
+				_region_state[int(k)] = rs[k]
+			var hist: Array = saved.get("history", [])
+			for h in hist:
+				_history.append(h)
 	_restore_lut_from_region_state()
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 
@@ -1122,8 +1172,8 @@ func _refresh_hud_labels() -> void:
 	_night_btn.text = "Light" if GameState.night_mode else "Night"
 	_symbols_btn.text = "Sym: On" if GameState.colorblind_symbols else "Sym: Off"
 	_mute_btn.text = "Unmute" if GameState.muted else "Mute"
-	_undo_btn.disabled = _undo_stack.is_empty()
-	_redo_btn.disabled = _redo_stack.is_empty()
+	_undo_btn.disabled = _undo_stack.is_empty() or (party_mode and party_modifiers.has("no_undo"))
+	_redo_btn.disabled = _redo_stack.is_empty() or (party_mode and party_modifiers.has("no_undo"))
 	var filled_count := _count_filled_regions()
 	var total_count := _regions_list.size()
 	_status_label.text = "%d / %d" % [filled_count, total_count]
@@ -1149,6 +1199,8 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_return_atlas_btn, tokens, true, 22)
 	if _submit_daily_btn != null:
 		UITheme.apply_pill_button(_submit_daily_btn, tokens, true, 16)
+	if _submit_party_btn != null:
+		UITheme.apply_pill_button(_submit_party_btn, tokens, true, 16)
 
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())

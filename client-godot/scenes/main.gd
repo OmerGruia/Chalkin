@@ -1,32 +1,5 @@
 extends Control
 
-const ATLAS_CANVASES := [
-	{
-		"id": "ftue_sunlit_fern",
-		"dir": "res://assets/mock_canvases/ftue_sunlit_fern",
-		"title": "Sunlit Fern Leaf",
-		"subtitle": "19 Regions · FTUE Starter",
-		"badge": "FTUE · Tier 1",
-		"tier": 1,
-	},
-	{
-		"id": "demo_conservatory_60",
-		"dir": "res://assets/mock_canvases/demo_conservatory_60",
-		"title": "Terracotta Potting Bench",
-		"subtitle": "85 Regions · Tier 1",
-		"badge": "Tier 1",
-		"tier": 1,
-	},
-	{
-		"id": "demo_conservatory_tier2_mix",
-		"dir": "res://assets/mock_canvases/demo_conservatory_tier2_mix",
-		"title": "Sunlit Fern Arch",
-		"subtitle": "174 Regions · Pigment Mixing",
-		"badge": "Tier 2 · Mixing",
-		"tier": 2,
-	},
-]
-
 @onready var _bg_rect: ColorRect = $Background
 @onready var _title_label: Label = $Margin/VBox/Header/TitleVBox/TitleLabel
 @onready var _subtitle_label: Label = $Margin/VBox/Header/TitleVBox/SubtitleLabel
@@ -36,6 +9,8 @@ const ATLAS_CANVASES := [
 @onready var _nav_pill: PanelContainer = $NavPill
 @onready var _atlas_btn: Button = $NavPill/PillMargin/PillHBox/AtlasButton
 @onready var _daily_btn: Button = $NavPill/PillMargin/PillHBox/DailyButton
+@onready var _party_btn: Button = $NavPill/PillMargin/PillHBox/PartyButton
+@onready var _packs_btn: Button = $NavPill/PillMargin/PillHBox/PacksButton
 @onready var _profile_btn: Button = $NavPill/PillMargin/PillHBox/ProfileButton
 
 @onready var _profile_drawer: PanelContainer = $ProfileDrawer
@@ -70,6 +45,8 @@ func _ready() -> void:
 
 	_atlas_btn.pressed.connect(_on_atlas_pressed)
 	_daily_btn.pressed.connect(_on_daily_pressed)
+	_party_btn.pressed.connect(_on_party_pressed)
+	_packs_btn.pressed.connect(_on_packs_pressed)
 	_profile_btn.pressed.connect(_on_profile_pressed)
 
 	_night_check.toggled.connect(_on_night_toggled)
@@ -104,9 +81,11 @@ func _build_cards() -> void:
 	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
 	var newly_id := GameState.newly_completed_canvas_id
 
-	for item in ATLAS_CANVASES:
+	var canvases := AssetCache.list_atlas_canvases("starter_conservatory")
+	for item in canvases:
 		var cid := str(item["id"])
-		var tex := _load_texture(str(item["dir"]) + "/thumb.webp")
+		var thumb_path := str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
+		var tex := _load_texture(thumb_path)
 		var progress := GameState.get_canvas_completion(cid)
 		var animate_from_zero := (cid == newly_id and progress > 0.0)
 
@@ -187,6 +166,16 @@ func _on_daily_pressed() -> void:
 	_profile_drawer.visible = false
 	GameState.active_daily_mode = false
 	get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
+
+
+func _on_party_pressed() -> void:
+	_profile_drawer.visible = false
+	get_tree().change_scene_to_file("res://scenes/party/party_view.tscn")
+
+
+func _on_packs_pressed() -> void:
+	_profile_drawer.visible = false
+	get_tree().change_scene_to_file("res://scenes/store/store_view.tscn")
 
 
 func _on_profile_pressed() -> void:
@@ -282,6 +271,8 @@ func _apply_theme() -> void:
 
 	UITheme.apply_pill_button(_atlas_btn, tokens, true, 20)
 	UITheme.apply_pill_button(_daily_btn, tokens, false, 20)
+	UITheme.apply_pill_button(_party_btn, tokens, false, 20)
+	UITheme.apply_pill_button(_packs_btn, tokens, false, 20)
 	UITheme.apply_pill_button(_profile_btn, tokens, false, 20)
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)

@@ -99,6 +99,9 @@ var active_daily_mode: bool = false
 var active_daily_date: String = ""
 var active_daily_theme: String = ""
 var active_daily_canvas_id: String = ""
+var owned_packs: Array[String] = ["starter_conservatory"]
+var active_swatch_tray: String = "conservatory"
+var gilded_explorer: bool = false
 var _is_loading_settings: bool = false
 
 
@@ -212,6 +215,104 @@ func set_display_name(new_name: String) -> void:
 		save_settings()
 
 
+func has_pack(pack_id: String) -> bool:
+	return owned_packs.has(pack_id)
+
+
+func get_effective_ink_textures() -> Array[int]:
+	var tex_set: Dictionary = {0: true, 1: true}
+	if palette_stamps >= 15 or has_pack("paid_brass_observatory"):
+		tex_set[2] = true
+	if palette_stamps >= 30 or has_pack("paid_lantern_archipelago"):
+		tex_set[3] = true
+	var result: Array[int] = []
+	for idx in [0, 1, 2, 3]:
+		if tex_set.has(idx):
+			result.append(idx)
+	return result
+
+
+func get_available_swatch_trays() -> Array[Dictionary]:
+	return [
+		{
+			"id": "conservatory",
+			"name": "Conservatory Botanical",
+			"unlocked": true,
+			"unlock_hint": "Free · Always Unlocked",
+			"swatches": ["#E07A5F", "#81B29A", "#F2CC8F", "#577590"],
+		},
+		{
+			"id": "watercolor_dusk",
+			"name": "Watercolor Dusk",
+			"unlocked": palette_stamps >= 5,
+			"unlock_hint": "Unlocked" if palette_stamps >= 5 else "Unlock at 5 Stamps",
+			"swatches": ["#C97B84", "#8F6D8E", "#D8A48F", "#4A5878"],
+		},
+		{
+			"id": "celestial",
+			"name": "Celestial Brass",
+			"unlocked": has_pack("paid_brass_observatory"),
+			"unlock_hint": "Unlocked" if has_pack("paid_brass_observatory") else "Requires Brass Observatory",
+			"swatches": ["#D4AF37", "#3D5A80", "#8D99AE", "#1D2D44"],
+		},
+		{
+			"id": "archipelago",
+			"name": "Lantern Archipelago",
+			"unlocked": has_pack("paid_lantern_archipelago"),
+			"unlock_hint": "Unlocked" if has_pack("paid_lantern_archipelago") else "Requires Lantern Archipelago",
+			"swatches": ["#E76F51", "#2A9D8F", "#E9C46A", "#264653"],
+		},
+		{
+			"id": "prism_archive",
+			"name": "Prism Archive",
+			"unlocked": palette_stamps >= 45,
+			"unlock_hint": "Unlocked" if palette_stamps >= 45 else "Unlock at 45 Stamps",
+			"swatches": ["#D64550", "#3D8B7A", "#E2B144", "#4A6FA5"],
+		},
+	]
+
+
+func set_active_swatch_tray(tray_id: String) -> bool:
+	for tray in get_available_swatch_trays():
+		if str(tray.get("id", "")) == tray_id and bool(tray.get("unlocked", false)):
+			if active_swatch_tray != tray_id:
+				active_swatch_tray = tray_id
+				settings_changed.emit()
+				save_settings()
+			return true
+	return false
+
+
+func grant_local_dev_sku(sku: String) -> bool:
+	var changed := false
+	match sku:
+		"paid_brass_observatory":
+			if not owned_packs.has("paid_brass_observatory"):
+				owned_packs.append("paid_brass_observatory")
+				changed = true
+		"paid_lantern_archipelago":
+			if not owned_packs.has("paid_lantern_archipelago"):
+				owned_packs.append("paid_lantern_archipelago")
+				changed = true
+		"bundle_launch_01":
+			if not owned_packs.has("paid_brass_observatory"):
+				owned_packs.append("paid_brass_observatory")
+				changed = true
+			if not owned_packs.has("paid_lantern_archipelago"):
+				owned_packs.append("paid_lantern_archipelago")
+				changed = true
+			if not gilded_explorer:
+				gilded_explorer = true
+				changed = true
+		_:
+			return false
+
+	if changed:
+		settings_changed.emit()
+		save_settings()
+	return true
+
+
 func save_settings() -> void:
 	if _is_loading_settings:
 		return
@@ -228,6 +329,9 @@ func save_settings() -> void:
 		"palette_stamps": palette_stamps,
 		"completed_canvases": completed_canvases,
 		"unlocked_mixes_by_canvas": unlocked_mixes_by_canvas,
+		"owned_packs": owned_packs,
+		"active_swatch_tray": active_swatch_tray,
+		"gilded_explorer": gilded_explorer,
 	}
 	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if file != null:
@@ -262,4 +366,15 @@ func load_settings() -> void:
 	var um: Variant = parsed.get("unlocked_mixes_by_canvas", {})
 	if typeof(um) == TYPE_DICTIONARY:
 		unlocked_mixes_by_canvas = um
+	var op: Variant = parsed.get("owned_packs", ["starter_conservatory"])
+	if typeof(op) == TYPE_ARRAY:
+		owned_packs = []
+		for p in op:
+			var ps := str(p)
+			if not ps.is_empty() and not owned_packs.has(ps):
+				owned_packs.append(ps)
+		if not owned_packs.has("starter_conservatory"):
+			owned_packs.insert(0, "starter_conservatory")
+	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
+	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	_is_loading_settings = false

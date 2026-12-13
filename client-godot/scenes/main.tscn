@@ -158,9 +158,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -190.0
+offset_left = -280.0
 offset_top = -72.0
-offset_right = 190.0
+offset_right = 280.0
 offset_bottom = -18.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -183,9 +183,19 @@ layout_mode = 2
 text = "Atlas"
 
 [node name="DailyButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
-custom_minimum_size = Vector2(126, 38)
+custom_minimum_size = Vector2(96, 38)
 layout_mode = 2
 text = "Daily"
+
+[node name="PartyButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+text = "Party"
+
+[node name="PacksButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+text = "Packs"
 
 [node name="ProfileButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
 custom_minimum_size = Vector2(96, 38)

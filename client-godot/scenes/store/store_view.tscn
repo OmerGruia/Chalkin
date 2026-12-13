@@ -1,0 +1,165 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/store/store_view.gd" id="1_store"]
+
+[node name="StoreView" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_store")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.960784, 0.941176, 0.901961, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="RootVBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TopBar" type="HBoxContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="BackButton" type="Button" parent="Margin/RootVBox/TopBar"]
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+text = "Back"
+
+[node name="TitleLabel" type="Label" parent="Margin/RootVBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 28
+text = "Atlas Packs & Trays"
+
+[node name="BadgeChip" type="Label" parent="Margin/RootVBox/TopBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = ""
+vertical_alignment = 1
+
+[node name="StampsLabel" type="Label" parent="Margin/RootVBox/TopBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Palette Stamps: 0"
+vertical_alignment = 1
+
+[node name="RestoreButton" type="Button" parent="Margin/RootVBox/TopBar"]
+custom_minimum_size = Vector2(168, 40)
+layout_mode = 2
+text = "Restore Purchases"
+
+[node name="StatusLabel" type="Label" parent="Margin/RootVBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="ContentScroll" type="ScrollContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ContentVBox" type="VBoxContainer" parent="Margin/RootVBox/ContentScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="BundleCard" type="PanelContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+
+[node name="BundleMargin" type="MarginContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="BundleHBox" type="HBoxContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard/BundleMargin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BundleTextVBox" type="VBoxContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard/BundleMargin/BundleHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="BundleBadge" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard/BundleMargin/BundleHBox/BundleTextVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "FEATURED BUNDLE · BEST VALUE"
+
+[node name="BundleTitle" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard/BundleMargin/BundleHBox/BundleTextVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Atlas Explorer Bundle"
+
+[node name="BundleDesc" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard/BundleMargin/BundleHBox/BundleTextVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Unlocks The Brass Observatory + The Lantern Archipelago + Gilded Explorer badge."
+autowrap_mode = 2
+
+[node name="BundlePurchaseButton" type="Button" parent="Margin/RootVBox/ContentScroll/ContentVBox/BundleCard/BundleMargin/BundleHBox"]
+custom_minimum_size = Vector2(170, 44)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Purchase $6.99"
+
+[node name="PacksHeader" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Canvas Packs"
+
+[node name="PacksGrid" type="GridContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
+columns = 3
+
+[node name="TraysHeader" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Swatch Tray Switcher"
+
+[node name="TraysVBox" type="VBoxContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="InksHeader" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Ink Texture Unlocks"
+
+[node name="InksBar" type="PanelContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
+layout_mode = 2
+
+[node name="InksMargin" type="MarginContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/InksBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="InksHBox" type="HBoxContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/InksBar/InksMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12

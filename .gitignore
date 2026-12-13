@@ -5,3 +5,5 @@ __pycache__/
 .DS_Store
 *.egg-info/
 client-godot/.godot/
+party-server/node_modules/
+party-server/dist/

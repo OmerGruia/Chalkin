@@ -2,27 +2,23 @@
 -- Populates starter_conservatory pack, StoreKit SKU mapping, and 30-day daily_battle_queue
 
 INSERT INTO public.packs (id, title, is_free, r2_prefix, unlocked_ink_textures, unlocked_swatches, version)
-VALUES (
-    'starter_conservatory',
-    'The Glass Conservatory',
-    true,
-    'packs/starter_conservatory',
-    ARRAY[0, 1],
-    '[]'::jsonb,
-    1
-)
+VALUES
+    ('starter_conservatory', 'The Glass Conservatory', true, 'packs/starter_conservatory', ARRAY[0, 1], '[]'::jsonb, 1),
+    ('paid_brass_observatory', 'The Brass Observatory', false, 'packs/paid_brass_observatory', ARRAY[2], '[]'::jsonb, 1),
+    ('paid_lantern_archipelago', 'The Lantern Archipelago', false, 'packs/paid_lantern_archipelago', ARRAY[3], '[]'::jsonb, 1)
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
     is_free = EXCLUDED.is_free,
     r2_prefix = EXCLUDED.r2_prefix,
+    unlocked_ink_textures = EXCLUDED.unlocked_ink_textures,
     version = EXCLUDED.version;
 
 INSERT INTO public.storekit_sku_packs (apple_sku, pack_id, bonus_badge)
-VALUES (
-    'app.chalkin.pack.conservatory_pro',
-    'starter_conservatory',
-    'glasshouse_patron'
-)
+VALUES
+    ('paid_brass_observatory', 'paid_brass_observatory', NULL),
+    ('paid_lantern_archipelago', 'paid_lantern_archipelago', NULL),
+    ('bundle_launch_01', 'paid_brass_observatory', 'gilded_explorer'),
+    ('bundle_launch_01', 'paid_lantern_archipelago', 'gilded_explorer')
 ON CONFLICT (apple_sku, pack_id) DO UPDATE SET
     bonus_badge = EXCLUDED.bonus_badge;
 
