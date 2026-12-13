@@ -5,6 +5,7 @@ signal settings_changed
 
 const SAVES_DIR := "user://saves/"
 const SETTINGS_PATH := "user://settings.json"
+const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
 
 const LIGHT_TOKENS := {
 	"bg": Color("#F5F0E6"),
@@ -66,7 +67,25 @@ var muted: bool = false:
 			settings_changed.emit()
 			save_settings()
 
+var ftue_completed: bool = false:
+	set(v):
+		if ftue_completed != v:
+			ftue_completed = v
+			settings_changed.emit()
+			save_settings()
+
+var unlock_early: bool = false:
+	set(v):
+		if unlock_early != v:
+			unlock_early = v
+			settings_changed.emit()
+			save_settings()
+
+var completed_canvases: Dictionary = {}
+var unlocked_mixes_by_canvas: Dictionary = {}
+var newly_completed_canvas_id: String = ""
 var selected_canvas_dir: String = "res://assets/mock_canvases/ftue_sunlit_fern"
+var _is_loading_settings: bool = false
 
 
 func _ready() -> void:
@@ -82,14 +101,16 @@ func get_paper_base_rgb() -> Vector3:
 	return get_tokens()["paper_rgb"]
 
 
-func get_save_path(canvas_id: String) -> String:
+func get_save_path(canvas_id: String, mode: String = "paint_by_number") -> String:
 	var safe_id := canvas_id.validate_filename()
-	return "%s%s_submission_state.json" % [SAVES_DIR, safe_id]
+	var safe_mode := mode.validate_filename()
+	return "%s%s__%s.json" % [SAVES_DIR, safe_id, safe_mode]
 
 
-func save_submission_state(canvas_id: String, state: Dictionary) -> Error:
+func save_submission_state(canvas_id: String, state: Dictionary, mode: String = "") -> Error:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
-	var path := get_save_path(canvas_id)
+	var resolved_mode := mode if not mode.is_empty() else str(state.get("mode", "paint_by_number"))
+	var path := get_save_path(canvas_id, resolved_mode)
 	var json_str := JSON.stringify(state)
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -99,8 +120,8 @@ func save_submission_state(canvas_id: String, state: Dictionary) -> Error:
 	return OK
 
 
-func load_submission_state(canvas_id: String) -> Dictionary:
-	var path := get_save_path(canvas_id)
+func load_submission_state(canvas_id: String, mode: String = "paint_by_number") -> Dictionary:
+	var path := get_save_path(canvas_id, mode)
 	if not FileAccess.file_exists(path):
 		return {}
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -114,13 +135,64 @@ func load_submission_state(canvas_id: String) -> Dictionary:
 	return {}
 
 
+func merge_remote_state(canvas_id: String, mode: String, remote_state: Dictionary) -> Dictionary:
+	var local_state := load_submission_state(canvas_id, mode)
+	var merged := SaveSync.merge_states(local_state, remote_state, mode)
+	save_submission_state(canvas_id, merged, mode)
+	return merged
+
+
+func set_canvas_completion(canvas_id: String, percent: float) -> void:
+	var clamped := clampf(percent, 0.0, 1.0)
+	var prev := float(completed_canvases.get(canvas_id, 0.0))
+	if absf(clamped - prev) > 0.0005 or not completed_canvases.has(canvas_id):
+		completed_canvases[canvas_id] = clamped
+		settings_changed.emit()
+		save_settings()
+
+
+func get_canvas_completion(canvas_id: String) -> float:
+	return clampf(float(completed_canvases.get(canvas_id, 0.0)), 0.0, 1.0)
+
+
+func get_tier1_completion_count() -> int:
+	var count := 0
+	for cid in TIER1_CANVAS_IDS:
+		if get_canvas_completion(cid) >= 0.999:
+			count += 1
+	return count
+
+
+func is_tier2_recommended_unlocked() -> bool:
+	return unlock_early or get_tier1_completion_count() >= 2
+
+
+func unlock_canvas_mix(canvas_id: String, palette_idx: int) -> void:
+	var arr: Array = unlocked_mixes_by_canvas.get(canvas_id, [])
+	if not arr.has(palette_idx):
+		arr.append(palette_idx)
+		unlocked_mixes_by_canvas[canvas_id] = arr
+		save_settings()
+
+
+func is_canvas_mix_unlocked(canvas_id: String, palette_idx: int) -> bool:
+	var arr: Array = unlocked_mixes_by_canvas.get(canvas_id, [])
+	return arr.has(palette_idx)
+
+
 func save_settings() -> void:
+	if _is_loading_settings:
+		return
 	var data := {
 		"night_mode": night_mode,
 		"reduced_motion": reduced_motion,
 		"colorblind_symbols": colorblind_symbols,
 		"palette_on_right": palette_on_right,
 		"muted": muted,
+		"ftue_completed": ftue_completed,
+		"unlock_early": unlock_early,
+		"completed_canvases": completed_canvases,
+		"unlocked_mixes_by_canvas": unlocked_mixes_by_canvas,
 	}
 	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if file != null:
@@ -138,8 +210,18 @@ func load_settings() -> void:
 	file.close()
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
+	_is_loading_settings = true
 	night_mode = bool(parsed.get("night_mode", false))
 	reduced_motion = bool(parsed.get("reduced_motion", false))
 	colorblind_symbols = bool(parsed.get("colorblind_symbols", false))
 	palette_on_right = bool(parsed.get("palette_on_right", true))
 	muted = bool(parsed.get("muted", false))
+	ftue_completed = bool(parsed.get("ftue_completed", false))
+	unlock_early = bool(parsed.get("unlock_early", false))
+	var cc: Variant = parsed.get("completed_canvases", {})
+	if typeof(cc) == TYPE_DICTIONARY:
+		completed_canvases = cc
+	var um: Variant = parsed.get("unlocked_mixes_by_canvas", {})
+	if typeof(um) == TYPE_DICTIONARY:
+		unlocked_mixes_by_canvas = um
+	_is_loading_settings = false

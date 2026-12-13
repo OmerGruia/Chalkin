@@ -27,37 +27,141 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 48
-theme_override_constants/margin_right = 48
-theme_override_constants/margin_top = 36
-theme_override_constants/margin_bottom = 36
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_bottom = 92
 
 [node name="VBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 28
+theme_override_constants/separation = 20
 
 [node name="Header" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="TitleLabel" type="Label" parent="Margin/VBox/Header"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 36
-text = "Chalkin"
-
-[node name="SubtitleLabel" type="Label" parent="Margin/VBox/Header"]
+[node name="TitleVBox" type="VBoxContainer" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Tactile Coloring Studio"
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="Margin/VBox/Header/TitleVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "The Glass Conservatory"
+
+[node name="SubtitleLabel" type="Label" parent="Margin/VBox/Header/TitleVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Living Atlas · Biome I"
+
+[node name="StatusChip" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = ""
 vertical_alignment = 1
 
-[node name="NightButton" type="Button" parent="Margin/VBox/Header"]
-custom_minimum_size = Vector2(130, 44)
+[node name="CardsScroll" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CardsGrid" type="GridContainer" parent="Margin/VBox/CardsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/h_separation = 22
+theme_override_constants/v_separation = 22
+columns = 3
+
+[node name="ProfileDrawer" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -170.0
+offset_top = -370.0
+offset_right = 170.0
+offset_bottom = -88.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="DrawerMargin" type="MarginContainer" parent="ProfileDrawer"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="DrawerVBox" type="VBoxContainer" parent="ProfileDrawer/DrawerMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DrawerTitle" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Studio Profile & Accessibility"
+
+[node name="NightCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
 text = "Night Mode"
 
-[node name="Cards" type="HBoxContainer" parent="Margin/VBox"]
+[node name="ReducedMotionCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 28
+text = "Reduced Motion"
+
+[node name="ColorblindCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+text = "Colorblind Symbols"
+
+[node name="HandednessButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+text = "Palette Side: Right"
+
+[node name="UnlockEarlyCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+text = "Unlock Tier 2 Early"
+
+[node name="NavPill" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -190.0
+offset_top = -72.0
+offset_right = 190.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="PillMargin" type="MarginContainer" parent="NavPill"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="PillHBox" type="HBoxContainer" parent="NavPill/PillMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="AtlasButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+text = "Atlas"
+
+[node name="DailyButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
+custom_minimum_size = Vector2(126, 38)
+layout_mode = 2
+text = "Daily (Phase 4)"
+
+[node name="ProfileButton" type="Button" parent="NavPill/PillMargin/PillHBox"]
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+text = "Profile"

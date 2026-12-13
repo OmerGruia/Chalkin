@@ -13,22 +13,28 @@ const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
 @onready var _canvas_sprite: Sprite2D = $WorldViewport/CanvasSprite
 @onready var _label_overlay: Node2D = $WorldViewport/LabelOverlay
 @onready var _palette_rail: PanelContainer = $HUDLayer/HUD/MainHBox/PaletteRail
-@onready var _palette_list: VBoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll/PaletteList
+@onready var _palette_scroll: ScrollContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll
+@onready var _palette_list: BoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll/PaletteList
 @onready var _swap_rail_btn: Button = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/SwapRailButton
+@onready var _rail_vbox: BoxContainer = $HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox
+@onready var _hud_vbox: VBoxContainer = $HUDLayer/HUD
 @onready var _main_hbox: HBoxContainer = $HUDLayer/HUD/MainHBox
-@onready var _status_label: Label = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/StatusLabel
+@onready var _status_label: Label = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/StatusLabel
+@onready var _ftue_sweep_chip: PanelContainer = $HUDLayer/FTUESweepChip
+@onready var _celebration_banner: PanelContainer = $HUDLayer/CelebrationBanner
+@onready var _return_atlas_btn: Button = $HUDLayer/CelebrationBanner/BannerMargin/ReturnAtlasButton
 
-@onready var _back_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/BackButton
-@onready var _undo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/UndoButton
-@onready var _redo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/RedoButton
-@onready var _mode_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/ModeButton
-@onready var _ink_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/InkButton
-@onready var _hint_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/HintButton
-@onready var _timelapse_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/TimelapseButton
-@onready var _zoom_reset_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/ZoomResetButton
-@onready var _night_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/NightButton
-@onready var _symbols_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/SymbolsButton
-@onready var _mute_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopHBox/MuteButton
+@onready var _back_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/BackButton
+@onready var _undo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/UndoButton
+@onready var _redo_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/RedoButton
+@onready var _mode_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/ModeButton
+@onready var _ink_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/InkButton
+@onready var _hint_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/HintButton
+@onready var _timelapse_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/TimelapseButton
+@onready var _zoom_reset_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/ZoomResetButton
+@onready var _night_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/NightButton
+@onready var _symbols_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/SymbolsButton
+@onready var _mute_btn: Button = $HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox/MuteButton
 
 var _canvas_id: String = ""
 var _canvas_size: Vector2 = Vector2(512, 512)
@@ -72,12 +78,23 @@ var _timelapse_idx: int = 0
 var _timelapse_elapsed: float = 0.0
 var _timelapse_step_sec: float = 0.08
 
+var _mixing_dish: MixingDish
+var _has_mix_swatches: bool = false
+var _is_compact_layout: bool = false
+
+var _ftue_active: bool = false
+var _ftue_taps: int = 0
+var _ftue_drag_swept_count: int = 0
+var _ftue_sweep_dismissed: bool = false
+
 
 func _ready() -> void:
 	_init_bloom_arrays()
+	_setup_mixing_dish()
 	_connect_ui()
 	_load_canvas_bundle(GameState.selected_canvas_dir)
 	_apply_theme()
+	_update_responsive_layout()
 	_update_palette_rail_side()
 	_refresh_hud_labels()
 
@@ -92,8 +109,16 @@ func _init_bloom_arrays() -> void:
 		_bloom_colors[i] = Color(0, 0, 0, 0)
 
 
+func _setup_mixing_dish() -> void:
+	_mixing_dish = MixingDish.new()
+	_mixing_dish.visible = false
+	_main_hbox.add_child(_mixing_dish)
+	_mixing_dish.mix_unlocked.connect(_on_mix_unlocked)
+
+
 func _connect_ui() -> void:
 	_back_btn.pressed.connect(_on_back_pressed)
+	_return_atlas_btn.pressed.connect(_on_back_pressed)
 	_undo_btn.pressed.connect(_on_undo_pressed)
 	_redo_btn.pressed.connect(_on_redo_pressed)
 	_mode_btn.pressed.connect(_on_mode_pressed)
@@ -117,6 +142,7 @@ func _connect_ui() -> void:
 		_update_palette_rail_side()
 	)
 	_camera.zoom_changed.connect(_on_camera_zoom_changed)
+	resized.connect(_on_viewport_resized)
 	GameState.theme_changed.connect(_on_theme_changed)
 
 
@@ -163,8 +189,11 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_canvas_size = Vector2(float(_meta.get("width", 512)), float(_meta.get("height", 512)))
 
 	_palette.clear()
+	_has_mix_swatches = false
 	for p in _meta.get("palette", []):
 		_palette.append(p)
+		if bool(p.get("is_mix", false)):
+			_has_mix_swatches = true
 	if not _palette.is_empty():
 		_active_palette_idx = int(_palette[0].get("idx", 1))
 
@@ -231,9 +260,25 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_label_overlay.set_zoom(_camera.zoom.x)
 
 	_load_saved_state()
+	_mixing_dish.configure(_palette, GameState.unlocked_mixes_by_canvas.get(_canvas_id, []))
+	_mixing_dish.visible = _has_mix_swatches
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 	_rebuild_palette_buttons()
 	_sync_label_overlay()
+
+	_ftue_active = bool(_meta.get("is_ftue", false)) and not GameState.ftue_completed
+	_ftue_taps = 0
+	_ftue_drag_swept_count = 0
+	_ftue_sweep_dismissed = false
+	_ftue_sweep_chip.visible = false
+	_celebration_banner.visible = false
+	if _ftue_active:
+		_active_palette_idx = 1
+		_highlighted_palette_idx = 1
+		_hint_timer = 9999.0
+		if _shader_mat != null:
+			_shader_mat.set_shader_parameter("highlighted_palette_idx", 1)
+		_rebuild_palette_buttons()
 
 
 func _generate_paper_grain_texture(size: int) -> ImageTexture:
@@ -327,10 +372,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_is_painting = true
 				_last_swept_region_id = 0
+				_ftue_drag_swept_count = 0
 				_try_paint_at_screen_pos(mb.position)
 			else:
 				_is_painting = false
 				_last_swept_region_id = 0
+				_ftue_drag_swept_count = 0
 
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -350,10 +397,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if te.pressed:
 			_is_painting = true
 			_last_swept_region_id = 0
+			_ftue_drag_swept_count = 0
 			_try_paint_at_screen_pos(te.position)
 		else:
 			_is_painting = false
 			_last_swept_region_id = 0
+			_ftue_drag_swept_count = 0
 
 	elif event is InputEventScreenDrag:
 		var de := event as InputEventScreenDrag
@@ -403,6 +452,10 @@ func _try_paint_at_screen_pos(screen_pos: Vector2) -> void:
 		return
 
 	if _mode == "paint_by_number":
+		if _is_palette_locked(_active_palette_idx):
+			AudioManager.play_error_tap()
+			IOSBridge.trigger_haptic("error")
+			return
 		var target_idx := int(region.get("target_palette_idx", 1))
 		if target_idx != _active_palette_idx:
 			AudioManager.play_error_tap()
@@ -444,10 +497,10 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		_undo_stack.pop_front()
 	_redo_stack.clear()
 
-	var ts := Time.get_ticks_msec()
+	var ts := _now_utc_ms()
 	if new_hex == null:
 		_cancel_bloom_for_region(rid)
-		_region_state.erase(rid)
+		_region_state[rid] = {"hex": null, "tex": 0, "ts": ts}
 		_write_lut_color(rid, null, 0)
 		AudioManager.play_fill_note()
 	else:
@@ -467,6 +520,57 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_rebuild_palette_buttons()
 	_refresh_hud_labels()
 	_save_state()
+
+	var filled_count := _count_filled_regions()
+	if _mode == "paint_by_number" and not _regions_list.is_empty():
+		var pct := float(filled_count) / float(_regions_list.size())
+		GameState.set_canvas_completion(_canvas_id, pct)
+
+	if _ftue_active and new_hex != null:
+		_ftue_taps += 1
+		_ftue_drag_swept_count += 1
+		if _ftue_taps == 1:
+			_highlighted_palette_idx = -1
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
+			if not _ftue_sweep_dismissed:
+				_ftue_sweep_chip.visible = true
+		if _ftue_drag_swept_count >= 2:
+			_ftue_sweep_dismissed = true
+			_ftue_sweep_chip.visible = false
+
+	if _mode == "paint_by_number" and not _regions_list.is_empty() and filled_count >= _regions_list.size():
+		_handle_canvas_completed()
+
+
+func _now_utc_ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0)
+
+
+func _is_region_filled(rid: int) -> bool:
+	if not _region_state.has(rid):
+		return false
+	var st: Variant = _region_state[rid]
+	return typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null
+
+
+func _count_filled_regions() -> int:
+	var count := 0
+	for rid in _region_state.keys():
+		if _is_region_filled(int(rid)):
+			count += 1
+	return count
+
+
+func _handle_canvas_completed() -> void:
+	GameState.set_canvas_completion(_canvas_id, 1.0)
+	GameState.newly_completed_canvas_id = _canvas_id
+	if _ftue_active:
+		_ftue_active = false
+		_ftue_sweep_chip.visible = false
+		GameState.ftue_completed = true
+		_celebration_banner.visible = true
+		_on_timelapse_pressed()
 
 
 func _start_bloom(rid: int, tap_uv: Vector2, col: Color, tex_id: int) -> void:
@@ -539,26 +643,31 @@ func _on_undo_pressed() -> void:
 	var rid := int(act["region_id"])
 	var prev_hex: Variant = act["prev_hex"]
 	var prev_tex := int(act["prev_tex"])
+	var ts := _now_utc_ms()
 
 	_cancel_bloom_for_region(rid)
 	if prev_hex == null:
-		_region_state.erase(rid)
+		_region_state[rid] = {"hex": null, "tex": 0, "ts": ts}
 		_write_lut_color(rid, null, 0)
 	else:
-		_region_state[rid] = {"hex": str(prev_hex), "tex": prev_tex, "ts": Time.get_ticks_msec()}
+		_region_state[rid] = {"hex": str(prev_hex), "tex": prev_tex, "ts": ts}
 		_write_lut_color(rid, prev_hex, prev_tex)
 
 	_history.append({
 		"r": rid,
 		"hex": prev_hex,
 		"tex": prev_tex,
-		"t": int(_current_time * 1000.0),
+		"t": ts,
 	})
 
 	_sync_label_overlay()
 	_rebuild_palette_buttons()
 	_refresh_hud_labels()
 	_save_state()
+
+	if _mode == "paint_by_number" and not _regions_list.is_empty():
+		var pct := float(_count_filled_regions()) / float(_regions_list.size())
+		GameState.set_canvas_completion(_canvas_id, pct)
 
 
 func _on_redo_pressed() -> void:
@@ -569,20 +678,21 @@ func _on_redo_pressed() -> void:
 	var rid := int(act["region_id"])
 	var new_hex: Variant = act["new_hex"]
 	var new_tex := int(act["new_tex"])
+	var ts := _now_utc_ms()
 
 	_cancel_bloom_for_region(rid)
 	if new_hex == null:
-		_region_state.erase(rid)
+		_region_state[rid] = {"hex": null, "tex": 0, "ts": ts}
 		_write_lut_color(rid, null, 0)
 	else:
-		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": Time.get_ticks_msec()}
+		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": ts}
 		_write_lut_color(rid, new_hex, new_tex)
 
 	_history.append({
 		"r": rid,
 		"hex": new_hex,
 		"tex": new_tex,
-		"t": int(_current_time * 1000.0),
+		"t": ts,
 	})
 
 	_sync_label_overlay()
@@ -590,12 +700,29 @@ func _on_redo_pressed() -> void:
 	_refresh_hud_labels()
 	_save_state()
 
+	var filled_count := _count_filled_regions()
+	if _mode == "paint_by_number" and not _regions_list.is_empty():
+		var pct := float(filled_count) / float(_regions_list.size())
+		GameState.set_canvas_completion(_canvas_id, pct)
+		if filled_count >= _regions_list.size():
+			_handle_canvas_completed()
+
 
 func _on_mode_pressed() -> void:
+	if _timelapse_active:
+		return
+	for i in range(BLOOM_SLOTS):
+		_bloom_region_ids[i] = 0
+	_push_bloom_uniforms()
+	_save_state()
 	_mode = "free_expression" if _mode == "paint_by_number" else "paint_by_number"
 	if _mode == "paint_by_number":
 		_erase_tool = false
+	_undo_stack.clear()
+	_redo_stack.clear()
+	_load_saved_state_for_mode(_mode)
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
+	_sync_label_overlay()
 	_rebuild_palette_buttons()
 	_refresh_hud_labels()
 	_save_state()
@@ -611,29 +738,40 @@ func _on_hint_pressed() -> void:
 	var best_dist := INF
 	var cam_pos := _camera.position
 
-	# Prefer unfilled region matching active swatch; fallback to any unfilled region
-	for r in _regions_list:
-		var rid := int(r["id"])
-		if _region_state.has(rid):
-			continue
-		if int(r["target_palette_idx"]) == _active_palette_idx:
-			var uv: Array = r["centroid_uv"]
-			var wp := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
-			var d := cam_pos.distance_to(wp)
-			if d < best_dist:
-				best_dist = d
-				best_region = r
+	# Prefer unfilled region matching active unlocked swatch; fallback to any unlocked unfilled region
+	if not _is_palette_locked(_active_palette_idx):
+		for r in _regions_list:
+			var rid := int(r["id"])
+			if _is_region_filled(rid):
+				continue
+			if int(r["target_palette_idx"]) == _active_palette_idx:
+				var uv: Array = r["centroid_uv"]
+				var wp := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
+				var d := cam_pos.distance_to(wp)
+				if d < best_dist:
+					best_dist = d
+					best_region = r
 
 	if best_region.is_empty():
 		for r in _regions_list:
 			var rid := int(r["id"])
-			if not _region_state.has(rid):
+			var tidx := int(r["target_palette_idx"])
+			if not _is_region_filled(rid) and not _is_palette_locked(tidx):
 				best_region = r
-				_active_palette_idx = int(r["target_palette_idx"])
+				_active_palette_idx = tidx
 				_rebuild_palette_buttons()
 				break
 
 	if best_region.is_empty():
+		# Only locked Tier 2 mix regions remain: hint the first locked mix recipe on the MixingDish
+		if _mixing_dish != null and _mixing_dish.visible:
+			for p in _palette:
+				var idx := int(p["idx"])
+				if _is_palette_locked(idx):
+					var recipe: Variant = p.get("recipe", null)
+					if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
+						_mixing_dish.show_recipe_hint(recipe)
+					break
 		return
 
 	var uv: Array = best_region["centroid_uv"]
@@ -684,18 +822,45 @@ func _on_back_pressed() -> void:
 
 func _check_swatch_completion(palette_idx: int) -> void:
 	for r in _regions_list:
-		if int(r["target_palette_idx"]) == palette_idx and not _region_state.has(int(r["id"])):
+		if int(r["target_palette_idx"]) == palette_idx and not _is_region_filled(int(r["id"])):
 			return
 	AudioManager.play_swatch_complete()
 	IOSBridge.trigger_haptic("success")
-	# Auto-advance to next incomplete swatch
+	# Auto-advance to next incomplete unlocked swatch
 	for p in _palette:
 		var idx := int(p["idx"])
+		if _is_palette_locked(idx):
+			continue
 		for r in _regions_list:
-			if int(r["target_palette_idx"]) == idx and not _region_state.has(int(r["id"])):
+			if int(r["target_palette_idx"]) == idx and not _is_region_filled(int(r["id"])):
 				_active_palette_idx = idx
 				_rebuild_palette_buttons()
 				return
+
+
+func _get_palette_entry(palette_idx: int) -> Dictionary:
+	for p in _palette:
+		if int(p["idx"]) == palette_idx:
+			return p
+	return {}
+
+
+func _is_palette_locked(palette_idx: int) -> bool:
+	var p := _get_palette_entry(palette_idx)
+	if p.is_empty():
+		return false
+	if not bool(p.get("is_mix", false)):
+		return false
+	return not GameState.is_canvas_mix_unlocked(_canvas_id, palette_idx)
+
+
+func _on_mix_unlocked(palette_idx: int) -> void:
+	GameState.unlock_canvas_mix(_canvas_id, palette_idx)
+	AudioManager.play_swatch_complete()
+	IOSBridge.trigger_haptic("success")
+	_active_palette_idx = palette_idx
+	_erase_tool = false
+	_rebuild_palette_buttons()
 
 
 func _get_palette_hex(palette_idx: int) -> String:
@@ -718,7 +883,7 @@ func _is_swatch_complete(palette_idx: int) -> bool:
 	for r in _regions_list:
 		if int(r["target_palette_idx"]) == palette_idx:
 			total += 1
-			if not _region_state.has(int(r["id"])):
+			if not _is_region_filled(int(r["id"])):
 				return false
 	return total > 0
 
@@ -727,10 +892,12 @@ func _rebuild_palette_buttons() -> void:
 	for child in _palette_list.get_children():
 		child.queue_free()
 
+	var btn_min_size := Vector2(88, 56) if _is_compact_layout else Vector2(96, 44)
+
 	if _mode == "free_expression":
 		var erase_btn := Button.new()
 		erase_btn.text = "Eraser" + (" ✓" if _erase_tool else "")
-		erase_btn.custom_minimum_size = Vector2(96, 40)
+		erase_btn.custom_minimum_size = btn_min_size
 		erase_btn.pressed.connect(func():
 			_erase_tool = not _erase_tool
 			_rebuild_palette_buttons()
@@ -740,41 +907,59 @@ func _rebuild_palette_buttons() -> void:
 	for p in _palette:
 		var idx := int(p["idx"])
 		var hex := str(p["hex"])
+		var is_mix := bool(p.get("is_mix", false))
+		var locked := _is_palette_locked(idx)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(96, 44)
+		btn.custom_minimum_size = btn_min_size
+
 		var label_str := str(idx)
-		if GameState.colorblind_symbols:
-			label_str += " " + SYMBOL_GLYPHS[(idx - 1) % 8]
-		if _mode == "paint_by_number" and _is_swatch_complete(idx):
-			label_str += " ✓"
-		elif idx == _active_palette_idx and not _erase_tool:
-			label_str = "▸ " + label_str
+		if locked:
+			var recipe: Variant = p.get("recipe", [1, 2])
+			if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
+				label_str = "🔒 %d+%d" % [int(recipe[0]), int(recipe[1])]
+			else:
+				label_str = "🔒 Mix"
+		else:
+			if GameState.colorblind_symbols:
+				label_str += " " + SYMBOL_GLYPHS[(idx - 1) % 8]
+			if _mode == "paint_by_number" and _is_swatch_complete(idx):
+				label_str += " ✓"
+			elif idx == _active_palette_idx and not _erase_tool:
+				label_str = "▸ " + label_str
 		btn.text = label_str
 
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color(hex)
+		var base_col := Color(hex)
+		style.bg_color = base_col.darkened(0.45) if locked else base_col
 		style.corner_radius_top_left = 8
 		style.corner_radius_top_right = 8
 		style.corner_radius_bottom_left = 8
 		style.corner_radius_bottom_right = 8
-		style.border_width_left = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
-		style.border_width_right = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
-		style.border_width_top = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
-		style.border_width_bottom = 3 if (idx == _active_palette_idx and not _erase_tool) else 1
-		style.border_color = Color.WHITE if (idx == _active_palette_idx and not _erase_tool) else Color(0, 0, 0, 0.25)
+		var is_selected := (idx == _active_palette_idx and not _erase_tool and not locked)
+		style.border_width_left = 3 if is_selected else 1
+		style.border_width_right = 3 if is_selected else 1
+		style.border_width_top = 3 if is_selected else 1
+		style.border_width_bottom = 3 if is_selected else 1
+		style.border_color = Color.WHITE if is_selected else Color(0, 0, 0, 0.25)
 		btn.add_theme_stylebox_override("normal", style)
 		btn.add_theme_stylebox_override("hover", style)
 		btn.add_theme_stylebox_override("pressed", style)
 
-		var col := Color(hex)
-		var text_col := Color("#241F1A") if col.get_luminance() > 0.45 else Color("#FAF7F2")
+		var text_col := Color("#241F1A") if style.bg_color.get_luminance() > 0.45 else Color("#FAF7F2")
 		btn.add_theme_color_override("font_color", text_col)
 		btn.add_theme_color_override("font_hover_color", text_col)
 		btn.add_theme_color_override("font_pressed_color", text_col)
 
 		btn.pressed.connect(func():
+			if locked:
+				var rec: Variant = p.get("recipe", [1, 2])
+				if typeof(rec) == TYPE_ARRAY and _mixing_dish != null:
+					_mixing_dish.show_recipe_hint(rec)
+				return
 			_active_palette_idx = idx
 			_erase_tool = false
+			if not is_mix and _mixing_dish != null and _mixing_dish.visible:
+				_mixing_dish.add_ingredient(idx, hex)
 			_rebuild_palette_buttons()
 		)
 		_palette_list.add_child(btn)
@@ -806,7 +991,7 @@ func _save_state() -> void:
 	var payload := {
 		"canvas_id": _canvas_id,
 		"mode": _mode,
-		"updated_at_ms": Time.get_ticks_msec(),
+		"updated_at_ms": _now_utc_ms(),
 		"region_state": serialized_regions,
 		"history": _history,
 	}
@@ -815,31 +1000,76 @@ func _save_state() -> void:
 		_history = _history.slice(drop_count)
 		payload["history"] = _history
 
-	GameState.save_submission_state(_canvas_id, payload)
+	GameState.save_submission_state(_canvas_id, payload, _mode)
 
 
 func _load_saved_state() -> void:
-	var saved := GameState.load_submission_state(_canvas_id)
-	if saved.is_empty():
-		return
-	_mode = str(saved.get("mode", "paint_by_number"))
-	var rs: Dictionary = saved.get("region_state", {})
+	_load_saved_state_for_mode(_mode)
+
+
+func _load_saved_state_for_mode(target_mode: String) -> void:
 	_region_state.clear()
-	for k in rs.keys():
-		_region_state[int(k)] = rs[k]
-	var hist: Array = saved.get("history", [])
 	_history.clear()
-	for h in hist:
-		_history.append(h)
+	var saved := GameState.load_submission_state(_canvas_id, target_mode)
+	if not saved.is_empty():
+		var rs: Dictionary = saved.get("region_state", {})
+		for k in rs.keys():
+			_region_state[int(k)] = rs[k]
+		var hist: Array = saved.get("history", [])
+		for h in hist:
+			_history.append(h)
 	_restore_lut_from_region_state()
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 
 
+func _on_viewport_resized() -> void:
+	_update_responsive_layout()
+
+
+func _update_responsive_layout() -> void:
+	var compact := size.x < 720.0
+	if compact != _is_compact_layout:
+		_is_compact_layout = compact
+		if compact:
+			if _palette_rail.get_parent() == _main_hbox:
+				_main_hbox.remove_child(_palette_rail)
+				_hud_vbox.add_child(_palette_rail)
+			_palette_rail.custom_minimum_size = Vector2(0, 108)
+			_rail_vbox.vertical = false
+			_palette_list.vertical = false
+			_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			_palette_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			_swap_rail_btn.visible = false
+		else:
+			if _palette_rail.get_parent() == _hud_vbox:
+				_hud_vbox.remove_child(_palette_rail)
+				_main_hbox.add_child(_palette_rail)
+			_palette_rail.custom_minimum_size = Vector2(124, 0)
+			_rail_vbox.vertical = true
+			_palette_list.vertical = true
+			_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			_palette_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			_swap_rail_btn.visible = true
+		_rebuild_palette_buttons()
+	_update_palette_rail_side()
+
+
 func _update_palette_rail_side() -> void:
-	if GameState.palette_on_right:
-		_main_hbox.move_child(_palette_rail, _main_hbox.get_child_count() - 1)
+	if not _is_compact_layout:
+		if GameState.palette_on_right:
+			_main_hbox.move_child(_palette_rail, _main_hbox.get_child_count() - 1)
+			if _mixing_dish != null and _mixing_dish.get_parent() == _main_hbox:
+				_main_hbox.move_child(_mixing_dish, 0)
+		else:
+			_main_hbox.move_child(_palette_rail, 0)
+			if _mixing_dish != null and _mixing_dish.get_parent() == _main_hbox:
+				_main_hbox.move_child(_mixing_dish, _main_hbox.get_child_count() - 1)
 	else:
-		_main_hbox.move_child(_palette_rail, 0)
+		if _mixing_dish != null and _mixing_dish.get_parent() == _main_hbox:
+			if GameState.palette_on_right:
+				_main_hbox.move_child(_mixing_dish, 0)
+			else:
+				_main_hbox.move_child(_mixing_dish, _main_hbox.get_child_count() - 1)
 
 
 func _refresh_hud_labels() -> void:
@@ -850,7 +1080,7 @@ func _refresh_hud_labels() -> void:
 	_mute_btn.text = "Unmute" if GameState.muted else "Mute"
 	_undo_btn.disabled = _undo_stack.is_empty()
 	_redo_btn.disabled = _redo_stack.is_empty()
-	var filled_count := _region_state.size()
+	var filled_count := _count_filled_regions()
 	var total_count := _regions_list.size()
 	_status_label.text = "%d / %d" % [filled_count, total_count]
 
@@ -861,3 +1091,5 @@ func _apply_theme() -> void:
 	_status_label.add_theme_color_override("font_color", tokens["text"])
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
+	if _mixing_dish != null:
+		_mixing_dish.apply_theme(tokens)

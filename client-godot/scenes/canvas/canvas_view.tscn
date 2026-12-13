@@ -58,59 +58,66 @@ theme_override_constants/margin_right = 12
 theme_override_constants/margin_top = 8
 theme_override_constants/margin_bottom = 8
 
-[node name="TopHBox" type="HBoxContainer" parent="HUDLayer/HUD/TopBar/TopMargin"]
+[node name="TopScroll" type="ScrollContainer" parent="HUDLayer/HUD/TopBar/TopMargin"]
 layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 40)
+vertical_scroll_mode = 0
+
+[node name="TopHBox" type="HBoxContainer" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="BackButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="BackButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Back"
 
-[node name="UndoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="UndoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Undo"
 
-[node name="RedoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="RedoButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Redo"
 
-[node name="ModeButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="ModeButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Mode: PBN"
 
-[node name="InkButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="InkButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Ink: Smooth"
 
-[node name="HintButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="HintButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Hint"
 
-[node name="TimelapseButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="TimelapseButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Timelapse"
 
-[node name="ZoomResetButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="ZoomResetButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "1x"
 
-[node name="NightButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="NightButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Night"
 
-[node name="SymbolsButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="SymbolsButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Sym: Off"
 
-[node name="MuteButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="MuteButton" type="Button" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "Mute"
 
-[node name="Spacer" type="Control" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="Spacer" type="Control" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="StatusLabel" type="Label" parent="HUDLayer/HUD/TopBar/TopMargin/TopHBox"]
+[node name="StatusLabel" type="Label" parent="HUDLayer/HUD/TopBar/TopMargin/TopScroll/TopHBox"]
 layout_mode = 2
 text = "0 / 0"
 
@@ -135,9 +142,10 @@ theme_override_constants/margin_right = 10
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_bottom = 10
 
-[node name="RailVBox" type="VBoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin"]
+[node name="RailVBox" type="BoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin"]
 layout_mode = 2
 theme_override_constants/separation = 8
+vertical = true
 
 [node name="SwapRailButton" type="Button" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
 layout_mode = 2
@@ -145,10 +153,62 @@ text = "⇄"
 
 [node name="Scroll" type="ScrollContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="PaletteList" type="VBoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll"]
+[node name="PaletteList" type="BoxContainer" parent="HUDLayer/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
+vertical = true
+
+[node name="FTUESweepChip" type="PanelContainer" parent="HUDLayer"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -120.0
+offset_top = 64.0
+offset_right = 120.0
+offset_bottom = 104.0
+grow_horizontal = 2
+
+[node name="ChipMargin" type="MarginContainer" parent="HUDLayer/FTUESweepChip"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="ChipLabel" type="Label" parent="HUDLayer/FTUESweepChip/ChipMargin"]
+layout_mode = 2
+text = "Hold & drag to sweep"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CelebrationBanner" type="PanelContainer" parent="HUDLayer"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -104.0
+offset_right = 150.0
+offset_bottom = -32.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="BannerMargin" type="MarginContainer" parent="HUDLayer/CelebrationBanner"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="ReturnAtlasButton" type="Button" parent="HUDLayer/CelebrationBanner/BannerMargin"]
+custom_minimum_size = Vector2(220, 46)
+layout_mode = 2
+text = "Return to Atlas"

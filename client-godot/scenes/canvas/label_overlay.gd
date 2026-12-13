@@ -44,8 +44,12 @@ func _draw() -> void:
 
 	for r in regions:
 		var rid: int = int(r.get("id", 0))
-		if rid <= 0 or filled_regions.has(rid):
+		if rid <= 0:
 			continue
+		if filled_regions.has(rid):
+			var st: Variant = filled_regions[rid]
+			if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
+				continue
 
 		var inscribed_r: float = float(r.get("inscribed_radius_px", 0.0))
 		if inscribed_r * current_zoom < MIN_SCREEN_RADIUS_PX:
