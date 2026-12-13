@@ -104,6 +104,115 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 	btn.add_theme_color_override("font_disabled_color", muted_col)
 
 
+static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
+	if root == null:
+		return
+	var text_col: Color = tokens.get("text", Color("#241F1A"))
+	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
+	var surface: Color = tokens.get("surface", Color("#FAF7F2"))
+	var surface_alt: Color = tokens.get("surface_alt", Color("#EFE8DA"))
+	var accent: Color = tokens.get("accent", Color("#3D5A80"))
+	var border: Color = tokens.get("border", Color("#D9CEBE"))
+
+	var theme := Theme.new()
+
+	# Label
+	theme.set_color("font_color", "Label", text_col)
+
+	# LineEdit
+	var le_normal := StyleBoxFlat.new()
+	le_normal.bg_color = surface_alt
+	le_normal.border_color = border
+	le_normal.set_border_width_all(1)
+	le_normal.set_corner_radius_all(12)
+	le_normal.content_margin_left = 12
+	le_normal.content_margin_right = 12
+	le_normal.content_margin_top = 6
+	le_normal.content_margin_bottom = 6
+
+	var le_focus := le_normal.duplicate() as StyleBoxFlat
+	le_focus.border_color = accent
+	le_focus.set_border_width_all(2)
+
+	var le_readonly := le_normal.duplicate() as StyleBoxFlat
+	le_readonly.bg_color = Color(surface.r, surface.g, surface.b, 0.65)
+
+	theme.set_stylebox("normal", "LineEdit", le_normal)
+	theme.set_stylebox("focus", "LineEdit", le_focus)
+	theme.set_stylebox("read_only", "LineEdit", le_readonly)
+	theme.set_color("font_color", "LineEdit", text_col)
+	theme.set_color("font_placeholder_color", "LineEdit", muted_col)
+	theme.set_color("font_uneditable_color", "LineEdit", muted_col)
+	theme.set_color("caret_color", "LineEdit", accent)
+	theme.set_color("selection_color", "LineEdit", Color(accent.r, accent.g, accent.b, 0.25))
+
+	# Button & OptionButton
+	for ctrl_type in ["Button", "OptionButton"]:
+		theme.set_stylebox("normal", ctrl_type, make_button_style(tokens, "normal", false, 16))
+		theme.set_stylebox("hover", ctrl_type, make_button_style(tokens, "hover", false, 16))
+		theme.set_stylebox("pressed", ctrl_type, make_button_style(tokens, "pressed", false, 16))
+		theme.set_stylebox("disabled", ctrl_type, make_button_style(tokens, "disabled", false, 16))
+		theme.set_stylebox("focus", ctrl_type, make_button_style(tokens, "hover", false, 16))
+		theme.set_color("font_color", ctrl_type, text_col)
+		theme.set_color("font_hover_color", ctrl_type, text_col)
+		theme.set_color("font_pressed_color", ctrl_type, text_col)
+		theme.set_color("font_focus_color", ctrl_type, text_col)
+		theme.set_color("font_disabled_color", ctrl_type, muted_col)
+
+	# CheckButton (no dark gray box or blue focus ring)
+	var empty_sb := StyleBoxEmpty.new()
+	for st_name in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		theme.set_stylebox(st_name, "CheckButton", empty_sb)
+	theme.set_color("font_color", "CheckButton", text_col)
+	theme.set_color("font_hover_color", "CheckButton", text_col)
+	theme.set_color("font_pressed_color", "CheckButton", text_col)
+	theme.set_color("font_focus_color", "CheckButton", text_col)
+	theme.set_color("font_hover_pressed_color", "CheckButton", text_col)
+	theme.set_color("font_disabled_color", "CheckButton", muted_col)
+
+	# ProgressBar
+	var pb_bg := StyleBoxFlat.new()
+	pb_bg.bg_color = surface_alt
+	pb_bg.border_color = border
+	pb_bg.set_border_width_all(1)
+	pb_bg.set_corner_radius_all(8)
+	var pb_fill := StyleBoxFlat.new()
+	pb_fill.bg_color = accent
+	pb_fill.set_corner_radius_all(8)
+	theme.set_stylebox("background", "ProgressBar", pb_bg)
+	theme.set_stylebox("fill", "ProgressBar", pb_fill)
+	theme.set_color("font_color", "ProgressBar", text_col)
+
+	# PopupMenu
+	var pm_hover := StyleBoxFlat.new()
+	pm_hover.bg_color = surface_alt
+	pm_hover.set_corner_radius_all(8)
+	theme.set_stylebox("panel", "PopupMenu", make_paper_card(tokens, 12))
+	theme.set_stylebox("hover", "PopupMenu", pm_hover)
+	theme.set_color("font_color", "PopupMenu", text_col)
+	theme.set_color("font_hover_color", "PopupMenu", text_col)
+	theme.set_color("font_disabled_color", "PopupMenu", muted_col)
+
+	# ScrollBars
+	var sb_track := StyleBoxFlat.new()
+	sb_track.bg_color = Color(surface_alt.r, surface_alt.g, surface_alt.b, 0.45)
+	sb_track.set_corner_radius_all(4)
+	var sb_grab := StyleBoxFlat.new()
+	sb_grab.bg_color = Color(border.r, border.g, border.b, 0.9)
+	sb_grab.set_corner_radius_all(4)
+	var sb_grab_hi := StyleBoxFlat.new()
+	sb_grab_hi.bg_color = accent
+	sb_grab_hi.set_corner_radius_all(4)
+	for sb_type in ["VScrollBar", "HScrollBar"]:
+		theme.set_stylebox("scroll", sb_type, sb_track)
+		theme.set_stylebox("scroll_focus", sb_type, sb_track)
+		theme.set_stylebox("grabber", sb_type, sb_grab)
+		theme.set_stylebox("grabber_highlight", sb_type, sb_grab_hi)
+		theme.set_stylebox("grabber_pressed", sb_type, sb_grab_hi)
+
+	root.theme = theme
+
+
 static func get_safe_insets(control: Control) -> Dictionary:
 	var left := 0.0
 	var top := 0.0

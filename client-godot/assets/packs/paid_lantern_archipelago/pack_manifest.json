@@ -1,0 +1,15 @@
+{
+  "pack_id": "paid_lantern_archipelago",
+  "title": "The Lantern Archipelago",
+  "version": 1,
+  "canvases": [
+    {
+      "canvas_id": "lantern_paper_harbor",
+      "title": "Harbor of Paper Boats",
+      "difficulty_tier": 2,
+      "is_ftue": false,
+      "order_index": 0,
+      "thumb_path": "thumb.webp"
+    }
+  ]
+}

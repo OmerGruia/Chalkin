@@ -92,7 +92,7 @@
         0.080810546875
       ],
       "inscribed_radius_px": 166.0,
-      "area_px": 112215,
+      "area_px": 113554,
       "neighbors": [
         2,
         7
@@ -108,7 +108,7 @@
         0.079833984375
       ],
       "inscribed_radius_px": 164.0,
-      "area_px": 111599,
+      "area_px": 113609,
       "neighbors": [
         1,
         3,
@@ -127,7 +127,7 @@
         0.079833984375
       ],
       "inscribed_radius_px": 164.0,
-      "area_px": 111171,
+      "area_px": 113178,
       "neighbors": [
         2,
         4,
@@ -137,14 +137,14 @@
     },
     {
       "id": 4,
-      "target_palette_idx": 3,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.583740234375,
         0.079833984375
       ],
       "inscribed_radius_px": 164.0,
-      "area_px": 111198,
+      "area_px": 113202,
       "neighbors": [
         3,
         5,
@@ -155,14 +155,14 @@
     },
     {
       "id": 5,
-      "target_palette_idx": 11,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.750732421875,
         0.079833984375
       ],
       "inscribed_radius_px": 164.0,
-      "area_px": 111562,
+      "area_px": 113589,
       "neighbors": [
         4,
         6,
@@ -179,7 +179,7 @@
         0.080810546875
       ],
       "inscribed_radius_px": 166.0,
-      "area_px": 112215,
+      "area_px": 113554,
       "neighbors": [
         5,
         12
@@ -195,7 +195,7 @@
         0.240478515625
       ],
       "inscribed_radius_px": 143.0728759765625,
-      "area_px": 112351,
+      "area_px": 114510,
       "neighbors": [
         1,
         2,
@@ -215,7 +215,7 @@
         0.227783203125
       ],
       "inscribed_radius_px": 118.0,
-      "area_px": 78928,
+      "area_px": 82223,
       "neighbors": [
         2,
         7,
@@ -237,7 +237,7 @@
         0.250244140625
       ],
       "inscribed_radius_px": 164.0,
-      "area_px": 118070,
+      "area_px": 120815,
       "neighbors": [
         2,
         3,
@@ -250,14 +250,14 @@
     },
     {
       "id": 10,
-      "target_palette_idx": 2,
+      "target_palette_idx": 3,
       "layer_idx": 0,
       "centroid_uv": [
         0.574951171875,
         0.241943359375
       ],
       "inscribed_radius_px": 146.0,
-      "area_px": 110433,
+      "area_px": 113360,
       "neighbors": [
         4,
         9,
@@ -276,7 +276,7 @@
         0.205322265625
       ],
       "inscribed_radius_px": 71.39968872070312,
-      "area_px": 51153,
+      "area_px": 54951,
       "neighbors": [
         4,
         5,
@@ -300,7 +300,7 @@
         0.232177734375
       ],
       "inscribed_radius_px": 126.0850830078125,
-      "area_px": 105056,
+      "area_px": 107367,
       "neighbors": [
         6,
         11,
@@ -320,7 +320,7 @@
         0.260009765625
       ],
       "inscribed_radius_px": 27.36279296875,
-      "area_px": 18847,
+      "area_px": 20751,
       "neighbors": [
         11,
         12,
@@ -337,7 +337,7 @@
         0.276611328125
       ],
       "inscribed_radius_px": 27.36279296875,
-      "area_px": 17666,
+      "area_px": 19539,
       "neighbors": [
         11
       ],
@@ -345,14 +345,14 @@
     },
     {
       "id": 15,
-      "target_palette_idx": 10,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.172607421875,
         0.318115234375
       ],
       "inscribed_radius_px": 29.959686279296875,
-      "area_px": 21341,
+      "area_px": 23341,
       "neighbors": [
         7,
         8,
@@ -370,7 +370,7 @@
         0.320068359375
       ],
       "inscribed_radius_px": 29.959686279296875,
-      "area_px": 20845,
+      "area_px": 22841,
       "neighbors": [
         8,
         22,
@@ -387,7 +387,7 @@
         0.328369140625
       ],
       "inscribed_radius_px": 17.181396484375,
-      "area_px": 3604,
+      "area_px": 4363,
       "neighbors": [
         11,
         12,
@@ -406,7 +406,7 @@
         0.330810546875
       ],
       "inscribed_radius_px": 26.793701171875,
-      "area_px": 15769,
+      "area_px": 17598,
       "neighbors": [
         12,
         17,
@@ -418,14 +418,14 @@
     },
     {
       "id": 19,
-      "target_palette_idx": 3,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.677001953125,
         0.340576171875
       ],
       "inscribed_radius_px": 26.1658935546875,
-      "area_px": 15337,
+      "area_px": 17140,
       "neighbors": [
         10,
         11,
@@ -437,14 +437,14 @@
     },
     {
       "id": 20,
-      "target_palette_idx": 6,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.073974609375,
         0.447998046875
       ],
       "inscribed_radius_px": 151.1993408203125,
-      "area_px": 107185,
+      "area_px": 109622,
       "neighbors": [
         7,
         21,
@@ -465,7 +465,7 @@
         0.384521484375
       ],
       "inscribed_radius_px": 16.778289794921875,
-      "area_px": 5800,
+      "area_px": 6748,
       "neighbors": [
         7,
         15,
@@ -485,7 +485,7 @@
         0.378173828125
       ],
       "inscribed_radius_px": 21.968994140625,
-      "area_px": 4689,
+      "area_px": 5437,
       "neighbors": [
         8,
         15,
@@ -504,7 +504,7 @@
         0.384521484375
       ],
       "inscribed_radius_px": 17.181396484375,
-      "area_px": 6350,
+      "area_px": 7425,
       "neighbors": [
         8,
         16,
@@ -516,14 +516,14 @@
     },
     {
       "id": 24,
-      "target_palette_idx": 5,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.460693359375,
         0.385498046875
       ],
       "inscribed_radius_px": 72.90695190429688,
-      "area_px": 56731,
+      "area_px": 60027,
       "neighbors": [
         9,
         25,
@@ -544,7 +544,7 @@
         0.397216796875
       ],
       "inscribed_radius_px": 96.66357421875,
-      "area_px": 98909,
+      "area_px": 102506,
       "neighbors": [
         10,
         19,
@@ -560,14 +560,14 @@
     },
     {
       "id": 26,
-      "target_palette_idx": 8,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.741943359375,
         0.367431640625
       ],
       "inscribed_radius_px": 20.393798828125,
-      "area_px": 5120,
+      "area_px": 5979,
       "neighbors": [
         11,
         19,
@@ -585,7 +585,7 @@
         0.366455078125
       ],
       "inscribed_radius_px": 17.5906982421875,
-      "area_px": 4259,
+      "area_px": 5024,
       "neighbors": [
         11,
         17,
@@ -597,14 +597,14 @@
     },
     {
       "id": 28,
-      "target_palette_idx": 7,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.932861328125,
         0.454345703125
       ],
       "inscribed_radius_px": 138.0,
-      "area_px": 109034,
+      "area_px": 111377,
       "neighbors": [
         12,
         18,
@@ -612,6 +612,7 @@
         33,
         38,
         41,
+        45,
         51
       ],
       "echo_config": null
@@ -625,7 +626,7 @@
         0.392822265625
       ],
       "inscribed_radius_px": 24.1658935546875,
-      "area_px": 12872,
+      "area_px": 14487,
       "neighbors": [
         8,
         9,
@@ -644,7 +645,7 @@
         0.395751953125
       ],
       "inscribed_radius_px": 24.76898193359375,
-      "area_px": 12770,
+      "area_px": 14365,
       "neighbors": [
         20,
         21,
@@ -661,7 +662,7 @@
         0.381591796875
       ],
       "inscribed_radius_px": 18.199920654296875,
-      "area_px": 5955,
+      "area_px": 6945,
       "neighbors": [
         19,
         25,
@@ -680,7 +681,7 @@
         0.378173828125
       ],
       "inscribed_radius_px": 18.17828369140625,
-      "area_px": 5248,
+      "area_px": 6088,
       "neighbors": [
         18,
         27,
@@ -692,14 +693,14 @@
     },
     {
       "id": 33,
-      "target_palette_idx": 5,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.844482421875,
         0.404052734375
       ],
       "inscribed_radius_px": 20.5751953125,
-      "area_px": 9566,
+      "area_px": 10897,
       "neighbors": [
         28,
         32,
@@ -716,7 +717,7 @@
         0.410888671875
       ],
       "inscribed_radius_px": 22.7720947265625,
-      "area_px": 9864,
+      "area_px": 11192,
       "neighbors": [
         25,
         31,
@@ -733,7 +734,7 @@
         0.433349609375
       ],
       "inscribed_radius_px": 35.559661865234375,
-      "area_px": 18120,
+      "area_px": 19643,
       "neighbors": [
         23,
         24,
@@ -753,7 +754,7 @@
         0.494384765625
       ],
       "inscribed_radius_px": 29.787506103515625,
-      "area_px": 15116,
+      "area_px": 16512,
       "neighbors": [
         25,
         31,
@@ -767,14 +768,14 @@
     },
     {
       "id": 37,
-      "target_palette_idx": 7,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.178466796875,
         0.433349609375
       ],
       "inscribed_radius_px": 20.0,
-      "area_px": 3191,
+      "area_px": 3683,
       "neighbors": [
         20,
         21,
@@ -784,31 +785,32 @@
     },
     {
       "id": 38,
-      "target_palette_idx": 2,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.821533203125,
         0.433837890625
       ],
       "inscribed_radius_px": 19.0,
-      "area_px": 3137,
+      "area_px": 3621,
       "neighbors": [
         28,
         32,
-        33
+        33,
+        41
       ],
       "echo_config": null
     },
     {
       "id": 39,
-      "target_palette_idx": 6,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.404052734375,
         0.444091796875
       ],
       "inscribed_radius_px": 32.393798828125,
-      "area_px": 13218,
+      "area_px": 14452,
       "neighbors": [
         43
       ],
@@ -816,14 +818,14 @@
     },
     {
       "id": 40,
-      "target_palette_idx": 8,
+      "target_palette_idx": 5,
       "layer_idx": 0,
       "centroid_uv": [
         0.217041015625,
         0.477294921875
       ],
       "inscribed_radius_px": 24.0,
-      "area_px": 13588,
+      "area_px": 14874,
       "neighbors": [
         20,
         35,
@@ -833,31 +835,32 @@
     },
     {
       "id": 41,
-      "target_palette_idx": 6,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.751708984375,
         0.477294921875
       ],
       "inscribed_radius_px": 24.0,
-      "area_px": 13607,
+      "area_px": 14898,
       "neighbors": [
         28,
         36,
+        38,
         45
       ],
       "echo_config": null
     },
     {
       "id": 42,
-      "target_palette_idx": 6,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.494384765625,
         0.520751953125
       ],
       "inscribed_radius_px": 20.999908447265625,
-      "area_px": 6062,
+      "area_px": 6925,
       "neighbors": [
         24,
         25,
@@ -876,7 +879,7 @@
         0.532958984375
       ],
       "inscribed_radius_px": 100.1968994140625,
-      "area_px": 42029,
+      "area_px": 43629,
       "neighbors": [
         24,
         39,
@@ -888,14 +891,14 @@
     },
     {
       "id": 44,
-      "target_palette_idx": 7,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.227294921875,
         0.537353515625
       ],
       "inscribed_radius_px": 85.0,
-      "area_px": 36177,
+      "area_px": 37704,
       "neighbors": [
         20,
         35,
@@ -908,15 +911,16 @@
     },
     {
       "id": 45,
-      "target_palette_idx": 8,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.758056640625,
         0.536865234375
       ],
       "inscribed_radius_px": 85.0,
-      "area_px": 36267,
+      "area_px": 37797,
       "neighbors": [
+        28,
         36,
         41,
         50,
@@ -927,14 +931,14 @@
     },
     {
       "id": 46,
-      "target_palette_idx": 7,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.672607421875,
         0.523681640625
       ],
       "inscribed_radius_px": 18.975189208984375,
-      "area_px": 4406,
+      "area_px": 4966,
       "neighbors": [
         25,
         36,
@@ -946,14 +950,14 @@
     },
     {
       "id": 47,
-      "target_palette_idx": 12,
+      "target_palette_idx": 6,
       "layer_idx": 0,
       "centroid_uv": [
         0.021728515625,
         0.550537109375
       ],
       "inscribed_radius_px": 45.0,
-      "area_px": 29170,
+      "area_px": 30724,
       "neighbors": [
         20,
         44,
@@ -965,14 +969,14 @@
     },
     {
       "id": 48,
-      "target_palette_idx": 2,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.299072265625,
         0.538818359375
       ],
       "inscribed_radius_px": 21.0,
-      "area_px": 6885,
+      "area_px": 7694,
       "neighbors": [
         24,
         35,
@@ -991,7 +995,7 @@
         0.538818359375
       ],
       "inscribed_radius_px": 21.0,
-      "area_px": 7761,
+      "area_px": 8924,
       "neighbors": [
         25,
         42,
@@ -1010,7 +1014,7 @@
         0.538818359375
       ],
       "inscribed_radius_px": 21.0,
-      "area_px": 3272,
+      "area_px": 3825,
       "neighbors": [
         36,
         45,
@@ -1021,14 +1025,14 @@
     },
     {
       "id": 51,
-      "target_palette_idx": 6,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.892333984375,
         0.550537109375
       ],
       "inscribed_radius_px": 45.0,
-      "area_px": 29309,
+      "area_px": 30879,
       "neighbors": [
         28,
         45,
@@ -1047,7 +1051,7 @@
         0.570556640625
       ],
       "inscribed_radius_px": 36.0,
-      "area_px": 12406,
+      "area_px": 13633,
       "neighbors": [
         49,
         53
@@ -1063,7 +1067,7 @@
         0.578857421875
       ],
       "inscribed_radius_px": 47.0,
-      "area_px": 99965,
+      "area_px": 107591,
       "neighbors": [
         42,
         43,
@@ -1091,7 +1095,7 @@
         0.603759765625
       ],
       "inscribed_radius_px": 51.0,
-      "area_px": 51984,
+      "area_px": 53396,
       "neighbors": [
         47,
         55,
@@ -1101,14 +1105,14 @@
     },
     {
       "id": 55,
-      "target_palette_idx": 6,
+      "target_palette_idx": 12,
       "layer_idx": 0,
       "centroid_uv": [
         0.079833984375,
         0.659423828125
       ],
       "inscribed_radius_px": 50.0,
-      "area_px": 46155,
+      "area_px": 48743,
       "neighbors": [
         47,
         53,
@@ -1121,14 +1125,14 @@
     },
     {
       "id": 56,
-      "target_palette_idx": 12,
+      "target_palette_idx": 7,
       "layer_idx": 0,
       "centroid_uv": [
         0.919677734375,
         0.659423828125
       ],
       "inscribed_radius_px": 50.0,
-      "area_px": 46560,
+      "area_px": 49144,
       "neighbors": [
         51,
         53,
@@ -1141,14 +1145,14 @@
     },
     {
       "id": 57,
-      "target_palette_idx": 5,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.974853515625,
         0.603759765625
       ],
       "inscribed_radius_px": 51.0,
-      "area_px": 51984,
+      "area_px": 53396,
       "neighbors": [
         51,
         56,
@@ -1165,7 +1169,7 @@
         0.618408203125
       ],
       "inscribed_radius_px": 21.0,
-      "area_px": 76719,
+      "area_px": 83770,
       "neighbors": [
         53,
         55,
@@ -1185,7 +1189,7 @@
         0.650146484375
       ],
       "inscribed_radius_px": 31.0,
-      "area_px": 41611,
+      "area_px": 44423,
       "neighbors": [
         55,
         58,
@@ -1209,7 +1213,7 @@
         0.650146484375
       ],
       "inscribed_radius_px": 31.0,
-      "area_px": 41997,
+      "area_px": 44802,
       "neighbors": [
         56,
         58,
@@ -1233,7 +1237,7 @@
         0.656005859375
       ],
       "inscribed_radius_px": 42.0,
-      "area_px": 126948,
+      "area_px": 133068,
       "neighbors": [
         58,
         59,
@@ -1258,7 +1262,7 @@
         0.693115234375
       ],
       "inscribed_radius_px": 19.0,
-      "area_px": 11935,
+      "area_px": 13238,
       "neighbors": [
         59,
         61,
@@ -1277,7 +1281,7 @@
         0.696044921875
       ],
       "inscribed_radius_px": 25.0,
-      "area_px": 14350,
+      "area_px": 15649,
       "neighbors": [
         61,
         62,
@@ -1295,7 +1299,7 @@
         0.705810546875
       ],
       "inscribed_radius_px": 45.0,
-      "area_px": 34508,
+      "area_px": 36666,
       "neighbors": [
         61,
         63,
@@ -1316,7 +1320,7 @@
         0.745849609375
       ],
       "inscribed_radius_px": 127.0,
-      "area_px": 78183,
+      "area_px": 80628,
       "neighbors": [
         61,
         64,
@@ -1330,14 +1334,14 @@
     },
     {
       "id": 66,
-      "target_palette_idx": 4,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.568603515625,
         0.749267578125
       ],
       "inscribed_radius_px": 134.0,
-      "area_px": 89663,
+      "area_px": 92069,
       "neighbors": [
         61,
         65,
@@ -1355,7 +1359,7 @@
         0.746337890625
       ],
       "inscribed_radius_px": 128.0,
-      "area_px": 70344,
+      "area_px": 72513,
       "neighbors": [
         61,
         66,
@@ -1373,7 +1377,7 @@
         0.695556640625
       ],
       "inscribed_radius_px": 24.0,
-      "area_px": 14042,
+      "area_px": 15345,
       "neighbors": [
         61,
         67,
@@ -1391,7 +1395,7 @@
         0.693115234375
       ],
       "inscribed_radius_px": 19.0,
-      "area_px": 11649,
+      "area_px": 12949,
       "neighbors": [
         60,
         61,
@@ -1410,7 +1414,7 @@
         0.731689453125
       ],
       "inscribed_radius_px": 17.0,
-      "area_px": 7336,
+      "area_px": 8395,
       "neighbors": [
         64,
         65,
@@ -1427,7 +1431,7 @@
         0.757080078125
       ],
       "inscribed_radius_px": 23.0,
-      "area_px": 12194,
+      "area_px": 13404,
       "neighbors": [
         64,
         65,
@@ -1445,7 +1449,7 @@
         0.811279296875
       ],
       "inscribed_radius_px": 74.0,
-      "area_px": 29291,
+      "area_px": 30668,
       "neighbors": [
         64,
         65,
@@ -1463,7 +1467,7 @@
         0.842041015625
       ],
       "inscribed_radius_px": 43.0,
-      "area_px": 111503,
+      "area_px": 117638,
       "neighbors": [
         59,
         60,
@@ -1491,7 +1495,7 @@
         0.849365234375
       ],
       "inscribed_radius_px": 45.0,
-      "area_px": 20148,
+      "area_px": 21196,
       "neighbors": [
         54,
         55,
@@ -1502,14 +1506,14 @@
     },
     {
       "id": 75,
-      "target_palette_idx": 9,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.153076171875,
         0.832763671875
       ],
       "inscribed_radius_px": 9.799957275390625,
-      "area_px": 678,
+      "area_px": 919,
       "neighbors": [
         59,
         62,
@@ -1526,7 +1530,7 @@
         0.832763671875
       ],
       "inscribed_radius_px": 9.799957275390625,
-      "area_px": 674,
+      "area_px": 915,
       "neighbors": [
         60,
         69,
@@ -1536,14 +1540,14 @@
     },
     {
       "id": 77,
-      "target_palette_idx": 10,
+      "target_palette_idx": 9,
       "layer_idx": 0,
       "centroid_uv": [
         0.917236328125,
         0.849853515625
       ],
       "inscribed_radius_px": 45.0,
-      "area_px": 20070,
+      "area_px": 21118,
       "neighbors": [
         56,
         57,
@@ -1561,7 +1565,7 @@
         0.877197265625
       ],
       "inscribed_radius_px": 16.0,
-      "area_px": 50469,
+      "area_px": 56377,
       "neighbors": [
         59,
         60,
@@ -1584,7 +1588,7 @@
         0.915283203125
       ],
       "inscribed_radius_px": 74.39349365234375,
-      "area_px": 32874,
+      "area_px": 33975,
       "neighbors": [
         59,
         74,
@@ -1594,14 +1598,14 @@
     },
     {
       "id": 80,
-      "target_palette_idx": 4,
+      "target_palette_idx": 11,
       "layer_idx": 0,
       "centroid_uv": [
         0.963623046875,
         0.915283203125
       ],
       "inscribed_radius_px": 74.99658203125,
-      "area_px": 33058,
+      "area_px": 34158,
       "neighbors": [
         60,
         77,
@@ -1618,7 +1622,7 @@
         0.948486328125
       ],
       "inscribed_radius_px": 105.51608276367188,
-      "area_px": 89708,
+      "area_px": 92075,
       "neighbors": [
         59,
         78,
@@ -1637,7 +1641,7 @@
         0.895751953125
       ],
       "inscribed_radius_px": 9.0,
-      "area_px": 1128,
+      "area_px": 1419,
       "neighbors": [
         78,
         81
@@ -1646,14 +1650,14 @@
     },
     {
       "id": 83,
-      "target_palette_idx": 10,
+      "target_palette_idx": 8,
       "layer_idx": 0,
       "centroid_uv": [
         0.355712890625,
         0.945556640625
       ],
       "inscribed_radius_px": 111.0,
-      "area_px": 92874,
+      "area_px": 94505,
       "neighbors": [
         78,
         81,
@@ -1663,14 +1667,14 @@
     },
     {
       "id": 84,
-      "target_palette_idx": 8,
+      "target_palette_idx": 10,
       "layer_idx": 0,
       "centroid_uv": [
         0.557373046875,
         0.945556640625
       ],
       "inscribed_radius_px": 111.0,
-      "area_px": 92584,
+      "area_px": 94213,
       "neighbors": [
         78,
         83,
@@ -1680,14 +1684,14 @@
     },
     {
       "id": 85,
-      "target_palette_idx": 11,
+      "target_palette_idx": 4,
       "layer_idx": 0,
       "centroid_uv": [
         0.768798828125,
         0.948486328125
       ],
       "inscribed_radius_px": 106.0,
-      "area_px": 89823,
+      "area_px": 92184,
       "neighbors": [
         60,
         78,
@@ -1699,14 +1703,14 @@
     },
     {
       "id": 86,
-      "target_palette_idx": 10,
+      "target_palette_idx": 2,
       "layer_idx": 0,
       "centroid_uv": [
         0.806396484375,
         0.895751953125
       ],
       "inscribed_radius_px": 9.0,
-      "area_px": 1104,
+      "area_px": 1395,
       "neighbors": [
         78,
         85

@@ -208,7 +208,7 @@ func submit_daily_battle(battle_date: String, state_json: Dictionary) -> Diction
 			var entry: Variant = region_state[k]
 			if typeof(entry) == TYPE_DICTIONARY and entry.get("hex", null) != null:
 				filled += 1
-		var region_count := int(_mock_state["battle"].get("region_count", 66))
+		var region_count := int(_mock_state["battle"].get("region_count", _read_mock_region_count()))
 		if filled < ceili(float(region_count) * 0.5):
 			return {"ok": false, "error": "Fill at least 50% of regions before submitting."}
 
@@ -500,12 +500,17 @@ func _ensure_mock_battle(target_date: String) -> void:
 			"state_json": seeds[i],
 		})
 
+	var prev_streak := int(_mock_state.get("streak_days", 1))
+	var prev_had_activity := int(_mock_state.get("votes_cast", 0)) > 0
+	if _mock_state.has("battle") and prev_had_activity:
+		prev_streak = mini(30, prev_streak + 1)
+
 	_mock_state = {
 		"battle": {
 			"battle_date": target_date,
 			"canvas_id": "demo_conservatory_60",
 			"pack_id": "starter_conservatory",
-			"region_count": 66,
+			"region_count": _read_mock_region_count(),
 			"theme_prompt": "Sun-Drenched Greenhouse at Noon",
 			"status": "open",
 		},
@@ -513,10 +518,22 @@ func _ensure_mock_battle(target_date: String) -> void:
 		"voted_pairs": [],
 		"votes_cast": 0,
 		"reward_claimed": false,
-		"streak_days": 1,
+		"streak_days": prev_streak,
 		"active_ticket": {},
 	}
 	_save_mock_state()
+
+
+func _read_mock_region_count() -> int:
+	var mf := FileAccess.open(MOCK_CANVAS_DIR + "/meta.json", FileAccess.READ)
+	if mf != null:
+		var parsed: Variant = JSON.parse_string(mf.get_as_text())
+		mf.close()
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var rc := int(parsed.get("region_count", 0))
+			if rc > 0:
+				return rc
+	return 86
 
 
 func _mock_target_votes() -> int:

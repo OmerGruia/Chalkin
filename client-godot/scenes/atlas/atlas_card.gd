@@ -5,6 +5,7 @@ signal open_requested(canvas_dir: String)
 signal unlock_early_toggled
 
 var _canvas_dir: String = ""
+var _press_pos: Vector2 = Vector2(-1, -1)
 var _shader_mat: ShaderMaterial
 var _title_label: Label
 var _badge_label: Label
@@ -29,6 +30,8 @@ func setup(
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	custom_minimum_size = Vector2(300, 400)
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 	add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 
@@ -134,6 +137,33 @@ func animate_reveal(target_progress: float, animate_from_zero: bool, reduced_mot
 func _set_reveal_progress(val: float) -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("reveal_progress", val)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _canvas_dir.is_empty():
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_press_pos = mb.global_position
+			elif _press_pos.x >= 0.0 and mb.global_position.distance_to(_press_pos) <= 14.0:
+				_press_pos = Vector2(-1, -1)
+				accept_event()
+				open_requested.emit(_canvas_dir)
+			else:
+				_press_pos = Vector2(-1, -1)
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		var global_pos := get_global_transform_with_canvas() * st.position
+		if st.pressed:
+			_press_pos = global_pos
+		elif _press_pos.x >= 0.0 and global_pos.distance_to(_press_pos) <= 18.0:
+			_press_pos = Vector2(-1, -1)
+			accept_event()
+			open_requested.emit(_canvas_dir)
+		else:
+			_press_pos = Vector2(-1, -1)
 
 
 func _on_open_pressed() -> void:

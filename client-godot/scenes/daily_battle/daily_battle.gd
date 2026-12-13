@@ -61,6 +61,12 @@ func _ready() -> void:
 	_results_tab_btn.pressed.connect(_show_results_tab)
 	_pick_left_btn.pressed.connect(_on_pick_left)
 	_pick_right_btn.pressed.connect(_on_pick_right)
+	_left_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	_right_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	_left_frame.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_right_frame.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_left_frame.gui_input.connect(func(ev: InputEvent): _on_frame_gui_input(ev, true))
+	_right_frame.gui_input.connect(func(ev: InputEvent): _on_frame_gui_input(ev, false))
 
 	GameState.theme_changed.connect(_on_theme_changed)
 	NetworkClient.stamps_updated.connect(_on_stamps_updated)
@@ -117,8 +123,7 @@ func _load_daily_battle() -> void:
 	_theme_prompt = str(battle.get("theme_prompt", ""))
 	_canvas_dir = str(res.get("canvas_dir", "res://assets/mock_canvases/demo_conservatory_60"))
 
-	var mode_tag := "Offline Mock" if bool(res.get("offline_mock", false)) else "Live"
-	_date_label.text = "DAILY BATTLE · %s · %s" % [_battle_date, mode_tag]
+	_date_label.text = "DAILY BATTLE · %s" % _battle_date
 	_prompt_label.text = _theme_prompt
 	var has_sub := bool(res.get("has_submitted", false))
 	_enter_btn.text = "Edit Daily Entry" if has_sub else "Enter Daily Battle"
@@ -289,14 +294,32 @@ func _update_vote_progress(votes_cast: int, target_votes: int, reward_claimed: b
 	_vote_progress_label.text = "Daily Votes: %d / %d%s" % [votes_cast, target_votes, suffix]
 
 
+func _on_frame_gui_input(event: InputEvent, is_left: bool) -> void:
+	var tapped := false
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		tapped = mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		tapped = st.pressed
+	if not tapped:
+		return
+	if is_left and not _pick_left_btn.disabled:
+		_on_pick_left()
+	elif not is_left and not _pick_right_btn.disabled:
+		_on_pick_right()
+
+
 func _show_vote_tab() -> void:
 	_vote_arena_panel.visible = true
 	_results_panel.visible = false
+	_apply_theme()
 
 
 func _show_results_tab() -> void:
 	_vote_arena_panel.visible = false
 	_results_panel.visible = true
+	_apply_theme()
 	await _load_leaderboard()
 
 
@@ -380,6 +403,7 @@ func _refresh_stamps() -> void:
 
 func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
+	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
@@ -396,8 +420,8 @@ func _apply_theme() -> void:
 
 	UITheme.apply_pill_button(_back_btn, tokens, false, 18)
 	UITheme.apply_pill_button(_enter_btn, tokens, true, 20)
-	UITheme.apply_pill_button(_vote_tab_btn, tokens, false, 18)
-	UITheme.apply_pill_button(_results_tab_btn, tokens, false, 18)
+	UITheme.apply_pill_button(_vote_tab_btn, tokens, _vote_arena_panel.visible, 18)
+	UITheme.apply_pill_button(_results_tab_btn, tokens, _results_panel.visible, 18)
 	UITheme.apply_pill_button(_pick_left_btn, tokens, true, 22)
 	UITheme.apply_pill_button(_pick_right_btn, tokens, true, 22)
 

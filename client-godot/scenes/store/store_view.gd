@@ -88,6 +88,7 @@ func _on_viewport_resized() -> void:
 
 func _refresh_all() -> void:
 	var tokens := GameState.get_tokens()
+	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.text = "Palette Stamps: %d" % GameState.palette_stamps
@@ -298,7 +299,7 @@ func _on_pack_purchase_pressed(sku: String, label: String) -> void:
 func _simulate_purchase(sku: String, label: String) -> void:
 	if GameState.grant_local_dev_sku(sku):
 		AudioManager.play_swatch_complete()
-		_set_status("Unlocked %s (local StoreKit dev mode)." % label)
+		_set_status("Unlocked %s!" % label)
 		_refresh_all()
 
 
@@ -311,7 +312,7 @@ func _on_select_tray_pressed(tray_id: String, tray_name: String) -> void:
 
 func _on_restore_pressed() -> void:
 	_refresh_all()
-	_set_status("Restored %d owned pack(s)." % GameState.owned_packs.size())
+	_set_status("Purchases restored.")
 
 
 func _set_status(msg: String) -> void:

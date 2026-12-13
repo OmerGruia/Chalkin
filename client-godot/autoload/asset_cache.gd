@@ -17,7 +17,7 @@ const FALLBACK_STARTER_CANVASES := [
 	{
 		"id": "demo_conservatory_60",
 		"title": "Terracotta Potting Bench",
-		"subtitle": "85 Regions · Tier 1",
+		"subtitle": "86 Regions · Tier 1",
 		"badge": "Tier 1",
 		"tier": 1,
 		"is_ftue": false,

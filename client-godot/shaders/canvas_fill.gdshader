@@ -31,25 +31,31 @@ vec3 shade_ink(vec3 rgb, int tex_id, vec2 uv) {
 	float grain_coarse = texture(paper_grain_tex, uv * 7.3).g;
 
 	if (tex_id == 0) {
-		// 0: Smooth Watercolor — subtle organic pigment settling and soft paper tooth
-		float mod_wc = mix(0.955, 1.035, grain_coarse * 0.65 + grain_fine * 0.35);
+		// 0: Smooth Watercolor — clean velvety wash with subtle organic edge settling
+		float mod_wc = mix(0.94, 1.04, grain_coarse * 0.65 + grain_fine * 0.35);
 		return clamp(rgb * mod_wc, vec3(0.0), vec3(1.0));
 	} else if (tex_id == 1) {
-		// 1: Cold-Press Paper — pronounced cold-press tooth modulation
-		float tooth = mix(0.86, 1.06, grain_fine);
-		vec3 lifted = mix(rgb, paper_base_rgb, (1.0 - grain_fine) * 0.08);
+		// 1: Cold-Press Paper — pronounced tactile cotton-rag tooth + dry-brush sparkle
+		float tooth = mix(0.76, 1.12, grain_fine);
+		float fiber_lift = smoothstep(0.55, 0.95, 1.0 - grain_fine) * 0.16;
+		vec3 lifted = mix(rgb, paper_base_rgb, fiber_lift);
 		return clamp(lifted * tooth, vec3(0.0), vec3(1.0));
 	} else if (tex_id == 2) {
-		// 2: Metallic Sheen — directional specular band + micro-flake grain
-		float diag = sin((uv.x * 0.85 + uv.y * 0.55) * 14.0 + grain_coarse * 1.4);
-		float sheen = smoothstep(0.35, 1.0, diag) * 0.22;
-		vec3 highlight = mix(rgb, vec3(1.0, 0.98, 0.92), 0.55);
-		return clamp(mix(rgb * mix(0.92, 1.04, grain_fine), highlight, sheen), vec3(0.0), vec3(1.0));
+		// 2: Metallic Foil — brushed diagonal metallic sheen bands + warm gold/silver specular + micro-flake shimmer
+		float diag = sin((uv.x * 0.85 + uv.y * 0.55) * 16.0 + grain_coarse * 1.6);
+		float sheen = smoothstep(0.25, 0.95, diag) * 0.45;
+		float flake = smoothstep(0.68, 0.98, grain_fine) * 0.18;
+		vec3 highlight = mix(rgb, vec3(1.0, 0.97, 0.88), 0.72);
+		vec3 base_metal = rgb * mix(0.86, 1.08, grain_coarse) + vec3(flake);
+		return clamp(mix(base_metal, highlight, sheen), vec3(0.0), vec3(1.0));
 	} else {
-		// 3: Luminous Stained Glass — saturated translucent glow + subtle caustic shimmer
-		float caustic = 0.5 + 0.5 * sin(uv.x * 18.0 + grain_coarse * 4.0) * cos(uv.y * 18.0 - grain_fine * 3.0);
-		vec3 vivid = pow(max(rgb, vec3(0.001)), vec3(0.86));
-		return clamp(vivid * mix(0.96, 1.14, caustic * 0.75 + grain_fine * 0.25), vec3(0.0), vec3(1.0));
+		// 3: Stained Glass — rich jewel saturation boost + luminous backlit caustics + radial glass radiance
+		float caustic = 0.5 + 0.5 * sin(uv.x * 20.0 + grain_coarse * 4.2) * cos(uv.y * 20.0 - grain_fine * 3.4);
+		float radial = 1.0 - clamp(length(uv - vec2(0.5)) * 0.9, 0.0, 0.45);
+		vec3 vivid = pow(max(rgb, vec3(0.001)), vec3(0.78));
+		float lum = dot(vivid, vec3(0.299, 0.587, 0.114));
+		vivid = clamp(mix(vec3(lum), vivid, 1.28), vec3(0.0), vec3(1.0));
+		return clamp(vivid * mix(0.82, 1.24, caustic * 0.75 + grain_fine * 0.25) * mix(0.92, 1.12, radial), vec3(0.0), vec3(1.0));
 	}
 }
 
@@ -63,7 +69,7 @@ void fragment() {
 
 	vec4 raw_ink = texture(lineart_tex, UV);
 	float ink_fw = clamp(fwidth(raw_ink.a) * 0.65, 0.03, 0.22);
-	vec4 ink = vec4(raw_ink.rgb, smoothstep(0.45 - ink_fw, 0.45 + ink_fw, raw_ink.a));
+	vec4 ink = vec4(raw_ink.rgb, smoothstep(0.48 - ink_fw, 0.48 + ink_fw, raw_ink.a));
 	float paper_grain = mix(
 		texture(paper_grain_tex, UV * 3.1).r,
 		texture(paper_grain_tex, UV * 7.3).g,

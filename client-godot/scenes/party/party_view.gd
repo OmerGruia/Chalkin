@@ -12,6 +12,7 @@ const DURATION_OPTIONS := [60, 120, 180, 240]
 
 @onready var _bg_rect: ColorRect = $Background
 @onready var _margin: MarginContainer = $Margin
+@onready var _top_bar: HBoxContainer = $Margin/RootVBox/TopBar
 @onready var _back_btn: Button = $Margin/RootVBox/TopBar/BackButton
 @onready var _title_label: Label = $Margin/RootVBox/TopBar/TitleLabel
 @onready var _phase_chip: Label = $Margin/RootVBox/TopBar/PhaseChip
@@ -65,6 +66,9 @@ var _syncing_ui: bool = false
 var _last_phase: String = ""
 var _last_matchup_id: String = ""
 var _active_canvas_ctrl: Control = null
+var _warning_toast: PanelContainer = null
+var _warning_label: Label = null
+var _warning_tween: Tween = null
 
 var _fill_shader: Shader
 var _paper_grain_tex: ImageTexture
@@ -120,7 +124,11 @@ func _process(_delta: float) -> void:
 	if phase == "VOTING":
 		_vote_timer_label.text = "%ds" % int(ceil(rem_s))
 	elif phase == "COLORING":
-		_phase_chip.text = "COLORING · %ds" % int(ceil(rem_s))
+		var timer_str := "%ds" % int(ceil(rem_s))
+		_phase_chip.text = "COLORING · %s" % timer_str
+		if _active_canvas_ctrl != null and is_instance_valid(_active_canvas_ctrl):
+			var theme_str := str(_client.current_state.get("theme_prompt", ""))
+			_active_canvas_ctrl.call("set_party_banner", theme_str, timer_str)
 	elif phase == "COUNTDOWN":
 		_countdown_sub.text = "Starting in %ds..." % maxi(1, int(ceil(rem_s)))
 
@@ -281,6 +289,7 @@ func _on_room_state_updated(state: Dictionary) -> void:
 	var phase := str(state.get("phase", "LOBBY"))
 	_last_phase = phase
 	_phase_chip.text = phase
+	_top_bar.visible = (phase != "COLORING")
 
 	match phase:
 		"LOBBY":
@@ -389,14 +398,72 @@ func _mount_coloring_canvas(state: Dictionary) -> void:
 	inst.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	inst.connect("party_back_requested", _on_back_to_atlas)
-	inst.connect("party_submit_requested", func(payload: Dictionary):
-		_client.send_submission(payload)
-	)
+	inst.connect("party_submit_requested", _on_canvas_submit_requested)
 	_coloring_viewport.add_child(inst)
 	_active_canvas_ctrl = inst
+	var theme_str := str(state.get("theme_prompt", ""))
+	inst.call("set_party_banner", theme_str, "")
+
+
+func _on_canvas_submit_requested(payload: Dictionary) -> void:
+	var region_count := maxi(1, int(_client.current_state.get("region_count", 86)))
+	var rs: Dictionary = payload.get("region_state", {})
+	var filled := 0
+	for v in rs.values():
+		if typeof(v) == TYPE_DICTIONARY and v.get("hex", null) != null:
+			filled += 1
+	var min_req := maxi(1, ceili(float(region_count) * 0.1))
+	if filled < min_req:
+		_show_party_warning("Paint at least 10%% of regions before submitting (%d / %d)" % [filled, min_req])
+		return
+	_client.send_submission(payload)
+
+
+func _show_party_warning(msg: String) -> void:
+	var tokens := GameState.get_tokens()
+	if _warning_toast == null:
+		_warning_toast = PanelContainer.new()
+		_warning_toast.anchor_left = 0.5
+		_warning_toast.anchor_right = 0.5
+		_warning_toast.anchor_top = 0.0
+		_warning_toast.anchor_bottom = 0.0
+		_warning_toast.offset_left = -220.0
+		_warning_toast.offset_right = 220.0
+		_warning_toast.offset_top = 82.0
+		_warning_toast.offset_bottom = 122.0
+		_warning_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", 16)
+		m.add_theme_constant_override("margin_right", 16)
+		m.add_theme_constant_override("margin_top", 8)
+		m.add_theme_constant_override("margin_bottom", 8)
+		_warning_toast.add_child(m)
+		_warning_label = Label.new()
+		_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_warning_label.add_theme_font_size_override("font_size", 14)
+		m.add_child(_warning_label)
+		_coloring_host.add_child(_warning_toast)
+	_warning_toast.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
+	_warning_label.add_theme_color_override("font_color", tokens["accent"])
+	_warning_label.text = msg
+	_warning_toast.visible = true
+	_warning_toast.modulate.a = 1.0
+	if _warning_tween != null and _warning_tween.is_valid():
+		_warning_tween.kill()
+	_warning_tween = create_tween()
+	_warning_tween.tween_interval(2.0)
+	_warning_tween.tween_property(_warning_toast, "modulate:a", 0.0, 0.35)
+	_warning_tween.tween_callback(func():
+		if is_instance_valid(_warning_toast):
+			_warning_toast.visible = false
+	)
 
 
 func _teardown_coloring_canvas() -> void:
+	if _warning_tween != null and _warning_tween.is_valid():
+		_warning_tween.kill()
+	if _warning_toast != null and is_instance_valid(_warning_toast):
+		_warning_toast.visible = false
 	if _active_canvas_ctrl != null and is_instance_valid(_active_canvas_ctrl):
 		_active_canvas_ctrl.queue_free()
 		_active_canvas_ctrl = null
@@ -580,6 +647,7 @@ func _on_theme_changed(_is_night: bool) -> void:
 
 func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
+	UITheme.apply_global_theme(self, tokens)
 	_bg_rect.color = tokens["bg"]
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_phase_chip.add_theme_color_override("font_color", tokens["accent"])

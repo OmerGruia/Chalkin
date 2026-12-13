@@ -8,6 +8,11 @@ signal coloring_timeout_collect_requested
 
 const ROOM_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ"
 const DEFAULT_COLORS := ["#D64550", "#2B5B84", "#E9B44C", "#3A7D44"]
+const BOTANICAL_PALETTES := [
+	["#3E6B48", "#7DA87B", "#D9C382", "#C97B63"],
+	["#2E5266", "#6E8898", "#9FB1BC", "#E2C044"],
+	["#7A3E48", "#C86D51", "#E6B89C", "#4A6B5D"],
+]
 
 var party_ws_url: String = ""
 var local_player_id: String = ""
@@ -211,7 +216,7 @@ func _start_offline_preview_room(display_name: String) -> void:
 		"phase_ends_at_ms": null,
 		"pack_id": "starter_conservatory",
 		"canvas_id": "demo_conservatory_60",
-		"region_count": 60,
+		"region_count": 86,
 		"round_duration_s": 120,
 		"theme_prompt": "Sunlit Conservatory",
 		"modifiers": [],
@@ -323,7 +328,8 @@ func _preview_enter_coloring() -> void:
 
 
 func _preview_receive_submission(submission_state: Dictionary) -> void:
-	var region_count := maxi(1, int(current_state.get("region_count", 60)))
+	var region_count := _resolve_preview_region_count()
+	current_state["region_count"] = region_count
 	var rs: Dictionary = submission_state.get("region_state", {})
 	var filled := 0
 	for v in rs.values():
@@ -390,10 +396,30 @@ func _preview_receive_submission(submission_state: Dictionary) -> void:
 	var seq := 1
 	for i in range(entries.size()):
 		for j in range(i + 1, entries.size()):
+			var pid_i := str(entries[i]["player_id"])
+			var pid_j := str(entries[j]["player_id"])
+			if pid_i == local_player_id or pid_j == local_player_id:
+				var left_filled := int((entries[i]["submission_state"].get("region_state", {}) as Dictionary).size())
+				var right_filled := int((entries[j]["submission_state"].get("region_state", {}) as Dictionary).size())
+				var bot_votes_left := 2 if left_filled > right_filled else (1 if left_filled == right_filled else 0)
+				var bot_votes_right := 2 - bot_votes_left
+				var left_pts := 1.0 if bot_votes_left > bot_votes_right else (0.5 if bot_votes_left == bot_votes_right else 0.0)
+				var right_pts := 1.0 - left_pts
+				_preview_results.append({
+					"matchup_id": "m_auto_%d" % seq,
+					"left_player_id": pid_i,
+					"right_player_id": pid_j,
+					"left_votes": bot_votes_left,
+					"right_votes": bot_votes_right,
+					"left_points": left_pts,
+					"right_points": right_pts,
+				})
+				seq += 1
+				continue
 			_preview_matchups.append({
 				"matchup_id": "m_%d" % seq,
-				"left_player_id": entries[i]["player_id"],
-				"right_player_id": entries[j]["player_id"],
+				"left_player_id": pid_i,
+				"right_player_id": pid_j,
 				"left_state": entries[i]["submission_state"],
 				"right_state": entries[j]["submission_state"],
 			})
@@ -404,9 +430,9 @@ func _preview_receive_submission(submission_state: Dictionary) -> void:
 
 func _make_preview_bot_state(offset: int) -> Dictionary:
 	var mod_state: Dictionary = current_state.get("modifier_state", {})
-	var palette: Array = mod_state.get("allowed_palette", DEFAULT_COLORS)
+	var palette: Array = mod_state.get("allowed_palette", BOTANICAL_PALETTES[offset % BOTANICAL_PALETTES.size()])
 	var tex := int(mod_state.get("mystery_ink_tex", offset % 3))
-	var region_count := int(current_state.get("region_count", 60))
+	var region_count := _resolve_preview_region_count()
 	var rs := {}
 	for r in range(1, maxi(10, int(ceil(region_count * 0.75))) + 1):
 		rs[str(r)] = {
@@ -419,6 +445,21 @@ func _make_preview_bot_state(offset: int) -> Dictionary:
 		"mode": "free_expression",
 		"region_state": rs,
 	}
+
+
+func _resolve_preview_region_count() -> int:
+	var pack_id := str(current_state.get("pack_id", "starter_conservatory"))
+	var canvas_id := str(current_state.get("canvas_id", "demo_conservatory_60"))
+	var cdir := AssetCache.get_canvas_dir(pack_id, canvas_id)
+	var mf := FileAccess.open(cdir + "/meta.json", FileAccess.READ)
+	if mf != null:
+		var parsed: Variant = JSON.parse_string(mf.get_as_text())
+		mf.close()
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var rc := int(parsed.get("region_count", 0))
+			if rc > 0:
+				return rc
+	return maxi(1, int(current_state.get("region_count", 86)))
 
 
 func _preview_enter_voting_matchup() -> void:

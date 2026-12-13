@@ -61,6 +61,25 @@ theme_override_font_sizes/font_size = 14
 text = ""
 vertical_alignment = 1
 
+[node name="PackSwitcher" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ConservatoryButton" type="Button" parent="Margin/VBox/PackSwitcher"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Glass Conservatory"
+
+[node name="ObservatoryButton" type="Button" parent="Margin/VBox/PackSwitcher"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Brass Observatory"
+
+[node name="ArchipelagoButton" type="Button" parent="Margin/VBox/PackSwitcher"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Lantern Archipelago"
+
 [node name="CardsScroll" type="ScrollContainer" parent="Margin/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -73,6 +92,16 @@ size_flags_vertical = 3
 theme_override_constants/h_separation = 22
 theme_override_constants/v_separation = 22
 columns = 3
+
+[node name="DrawerScrim" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.08, 0.06, 0.42)
 
 [node name="ProfileDrawer" type="PanelContainer" parent="."]
 visible = false
@@ -100,10 +129,20 @@ theme_override_constants/margin_bottom = 16
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="DrawerTitle" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+[node name="DrawerHeader" type="HBoxContainer" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DrawerTitle" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "Studio Profile & Accessibility"
+
+[node name="CloseDrawerButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+text = "×"
 
 [node name="DisplayNameRow" type="HBoxContainer" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
@@ -145,7 +184,7 @@ text = "Palette Side: Right"
 
 [node name="UnlockEarlyCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-text = "Unlock Tier 2 Early"
+text = "All Canvases Unlocked"
 
 [node name="AmbientCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2

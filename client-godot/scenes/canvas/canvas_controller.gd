@@ -66,7 +66,9 @@ const TOUCH_DRAG_COMMIT_PX := 6.0
 @onready var _confirm_clear_btn: Button = $HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons/ConfirmClearButton
 
 var _submit_daily_btn: Button
+var _daily_theme_label: Label
 var _submit_party_btn: Button = null
+var _party_banner_label: Label = null
 var party_mode: bool = false
 var party_modifiers: Array[String] = []
 var party_modifier_state: Dictionary = {}
@@ -157,6 +159,10 @@ func _setup_party_mode_ui() -> void:
 	if party_modifiers.has("no_undo"):
 		_undo_btn.disabled = true
 		_redo_btn.disabled = true
+	_party_banner_label = Label.new()
+	_party_banner_label.add_theme_font_size_override("font_size", 14)
+	_party_banner_label.visible = false
+	_center_hbox.add_child(_party_banner_label)
 	_submit_party_btn = Button.new()
 	_submit_party_btn.text = "Submit Entry"
 	_submit_party_btn.custom_minimum_size = Vector2(0, 36)
@@ -167,6 +173,18 @@ func _setup_party_mode_ui() -> void:
 	_center_pill.visible = true
 
 
+func set_party_banner(theme_text: String, timer_text: String) -> void:
+	if _party_banner_label == null:
+		return
+	var parts: Array[String] = []
+	if not theme_text.strip_edges().is_empty():
+		parts.append(theme_text.strip_edges())
+	if not timer_text.strip_edges().is_empty():
+		parts.append(timer_text.strip_edges())
+	_party_banner_label.text = " · ".join(parts)
+	_party_banner_label.visible = not _party_banner_label.text.is_empty()
+
+
 func get_party_submission_payload() -> Dictionary:
 	return _build_state_payload()
 
@@ -175,6 +193,11 @@ func _setup_daily_mode_ui() -> void:
 	if not GameState.active_daily_mode:
 		return
 	_mode_btn.disabled = true
+	if not GameState.active_daily_theme.strip_edges().is_empty():
+		_daily_theme_label = Label.new()
+		_daily_theme_label.text = "Theme: %s" % GameState.active_daily_theme
+		_daily_theme_label.add_theme_font_size_override("font_size", 14)
+		_center_hbox.add_child(_daily_theme_label)
 	_submit_daily_btn = Button.new()
 	_submit_daily_btn.text = "Submit to Daily Battle"
 	_submit_daily_btn.custom_minimum_size = Vector2(0, 36)
@@ -987,6 +1010,21 @@ func _on_ink_pressed() -> void:
 	else:
 		var idx := unlocked.find(_active_ink_tex)
 		_active_ink_tex = unlocked[(idx + 1) % unlocked.size()]
+	if _mode == "paint_by_number" and not _region_state.is_empty():
+		var any_updated := false
+		for rid in _region_state.keys():
+			var st: Variant = _region_state[rid]
+			if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
+				st["tex"] = _active_ink_tex
+				any_updated = true
+		if any_updated:
+			if not _timelapse_active:
+				_restore_lut_from_region_state()
+				for i in range(BLOOM_SLOTS):
+					if _bloom_region_ids[i] > 0:
+						_bloom_colors[i].a = float(clampi(_active_ink_tex, 0, 3) + 1) / 255.0
+				_push_bloom_uniforms()
+			_save_state()
 	_refresh_hud_labels()
 
 
@@ -1034,13 +1072,10 @@ func _on_hint_pressed() -> void:
 					break
 		return
 
-	var uv: Array = best_region["centroid_uv"]
-	var world_pos := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
 	_highlighted_palette_idx = int(best_region["target_palette_idx"])
 	_hint_timer = 2.4
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
-	_camera.focus_on_world_point(world_pos, 2.2)
 
 
 func _on_timelapse_pressed() -> void:
@@ -1638,7 +1673,16 @@ func _refresh_hud_labels() -> void:
 
 func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
+	UITheme.apply_global_theme(self, tokens)
+	if _hud_layer != null:
+		for child in _hud_layer.get_children():
+			if child is Control:
+				UITheme.apply_global_theme(child as Control, tokens)
 	_bg_rect.color = tokens["bg"]
+	if _daily_theme_label != null:
+		_daily_theme_label.add_theme_color_override("font_color", tokens["text"])
+	if _party_banner_label != null:
+		_party_banner_label.add_theme_color_override("font_color", tokens["text"])
 	_status_label.add_theme_color_override("font_color", tokens["text"])
 	_confirm_title.add_theme_color_override("font_color", tokens["text"])
 	_confirm_body.add_theme_color_override("font_color", tokens["text_muted"])

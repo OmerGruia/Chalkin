@@ -17,7 +17,7 @@ INK_RGB = (43, 37, 33)  # #2B2521
 MIN_AREA_PX = 180
 MIN_INSCRIBED_RADIUS_PX = 6.0
 VORONOI_BRIDGE_PX = 12.0
-ANTI_HALO_MAX_PX = 2.0
+ANTI_HALO_MAX_PX = 4.0
 
 
 @dataclass
@@ -204,13 +204,14 @@ def _segment_single_layer(
         ink_inflation_ratio = 0.0
 
     # Build lineart RGBA with constant RGB #2B2521 across the entire image.
+    # Smooth lineart_a with a 5x5 Gaussian anti-aliasing pass so it acts as a crisp
+    # distance-field-like alpha ramp for fwidth/smoothstep rendering at high zoom.
     lineart_rgba = np.empty((h, w, 4), dtype=np.uint8)
     lineart_rgba[..., 0] = INK_RGB[0]
     lineart_rgba[..., 1] = INK_RGB[1]
     lineart_rgba[..., 2] = INK_RGB[2]
-    lineart_a = np.zeros((h, w), dtype=np.uint8)
-    ink_alpha_vals = np.clip(255 - gray.astype(np.int32), 0, 255).astype(np.uint8)
-    lineart_a[ink_mask] = ink_alpha_vals[ink_mask]
+    aa_alpha = cv2.GaussianBlur(ink_mask.astype(np.float32) * 255.0, (5, 5), 1.1)
+    lineart_a = np.clip(np.round(aa_alpha), 0, 255).astype(np.uint8)
     # Pixels sealed by morphological closing are treated as opaque ink so no unpaintable white gap remains.
     lineart_a[ink_mask & (~raw_ink_mask)] = 255
     lineart_a[exterior_mask] = 0
@@ -267,14 +268,14 @@ def _segment_single_layer(
         }
         current_id += 1
 
-    # Voronoi anti-halo for semi-transparent edge pixels (0 < lineart_a < 240).
+    # Voronoi anti-halo for all id==0 pixels within ANTI_HALO_MAX_PX of a region (inside ~exterior_mask)
+    # so acute leaf/petal corners never expose id==0 white-paper specks under the ink.
     if current_id > next_global_id:
         dist, indices = distance_transform_edt(
             reindexed == 0, return_distances=True, return_indices=True
         )
-        semi_transparent = (lineart_a > 0) & (lineart_a < 240)
         anti_halo_mask = (
-            semi_transparent & (dist <= ANTI_HALO_MAX_PX) & (~exterior_mask)
+            (reindexed == 0) & (dist <= ANTI_HALO_MAX_PX) & (~exterior_mask)
         )
         reindexed[anti_halo_mask] = reindexed[
             indices[0][anti_halo_mask], indices[1][anti_halo_mask]

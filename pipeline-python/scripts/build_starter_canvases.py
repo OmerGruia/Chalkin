@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,37 @@ from pipeline.segmenter import segment_canvas
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RAW_ART_DIR = REPO_ROOT / "pipeline-python" / "raw_art"
 OUT_BASE = REPO_ROOT / "client-godot" / "assets" / "mock_canvases"
+PACKS_BASE = REPO_ROOT / "client-godot" / "assets" / "packs"
+
+CURATED_BRASS_OBSERVATORY_PALETTE: list[tuple[str, str]] = [
+    ("#22324A", "Celestial Midnight"),
+    ("#3A5174", "Deep Indigo"),
+    ("#EFE6D2", "Starlight Ivory"),
+    ("#D5A648", "Burnished Brass"),
+    ("#E8C56E", "Antique Gold"),
+    ("#5A8E88", "Verdigris Copper"),
+    ("#6A84A4", "Slate Sky"),
+    ("#DFD3BA", "Parchment Cream"),
+    ("#B55347", "Compass Crimson"),
+    ("#735372", "Nebula Plum"),
+    ("#8C6942", "Aged Bronze"),
+    ("#B9C4D1", "Lunar Silver"),
+]
+
+CURATED_LANTERN_ARCHIPELAGO_PALETTE: list[tuple[str, str]] = [
+    ("#3A6E7A", "Twilight Teal"),
+    ("#254759", "Deep Harbor"),
+    ("#E9A84C", "Lantern Amber"),
+    ("#D8725A", "Coral Glow"),
+    ("#F3E8D4", "Moonlit Cream"),
+    ("#8AB6B2", "Seafoam Mist"),
+    ("#4C5E80", "Dusk Indigo"),
+    ("#B95E45", "Terracotta Roof"),
+    ("#D29651", "Warm Ochre"),
+    ("#4E7358", "Pine Island"),
+    ("#C64D45", "Vermilion Silk"),
+    ("#CBD6D9", "Cloud Pearl"),
+]
 
 
 def _prep_image(src: Path, size: int, absorb_below_radius: float = 0.0) -> np.ndarray:
@@ -81,37 +113,38 @@ def _assign_ftue_semantic_palette(
     ]
 
 
-def _assign_conservatory_semantic_palette(
-    regions: list[dict[str, Any]], is_tier2: bool
+def _assign_themed_semantic_palette(
+    regions: list[dict[str, Any]],
+    swatches: list[tuple[str, str]],
+    bands: tuple[list[int], list[int], list[int]],
+    mix_recipes: dict[int, list[int]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Assign 12-color conservatory palette by vertical semantic bands with anti-collision."""
-    by_id = {int(r["id"]): r for r in regions}
+    """Assign a 12-color curated palette by vertical semantic bands with anti-collision."""
     ordered = sorted(
         regions,
         key=lambda r: (-len(r["neighbors"]), float(r["centroid_uv"][1]), int(r["id"])),
     )
-    usage: dict[int, int] = {c: 0 for c in range(1, len(CURATED_STANDARD_PALETTE) + 1)}
+    n_colors = len(swatches)
+    usage: dict[int, int] = {c: 0 for c in range(1, n_colors + 1)}
     color_of: dict[int, int] = {}
 
     for r in ordered:
         rid = int(r["id"])
         v = float(r["centroid_uv"][1])
         if v < 0.36:
-            band = [1, 2, 3, 10, 11]
+            band = bands[0]
         elif v < 0.68:
-            band = [5, 6, 7, 2, 8, 12]
+            band = bands[1]
         else:
-            band = [8, 9, 10, 11, 4, 2]
+            band = bands[2]
 
         nbr_colors = {color_of[int(n)] for n in r["neighbors"] if int(n) in color_of}
         band_valid = [c for c in band if c not in nbr_colors]
         if band_valid:
             chosen = min(band_valid, key=lambda c: (usage[c], band.index(c)))
         else:
-            all_valid = [
-                c for c in range(1, len(CURATED_STANDARD_PALETTE) + 1) if c not in nbr_colors
-            ]
-            pool = all_valid if all_valid else list(range(1, len(CURATED_STANDARD_PALETTE) + 1))
+            all_valid = [c for c in range(1, n_colors + 1) if c not in nbr_colors]
+            pool = all_valid if all_valid else list(range(1, n_colors + 1))
             chosen = min(pool, key=lambda c: (usage[c], c))
 
         color_of[rid] = chosen
@@ -120,19 +153,28 @@ def _assign_conservatory_semantic_palette(
     for r in regions:
         r["target_palette_idx"] = color_of[int(r["id"])]
 
-    palette = [
+    palette: list[dict[str, Any]] = [
         {"idx": idx, "hex": hex_code, "name": name, "is_mix": False}
-        for idx, (hex_code, name) in enumerate(CURATED_STANDARD_PALETTE, start=1)
+        for idx, (hex_code, name) in enumerate(swatches, start=1)
     ]
-    if is_tier2:
-        # Subtractive Tier 2 Mix Recipes:
-        # idx 5 Sage Leaf = Sunlit Ochre (3) + Ceramic Cobalt (4)
-        # idx 7 Moss Olive = Sunlit Ochre (3) + Deep Fern (6)
-        palette[4]["is_mix"] = True
-        palette[4]["recipe"] = [3, 4]
-        palette[6]["is_mix"] = True
-        palette[6]["recipe"] = [3, 6]
+    if mix_recipes:
+        for idx, recipe in mix_recipes.items():
+            palette[idx - 1]["is_mix"] = True
+            palette[idx - 1]["recipe"] = recipe
     return palette
+
+
+def _assign_conservatory_semantic_palette(
+    regions: list[dict[str, Any]], is_tier2: bool
+) -> list[dict[str, Any]]:
+    """Assign 12-color conservatory palette by vertical semantic bands with anti-collision."""
+    recipes = {5: [3, 4], 7: [3, 6]} if is_tier2 else None
+    return _assign_themed_semantic_palette(
+        regions=regions,
+        swatches=CURATED_STANDARD_PALETTE,
+        bands=([1, 2, 3, 10, 11], [5, 6, 7, 2, 8, 12], [8, 9, 10, 11, 4, 2]),
+        mix_recipes=recipes,
+    )
 
 
 def build_all() -> None:
@@ -159,6 +201,7 @@ def build_all() -> None:
         },
         {
             "canvas_id": "demo_conservatory_tier2_mix",
+            "pack_id": "starter_conservatory",
             "title": "Sunlit Fern Arch",
             "difficulty_tier": 2,
             "is_ftue": False,
@@ -166,23 +209,68 @@ def build_all() -> None:
             "size": 2048,
             "raw_file": "tier2_fern_arch.jpg",
             "absorb_below_radius": 0.0,
+            "palette_theme": "conservatory",
+        },
+        {
+            "canvas_id": "brass_pocket_astrolabe",
+            "pack_id": "paid_brass_observatory",
+            "pack_title": "The Brass Observatory",
+            "title": "Pocket Astrolabe",
+            "difficulty_tier": 2,
+            "is_ftue": False,
+            "border_mode": "full_bleed",
+            "size": 2048,
+            "raw_file": "pocket_astrolabe.jpg",
+            "absorb_below_radius": 10.0,
+            "palette_theme": "brass_observatory",
+        },
+        {
+            "canvas_id": "lantern_paper_harbor",
+            "pack_id": "paid_lantern_archipelago",
+            "pack_title": "The Lantern Archipelago",
+            "title": "Harbor of Paper Boats",
+            "difficulty_tier": 2,
+            "is_ftue": False,
+            "border_mode": "full_bleed",
+            "size": 2048,
+            "raw_file": "harbor_of_paper_boats.jpg",
+            "absorb_below_radius": 14.0,
+            "palette_theme": "lantern_archipelago",
         },
     ]
+
+    pack_manifests: dict[str, dict[str, Any]] = {}
 
     for spec in specs:
         src = RAW_ART_DIR / spec["raw_file"]
         rgba = _prep_image(src, spec["size"], spec["absorb_below_radius"])
         seg = segment_canvas([rgba], border_mode=spec["border_mode"])
+        theme = spec.get("palette_theme", "conservatory")
         if spec["is_ftue"]:
             palette = _assign_ftue_semantic_palette(seg.regions, seg.width * seg.height)
+        elif theme == "brass_observatory":
+            palette = _assign_themed_semantic_palette(
+                regions=seg.regions,
+                swatches=CURATED_BRASS_OBSERVATORY_PALETTE,
+                bands=([1, 2, 7, 10, 12], [4, 5, 6, 3, 9, 11], [1, 2, 8, 11, 4, 3]),
+                mix_recipes={6: [4, 2], 10: [9, 2]},
+            )
+        elif theme == "lantern_archipelago":
+            palette = _assign_themed_semantic_palette(
+                regions=seg.regions,
+                swatches=CURATED_LANTERN_ARCHIPELAGO_PALETTE,
+                bands=([7, 1, 5, 12, 3], [3, 4, 8, 9, 10, 11], [1, 2, 6, 5, 3, 12]),
+                mix_recipes={6: [1, 5], 9: [3, 8]},
+            )
         else:
             palette = _assign_conservatory_semantic_palette(
                 seg.regions, is_tier2=spec["difficulty_tier"] >= 2
             )
 
+        pack_id = spec.get("pack_id", "starter_conservatory")
         meta: dict[str, Any] = {
             "canvas_id": spec["canvas_id"],
-            "pack_id": "starter_conservatory",
+            "pack_id": pack_id,
             "title": spec["title"],
             "difficulty_tier": spec["difficulty_tier"],
             "is_ftue": spec["is_ftue"],
@@ -195,14 +283,45 @@ def build_all() -> None:
         }
         assert_qa_pass(seg=seg, meta=meta)
         seeds = generate_house_seeds(canvas_id=spec["canvas_id"], regions=seg.regions)
-        out_dir = OUT_BASE / spec["canvas_id"]
+        if pack_id == "starter_conservatory":
+            out_dir = OUT_BASE / spec["canvas_id"]
+        else:
+            out_dir = PACKS_BASE / pack_id / "canvases" / spec["canvas_id"]
         if out_dir.exists():
             shutil.rmtree(out_dir)
         write_canvas_bundle(canvas_dir=out_dir, seg=seg, meta=meta, seeds=seeds)
+
+        if pack_id != "starter_conservatory":
+            manifest = pack_manifests.setdefault(
+                pack_id,
+                {
+                    "pack_id": pack_id,
+                    "title": spec.get("pack_title", pack_id),
+                    "version": 1,
+                    "canvases": [],
+                },
+            )
+            manifest["canvases"].append(
+                {
+                    "canvas_id": spec["canvas_id"],
+                    "title": spec["title"],
+                    "difficulty_tier": spec["difficulty_tier"],
+                    "is_ftue": spec["is_ftue"],
+                    "order_index": len(manifest["canvases"]),
+                    "thumb_path": "thumb.webp",
+                }
+            )
+
         print(
             f"Built {spec['canvas_id']}: {len(seg.regions)} regions, "
             f"{seg.width}x{seg.height}, {len(palette)} swatches -> {out_dir}"
         )
+
+    for pack_id, manifest in pack_manifests.items():
+        manifest_path = PACKS_BASE / pack_id / "pack_manifest.json"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote pack manifest -> {manifest_path}")
 
 
 if __name__ == "__main__":

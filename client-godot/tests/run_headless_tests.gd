@@ -217,8 +217,10 @@ func _test_network_client(gs: Node, nc: Node) -> void:
 	_assert(not rej_res.get("ok", true), "NetworkClient submit_daily_battle rejects < 50% filled")
 
 	# >= 50% filled accepted and awards +1 stamp once
+	var rc := int(battle_res.get("battle", {}).get("region_count", 86))
+	var min_req := ceili(float(rc) * 0.5)
 	var full_regions := {}
-	for i in range(1, 40):
+	for i in range(1, min_req + 5):
 		full_regions[str(i)] = {"hex": "#AA3333", "tex": 0, "ts": 100}
 	var stamps_before: int = gs.palette_stamps
 	var acc_res: Dictionary = await nc.submit_daily_battle("2026-12-13", {"region_state": full_regions})
