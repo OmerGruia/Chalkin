@@ -65,6 +65,7 @@ static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, 
 		return
 	btn.icon = load_icon(icon_name)
 	btn.expand_icon = false
+	btn.add_theme_constant_override("icon_max_width", 18)
 	var text_col: Color = tokens.get("text", Color("#241F1A"))
 	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
 	var fg := Color("#FAF7F2") if primary else text_col
