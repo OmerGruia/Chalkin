@@ -332,6 +332,8 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_meta = parsed
 	_canvas_id = str(_meta.get("canvas_id", "unknown"))
 	_canvas_size = Vector2(float(_meta.get("width", 512)), float(_meta.get("height", 512)))
+	if not party_mode and not GameState.active_daily_mode:
+		GameState.set_last_canvas(canvas_dir, str(_meta.get("title", "")))
 
 	_palette.clear()
 	_has_mix_swatches = false
@@ -804,7 +806,7 @@ func _on_next_canvas_pressed() -> void:
 	_save_colored_thumbnail()
 	GameState.active_daily_mode = false
 	GameState.selected_canvas_dir = next_dir
-	get_tree().change_scene_to_file("res://scenes/canvas/canvas_view.tscn")
+	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn")
 
 
 func _start_bloom(rid: int, tap_uv: Vector2, col: Color, tex_id: int) -> void:
@@ -1125,9 +1127,9 @@ func _on_back_pressed() -> void:
 	_save_state()
 	_save_colored_thumbnail()
 	if GameState.active_daily_mode:
-		get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
+		TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")
 	else:
-		get_tree().change_scene_to_file("res://scenes/main.tscn")
+		TransitionManager.transition_to_scene("res://scenes/main.tscn")
 
 
 func _save_colored_thumbnail() -> void:
@@ -1172,7 +1174,7 @@ func _on_submit_daily_pressed() -> void:
 	if not is_inside_tree():
 		return
 	if res.get("ok", false):
-		get_tree().change_scene_to_file("res://scenes/daily_battle/daily_battle.tscn")
+		TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")
 	else:
 		_refresh_hud_labels()
 		_status_label.text = str(res.get("error", "Submit failed"))

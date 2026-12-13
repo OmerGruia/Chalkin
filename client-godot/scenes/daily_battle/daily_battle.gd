@@ -381,12 +381,12 @@ func _on_enter_battle_pressed() -> void:
 	GameState.active_daily_theme = _theme_prompt
 	GameState.active_daily_canvas_id = _canvas_id
 	GameState.selected_canvas_dir = _canvas_dir
-	get_tree().change_scene_to_file("res://scenes/canvas/canvas_view.tscn")
+	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn")
 
 
 func _on_back_pressed() -> void:
 	GameState.active_daily_mode = false
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	TransitionManager.transition_to_scene("res://scenes/main.tscn")
 
 
 func _on_theme_changed(_is_night: bool) -> void:

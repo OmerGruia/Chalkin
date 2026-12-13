@@ -324,7 +324,7 @@ func _set_status(msg: String) -> void:
 
 
 func _on_back_pressed() -> void:
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	TransitionManager.transition_to_scene("res://scenes/main.tscn")
 
 
 func _on_theme_changed(_is_night: bool) -> void:

@@ -26,6 +26,7 @@ func _run_all() -> void:
 	await _test_party_view_loads()
 	_test_pass1_pass2(game_state)
 	_test_pass6_typography_icons_haptics(game_state)
+	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -488,3 +489,46 @@ func _test_pass6_typography_icons_haptics(gs: Node) -> void:
 	_assert(UITheme.load_icon("undo") != null, "UITheme.load_icon('undo') returns non-null Texture2D")
 	_assert(typeof(gs.haptics_enabled) == TYPE_BOOL and gs.haptics_enabled == true, "GameState.haptics_enabled defaults to true")
 	UITheme.trigger_haptic(10, 0.35)
+
+
+func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
+	var tm := root.get_node_or_null("TransitionManager")
+	_assert(tm != null, "TransitionManager autoload exists")
+	_assert(tm != null and tm.has_method("transition_to_scene"), "TransitionManager has transition_to_scene")
+
+	var am := root.get_node_or_null("AudioManager")
+	_assert(am != null and am.has_method("set_world_biome"), "AudioManager has set_world_biome")
+	_assert(am != null and am.has_method("play_page_turn"), "AudioManager has play_page_turn")
+
+	var orig_ftue_seen: bool = gs.ftue_seen
+	var orig_entered: bool = gs.atlas_entered_this_session
+	gs._is_loading_settings = true
+	gs.ftue_seen = true
+	gs.atlas_entered_this_session = false
+	gs._is_loading_settings = false
+
+	var main_packed := load("res://scenes/main.tscn") as PackedScene
+	_assert(main_packed != null, "Main scene loads as PackedScene")
+	var main_inst := main_packed.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+
+	var threshold := main_inst.get_node_or_null("ThresholdOverlay")
+	_assert(threshold != null and threshold.visible, "Main instantiates cleanly with ThresholdOverlay visible on cold boot")
+
+	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
+	var first_card: Node = cards_grid.get_child(0) if (cards_grid != null and cards_grid.get_child_count() > 0) else null
+	var has_open_canvas_btn := false
+	if first_card != null:
+		for child in first_card.find_children("*", "Button", true, false):
+			if (child as Button).text == "Open Canvas":
+				has_open_canvas_btn = true
+	_assert(first_card != null and not has_open_canvas_btn, "AtlasCard builds without an 'Open Canvas' button")
+
+	main_inst.queue_free()
+	await process_frame
+
+	gs._is_loading_settings = true
+	gs.ftue_seen = orig_ftue_seen
+	gs.atlas_entered_this_session = orig_entered
+	gs._is_loading_settings = false

@@ -107,6 +107,9 @@ var completed_reward_claimed: Dictionary = {}
 var unlocked_mixes_by_canvas: Dictionary = {}
 var newly_completed_canvas_id: String = ""
 var selected_canvas_dir: String = "res://assets/mock_canvases/ftue_sunlit_fern"
+var atlas_entered_this_session: bool = false
+var last_canvas_dir: String = ""
+var last_canvas_title: String = ""
 var apple_signin_enabled: bool = false
 var display_name: String = "Botanist"
 var palette_stamps: int = 0
@@ -358,6 +361,17 @@ func grant_local_dev_sku(sku: String) -> bool:
 	return true
 
 
+func set_last_canvas(canvas_dir: String, title: String = "") -> void:
+	if canvas_dir.is_empty():
+		return
+	var changed := (last_canvas_dir != canvas_dir) or (not title.is_empty() and last_canvas_title != title)
+	last_canvas_dir = canvas_dir
+	if not title.is_empty():
+		last_canvas_title = title
+	if changed:
+		save_settings()
+
+
 func save_settings() -> void:
 	if _is_loading_settings:
 		return
@@ -380,6 +394,8 @@ func save_settings() -> void:
 		"owned_packs": owned_packs,
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
+		"last_canvas_dir": last_canvas_dir,
+		"last_canvas_title": last_canvas_title,
 	}
 	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if file != null:
@@ -430,4 +446,6 @@ func load_settings() -> void:
 			owned_packs.insert(0, "starter_conservatory")
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
+	last_canvas_dir = str(parsed.get("last_canvas_dir", ""))
+	last_canvas_title = str(parsed.get("last_canvas_title", ""))
 	_is_loading_settings = false

@@ -4,6 +4,8 @@ class_name AtlasCard
 signal open_requested(canvas_dir: String)
 signal unlock_early_toggled
 
+const ORGANIC_TILTS := [-0.8, 0.5, -0.5]
+
 var _canvas_dir: String = ""
 var _press_pos: Vector2 = Vector2(-1, -1)
 var _shader_mat: ShaderMaterial
@@ -12,7 +14,7 @@ var _badge_label: Label
 var _progress_label: Label
 var _rec_label: Label
 var _unlock_btn: Button
-var _open_btn: Button
+var _base_rotation_deg: float = 0.0
 
 
 func setup(
@@ -24,18 +26,31 @@ func setup(
 	tier2_unlocked: bool,
 	animate_from_zero: bool,
 	tokens: Dictionary,
-	reduced_motion: bool
+	reduced_motion: bool,
+	order_index: int = 0
 ) -> void:
 	_canvas_dir = str(item.get("dir", ""))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(300, 400)
+	custom_minimum_size = Vector2(300, 380)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
-	add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	var card_style := UITheme.make_paper_card(tokens, 10)
+	card_style.shadow_color = Color(0.23, 0.18, 0.14, 0.13)
+	card_style.shadow_size = 12
+	card_style.shadow_offset = Vector2(0, 5)
+	add_theme_stylebox_override("panel", card_style)
+
+	var idx := int(item.get("order_index", order_index))
+	_base_rotation_deg = 0.0 if reduced_motion else float(ORGANIC_TILTS[posmod(idx, ORGANIC_TILTS.size())])
+	rotation_degrees = _base_rotation_deg
+	if not resized.is_connected(_on_card_resized):
+		resized.connect(_on_card_resized)
+	_on_card_resized()
 
 	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_theme_constant_override("margin_left", 18)
 	margin.add_theme_constant_override("margin_right", 18)
 	margin.add_theme_constant_override("margin_top", 18)
@@ -43,33 +58,64 @@ func setup(
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_theme_constant_override("separation", 10)
 	margin.add_child(vbox)
 
 	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(top_row)
 
 	var tier := int(item.get("tier", 1))
 	_badge_label = Label.new()
+	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge_label.text = str(item.get("badge", "Tier %d" % tier))
-	_badge_label.add_theme_font_size_override("font_size", 13)
+	_badge_label.add_theme_font_size_override("font_size", 12)
 	_badge_label.add_theme_color_override("font_color", tokens["accent"])
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(_badge_label)
 
-	_progress_label = Label.new()
-	var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
-	_progress_label.text = "100% Restored" if pct >= 100 else ("%d%%" % pct if pct > 0 else "Unpainted")
-	_progress_label.add_theme_font_size_override("font_size", 13)
-	_progress_label.add_theme_color_override("font_color", tokens["text_muted"])
-	top_row.add_child(_progress_label)
+	var is_complete := progress >= 0.999
+	if not is_complete:
+		_progress_label = Label.new()
+		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
+		_progress_label.text = ("%d%%" % pct) if pct > 0 else "Unpainted"
+		_progress_label.add_theme_font_size_override("font_size", 12)
+		_progress_label.add_theme_color_override("font_color", tokens["text_muted"])
+		top_row.add_child(_progress_label)
+
+	# Botanical hairline mat frame around artwork thumbnail
+	var mat_frame := PanelContainer.new()
+	mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mat_frame.custom_minimum_size = Vector2(220, 215)
+	var mat_style := StyleBoxFlat.new()
+	var surface_alt: Color = tokens.get("surface_alt", Color("#EFE8DA"))
+	var border_col: Color = tokens.get("border", Color("#D9CEBE"))
+	mat_style.bg_color = Color(surface_alt.r, surface_alt.g, surface_alt.b, 0.35)
+	mat_style.border_color = Color(border_col.r, border_col.g, border_col.b, 0.85)
+	mat_style.set_border_width_all(1)
+	mat_style.set_corner_radius_all(4)
+	mat_style.content_margin_left = 8
+	mat_style.content_margin_right = 8
+	mat_style.content_margin_top = 8
+	mat_style.content_margin_bottom = 8
+	mat_frame.add_theme_stylebox_override("panel", mat_style)
+	vbox.add_child(mat_frame)
+
+	var thumb_layer := Control.new()
+	thumb_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	thumb_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mat_frame.add_child(thumb_layer)
 
 	var thumb := TextureRect.new()
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	thumb.custom_minimum_size = Vector2(220, 210)
 	if tex != null:
 		thumb.texture = tex
 
@@ -79,15 +125,21 @@ func setup(
 	_shader_mat.set_shader_parameter("bleached_paper_rgb", tokens["paper_rgb"])
 	_shader_mat.set_shader_parameter("reduced_motion", reduced_motion)
 	thumb.material = _shader_mat
-	vbox.add_child(thumb)
+	thumb_layer.add_child(thumb)
+
+	if is_complete:
+		var wax_seal := _build_wax_seal()
+		thumb_layer.add_child(wax_seal)
 
 	_title_label = Label.new()
+	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
 	UITheme.apply_serif_title(_title_label, 22)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(_title_label)
 
 	var sub := Label.new()
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub.text = str(item.get("subtitle", ""))
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", tokens["text_muted"])
@@ -95,31 +147,72 @@ func setup(
 
 	if tier >= 2 and not tier2_unlocked:
 		var lock_row := HBoxContainer.new()
+		lock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lock_row.add_theme_constant_override("separation", 8)
 		vbox.add_child(lock_row)
 
 		_rec_label = Label.new()
+		_rec_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rec_label.text = "Recommended: 2 Tier 1 completions"
-		_rec_label.add_theme_font_size_override("font_size", 12)
+		_rec_label.add_theme_font_size_override("font_size", 11)
 		_rec_label.add_theme_color_override("font_color", tokens["text_muted"])
 		_rec_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lock_row.add_child(_rec_label)
 
 		_unlock_btn = Button.new()
 		_unlock_btn.text = "Unlock Early"
-		_unlock_btn.custom_minimum_size = Vector2(104, 30)
+		_unlock_btn.custom_minimum_size = Vector2(96, 28)
 		_unlock_btn.pressed.connect(_on_unlock_early_pressed)
 		UITheme.apply_pill_button(_unlock_btn, tokens, false, 14)
 		lock_row.add_child(_unlock_btn)
 
-	_open_btn = Button.new()
-	_open_btn.text = "Open Canvas"
-	_open_btn.custom_minimum_size = Vector2(0, 44)
-	_open_btn.pressed.connect(_on_open_pressed)
-	UITheme.apply_pill_button(_open_btn, tokens, true, 22)
-	vbox.add_child(_open_btn)
-
 	animate_reveal(progress, animate_from_zero, reduced_motion)
+
+
+func _build_wax_seal() -> PanelContainer:
+	var seal := PanelContainer.new()
+	seal.name = "WaxSeal"
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.custom_minimum_size = Vector2(32, 32)
+	seal.anchor_left = 1.0
+	seal.anchor_right = 1.0
+	seal.anchor_top = 0.0
+	seal.anchor_bottom = 0.0
+	seal.offset_left = -36.0
+	seal.offset_top = 4.0
+	seal.offset_right = -4.0
+	seal.offset_bottom = 36.0
+
+	var seal_style := StyleBoxFlat.new()
+	seal_style.bg_color = Color("#C46B50")
+	seal_style.border_color = Color(0.98, 0.94, 0.90, 0.55)
+	seal_style.set_border_width_all(1)
+	seal_style.set_corner_radius_all(16)
+	seal_style.shadow_size = 4
+	seal_style.shadow_color = Color(0.18, 0.10, 0.06, 0.22)
+	seal_style.shadow_offset = Vector2(0, 2)
+	seal.add_theme_stylebox_override("panel", seal_style)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.add_child(center)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.custom_minimum_size = Vector2(16, 16)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.modulate = Color("#FAF7F2")
+	var check_tex := UITheme.load_icon("check")
+	if check_tex != null:
+		icon_rect.texture = check_tex
+	center.add_child(icon_rect)
+
+	return seal
+
+
+func _on_card_resized() -> void:
+	pivot_offset = size * 0.5
 
 
 func animate_reveal(target_progress: float, animate_from_zero: bool, reduced_motion: bool) -> void:
@@ -147,11 +240,11 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_press_pos = mb.global_position
-				UITheme.pulse_scale(self, 0.985, 0.1)
+				UITheme.pulse_scale(self, 1.02, 0.14)
 			elif _press_pos.x >= 0.0 and mb.global_position.distance_to(_press_pos) <= 14.0:
 				_press_pos = Vector2(-1, -1)
 				accept_event()
-				open_requested.emit(_canvas_dir)
+				_trigger_open()
 			else:
 				_press_pos = Vector2(-1, -1)
 	elif event is InputEventScreenTouch:
@@ -159,16 +252,19 @@ func _gui_input(event: InputEvent) -> void:
 		var global_pos := get_global_transform_with_canvas() * st.position
 		if st.pressed:
 			_press_pos = global_pos
-			UITheme.pulse_scale(self, 0.985, 0.1)
+			UITheme.pulse_scale(self, 1.02, 0.14)
 		elif _press_pos.x >= 0.0 and global_pos.distance_to(_press_pos) <= 18.0:
 			_press_pos = Vector2(-1, -1)
 			accept_event()
-			open_requested.emit(_canvas_dir)
+			_trigger_open()
 		else:
 			_press_pos = Vector2(-1, -1)
 
 
-func _on_open_pressed() -> void:
+func _trigger_open() -> void:
+	AudioManager.play_page_turn()
+	UITheme.trigger_haptic(10, 0.3)
+	IOSBridge.trigger_haptic("light")
 	open_requested.emit(_canvas_dir)
 
 

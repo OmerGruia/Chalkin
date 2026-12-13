@@ -638,7 +638,7 @@ func _show_only_panel(target: Control) -> void:
 func _on_back_to_atlas() -> void:
 	_teardown_coloring_canvas()
 	_client.disconnect_ws()
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	TransitionManager.transition_to_scene("res://scenes/main.tscn")
 
 
 func _on_theme_changed(_is_night: bool) -> void:

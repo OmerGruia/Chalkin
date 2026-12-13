@@ -85,12 +85,21 @@ layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CardsGrid" type="GridContainer" parent="Margin/VBox/CardsScroll"]
+[node name="CardsMargin" type="MarginContainer" parent="Margin/VBox/CardsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/h_separation = 22
-theme_override_constants/v_separation = 22
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_bottom = 18
+
+[node name="CardsGrid" type="GridContainer" parent="Margin/VBox/CardsScroll/CardsMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 24
 columns = 3
 
 [node name="DrawerScrim" type="ColorRect" parent="."]

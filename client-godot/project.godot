@@ -26,6 +26,7 @@ AudioManager="*res://autoload/audio_manager.gd"
 IOSBridge="*res://autoload/ios_bridge.gd"
 NetworkClient="*res://autoload/network_client.gd"
 AssetCache="*res://autoload/asset_cache.gd"
+TransitionManager="*res://autoload/transition_manager.gd"
 
 [display]
 
