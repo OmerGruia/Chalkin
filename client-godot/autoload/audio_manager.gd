@@ -196,7 +196,7 @@ func play_fill_note() -> void:
 		_streak_idx = 0
 	_last_note_time = now
 
-	var freq: float = PENTATONIC_HZ[_streak_idx % PENTATONIC_HZ.size()]
+	var freq: float = PENTATONIC_HZ[_streak_idx % PENTATONIC_HZ.size()] * randf_range(0.992, 1.008)
 	_streak_idx = mini(_streak_idx + 1, PENTATONIC_HZ.size() - 1)
 	_spawn_voice(freq, 0.34, 0.28)
 	_spawn_brush_dab(0.14)
@@ -216,7 +216,7 @@ func play_swatch_complete() -> void:
 func play_error_tap() -> void:
 	if GameState.muted:
 		return
-	_spawn_voice(196.0, 0.14, 0.18)
+	_spawn_voice(165.0 * randf_range(0.97, 1.03), 0.10, 0.14)
 
 
 func play_canvas_complete() -> void:
@@ -243,7 +243,7 @@ func _play_foley(res_path: String, pitch: float = 1.0) -> void:
 
 
 func play_wax_seal() -> void:
-	_play_foley(FOLEY_WAX_SEAL_PATH, 1.0)
+	_play_foley(FOLEY_WAX_SEAL_PATH, randf_range(0.97, 1.03))
 
 
 func play_page_turn() -> void:

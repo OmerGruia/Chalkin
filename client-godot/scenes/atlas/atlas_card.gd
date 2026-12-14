@@ -12,6 +12,7 @@ var _canvas_dir: String = ""
 var _canvas_id: String = ""
 var _region_count: int = 0
 var _is_locked: bool = false
+var _unlocking: bool = false
 var _unlock_row: HBoxContainer = null
 var _press_pos: Vector2 = Vector2(-1, -1)
 var _shader_mat: ShaderMaterial
@@ -20,6 +21,8 @@ var _badge_label: Label
 var _progress_label: Label
 var _rec_label: Label
 var _unlock_btn: Button
+var _thumb_rect: TextureRect = null
+var _reduced_motion: bool = false
 var _base_rotation_deg: float = 0.0
 
 
@@ -41,6 +44,7 @@ func setup(
 	_canvas_id = str(item.get("id", ""))
 	_region_count = int(item.get("region_count", 0))
 	_is_locked = is_locked
+	_reduced_motion = reduced_motion
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	custom_minimum_size = Vector2(300, 380)
@@ -144,6 +148,7 @@ func setup(
 	_shader_mat.set_shader_parameter("reduced_motion", reduced_motion)
 	thumb.material = _shader_mat
 	thumb_layer.add_child(thumb)
+	_thumb_rect = thumb
 
 	if is_complete:
 		var wax_seal := _build_wax_seal()
@@ -313,6 +318,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _trigger_open() -> void:
+	if _unlocking:
+		return
 	if _is_locked:
 		if _unlock_row != null:
 			UITheme.pulse_scale(_unlock_row, 1.05, 0.16)
@@ -342,3 +349,27 @@ func _make_coin_dot_icon() -> ImageTexture:
 
 func _on_unlock_early_pressed() -> void:
 	unlock_early_toggled.emit()
+
+
+func play_unlock_ceremony(on_done: Callable) -> void:
+	if _unlocking:
+		return
+	_unlocking = true
+	if _reduced_motion or DisplayServer.get_name() == "headless":
+		if on_done.is_valid():
+			on_done.call()
+		return
+	if _unlock_row != null:
+		for ch in _unlock_row.get_children():
+			if ch is Button:
+				(ch as Button).disabled = true
+	var tw := create_tween()
+	tw.set_parallel(true)
+	if _unlock_row != null:
+		tw.tween_property(_unlock_row, "modulate:a", 0.0, 0.26).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	if _thumb_rect != null:
+		tw.tween_property(_thumb_rect, "modulate:a", 1.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void:
+		if on_done.is_valid():
+			on_done.call()
+	)

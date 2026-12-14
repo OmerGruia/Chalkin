@@ -145,6 +145,20 @@ var _zoom_in_btn: Button = null
 var _calm_toast: PanelContainer = null
 var _calm_toast_label: Label = null
 var _calm_toast_tween: Tween = null
+var _edge_cue_btn: Button = null
+var _edge_cue_target_wp: Vector2 = Vector2.ZERO
+var _edge_cue_breath_tween: Tween = null
+
+
+class _ChalkRingControl extends Control:
+	var ring_color: Color = Color("#C46B50")
+	var progress: float = 0.0
+
+	func _draw() -> void:
+		var radius := lerpf(6.0, 24.0, progress)
+		var alpha := lerpf(0.48, 0.0, progress)
+		var col := Color(ring_color.r, ring_color.g, ring_color.b, alpha)
+		draw_arc(size * 0.5, radius, 0.0, TAU, 28, col, 2.2, true)
 
 
 func _ready() -> void:
@@ -157,6 +171,7 @@ func _ready() -> void:
 	_setup_wax_seal_ritual()
 	_setup_mood_button()
 	_setup_zoom_pill()
+	_setup_edge_cue()
 	_setup_calm_toast()
 	_setup_daily_mode_ui()
 	_setup_party_mode_ui()
@@ -448,6 +463,7 @@ func _connect_ui() -> void:
 		call_deferred("_sync_camera_bounds", false)
 	)
 	_camera.zoom_changed.connect(_on_camera_zoom_changed)
+	_camera.camera_moved.connect(_update_edge_cue)
 	resized.connect(_on_viewport_resized)
 	GameState.theme_changed.connect(_on_theme_changed)
 
@@ -461,6 +477,7 @@ func _on_camera_zoom_changed(z: float) -> void:
 	_label_overlay.set_zoom(z)
 	_update_zoom_pill_state()
 	call_deferred("_position_zoom_pill")
+	_update_edge_cue()
 
 
 func _on_theme_changed(_is_night: bool) -> void:
@@ -836,6 +853,9 @@ func _try_paint_at_screen_pos(screen_pos: Vector2) -> void:
 		if target_idx != _active_palette_idx:
 			AudioManager.play_error_tap()
 			IOSBridge.trigger_haptic("error")
+			_spawn_chalk_ring(screen_pos, Color("#C46B50"))
+			_label_overlay.pulse_region(rid)
+			_nudge_palette_swatch(target_idx)
 			return
 		var existing: Dictionary = _region_state.get(rid, {})
 		if existing.get("hex", null) != null:
@@ -899,6 +919,7 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
+	_update_edge_cue()
 	_save_state()
 
 	var filled_count := _count_filled_regions()
@@ -966,6 +987,7 @@ func _handle_canvas_completed() -> void:
 	UITheme.trigger_haptic(28, 0.75)
 	_spawn_completion_confetti()
 	_start_living_breath()
+	_hide_edge_cue()
 	_camera.reset_zoom()
 	_on_timelapse_pressed()
 	_set_celebration_hud_dimmed(true)
@@ -1100,6 +1122,12 @@ func _on_undo_pressed() -> void:
 	if prev_hex == null:
 		_region_state[rid] = {"hex": null, "tex": 0, "ts": ts}
 		_write_lut_color(rid, null, 0)
+		if _regions_by_id.has(rid):
+			var r_info: Dictionary = _regions_by_id[rid]
+			var uv: Array = r_info.get("centroid_uv", [0.5, 0.5])
+			var wp := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
+			var screen_pt := get_viewport().get_canvas_transform() * wp
+			_spawn_chalk_ring(screen_pt, Color("#6E655B"))
 	else:
 		_region_state[rid] = {"hex": str(prev_hex), "tex": prev_tex, "ts": ts}
 		_write_lut_color(rid, prev_hex, prev_tex)
@@ -1114,6 +1142,7 @@ func _on_undo_pressed() -> void:
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
+	_update_edge_cue()
 	_save_state()
 
 	if _mode == "paint_by_number" and not _regions_list.is_empty():
@@ -1157,6 +1186,7 @@ func _on_redo_pressed() -> void:
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
+	_update_edge_cue()
 	_save_state()
 
 	var filled_count := _count_filled_regions()
@@ -1197,6 +1227,7 @@ func _on_clear_pressed() -> void:
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
+	_update_edge_cue()
 	_save_state()
 
 
@@ -1234,12 +1265,14 @@ func _on_mode_pressed() -> void:
 	_rebuild_palette_buttons()
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
+	_update_edge_cue()
 	_save_state()
 
 
 func _on_ink_pressed() -> void:
 	if party_mode and party_modifiers.has("mystery_ink"):
 		return
+	var prev_ink := _active_ink_tex
 	var unlocked: Array[int] = GameState.get_effective_ink_textures()
 	if unlocked.is_empty():
 		_active_ink_tex = 0
@@ -1262,6 +1295,8 @@ func _on_ink_pressed() -> void:
 				_push_bloom_uniforms()
 			_save_state()
 	_refresh_hud_labels()
+	if _active_ink_tex != prev_ink:
+		_play_atmospheric_sweep(Color("#8C7A6B"))
 
 
 var _mood_dot_cache: Dictionary = {}
@@ -1317,6 +1352,8 @@ func _on_mood_pressed() -> void:
 	_apply_active_mood_to_canvas(true)
 	AudioManager.play_button_tap()
 	UITheme.trigger_haptic(8, 0.25)
+	var mood_tint: Color = GameState.get_tokens().get("accent", Color("#C46B50"))
+	_play_atmospheric_sweep(mood_tint)
 
 
 func _setup_zoom_pill() -> void:
@@ -1624,6 +1661,11 @@ func _on_hint_pressed() -> void:
 	_hint_timer = 2.4
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
+	var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
+	var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
+	if _camera != null:
+		_camera.focus_on_world_point(hint_wp, maxf(_camera.zoom.x, 1.85))
+	_update_edge_cue()
 
 
 func _on_timelapse_pressed() -> void:
@@ -1643,6 +1685,7 @@ func _on_timelapse_pressed() -> void:
 	_lut_color_tex.update(_lut_color_img)
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
 	_label_overlay.visible = false
+	_hide_edge_cue()
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 
@@ -1735,7 +1778,12 @@ func _check_swatch_completion(palette_idx: int) -> void:
 	UITheme.trigger_haptic(16, 0.5)
 	for entry in _palette_buttons:
 		if int(entry["idx"]) == palette_idx:
-			UITheme.pulse_scale(entry["btn"] as Control, 1.16, 0.22)
+			var c_btn: Control = entry["btn"] as Control
+			if c_btn != null and is_instance_valid(c_btn) and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+				c_btn.pivot_offset = c_btn.size * 0.5
+				c_btn.scale = Vector2(0.94, 0.94)
+				var c_tw := c_btn.create_tween()
+				c_tw.tween_property(c_btn, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			break
 	# Auto-advance to next incomplete unlocked swatch after a brief pause so the checkmark is seen
 	var completed_idx := palette_idx
@@ -1757,6 +1805,7 @@ func _check_swatch_completion(palette_idx: int) -> void:
 					if int(entry["idx"]) == idx:
 						UITheme.pulse_scale(entry["btn"] as Control, 1.10, 0.18)
 						break
+				_update_edge_cue()
 				return
 
 
@@ -1850,7 +1899,12 @@ func _on_mix_unlocked(palette_idx: int) -> void:
 	UITheme.trigger_haptic(16, 0.5)
 	for entry in _palette_buttons:
 		if int(entry["idx"]) == palette_idx:
-			UITheme.pulse_scale(entry["btn"] as Control, 1.16, 0.22)
+			var c_btn: Control = entry["btn"] as Control
+			if c_btn != null and is_instance_valid(c_btn) and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+				c_btn.pivot_offset = c_btn.size * 0.5
+				c_btn.scale = Vector2(0.94, 0.94)
+				var c_tw := c_btn.create_tween()
+				c_tw.tween_property(c_btn, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			break
 	_active_palette_idx = palette_idx
 	_erase_tool = false
@@ -1858,6 +1912,7 @@ func _on_mix_unlocked(palette_idx: int) -> void:
 		_mixing_dish.visible = false
 	_update_palette_buttons_in_place()
 	_sync_selected_palette_shader()
+	_update_edge_cue()
 
 
 func _get_palette_hex(palette_idx: int) -> String:
@@ -1993,6 +2048,7 @@ func _rebuild_palette_buttons() -> void:
 			_erase_tool = false
 			_update_palette_buttons_in_place()
 			_sync_selected_palette_shader()
+			_update_edge_cue()
 			UITheme.pulse_scale(btn, 1.12, 0.16)
 			UITheme.trigger_haptic(8, 0.2)
 		)
@@ -2006,6 +2062,7 @@ func _update_palette_buttons_in_place() -> void:
 	var accent_col: Color = tokens.get("accent", Color("#3D5A80"))
 
 	for entry in _palette_buttons:
+		var slot: Control = entry["slot"]
 		var btn: Button = entry["btn"]
 		var caption: Label = entry["caption"]
 		var idx: int = int(entry["idx"])
@@ -2014,6 +2071,8 @@ func _update_palette_buttons_in_place() -> void:
 		var locked := _is_palette_locked(idx)
 		var complete := (_mode == "paint_by_number" and _is_swatch_complete(idx))
 		var is_selected := (idx == _active_palette_idx and not _erase_tool and not locked)
+		if slot != null:
+			slot.modulate.a = 0.45 if complete else 1.0
 
 		if locked:
 			btn.text = "•"
@@ -2316,6 +2375,8 @@ func _apply_theme() -> void:
 		_calm_toast.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
 	if _calm_toast_label != null:
 		_calm_toast_label.add_theme_color_override("font_color", tokens["text"])
+	if _edge_cue_btn != null:
+		UITheme.apply_pill_button(_edge_cue_btn, tokens, false, 19)
 	UITheme.set_button_icon(_back_btn, "back", tokens, false, true)
 	_back_btn.tooltip_text = "Back to Atlas"
 	UITheme.set_button_icon(_undo_btn, "undo", tokens, false, true)
@@ -2423,4 +2484,194 @@ func _spawn_completion_confetti() -> void:
 		get_tree().create_timer(1.3).timeout.connect(func():
 			if is_instance_valid(p):
 				p.queue_free()
+		)
+
+
+func _spawn_chalk_ring(screen_pos: Vector2, col: Color) -> void:
+	if _hud_layer == null or DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		return
+	var ring := _ChalkRingControl.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.ring_color = col
+	ring.size = Vector2(64.0, 64.0)
+	ring.position = screen_pos - Vector2(32.0, 32.0)
+	_hud_layer.add_child(ring)
+	var tw := ring.create_tween()
+	tw.set_trans(Tween.TRANS_SINE)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(p: float) -> void:
+		if is_instance_valid(ring):
+			ring.progress = p
+			ring.queue_redraw()
+	, 0.0, 1.0, 0.26)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ring):
+			ring.queue_free()
+	)
+
+
+func _nudge_palette_swatch(target_idx: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for entry in _palette_buttons:
+		if int(entry["idx"]) == target_idx:
+			var btn: Button = entry["btn"]
+			if btn == null or not is_instance_valid(btn):
+				return
+			if btn.has_meta("_nudge_tween"):
+				var prev: Variant = btn.get_meta("_nudge_tween")
+				if prev is Tween and (prev as Tween).is_valid():
+					(prev as Tween).kill()
+			btn.scale = Vector2.ONE
+			btn.modulate = Color.WHITE
+			btn.pivot_offset = btn.size * 0.5
+			var tw := btn.create_tween()
+			btn.set_meta("_nudge_tween", tw)
+			if GameState.reduced_motion:
+				tw.tween_property(btn, "modulate", Color(1.0, 0.88, 0.80, 1.0), 0.11).set_trans(Tween.TRANS_SINE)
+				tw.tween_property(btn, "modulate", Color.WHITE, 0.11).set_trans(Tween.TRANS_SINE)
+			else:
+				tw.tween_property(btn, "scale", Vector2(1.10, 1.10), 0.11).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				tw.tween_property(btn, "scale", Vector2.ONE, 0.11).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			return
+
+
+func _setup_edge_cue() -> void:
+	if _hud_layer == null:
+		return
+	_edge_cue_btn = Button.new()
+	_edge_cue_btn.name = "EdgeCueButton"
+	_edge_cue_btn.custom_minimum_size = Vector2(96, 38)
+	_edge_cue_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_edge_cue_btn.focus_mode = Control.FOCUS_NONE
+	_edge_cue_btn.visible = false
+	_edge_cue_btn.text = "More →"
+	UITheme.apply_pill_button(_edge_cue_btn, GameState.get_tokens(), false, 19)
+	UITheme.attach_button_feedback(_edge_cue_btn)
+	_edge_cue_btn.pressed.connect(_on_edge_cue_pressed)
+	_hud_layer.add_child(_edge_cue_btn)
+
+
+func _hide_edge_cue() -> void:
+	if _edge_cue_breath_tween != null and _edge_cue_breath_tween.is_valid():
+		_edge_cue_breath_tween.kill()
+		_edge_cue_breath_tween = null
+	if _edge_cue_btn != null:
+		_edge_cue_btn.visible = false
+
+
+func _on_edge_cue_pressed() -> void:
+	if _camera != null and _edge_cue_target_wp != Vector2.ZERO:
+		_camera.focus_on_world_point(_edge_cue_target_wp, maxf(_camera.zoom.x, 1.85))
+	_hide_edge_cue()
+
+
+func _update_edge_cue() -> void:
+	if _edge_cue_btn == null:
+		return
+	if _mode != "paint_by_number" or _camera == null or _camera.is_gliding() or not _camera.is_zoomed_in() or _completed_this_session or _celebration_banner.visible or _timelapse_active or _is_palette_locked(_active_palette_idx):
+		_hide_edge_cue()
+		return
+	var vis_rect := _get_canvas_visible_rect()
+	var xform := get_viewport().get_canvas_transform()
+	var vis_center := vis_rect.get_center()
+	var closest_dist := INF
+	var closest_wp := Vector2.ZERO
+	var closest_screen := Vector2.ZERO
+	var has_unfilled := false
+
+	for r in _regions_list:
+		var rid := int(r["id"])
+		if _is_region_filled(rid):
+			continue
+		if int(r["target_palette_idx"]) != _active_palette_idx:
+			continue
+		has_unfilled = true
+		var uv: Array = r.get("centroid_uv", [0.5, 0.5])
+		var wp := Vector2(float(uv[0]) * _canvas_size.x, float(uv[1]) * _canvas_size.y)
+		var sp := xform * wp
+		if vis_rect.has_point(sp):
+			_hide_edge_cue()
+			return
+		var d := sp.distance_to(vis_center)
+		if d < closest_dist:
+			closest_dist = d
+			closest_wp = wp
+			closest_screen = sp
+
+	if not has_unfilled:
+		_hide_edge_cue()
+		return
+
+	_edge_cue_target_wp = closest_wp
+	var delta := closest_screen - vis_center
+	var nx := absf(delta.x) / maxf(1.0, vis_rect.size.x * 0.5)
+	var ny := absf(delta.y) / maxf(1.0, vis_rect.size.y * 0.5)
+	if nx >= ny:
+		_edge_cue_btn.text = "More →" if delta.x >= 0.0 else "← More"
+	else:
+		_edge_cue_btn.text = "↓ More" if delta.y >= 0.0 else "↑ More"
+	_edge_cue_btn.reset_size()
+	var btn_sz := _edge_cue_btn.get_combined_minimum_size()
+	var pad := 14.0
+	var pos := Vector2.ZERO
+	if nx >= ny:
+		if delta.x >= 0.0:
+			pos.x = vis_rect.end.x - btn_sz.x - pad
+		else:
+			pos.x = vis_rect.position.x + pad
+		pos.y = clampf(closest_screen.y - btn_sz.y * 0.5, vis_rect.position.y + pad, vis_rect.end.y - btn_sz.y - pad)
+	else:
+		if delta.y >= 0.0:
+			pos.y = vis_rect.end.y - btn_sz.y - pad
+		else:
+			pos.y = vis_rect.position.y + pad
+		pos.x = clampf(closest_screen.x - btn_sz.x * 0.5, vis_rect.position.x + pad, vis_rect.end.x - btn_sz.x - pad)
+
+	if _zoom_pill != null and _zoom_pill.visible:
+		var zp_rect := _zoom_pill.get_global_rect().grow(8.0)
+		if Rect2(pos, btn_sz).intersects(zp_rect):
+			pos.y = maxf(vis_rect.position.y + pad, zp_rect.position.y - btn_sz.y - 10.0)
+
+	_edge_cue_btn.position = pos
+	if not _edge_cue_btn.visible:
+		_edge_cue_btn.visible = true
+		if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+			_edge_cue_btn.modulate.a = 0.72
+			_edge_cue_breath_tween = _edge_cue_btn.create_tween().set_loops()
+			_edge_cue_breath_tween.tween_property(_edge_cue_btn, "modulate:a", 0.95, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_edge_cue_breath_tween.tween_property(_edge_cue_btn, "modulate:a", 0.72, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		else:
+			_edge_cue_btn.modulate.a = 0.9
+
+
+func _play_atmospheric_sweep(tint: Color) -> void:
+	if _hud_layer == null or DisplayServer.get_name() == "headless":
+		return
+	var band := ColorRect.new()
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := get_viewport_rect().size
+	_hud_layer.add_child(band)
+	if GameState.reduced_motion:
+		band.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		band.color = Color(tint.r, tint.g, tint.b, 0.0)
+		var tw := band.create_tween()
+		tw.tween_property(band, "color:a", 0.14, 0.09).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(band, "color:a", 0.0, 0.09).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(band):
+				band.queue_free()
+		)
+	else:
+		var band_w := maxf(180.0, vp.x * 0.35)
+		band.size = Vector2(band_w, vp.y)
+		band.position = Vector2(-band_w, 0.0)
+		band.color = Color(tint.r, tint.g, tint.b, 0.16)
+		var tw := band.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(band, "position:x", vp.x, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(band, "modulate:a", 0.0, 0.20).set_delay(0.25).set_trans(Tween.TRANS_SINE)
+		tw.chain().tween_callback(func() -> void:
+			if is_instance_valid(band):
+				band.queue_free()
 		)

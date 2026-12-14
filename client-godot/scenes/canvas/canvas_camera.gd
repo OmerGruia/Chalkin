@@ -1,6 +1,7 @@
 extends Camera2D
 
 signal zoom_changed(new_zoom: float)
+signal camera_moved()
 
 const MIN_ZOOM_FLOOR := 0.35
 const MAX_ZOOM := 6.0
@@ -22,9 +23,30 @@ var _min_zoom: float = 0.8
 var _tween: Tween = null
 var _last_tap_time_ms: int = 0
 var _last_tap_pos: Vector2 = Vector2.ZERO
+var _pan_velocity: Vector2 = Vector2.ZERO
+var _last_drag_time_ms: int = 0
+
+
+func _process(delta: float) -> void:
+	if GameState.reduced_motion or _panning_mouse or _touches.size() >= 2 or is_gliding():
+		_pan_velocity = Vector2.ZERO
+		return
+	if _touches.is_empty():
+		if _pan_velocity.length() > 8.0:
+			position += _pan_velocity * delta
+			_clamp_position()
+			camera_moved.emit()
+			_pan_velocity = _pan_velocity.lerp(Vector2.ZERO, 1.0 - exp(-10.0 * delta))
+		else:
+			_pan_velocity = Vector2.ZERO
+
+
+func is_gliding() -> bool:
+	return _tween != null and _tween.is_valid()
 
 
 func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true) -> void:
+	_pan_velocity = Vector2.ZERO
 	_canvas_size = canvas_size
 	_visible_rect = visible_rect
 	var vp := get_viewport_rect().size
@@ -53,16 +75,17 @@ func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset
 
 func reset_zoom() -> void:
 	_kill_tween()
-	if GameState.reduced_motion:
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = _home_center
 		_set_zoom_scalar(_home_zoom)
 		return
 	_tween = create_tween()
 	_tween.set_parallel(true)
-	_tween.set_trans(Tween.TRANS_CUBIC)
+	_tween.set_trans(Tween.TRANS_QUART)
 	_tween.set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "position", _home_center, HINT_DURATION)
-	_tween.tween_method(_set_zoom_scalar, zoom.x, _home_zoom, HINT_DURATION)
+	_tween.tween_property(self, "position", _home_center, 0.38)
+	_tween.tween_method(_set_zoom_scalar, zoom.x, _home_zoom, 0.38)
+	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
 
 
 func zoom_by_factor(factor: float) -> void:
@@ -89,7 +112,7 @@ func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_kill_tween()
 	var clamped_pos := _clamp_world_point(world_pos)
 	var clamped_zoom := clampf(maxf(target_zoom, zoom.x), _min_zoom, MAX_ZOOM)
-	if GameState.reduced_motion:
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = clamped_pos
 		_set_zoom_scalar(clamped_zoom)
 		return
@@ -97,9 +120,10 @@ func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_tween = create_tween()
 	_tween.set_parallel(true)
 	_tween.set_trans(Tween.TRANS_CUBIC)
-	_tween.set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "position", clamped_pos, HINT_DURATION)
-	_tween.tween_method(_set_zoom_scalar, zoom.x, clamped_zoom, HINT_DURATION)
+	_tween.set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_property(self, "position", clamped_pos, 0.58)
+	_tween.tween_method(_set_zoom_scalar, zoom.x, clamped_zoom, 0.58)
+	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
 
 
 func is_multi_touch_active() -> bool:
@@ -110,6 +134,7 @@ func handle_input_event(event: InputEvent) -> bool:
 	if event is InputEventScreenTouch:
 		var te := event as InputEventScreenTouch
 		if te.pressed:
+			_pan_velocity = Vector2.ZERO
 			_touches[te.index] = te.position
 			if _touches.size() == 1:
 				var now_ms := Time.get_ticks_msec()
@@ -127,6 +152,8 @@ func handle_input_event(event: InputEvent) -> bool:
 		else:
 			_touches.erase(te.index)
 			_prev_pinch_dist = 0.0
+			if _touches.is_empty() and (Time.get_ticks_msec() - _last_drag_time_ms) > 120:
+				_pan_velocity = Vector2.ZERO
 		return _touches.size() >= 2
 
 	if event is InputEventScreenDrag:
@@ -138,8 +165,13 @@ func handle_input_event(event: InputEvent) -> bool:
 			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
 				_last_tap_time_ms = 0
 			if zoom.x > _home_zoom * 1.04:
+				_kill_tween()
+				var dt := maxf(get_process_delta_time(), 0.008)
+				_pan_velocity = ((-de.relative / zoom.x) / dt).limit_length(2400.0)
+				_last_drag_time_ms = Time.get_ticks_msec()
 				position -= de.relative / zoom.x
 				_clamp_position()
+				camera_moved.emit()
 				return true
 		if _touches.size() >= 2:
 			_last_tap_time_ms = 0
@@ -174,6 +206,7 @@ func handle_input_event(event: InputEvent) -> bool:
 		var mm := event as InputEventMouseMotion
 		position -= mm.relative / zoom.x
 		_clamp_position()
+		camera_moved.emit()
 		return true
 
 	return false
@@ -232,6 +265,7 @@ func _set_zoom_scalar(z: float) -> void:
 
 
 func _kill_tween() -> void:
+	_pan_velocity = Vector2.ZERO
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 		_tween = null

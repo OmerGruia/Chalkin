@@ -719,6 +719,48 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	main_shop_inst.queue_free()
 	await process_frame
 
+	# 6. Pass 12: Tactile Motion & Choreography
+	var main_p12_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_p12_inst := main_p12_scene.instantiate()
+	root.add_child(main_p12_inst)
+	await process_frame
+	_assert(int(main_p12_inst.get("_displayed_coins")) == gs.coins, "Main._displayed_coins syncs with GameState.coins")
+	gs.coins = gs.coins + 10
+	main_p12_inst.call("_update_coin_pill")
+	_assert(int(main_p12_inst.get("_displayed_coins")) == gs.coins, "Main._displayed_coins updates immediately in headless")
+	main_p12_inst.queue_free()
+	await process_frame
+
+	var atlas_card_script := load("res://scenes/atlas/atlas_card.gd") as GDScript
+	var card_p12: Control = atlas_card_script.new()
+	root.add_child(card_p12)
+	await process_frame
+	var ceremony_called := {"ok": false}
+	card_p12.call("play_unlock_ceremony", func() -> void:
+		ceremony_called["ok"] = true
+	)
+	_assert(bool(ceremony_called["ok"]), "AtlasCard.play_unlock_ceremony invokes callback immediately in headless mode")
+	card_p12.queue_free()
+	await process_frame
+
+	var canvas_p12_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var canvas_p12_inst := canvas_p12_scene.instantiate()
+	root.add_child(canvas_p12_inst)
+	await process_frame
+	var cam_p12: Node = canvas_p12_inst.get("_camera")
+	_assert(cam_p12 != null and cam_p12.get("_pan_velocity") is Vector2, "CanvasCamera has _pan_velocity")
+	cam_p12.call("focus_on_world_point", Vector2(200.0, 200.0), 1.85)
+	_assert(cam_p12.position.distance_to(Vector2(200.0, 200.0)) < 500.0, "CanvasCamera.focus_on_world_point works cleanly in headless")
+	var lbl_overlay_p12: Node = canvas_p12_inst.get("_label_overlay")
+	_assert(lbl_overlay_p12 != null and lbl_overlay_p12.has_method("pulse_region"), "LabelOverlay has pulse_region()")
+	lbl_overlay_p12.call("pulse_region", 1)
+	_assert(int(lbl_overlay_p12.get("_pulse_rid")) == 1, "LabelOverlay.pulse_region executes cleanly")
+	var hud_p12: Node = canvas_p12_inst.get_node_or_null("HUDLayer")
+	var edge_btn_p12: Node = hud_p12.get_node_or_null("EdgeCueButton") if hud_p12 != null else null
+	_assert(edge_btn_p12 is Button, "CanvasView creates EdgeCueButton in HUDLayer")
+	canvas_p12_inst.queue_free()
+	await process_frame
+
 	# Restore economy state
 	gs.palette_stamps = saved_stamps
 	gs.owned_packs.assign(saved_packs)

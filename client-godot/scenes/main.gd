@@ -148,6 +148,11 @@ var _view_mode: String = "worlds"
 var _transitioning_view: bool = false
 var _todays_picture_card: PanelContainer = null
 var _coin_dot_icon: ImageTexture = null
+var _displayed_coins: int = -1
+var _coin_target_coins: int = -1
+var _coin_roll_tween: Tween = null
+var _todays_sheen_played: bool = false
+var _unlock_in_flight: bool = false
 
 
 func _ready() -> void:
@@ -472,6 +477,34 @@ func _build_todays_picture_card() -> void:
 	)
 	hbox.add_child(action_btn)
 
+	if not _todays_sheen_played and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+		_todays_sheen_played = true
+		var sheen_clip := Control.new()
+		sheen_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sheen_clip.clip_contents = true
+		_todays_picture_card.add_child(sheen_clip)
+		var sheen := ColorRect.new()
+		sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sheen.color = Color(1.0, 0.96, 0.86, 0.22)
+		sheen_clip.add_child(sheen)
+		call_deferred("_play_todays_sheen", sheen_clip, sheen)
+
+
+func _play_todays_sheen(clip_ctrl: Control, sheen: ColorRect) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(clip_ctrl) or not is_instance_valid(sheen):
+		return
+	var w := maxf(clip_ctrl.size.x, 320.0)
+	var h := maxf(clip_ctrl.size.y, 92.0)
+	sheen.size = Vector2(96.0, h)
+	sheen.position = Vector2(-96.0, 0.0)
+	var tw := sheen.create_tween()
+	tw.tween_property(sheen, "position:x", w + 24.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(clip_ctrl):
+			clip_ctrl.queue_free()
+	)
+
 
 func _update_header_for_view() -> void:
 	var tod := _get_time_of_day_palette(GameState.night_mode)
@@ -704,9 +737,39 @@ func _make_coin_dot_icon() -> ImageTexture:
 func _update_coin_pill() -> void:
 	if _coin_pill == null:
 		return
-	_coin_pill.text = str(GameState.coins)
 	_coin_pill.icon = _make_coin_dot_icon()
 	_coin_pill.tooltip_text = "Studio Coins — Tap to open Shop"
+	if _displayed_coins < 0 or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		if _coin_roll_tween != null and _coin_roll_tween.is_valid():
+			_coin_roll_tween.kill()
+		_coin_roll_tween = null
+		_displayed_coins = GameState.coins
+		_coin_target_coins = GameState.coins
+		_coin_pill.text = str(_displayed_coins)
+		return
+	if _coin_roll_tween != null and _coin_roll_tween.is_valid() and _coin_target_coins == GameState.coins:
+		return
+	if GameState.coins != _displayed_coins:
+		if _coin_roll_tween != null and _coin_roll_tween.is_valid():
+			_coin_roll_tween.kill()
+		var start_val := _displayed_coins
+		var end_val := GameState.coins
+		_coin_target_coins = end_val
+		_coin_roll_tween = create_tween()
+		_coin_roll_tween.set_trans(Tween.TRANS_CUBIC)
+		_coin_roll_tween.set_ease(Tween.EASE_OUT)
+		_coin_roll_tween.tween_method(func(v: float) -> void:
+			_displayed_coins = int(round(v))
+			if is_instance_valid(_coin_pill):
+				_coin_pill.text = str(_displayed_coins)
+		, float(start_val), float(end_val), 0.38)
+		UITheme.pulse_scale(_coin_pill, 1.06, 0.22)
+	else:
+		if _coin_roll_tween != null and _coin_roll_tween.is_valid():
+			_coin_roll_tween.kill()
+		_coin_roll_tween = null
+		_coin_target_coins = _displayed_coins
+		_coin_pill.text = str(_displayed_coins)
 
 
 func _build_shop() -> void:
@@ -934,6 +997,7 @@ func _build_shop() -> void:
 		)
 	)
 	bh.add_child(ad_btn)
+	_animate_cards_stagger()
 
 
 func _build_my_art() -> void:
@@ -1089,6 +1153,7 @@ func _build_my_art() -> void:
 		btn_row.add_child(save_btn)
 
 		_cards_grid.add_child(card)
+	_animate_cards_stagger()
 
 
 func _make_wax_seal_badge(tokens: Dictionary) -> PanelContainer:
@@ -1121,6 +1186,19 @@ func _on_save_picture_pressed(cid: String, fallback_thumb: String, btn: Button) 
 	AudioManager.play_wax_seal()
 	IOSBridge.trigger_haptic("success")
 	UITheme.trigger_haptic(24, 0.65)
+	if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+		var flash := ColorRect.new()
+		flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		flash.color = Color(0.98, 0.96, 0.92, 0.0)
+		add_child(flash)
+		var ftw := flash.create_tween()
+		ftw.tween_property(flash, "color:a", 0.22, 0.08).set_trans(Tween.TRANS_SINE)
+		ftw.tween_property(flash, "color:a", 0.0, 0.16).set_trans(Tween.TRANS_SINE)
+		ftw.tween_callback(func() -> void:
+			if is_instance_valid(flash):
+				flash.queue_free()
+		)
 	if is_instance_valid(btn):
 		btn.text = "Picture Saved!"
 		btn.tooltip_text = "Saved to Photos folder"
@@ -1191,6 +1269,25 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	frame.custom_minimum_size = Vector2(minf(size.x - 48.0, 560.0), minf(size.y - 64.0, 620.0))
 	frame.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
 	center.add_child(frame)
+
+	if DisplayServer.get_name() != "headless":
+		overlay.color.a = 0.0
+		frame.modulate.a = 0.0
+		var dur := 0.18 if GameState.reduced_motion else 0.32
+		var ltw := overlay.create_tween()
+		ltw.set_parallel(true)
+		ltw.set_trans(Tween.TRANS_QUINT)
+		ltw.set_ease(Tween.EASE_OUT)
+		ltw.tween_property(overlay, "color:a", 0.72, dur)
+		ltw.tween_property(frame, "modulate:a", 1.0, dur)
+		if not GameState.reduced_motion:
+			frame.pivot_offset = frame.custom_minimum_size * 0.5
+			frame.resized.connect(func() -> void:
+				if is_instance_valid(frame):
+					frame.pivot_offset = frame.size * 0.5
+			)
+			frame.scale = Vector2(0.95, 0.95)
+			ltw.tween_property(frame, "scale", Vector2.ONE, dur)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 24)
@@ -1421,19 +1518,60 @@ func _build_cards() -> void:
 		card.open_requested.connect(_open_canvas)
 		card.unlock_early_toggled.connect(_on_card_unlock_early)
 		card.unlock_coins_requested.connect(func(c_id: String, r_cnt: int) -> void:
-			if GameState.unlock_canvas_with_coins(c_id, r_cnt):
+			if _unlock_in_flight:
+				return
+			var cost := GameState.get_canvas_unlock_cost(r_cnt)
+			if GameState.coins >= cost:
+				_unlock_in_flight = true
 				AudioManager.play_wax_seal()
+				var state := {"done": false}
+				var commit_fn := func() -> void:
+					if state["done"]:
+						return
+					state["done"] = true
+					_unlock_in_flight = false
+					GameState.unlock_canvas_with_coins(c_id, r_cnt)
+				if is_instance_valid(card):
+					card.tree_exiting.connect(commit_fn, CONNECT_ONE_SHOT)
+					card.play_unlock_ceremony(commit_fn)
+				else:
+					commit_fn.call()
 			else:
 				UITheme.pulse_scale(_coin_pill, 1.08, 0.18)
 				AudioManager.play_button_tap()
 		)
 		card.unlock_ad_requested.connect(func(c_id: String) -> void:
 			AdManager.show_rewarded_ad("Unlock Picture", func() -> void:
-				GameState.unlock_canvas_with_ad(c_id)
+				var state := {"done": false}
+				var commit_fn := func() -> void:
+					if state["done"]:
+						return
+					state["done"] = true
+					GameState.unlock_canvas_with_ad(c_id)
+				if is_instance_valid(card):
+					card.tree_exiting.connect(commit_fn, CONNECT_ONE_SHOT)
+					card.play_unlock_ceremony(commit_fn)
+				else:
+					commit_fn.call()
 			)
 		)
 	if not newly_id.is_empty():
 		GameState.newly_completed_canvas_id = ""
+	_animate_cards_stagger()
+
+
+func _animate_cards_stagger() -> void:
+	if _cards_grid == null or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		return
+	var i := 0
+	for child in _cards_grid.get_children():
+		if child is CanvasItem:
+			var ci := child as CanvasItem
+			ci.modulate.a = 0.0
+			var delay := minf(float(i) * 0.025, 0.22)
+			var tw := ci.create_tween()
+			tw.tween_property(ci, "modulate:a", 1.0, 0.26).set_delay(delay).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+			i += 1
 
 
 func _update_grid_columns() -> void:

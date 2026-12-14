@@ -9,6 +9,31 @@ var canvas_size: Vector2 = Vector2(512, 512)
 var current_zoom: float = 1.0
 var show_labels: bool = true
 var show_symbols: bool = false
+var _pulse_rid: int = -1
+var _pulse_progress: float = 0.0
+var _pulse_tween: Tween = null
+
+
+func pulse_region(rid: int) -> void:
+	if _pulse_tween != null and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+		_pulse_tween = null
+	_pulse_rid = rid
+	_pulse_progress = 0.0
+	if DisplayServer.get_name() == "headless":
+		return
+	_pulse_tween = create_tween()
+	_pulse_tween.set_trans(Tween.TRANS_SINE)
+	_pulse_tween.set_ease(Tween.EASE_IN_OUT)
+	_pulse_tween.tween_method(func(v: float) -> void:
+		_pulse_progress = v
+		queue_redraw()
+	, 0.0, 1.0, 0.32)
+	_pulse_tween.tween_callback(func() -> void:
+		_pulse_rid = -1
+		_pulse_progress = 0.0
+		queue_redraw()
+	)
 
 
 func setup(p_regions: Array[Dictionary], p_canvas_size: Vector2) -> void:
@@ -66,8 +91,16 @@ func _draw() -> void:
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		var text_pos := Vector2(-text_size.x * 0.5, text_size.y * 0.32)
 
-		draw_set_transform(pos, 0.0, Vector2(inv_z, inv_z))
-		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, LABEL_INK)
+		var pulse_scale := 1.0
+		var label_col := LABEL_INK
+		if rid == _pulse_rid:
+			var wave := sin(_pulse_progress * PI)
+			if not GameState.reduced_motion:
+				pulse_scale = 1.0 + 0.18 * wave
+			label_col = LABEL_INK.lerp(Color("#C46B50"), 0.75 * wave)
+
+		draw_set_transform(pos, 0.0, Vector2(inv_z * pulse_scale, inv_z * pulse_scale))
+		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 
 		if show_symbols:
 			var sym_pos := Vector2(0.0, text_size.y * 0.55 + 5.0)
