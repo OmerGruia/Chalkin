@@ -440,6 +440,8 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_lbl.text = book_title
 	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_lbl.custom_minimum_size = Vector2(0, 72)
+	title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	UITheme.apply_serif_title(title_lbl, 26)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
