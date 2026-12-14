@@ -144,6 +144,7 @@ var _syncing_drawer: bool = false
 var _active_pack_id: String = "starter_conservatory"
 var _view_mode: String = "worlds"
 var _transitioning_view: bool = false
+var _todays_picture_card: PanelContainer = null
 
 
 func _ready() -> void:
@@ -318,13 +319,145 @@ func _sync_feature_flag_visibility() -> void:
 
 func _build_current_view() -> void:
 	if _view_mode == "gallery":
+		if _todays_picture_card != null:
+			_todays_picture_card.visible = false
 		_build_cards()
 	elif _view_mode == "my_art":
+		if _todays_picture_card != null:
+			_todays_picture_card.visible = false
 		_build_my_art()
 	else:
+		_build_todays_picture_card()
 		_build_world_books()
 	_update_header_for_view()
 	_update_grid_columns()
+
+
+func _get_todays_picture() -> Dictionary:
+	var easy_canvases: Array[Dictionary] = []
+	for pack_id in WORLD_ORDER:
+		for item in AssetCache.list_atlas_canvases(pack_id):
+			if int(item.get("region_count", 999)) <= 48:
+				easy_canvases.append(item)
+	if easy_canvases.is_empty():
+		var fallback := AssetCache.list_atlas_canvases(WORLD_ORDER[0])
+		return fallback[0] if not fallback.is_empty() else {}
+	var d := Time.get_date_dict_from_system()
+	var seed_idx := (int(d.get("year", 2026)) * 372 + int(d.get("month", 1)) * 31 + int(d.get("day", 1))) % easy_canvases.size()
+	return easy_canvases[seed_idx]
+
+
+func _build_todays_picture_card() -> void:
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox == null:
+		return
+	if _todays_picture_card == null:
+		_todays_picture_card = PanelContainer.new()
+		_todays_picture_card.name = "TodaysPictureCard"
+		_todays_picture_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_todays_picture_card.custom_minimum_size = Vector2(0, 92)
+		vbox.add_child(_todays_picture_card)
+		vbox.move_child(_todays_picture_card, _cards_scroll.get_index())
+
+	for child in _todays_picture_card.get_children():
+		child.queue_free()
+
+	var item := _get_todays_picture()
+	if item.is_empty():
+		_todays_picture_card.visible = false
+		return
+
+	_todays_picture_card.visible = true
+	var tokens := GameState.get_tokens()
+	var cid := str(item.get("id", ""))
+	var is_done := GameState.get_canvas_completion(cid) >= 0.999
+
+	var card_style := UITheme.make_paper_card(tokens, 16)
+	card_style.border_color = Color("#C8A252") if is_done else Color("#7A9E7E")
+	card_style.border_width_left = 6
+	card_style.border_width_top = 1
+	card_style.border_width_right = 1
+	card_style.border_width_bottom = 2
+	_todays_picture_card.add_theme_stylebox_override("panel", card_style)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	_todays_picture_card.add_child(margin)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 16)
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(hbox)
+
+	var thumb_clip := PanelContainer.new()
+	thumb_clip.custom_minimum_size = Vector2(68, 68)
+	thumb_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var thumb_style := StyleBoxFlat.new()
+	thumb_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
+	thumb_style.set_corner_radius_all(10)
+	thumb_clip.add_theme_stylebox_override("panel", thumb_style)
+	hbox.add_child(thumb_clip)
+
+	var thumb_rect := TextureRect.new()
+	thumb_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	thumb_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var user_thumb := "user://thumbs/%s.png" % cid
+	var thumb_tex: Texture2D = null
+	if is_done and FileAccess.file_exists(user_thumb):
+		thumb_tex = _load_texture(user_thumb)
+	if thumb_tex == null:
+		thumb_tex = _load_texture(str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp")))
+	thumb_rect.texture = thumb_tex
+	thumb_clip.add_child(thumb_rect)
+
+	var info_vbox := VBoxContainer.new()
+	info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info_vbox.add_theme_constant_override("separation", 2)
+	hbox.add_child(info_vbox)
+
+	var eyebrow := Label.new()
+	eyebrow.text = "TODAY'S PICTURE"
+	eyebrow.add_theme_font_size_override("font_size", 11)
+	eyebrow.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6E655B")))
+	info_vbox.add_child(eyebrow)
+
+	var title_lbl := Label.new()
+	title_lbl.text = str(item.get("title", "Daily Miniature"))
+	UITheme.apply_serif_title(title_lbl, 20)
+	title_lbl.add_theme_color_override("font_color", tokens.get("text", Color("#241F1A")))
+	info_vbox.add_child(title_lbl)
+
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 6)
+	info_vbox.add_child(status_row)
+
+	if is_done:
+		var seal := _make_wax_seal_badge(tokens)
+		seal.custom_minimum_size = Vector2(18, 18)
+		status_row.add_child(seal)
+
+	var status_lbl := Label.new()
+	status_lbl.text = "Finished today" if is_done else "A calm 5-minute picture"
+	status_lbl.add_theme_font_size_override("font_size", 13)
+	status_lbl.add_theme_color_override("font_color", Color("#9E342D") if is_done else tokens.get("text_muted", Color("#6E655B")))
+	status_row.add_child(status_lbl)
+
+	var action_btn := Button.new()
+	action_btn.text = "View Again" if is_done else "Color Now"
+	action_btn.custom_minimum_size = Vector2(132, 44)
+	action_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_pill_button(action_btn, tokens, not is_done, 22)
+	UITheme.attach_button_feedback(action_btn)
+	action_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_open_canvas(str(item.get("dir", "")))
+	)
+	hbox.add_child(action_btn)
 
 
 func _update_header_for_view() -> void:
@@ -801,6 +934,57 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	img_rect.texture = tex
 	vbox.add_child(img_rect)
 
+	var current_mood := GameState.get_canvas_mood(cid)
+	var mood_row := HBoxContainer.new()
+	mood_row.add_theme_constant_override("separation", 8)
+	mood_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(mood_row)
+
+	var mood_buttons: Dictionary = {}
+	var _apply_lightbox_mood := func(m_id: String, breath_mult: float) -> void:
+		var m_info: Dictionary = GameState.MOOD_PALETTES.get(m_id, GameState.MOOD_PALETTES["original"])
+		var tint: Color = m_info.get("paper_tint", Color(1.0, 1.0, 1.0))
+		var swatch: Color = m_info.get("swatch", Color("#7A9E7E"))
+		var base_mod := Color.WHITE if m_id == "original" else Color.WHITE.lerp(swatch, 0.14) * tint
+		img_rect.modulate = Color(base_mod.r * breath_mult, base_mod.g * breath_mult, base_mod.b * breath_mult, 1.0)
+
+	var _refresh_mood_pills := func(selected_id: String) -> void:
+		for m_id in mood_buttons.keys():
+			var b: Button = mood_buttons[m_id]
+			UITheme.apply_pill_button(b, tokens, m_id == selected_id, 16)
+
+	for m_id in GameState.MOOD_ORDER:
+		var m_info: Dictionary = GameState.MOOD_PALETTES[m_id]
+		var m_btn := Button.new()
+		m_btn.text = str(m_info.get("label", m_id.capitalize()))
+		m_btn.custom_minimum_size = Vector2(0, 38)
+		UITheme.attach_button_feedback(m_btn)
+		mood_buttons[m_id] = m_btn
+		mood_row.add_child(m_btn)
+		m_btn.pressed.connect(func() -> void:
+			current_mood = m_id
+			GameState.set_canvas_mood(cid, m_id)
+			_refresh_mood_pills.call(m_id)
+			_apply_lightbox_mood.call(m_id, 1.0)
+			AudioManager.play_button_tap()
+		)
+
+	_refresh_mood_pills.call(current_mood)
+	_apply_lightbox_mood.call(current_mood, 1.0)
+
+	if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+		var breath_tween := overlay.create_tween().set_loops()
+		breath_tween.tween_method(
+			func(v: float) -> void:
+				_apply_lightbox_mood.call(GameState.get_canvas_mood(cid), v),
+			0.96, 1.02, 2.8
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		breath_tween.tween_method(
+			func(v: float) -> void:
+				_apply_lightbox_mood.call(GameState.get_canvas_mood(cid), v),
+			1.02, 0.96, 2.8
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 12)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -808,16 +992,33 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(140, 50)
+	close_btn.custom_minimum_size = Vector2(120, 50)
 	UITheme.apply_pill_button(close_btn, tokens, false, 22)
 	close_btn.pressed.connect(func() -> void:
 		overlay.queue_free()
 	)
 	btn_row.add_child(close_btn)
 
+	var paint_again_btn := Button.new()
+	paint_again_btn.text = "Paint Again"
+	paint_again_btn.custom_minimum_size = Vector2(150, 50)
+	UITheme.apply_pill_button(paint_again_btn, tokens, false, 22)
+	UITheme.attach_button_feedback(paint_again_btn)
+	paint_again_btn.pressed.connect(func() -> void:
+		GameState.save_canvas_state(cid, "paint_by_number", {
+			"region_state": {},
+			"history": [],
+			"updated_at_ms": int(Time.get_unix_time_from_system() * 1000.0),
+		})
+		GameState.set_canvas_completion(cid, 0.0)
+		overlay.queue_free()
+		_open_canvas(str(item.get("dir", "")))
+	)
+	btn_row.add_child(paint_again_btn)
+
 	var save_btn := Button.new()
 	save_btn.text = "Save Picture"
-	save_btn.custom_minimum_size = Vector2(180, 50)
+	save_btn.custom_minimum_size = Vector2(160, 50)
 	UITheme.apply_pill_button(save_btn, tokens, true, 22)
 	save_btn.pressed.connect(func() -> void:
 		_on_save_picture_pressed(cid, fallback_thumb, save_btn)

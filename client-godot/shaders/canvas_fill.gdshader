@@ -19,6 +19,7 @@ uniform int highlighted_palette_idx = -1;
 uniform int selected_palette_idx = -1;
 uniform int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
+uniform float living_breath : hint_range(0.0, 1.0) = 0.0;
 
 varying float v_layer_alpha;
 
@@ -144,6 +145,14 @@ void fragment() {
 		// Apple Pencil hover rim/tint
 		if (hovered_region_id == id && id > 0) {
 			fill_rgb = mix(fill_rgb, vec3(0.24, 0.45, 0.85), 0.14);
+		}
+
+		// Living Canvas ("Quiet Breath") completion shimmer
+		if (living_breath > 0.001 && !reduced_motion) {
+			float caustic_wave = sin(UV.x * 4.5 + UV.y * 3.0 - current_time * 0.45) * 0.5 + 0.5;
+			float caustic_soft = smoothstep(0.35, 0.95, caustic_wave);
+			float lift = caustic_soft * 0.045 * living_breath;
+			fill_rgb = clamp(fill_rgb + vec3(lift, lift * 0.96, lift * 0.86), vec3(0.0), vec3(1.0));
 		}
 
 		vec3 out_rgb = mix(fill_rgb, ink.rgb, ink.a);

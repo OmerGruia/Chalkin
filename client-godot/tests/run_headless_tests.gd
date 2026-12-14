@@ -28,6 +28,7 @@ func _run_all() -> void:
 	_test_pass6_typography_icons_haptics(game_state)
 	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
 	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
+	await _test_pass10_moods_living_breath_todays_picture(game_state)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -584,4 +585,67 @@ func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "my_art", "Main switches cleanly to 'my_art' view mode")
 
 	main_inst.queue_free()
+	await process_frame
+
+
+func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
+	# 1. MOOD_PALETTES & resolve_mood_hex
+	var expected_moods := ["original", "morning", "golden", "autumn", "moonlit"]
+	var has_all := true
+	for m in expected_moods:
+		if not gs.MOOD_PALETTES.has(m):
+			has_all = false
+	_assert(has_all and gs.MOOD_PALETTES.size() == 5, "GameState.MOOD_PALETTES has all 5 curated moods")
+
+	var moonlit_hex: String = gs.resolve_mood_hex("moonlit", 1, "#FFFFFF")
+	_assert(moonlit_hex.begins_with("#") and moonlit_hex.length() == 7 and moonlit_hex != "#FFFFFF", "GameState.resolve_mood_hex('moonlit', 1, '#FFFFFF') returns valid hex (%s)" % moonlit_hex)
+
+	# 2. set_canvas_mood / get_canvas_mood persistence
+	var test_cid := "__headless_mood_test__"
+	var orig_moods: Dictionary = gs.canvas_moods.duplicate(true)
+	gs.set_canvas_mood(test_cid, "golden")
+	_assert(gs.get_canvas_mood(test_cid) == "golden", "GameState.set_canvas_mood persists 'golden' in memory")
+	gs.load_settings()
+	_assert(gs.get_canvas_mood(test_cid) == "golden", "GameState.set_canvas_mood persists 'golden' to settings.json")
+	gs.canvas_moods = orig_moods
+	gs.save_settings()
+
+	# 3. Main shows TodaysPictureCard in 'worlds' view and hides it in 'gallery' view
+	var orig_last_pack: String = gs.last_home_pack_id
+	gs.last_home_pack_id = ""
+	var main_packed := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_packed.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+
+	var todays_card := main_inst.get_node_or_null("Margin/VBox/TodaysPictureCard") as Control
+	_assert(todays_card != null and todays_card.visible, "Main shows TodaysPictureCard in 'worlds' view")
+
+	await main_inst.call("_open_world_book", "starter_conservatory")
+	await process_frame
+	_assert(todays_card != null and not todays_card.visible, "Main hides TodaysPictureCard in 'gallery' view")
+
+	gs.last_home_pack_id = orig_last_pack
+	main_inst.queue_free()
+	await process_frame
+
+	# 4. CanvasView has _mood_btn and cycles moods cleanly without errors
+	var orig_dir: String = gs.selected_canvas_dir
+	gs.selected_canvas_dir = "res://assets/mock_canvases/ftue_sunlit_fern"
+	var canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var canvas_inst := canvas_scene.instantiate()
+	root.add_child(canvas_inst)
+	await process_frame
+
+	var mood_btn: Variant = canvas_inst.get("_mood_btn")
+	_assert(mood_btn is Button, "CanvasView creates _mood_btn in HUD")
+	var initial_mood := str(canvas_inst.get("_active_mood_id"))
+	canvas_inst.call("_on_mood_pressed")
+	var next_mood := str(canvas_inst.get("_active_mood_id"))
+	_assert(next_mood != initial_mood, "CanvasView._on_mood_pressed cycles mood (%s -> %s)" % [initial_mood, next_mood])
+
+	# Reset mood so we don't leave test state in settings.json
+	gs.set_canvas_mood("ftue_sunlit_fern", "original")
+	gs.selected_canvas_dir = orig_dir
+	canvas_inst.queue_free()
 	await process_frame
