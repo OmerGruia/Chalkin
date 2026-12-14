@@ -294,6 +294,7 @@ func _on_save_picture_pressed() -> void:
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	var out_path := "user://exports/%s_framed.png" % _canvas_id
 	if framed.save_png(out_path) == OK:
+		IOSBridge.share_image(out_path)
 		AudioManager.play_button_tap()
 		IOSBridge.trigger_haptic("success")
 		UITheme.trigger_haptic(14, 0.45)
@@ -598,8 +599,9 @@ func _process(delta: float) -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("current_time", _current_time)
 
-	# Commit single-finger touch after 0.055s grace window if no second finger landed
-	if _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
+	# Commit single-finger touch after 0.055s grace window in Free Expression mode only
+	# (In Paint-by-Number mode, regions only fill on deliberate tap release so swiping never cheats)
+	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
 		_commit_pending_touch()
 
 	# Hint highlight timeout
@@ -672,7 +674,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_is_painting = true
+				_is_painting = (_mode != "paint_by_number")
 				_last_swept_region_id = 0
 				_ftue_drag_swept_count = 0
 				_try_paint_at_screen_pos(mb.position)
@@ -685,7 +687,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		if mm.device == InputEvent.DEVICE_ID_EMULATION:
 			return
-		if _is_painting and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		if _mode != "paint_by_number" and _is_painting and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 			_try_paint_at_screen_pos(mm.position)
 		else:
 			_update_hover_at_screen_pos(mm.position)
@@ -703,7 +705,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pending_touch_time = _current_time
 		else:
 			if te.index == _pending_touch_id:
-				_commit_pending_touch()
+				if te.position.distance_to(_pending_touch_pos) <= TOUCH_DRAG_COMMIT_PX:
+					_commit_pending_touch()
+				else:
+					_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
 			_ftue_drag_swept_count = 0
@@ -714,6 +719,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
+			return
+		if _mode == "paint_by_number":
+			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
+				_cancel_pending_touch()
 			return
 		if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 			_commit_pending_touch()
@@ -877,8 +886,6 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 			_highlighted_palette_idx = -1
 			if _shader_mat != null:
 				_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
-			if not _ftue_sweep_dismissed:
-				_ftue_sweep_chip.visible = true
 		if _ftue_drag_swept_count >= 2:
 			_ftue_sweep_dismissed = true
 			_ftue_sweep_chip.visible = false

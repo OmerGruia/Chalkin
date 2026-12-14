@@ -701,6 +701,7 @@ func _on_save_picture_pressed(cid: String, fallback_thumb: String, btn: Button) 
 	var exported := _save_framed_picture(cid, fallback_thumb)
 	if exported.is_empty():
 		return
+	IOSBridge.share_image(exported)
 	AudioManager.play_wax_seal()
 	IOSBridge.trigger_haptic("success")
 	UITheme.trigger_haptic(24, 0.65)

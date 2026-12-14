@@ -29,3 +29,19 @@ func export_timelapse_mp4(frames_dir: String, out_path: String, fps: int = 30) -
 	if _plugin != null and _plugin.has_method("exportTimelapseMP4"):
 		return bool(_plugin.call("exportTimelapseMP4", frames_dir, out_path, fps))
 	return false
+
+
+func share_image(user_path: String) -> bool:
+	if user_path.is_empty() or not FileAccess.file_exists(user_path):
+		return false
+	if OS.get_name() != "iOS":
+		return true
+	var exports_dir := ProjectSettings.globalize_path("user://exports")
+	DirAccess.make_dir_recursive_absolute(exports_dir)
+	var abs_path := ProjectSettings.globalize_path(user_path)
+	var req := FileAccess.open("user://exports/.share_request", FileAccess.WRITE)
+	if req == null:
+		return false
+	req.store_string(abs_path)
+	req.close()
+	return true

@@ -114,8 +114,13 @@ func handle_input_event(event: InputEvent) -> bool:
 		if not _touches.has(de.index):
 			return false
 		_touches[de.index] = de.position
-		if _touches.size() == 1 and de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
-			_last_tap_time_ms = 0
+		if _touches.size() == 1:
+			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
+				_last_tap_time_ms = 0
+			if zoom.x > _home_zoom * 1.04:
+				position -= de.relative / zoom.x
+				_clamp_position()
+				return true
 		if _touches.size() >= 2:
 			_last_tap_time_ms = 0
 			var pts := _touches.values()
