@@ -38,11 +38,11 @@ theme_override_constants/separation = 20
 
 [node name="Header" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="BackToBooksButton" type="Button" parent="Margin/VBox/Header"]
 visible = false
-custom_minimum_size = Vector2(128, 48)
+custom_minimum_size = Vector2(104, 48)
 layout_mode = 2
 size_flags_vertical = 4
 text = "Books"
@@ -56,6 +56,8 @@ theme_override_constants/separation = 2
 layout_mode = 2
 theme_override_font_sizes/font_size = 42
 text = "Chalkin"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="SubtitleLabel" type="Label" parent="Margin/VBox/Header/TitleVBox"]
 layout_mode = 2
@@ -63,19 +65,32 @@ theme_override_font_sizes/font_size = 16
 text = "Morning light"
 
 [node name="StatusChip" type="Label" parent="Margin/VBox/Header"]
+visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = ""
 vertical_alignment = 1
 
+[node name="CoinPill" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(78, 48)
+layout_mode = 2
+size_flags_vertical = 4
+text = "20"
+
+[node name="ShopButton" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Shop"
+
 [node name="MyArtButton" type="Button" parent="Margin/VBox/Header"]
-custom_minimum_size = Vector2(124, 48)
+custom_minimum_size = Vector2(108, 48)
 layout_mode = 2
 size_flags_vertical = 4
 text = "My Art"
 
 [node name="SettingsButton" type="Button" parent="Margin/VBox/Header"]
-custom_minimum_size = Vector2(132, 48)
+custom_minimum_size = Vector2(114, 48)
 layout_mode = 2
 size_flags_vertical = 4
 text = "Settings"

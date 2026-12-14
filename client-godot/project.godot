@@ -31,6 +31,7 @@ IOSBridge="*res://autoload/ios_bridge.gd"
 NetworkClient="*res://autoload/network_client.gd"
 AssetCache="*res://autoload/asset_cache.gd"
 TransitionManager="*res://autoload/transition_manager.gd"
+AdManager="*res://autoload/ad_manager.gd"
 
 [display]
 

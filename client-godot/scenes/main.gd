@@ -103,6 +103,8 @@ class BotanicalSwayOverlay extends Control:
 @onready var _title_label: Label = $Margin/VBox/Header/TitleVBox/TitleLabel
 @onready var _subtitle_label: Label = $Margin/VBox/Header/TitleVBox/SubtitleLabel
 @onready var _status_chip: Label = $Margin/VBox/Header/StatusChip
+@onready var _coin_pill: Button = $Margin/VBox/Header/CoinPill
+@onready var _shop_btn: Button = $Margin/VBox/Header/ShopButton
 @onready var _my_art_btn: Button = $Margin/VBox/Header/MyArtButton
 @onready var _settings_btn: Button = $Margin/VBox/Header/SettingsButton
 @onready var _pack_switcher: HBoxContainer = $Margin/VBox/PackSwitcher
@@ -145,6 +147,7 @@ var _active_pack_id: String = "starter_conservatory"
 var _view_mode: String = "worlds"
 var _transitioning_view: bool = false
 var _todays_picture_card: PanelContainer = null
+var _coin_dot_icon: ImageTexture = null
 
 
 func _ready() -> void:
@@ -160,6 +163,8 @@ func _ready() -> void:
 	resized.connect(_on_viewport_resized)
 
 	_back_to_books_btn.pressed.connect(_on_back_to_books_pressed)
+	_coin_pill.pressed.connect(_on_shop_pressed)
+	_shop_btn.pressed.connect(_on_shop_pressed)
 	_my_art_btn.pressed.connect(_on_my_art_pressed)
 	_settings_btn.pressed.connect(_on_profile_pressed)
 	_atlas_btn.pressed.connect(_on_atlas_pressed)
@@ -326,18 +331,26 @@ func _build_current_view() -> void:
 		if _todays_picture_card != null:
 			_todays_picture_card.visible = false
 		_build_my_art()
+	elif _view_mode == "shop":
+		if _todays_picture_card != null:
+			_todays_picture_card.visible = false
+		_build_shop()
 	else:
 		_build_todays_picture_card()
 		_build_world_books()
 	_update_header_for_view()
 	_update_grid_columns()
+	_update_coin_pill()
 
 
 func _get_todays_picture() -> Dictionary:
 	var easy_canvases: Array[Dictionary] = []
 	for pack_id in WORLD_ORDER:
-		for item in AssetCache.list_atlas_canvases(pack_id):
-			if int(item.get("region_count", 999)) <= 48:
+		var canvases := AssetCache.list_atlas_canvases(pack_id)
+		for idx in range(canvases.size()):
+			var item: Dictionary = canvases[idx]
+			var cid := str(item.get("id", ""))
+			if int(item.get("region_count", 999)) <= 48 and not GameState.is_canvas_locked(cid, idx):
 				easy_canvases.append(item)
 	if easy_canvases.is_empty():
 		var fallback := AssetCache.list_atlas_canvases(WORLD_ORDER[0])
@@ -472,14 +485,21 @@ func _update_header_for_view() -> void:
 		_back_to_books_btn.visible = true
 		_title_label.text = "My Finished Art"
 		UITheme.apply_serif_title(_title_label, 32)
+	elif _view_mode == "shop":
+		_back_to_books_btn.visible = true
+		_title_label.text = "Studio Shop"
+		UITheme.apply_serif_title(_title_label, 32)
 	else:
 		_back_to_books_btn.visible = false
 		_title_label.text = "Chalkin"
 		UITheme.apply_serif_title(_title_label, 42)
+	if _status_chip != null:
+		_status_chip.visible = not _status_chip.text.strip_edges().is_empty()
 
 
 func _build_world_books() -> void:
 	for child in _cards_grid.get_children():
+		_cards_grid.remove_child(child)
 		child.queue_free()
 
 	var tokens := GameState.get_tokens()
@@ -654,8 +674,271 @@ func _on_my_art_pressed() -> void:
 	await _animate_view_switch(-1.0)
 
 
+func _on_shop_pressed() -> void:
+	if _transitioning_view or _view_mode == "shop":
+		return
+	_view_mode = "shop"
+	AudioManager.play_page_turn()
+	await _animate_view_switch(-1.0)
+
+
+func _make_coin_dot_icon() -> ImageTexture:
+	if _coin_dot_icon != null:
+		return _coin_dot_icon
+	var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var center := Vector2(6.5, 6.5)
+	var gold := Color("#E5B54F")
+	var rim := Color("#B88422")
+	for y in range(14):
+		for x in range(14):
+			var d := Vector2(x, y).distance_to(center)
+			if d <= 4.6:
+				img.set_pixel(x, y, gold)
+			elif d <= 6.0:
+				img.set_pixel(x, y, rim)
+	_coin_dot_icon = ImageTexture.create_from_image(img)
+	return _coin_dot_icon
+
+
+func _update_coin_pill() -> void:
+	if _coin_pill == null:
+		return
+	_coin_pill.text = str(GameState.coins)
+	_coin_pill.icon = _make_coin_dot_icon()
+	_coin_pill.tooltip_text = "Studio Coins — Tap to open Shop"
+
+
+func _build_shop() -> void:
+	for child in _cards_grid.get_children():
+		_cards_grid.remove_child(child)
+		child.queue_free()
+
+	var tokens := GameState.get_tokens()
+	var root_vbox := VBoxContainer.new()
+	root_vbox.name = "ShopContainer"
+	root_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override("separation", 24)
+	_cards_grid.add_child(root_vbox)
+
+	# Section 1: Lighting Moods
+	var mood_header := Label.new()
+	mood_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mood_header.text = "Lighting Moods"
+	UITheme.apply_serif_title(mood_header, 24)
+	mood_header.add_theme_color_override("font_color", tokens["text"])
+	root_vbox.add_child(mood_header)
+
+	var mood_grid := GridContainer.new()
+	mood_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mood_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mood_grid.columns = 1 if size.x < 720.0 else 2
+	mood_grid.add_theme_constant_override("h_separation", 18)
+	mood_grid.add_theme_constant_override("v_separation", 18)
+	root_vbox.add_child(mood_grid)
+
+	for mood_id in ["morning", "golden", "autumn", "moonlit"]:
+		var m_info: Dictionary = GameState.MOOD_PALETTES.get(mood_id, {})
+		var price := int(GameState.MOOD_PRICES.get(mood_id, 30))
+		var owned := GameState.has_mood(mood_id)
+
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+		mood_grid.add_child(card)
+
+		var cm := MarginContainer.new()
+		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cm.add_theme_constant_override("margin_left", 20)
+		cm.add_theme_constant_override("margin_right", 20)
+		cm.add_theme_constant_override("margin_top", 18)
+		cm.add_theme_constant_override("margin_bottom", 18)
+		card.add_child(cm)
+
+		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_theme_constant_override("separation", 12)
+		cm.add_child(cv)
+
+		var strip := HBoxContainer.new()
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.add_theme_constant_override("separation", 6)
+		cv.add_child(strip)
+		var colors: Array = m_info.get("colors", [])
+		for ci in range(mini(4, colors.size())):
+			var sw := ColorRect.new()
+			sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sw.custom_minimum_size = Vector2(36, 22)
+			sw.color = Color.html(str(colors[ci]))
+			strip.add_child(sw)
+
+		var m_title := Label.new()
+		m_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m_title.text = str(m_info.get("label", mood_id.capitalize()))
+		UITheme.apply_serif_title(m_title, 22)
+		m_title.add_theme_color_override("font_color", tokens["text"])
+		cv.add_child(m_title)
+
+		var buy_btn := Button.new()
+		buy_btn.custom_minimum_size = Vector2(0, 44)
+		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UITheme.attach_button_feedback(buy_btn)
+		if owned:
+			buy_btn.text = "Owned"
+			buy_btn.disabled = true
+			UITheme.set_button_icon(buy_btn, "check", tokens, false, false)
+			UITheme.apply_pill_button(buy_btn, tokens, false, 18)
+		else:
+			buy_btn.text = "Unlock · %d Coins" % price
+			buy_btn.disabled = GameState.coins < price
+			UITheme.apply_pill_button(buy_btn, tokens, true, 18)
+			var mid: String = str(mood_id)
+			buy_btn.pressed.connect(func() -> void:
+				if GameState.buy_mood(mid):
+					AudioManager.play_wax_seal()
+			)
+		cv.add_child(buy_btn)
+
+	# Section 2: Ink Finishes
+	var ink_header := Label.new()
+	ink_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ink_header.text = "Ink Finishes"
+	UITheme.apply_serif_title(ink_header, 24)
+	ink_header.add_theme_color_override("font_color", tokens["text"])
+	root_vbox.add_child(ink_header)
+
+	var ink_grid := GridContainer.new()
+	ink_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ink_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ink_grid.columns = 1 if size.x < 720.0 else 2
+	ink_grid.add_theme_constant_override("h_separation", 18)
+	ink_grid.add_theme_constant_override("v_separation", 18)
+	root_vbox.add_child(ink_grid)
+
+	var effective_inks := GameState.get_effective_ink_textures()
+	var ink_catalog := [
+		{"idx": 2, "title": "Metallic Foil", "desc": "Warm gilded shimmer along ink contours"},
+		{"idx": 3, "title": "Stained Glass", "desc": "Luminous leaded-glass ink borders"},
+	]
+	for ink_item in ink_catalog:
+		var ink_idx := int(ink_item["idx"])
+		var price := int(GameState.INK_PRICES.get(ink_idx, 60))
+		var owned := effective_inks.has(ink_idx)
+
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+		ink_grid.add_child(card)
+
+		var cm := MarginContainer.new()
+		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cm.add_theme_constant_override("margin_left", 20)
+		cm.add_theme_constant_override("margin_right", 20)
+		cm.add_theme_constant_override("margin_top", 18)
+		cm.add_theme_constant_override("margin_bottom", 18)
+		card.add_child(cm)
+
+		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_theme_constant_override("separation", 10)
+		cm.add_child(cv)
+
+		var i_title := Label.new()
+		i_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		i_title.text = str(ink_item["title"])
+		UITheme.apply_serif_title(i_title, 22)
+		i_title.add_theme_color_override("font_color", tokens["text"])
+		cv.add_child(i_title)
+
+		var i_desc := Label.new()
+		i_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		i_desc.text = str(ink_item["desc"])
+		i_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		i_desc.add_theme_font_size_override("font_size", 14)
+		i_desc.add_theme_color_override("font_color", tokens["text_muted"])
+		cv.add_child(i_desc)
+
+		var buy_btn := Button.new()
+		buy_btn.custom_minimum_size = Vector2(0, 44)
+		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UITheme.attach_button_feedback(buy_btn)
+		if owned:
+			buy_btn.text = "Owned"
+			buy_btn.disabled = true
+			UITheme.set_button_icon(buy_btn, "check", tokens, false, false)
+			UITheme.apply_pill_button(buy_btn, tokens, false, 18)
+		else:
+			buy_btn.text = "Unlock · %d Coins" % price
+			buy_btn.disabled = GameState.coins < price
+			UITheme.apply_pill_button(buy_btn, tokens, true, 18)
+			var ii := ink_idx
+			buy_btn.pressed.connect(func() -> void:
+				if GameState.buy_ink(ii):
+					AudioManager.play_wax_seal()
+			)
+		cv.add_child(buy_btn)
+
+	# Section 3: Optional Bonus Card
+	var bonus_card := PanelContainer.new()
+	bonus_card.name = "ShopBonusCard"
+	bonus_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	bonus_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bonus_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+	root_vbox.add_child(bonus_card)
+
+	var bm := MarginContainer.new()
+	bm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bm.add_theme_constant_override("margin_left", 20)
+	bm.add_theme_constant_override("margin_right", 20)
+	bm.add_theme_constant_override("margin_top", 18)
+	bm.add_theme_constant_override("margin_bottom", 18)
+	bonus_card.add_child(bm)
+
+	var bh := HBoxContainer.new()
+	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bh.add_theme_constant_override("separation", 16)
+	bm.add_child(bh)
+
+	var bv := VBoxContainer.new()
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.add_theme_constant_override("separation", 4)
+	bh.add_child(bv)
+
+	var b_title := Label.new()
+	b_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_title.text = "Need More Coins?"
+	UITheme.apply_serif_title(b_title, 20)
+	b_title.add_theme_color_override("font_color", tokens["text"])
+	bv.add_child(b_title)
+
+	var b_sub := Label.new()
+	b_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_sub.text = "Watch an optional short video for +25 studio coins."
+	b_sub.add_theme_font_size_override("font_size", 14)
+	b_sub.add_theme_color_override("font_color", tokens["text_muted"])
+	bv.add_child(b_sub)
+
+	var ad_btn := Button.new()
+	ad_btn.text = "Watch Ad · +25 Coins"
+	ad_btn.custom_minimum_size = Vector2(210, 46)
+	ad_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_pill_button(ad_btn, tokens, true, 20)
+	UITheme.attach_button_feedback(ad_btn)
+	ad_btn.pressed.connect(func() -> void:
+		AdManager.show_rewarded_ad("Earn +25 Studio Coins", func() -> void:
+			GameState.coins += 25
+		)
+	)
+	bh.add_child(ad_btn)
+
+
 func _build_my_art() -> void:
 	for child in _cards_grid.get_children():
+		_cards_grid.remove_child(child)
 		child.queue_free()
 
 	var tokens := GameState.get_tokens()
@@ -935,10 +1218,19 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	vbox.add_child(img_rect)
 
 	var current_mood := GameState.get_canvas_mood(cid)
-	var mood_row := HBoxContainer.new()
-	mood_row.add_theme_constant_override("separation", 8)
-	mood_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var mood_hint_lbl := Label.new()
+	mood_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mood_hint_lbl.add_theme_font_size_override("font_size", 13)
+	mood_hint_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	mood_hint_lbl.text = ""
+	mood_hint_lbl.visible = false
+
+	var mood_row := HFlowContainer.new()
+	mood_row.add_theme_constant_override("h_separation", 8)
+	mood_row.add_theme_constant_override("v_separation", 8)
+	mood_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	vbox.add_child(mood_row)
+	vbox.add_child(mood_hint_lbl)
 
 	var mood_buttons: Dictionary = {}
 	var _apply_lightbox_mood := func(m_id: String, breath_mult: float) -> void:
@@ -951,17 +1243,33 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	var _refresh_mood_pills := func(selected_id: String) -> void:
 		for m_id in mood_buttons.keys():
 			var b: Button = mood_buttons[m_id]
-			UITheme.apply_pill_button(b, tokens, m_id == selected_id, 16)
+			var is_unlocked := GameState.has_mood(m_id)
+			UITheme.apply_pill_button(b, tokens, is_unlocked and m_id == selected_id, 16)
+			if not is_unlocked:
+				b.modulate.a = 0.65
 
 	for m_id in GameState.MOOD_ORDER:
 		var m_info: Dictionary = GameState.MOOD_PALETTES[m_id]
+		var is_unlocked := GameState.has_mood(m_id)
 		var m_btn := Button.new()
-		m_btn.text = str(m_info.get("label", m_id.capitalize()))
+		var m_label := str(m_info.get("label", m_id.capitalize()))
+		if is_unlocked:
+			m_btn.text = m_label
+		else:
+			var m_price := int(GameState.MOOD_PRICES.get(m_id, 30))
+			m_btn.text = "%s · %d" % [m_label, m_price]
+			m_btn.icon = _make_coin_dot_icon()
 		m_btn.custom_minimum_size = Vector2(0, 38)
 		UITheme.attach_button_feedback(m_btn)
 		mood_buttons[m_id] = m_btn
 		mood_row.add_child(m_btn)
 		m_btn.pressed.connect(func() -> void:
+			if not GameState.has_mood(m_id):
+				mood_hint_lbl.text = "Unlock in Shop"
+				mood_hint_lbl.visible = true
+				AudioManager.play_button_tap()
+				return
+			mood_hint_lbl.visible = false
 			current_mood = m_id
 			GameState.set_canvas_mood(cid, m_id)
 			_refresh_mood_pills.call(m_id)
@@ -1059,6 +1367,7 @@ func _animate_view_switch(slide_dir: float) -> void:
 
 func _build_cards() -> void:
 	for child in _cards_grid.get_children():
+		_cards_grid.remove_child(child)
 		child.queue_free()
 
 	var tokens := GameState.get_tokens()
@@ -1089,6 +1398,9 @@ func _build_cards() -> void:
 			tex = _load_texture(thumb_path)
 		var progress := GameState.get_canvas_completion(cid)
 		var animate_from_zero := (cid == newly_id and progress > 0.0)
+		var region_count := int(item.get("region_count", 0))
+		var is_locked := GameState.is_canvas_locked(cid, idx)
+		var unlock_cost := GameState.get_canvas_unlock_cost(region_count)
 
 		var card := AtlasCard.new()
 		_cards_grid.add_child(card)
@@ -1102,16 +1414,33 @@ func _build_cards() -> void:
 			animate_from_zero,
 			tokens,
 			GameState.reduced_motion,
-			idx
+			idx,
+			is_locked,
+			unlock_cost
 		)
 		card.open_requested.connect(_open_canvas)
 		card.unlock_early_toggled.connect(_on_card_unlock_early)
+		card.unlock_coins_requested.connect(func(c_id: String, r_cnt: int) -> void:
+			if GameState.unlock_canvas_with_coins(c_id, r_cnt):
+				AudioManager.play_wax_seal()
+			else:
+				UITheme.pulse_scale(_coin_pill, 1.08, 0.18)
+				AudioManager.play_button_tap()
+		)
+		card.unlock_ad_requested.connect(func(c_id: String) -> void:
+			AdManager.show_rewarded_ad("Unlock Picture", func() -> void:
+				GameState.unlock_canvas_with_ad(c_id)
+			)
+		)
 	if not newly_id.is_empty():
 		GameState.newly_completed_canvas_id = ""
 
 
 func _update_grid_columns() -> void:
 	var w := size.x
+	if _view_mode == "shop":
+		_cards_grid.columns = 1
+		return
 	if _view_mode == "worlds":
 		_cards_grid.columns = 1 if w < 780.0 else 3
 		return
@@ -1298,6 +1627,7 @@ func _on_settings_changed() -> void:
 	_sync_profile_drawer()
 	_build_current_view()
 	_apply_atmosphere_uniforms()
+	_update_coin_pill()
 
 
 func _on_display_name_submitted(new_text: String) -> void:
@@ -1384,6 +1714,13 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
 	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, false)
 	_back_to_books_btn.text = "Books"
+	UITheme.apply_pill_button(_coin_pill, tokens, false, 22)
+	_coin_pill.add_theme_color_override("icon_normal_color", Color.WHITE)
+	_coin_pill.add_theme_color_override("icon_hover_color", Color.WHITE)
+	_coin_pill.add_theme_color_override("icon_pressed_color", Color.WHITE)
+	_update_coin_pill()
+	UITheme.apply_pill_button(_shop_btn, tokens, _view_mode == "shop", 22)
+	_shop_btn.text = "Shop"
 	UITheme.apply_pill_button(_my_art_btn, tokens, _view_mode == "my_art", 22)
 	UITheme.set_button_icon(_my_art_btn, "atlas", tokens, _view_mode == "my_art", false)
 	_my_art_btn.text = "My Art"

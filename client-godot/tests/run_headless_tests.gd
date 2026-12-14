@@ -603,11 +603,15 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 2. set_canvas_mood / get_canvas_mood persistence
 	var test_cid := "__headless_mood_test__"
 	var orig_moods: Dictionary = gs.canvas_moods.duplicate(true)
+	var orig_unlocked_moods_persist: Array[String] = gs.unlocked_moods.duplicate()
+	if not gs.unlocked_moods.has("golden"):
+		gs.unlocked_moods.append("golden")
 	gs.set_canvas_mood(test_cid, "golden")
 	_assert(gs.get_canvas_mood(test_cid) == "golden", "GameState.set_canvas_mood persists 'golden' in memory")
 	gs.load_settings()
 	_assert(gs.get_canvas_mood(test_cid) == "golden", "GameState.set_canvas_mood persists 'golden' to settings.json")
 	gs.canvas_moods = orig_moods
+	gs.unlocked_moods.assign(orig_unlocked_moods_persist)
 	gs.save_settings()
 
 	# 3. Main shows TodaysPictureCard in 'worlds' view and hides it in 'gallery' view
@@ -639,6 +643,16 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 
 	var mood_btn: Variant = canvas_inst.get("_mood_btn")
 	_assert(mood_btn is Button, "CanvasView creates _mood_btn in HUD")
+	var zoom_pill: Variant = canvas_inst.get("_zoom_pill")
+	_assert(zoom_pill is PanelContainer, "CanvasView creates _zoom_pill in HUD")
+	_assert(canvas_inst.get("_zoom_out_btn") is Button and canvas_inst.get("_zoom_in_btn") is Button and canvas_inst.get("_zoom_fit_btn") is Button, "CanvasView _zoom_pill has -, Fit, + buttons")
+
+	var orig_unlocked_moods: Array[String] = gs.unlocked_moods.duplicate()
+	gs.unlocked_moods.assign(["original"])
+	canvas_inst.call("_on_mood_pressed")
+	_assert(str(canvas_inst.get("_active_mood_id")) == "original", "CanvasView._on_mood_pressed stays on original when no extra moods unlocked")
+
+	gs.unlocked_moods.assign(["original", "morning"])
 	var initial_mood := str(canvas_inst.get("_active_mood_id"))
 	canvas_inst.call("_on_mood_pressed")
 	var next_mood := str(canvas_inst.get("_active_mood_id"))
@@ -646,6 +660,71 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 
 	# Reset mood so we don't leave test state in settings.json
 	gs.set_canvas_mood("ftue_sunlit_fern", "original")
+	gs.unlocked_moods.assign(orig_unlocked_moods)
 	gs.selected_canvas_dir = orig_dir
 	canvas_inst.queue_free()
 	await process_frame
+
+	# 5. Pass 11: Coins Economy, Studio Shop, Rewarded Ad & Locked #7-#10
+	var ad_mgr: Node = root.get_node_or_null("AdManager")
+	_assert(ad_mgr != null, "AdManager autoload exists")
+	var ad_called := {"ok": false}
+	ad_mgr.call("show_rewarded_ad", "Test reward", func() -> void:
+		ad_called["ok"] = true
+	)
+	_assert(bool(ad_called["ok"]), "AdManager.show_rewarded_ad invokes callback immediately in headless mode")
+
+	var saved_coins: int = gs.coins
+	var saved_moods: Array[String] = gs.unlocked_moods.duplicate()
+	var saved_inks: Array[int] = gs.unlocked_inks.duplicate()
+	var saved_canvases: Dictionary = gs.unlocked_canvases.duplicate()
+	var saved_claimed: Dictionary = gs.coin_reward_claimed.duplicate()
+	var saved_stamps: int = gs.palette_stamps
+	var saved_packs: Array[String] = gs.owned_packs.duplicate()
+
+	gs.palette_stamps = 0
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs.coins = 20
+	gs.unlocked_moods.assign(["original"])
+	gs.unlocked_inks.assign([0, 1])
+	gs.unlocked_canvases = {}
+	gs.coin_reward_claimed = {}
+	_assert(gs.coins == 20, "GameState.coins starts at 20")
+
+	_assert(gs.award_completion_coins("__test_easy__", 40) == 15, "award_completion_coins awards 15 for <=48 regions")
+	_assert(gs.award_completion_coins("__test_easy__", 40) == 0, "award_completion_coins awards only once per canvas")
+	_assert(gs.award_completion_coins("__test_med__", 70) == 25, "award_completion_coins awards 25 for <=95 regions")
+	_assert(gs.award_completion_coins("__test_det__", 120) == 40, "award_completion_coins awards 40 for >95 regions")
+	_assert(gs.coins == 100, "GameState.coins accumulated to 100 (20+15+25+40)")
+
+	_assert(gs.buy_mood("morning") and gs.has_mood("morning") and gs.coins == 70, "buy_mood('morning') deducts 30 coins and unlocks morning")
+	_assert(gs.buy_ink(2) and gs.unlocked_inks.has(2) and gs.coins == 10, "buy_ink(2) deducts 60 coins and unlocks ink 2")
+
+	_assert(not gs.is_canvas_locked("__test_c5__", 5), "is_canvas_locked false for order_index < 6")
+	_assert(gs.is_canvas_locked("__test_c6__", 6), "is_canvas_locked true for order_index >= 6 initially")
+	ad_mgr.call("show_rewarded_ad", "Unlock", func() -> void:
+		gs.unlock_canvas_with_ad("__test_c6__")
+	)
+	_assert(not gs.is_canvas_locked("__test_c6__", 6), "is_canvas_locked false after AdManager unlock")
+
+	var main_shop_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_shop_inst := main_shop_scene.instantiate()
+	root.add_child(main_shop_inst)
+	await process_frame
+	var shop_btn: Node = main_shop_inst.get_node_or_null("Margin/VBox/Header/ShopButton")
+	_assert(shop_btn is Button, "Main has ShopButton in Header")
+	main_shop_inst.call("_on_shop_pressed")
+	await process_frame
+	_assert(str(main_shop_inst.get("_view_mode")) == "shop", "Main switches cleanly to 'shop' view mode")
+	main_shop_inst.queue_free()
+	await process_frame
+
+	# Restore economy state
+	gs.palette_stamps = saved_stamps
+	gs.owned_packs.assign(saved_packs)
+	gs.unlocked_moods.assign(saved_moods)
+	gs.unlocked_inks.assign(saved_inks)
+	gs.unlocked_canvases = saved_canvases
+	gs.coin_reward_claimed = saved_claimed
+	gs.coins = saved_coins
+	gs.save_settings()

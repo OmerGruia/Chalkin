@@ -7,6 +7,8 @@ const SAVES_DIR := "user://saves/"
 const SETTINGS_PATH := "user://settings.json"
 const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
 const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "moonlit"]
+const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
+const INK_PRICES := {2: 60, 3: 80}
 const MOOD_PALETTES := {
 	"original": {
 		"label": "Original",
@@ -155,6 +157,17 @@ var active_daily_canvas_id: String = ""
 var owned_packs: Array[String] = ["starter_conservatory"]
 var active_swatch_tray: String = "conservatory"
 var gilded_explorer: bool = false
+var coins: int = 20:
+	set(v):
+		var clamped := maxi(0, v)
+		if coins != clamped:
+			coins = clamped
+			settings_changed.emit()
+			save_settings()
+var unlocked_moods: Array[String] = ["original"]
+var unlocked_inks: Array[int] = [0, 1]
+var unlocked_canvases: Dictionary = {}
+var coin_reward_claimed: Dictionary = {}
 var daily_enabled: bool = false
 var party_enabled: bool = false
 var packs_store_enabled: bool = false
@@ -190,13 +203,13 @@ func get_mood_paper_rgb(mood_id: String) -> Vector3:
 
 func get_canvas_mood(canvas_id: String) -> String:
 	var mood_id := str(canvas_moods.get(canvas_id, "original"))
-	return mood_id if MOOD_PALETTES.has(mood_id) else "original"
+	return mood_id if (MOOD_PALETTES.has(mood_id) and has_mood(mood_id)) else "original"
 
 
 func set_canvas_mood(canvas_id: String, mood_id: String) -> void:
 	if canvas_id.is_empty():
 		return
-	var valid_id := mood_id if MOOD_PALETTES.has(mood_id) else "original"
+	var valid_id := mood_id if (MOOD_PALETTES.has(mood_id) and has_mood(mood_id)) else "original"
 	var prev := get_canvas_mood(canvas_id)
 	if valid_id == "original":
 		canvas_moods.erase(canvas_id)
@@ -345,6 +358,9 @@ func has_pack(pack_id: String) -> bool:
 
 func get_effective_ink_textures() -> Array[int]:
 	var tex_set: Dictionary = {0: true, 1: true}
+	for idx in unlocked_inks:
+		if idx >= 0 and idx <= 3:
+			tex_set[idx] = true
 	if palette_stamps >= 15 or has_pack("paid_brass_observatory"):
 		tex_set[2] = true
 	if palette_stamps >= 30 or has_pack("paid_lantern_archipelago"):
@@ -354,6 +370,94 @@ func get_effective_ink_textures() -> Array[int]:
 		if tex_set.has(idx):
 			result.append(idx)
 	return result
+
+
+func get_canvas_completion_reward(region_count: int) -> int:
+	if region_count <= 48:
+		return 15
+	if region_count <= 95:
+		return 25
+	return 40
+
+
+func is_canvas_locked(canvas_id: String, order_index: int) -> bool:
+	if order_index < 6:
+		return false
+	if bool(unlocked_canvases.get(canvas_id, false)):
+		return false
+	if bool(completed_reward_claimed.get(canvas_id, false)) or bool(coin_reward_claimed.get(canvas_id, false)):
+		return false
+	if get_canvas_completion(canvas_id) > 0.0:
+		return false
+	return true
+
+
+func get_canvas_unlock_cost(region_count: int) -> int:
+	return 25 if region_count <= 95 else 35
+
+
+func award_completion_coins(canvas_id: String, region_count: int) -> int:
+	if canvas_id.is_empty():
+		return 0
+	if bool(coin_reward_claimed.get(canvas_id, false)):
+		return 0
+	coin_reward_claimed[canvas_id] = true
+	var reward := get_canvas_completion_reward(region_count)
+	coins += reward
+	return reward
+
+
+func has_mood(mood_id: String) -> bool:
+	return mood_id == "original" or unlocked_moods.has(mood_id)
+
+
+func get_unlocked_mood_order() -> Array[String]:
+	var res: Array[String] = []
+	for m in MOOD_ORDER:
+		if has_mood(m):
+			res.append(m)
+	return res
+
+
+func buy_mood(mood_id: String) -> bool:
+	if has_mood(mood_id) or not MOOD_PRICES.has(mood_id):
+		return false
+	var price := int(MOOD_PRICES[mood_id])
+	if coins < price:
+		return false
+	unlocked_moods.append(mood_id)
+	coins -= price
+	return true
+
+
+func buy_ink(ink_idx: int) -> bool:
+	if get_effective_ink_textures().has(ink_idx) or not INK_PRICES.has(ink_idx):
+		return false
+	var price := int(INK_PRICES[ink_idx])
+	if coins < price:
+		return false
+	unlocked_inks.append(ink_idx)
+	coins -= price
+	return true
+
+
+func unlock_canvas_with_coins(canvas_id: String, region_count: int) -> bool:
+	if canvas_id.is_empty() or unlocked_canvases.has(canvas_id):
+		return false
+	var cost := get_canvas_unlock_cost(region_count)
+	if coins < cost:
+		return false
+	unlocked_canvases[canvas_id] = true
+	coins -= cost
+	return true
+
+
+func unlock_canvas_with_ad(canvas_id: String) -> void:
+	if canvas_id.is_empty():
+		return
+	unlocked_canvases[canvas_id] = true
+	settings_changed.emit()
+	save_settings()
 
 
 func get_available_swatch_trays() -> Array[Dictionary]:
@@ -471,6 +575,11 @@ func save_settings() -> void:
 		"owned_packs": owned_packs,
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
+		"coins": coins,
+		"unlocked_moods": unlocked_moods,
+		"unlocked_inks": unlocked_inks,
+		"unlocked_canvases": unlocked_canvases,
+		"coin_reward_claimed": coin_reward_claimed,
 		"last_canvas_dir": last_canvas_dir,
 		"last_canvas_title": last_canvas_title,
 	}
@@ -526,6 +635,35 @@ func load_settings() -> void:
 			owned_packs.insert(0, "starter_conservatory")
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
+	coins = int(parsed.get("coins", 20))
+	var umoods: Variant = parsed.get("unlocked_moods", ["original"])
+	if typeof(umoods) == TYPE_ARRAY:
+		unlocked_moods = []
+		for m in umoods:
+			var ms := str(m)
+			if MOOD_PALETTES.has(ms) and not unlocked_moods.has(ms):
+				unlocked_moods.append(ms)
+		if not unlocked_moods.has("original"):
+			unlocked_moods.insert(0, "original")
+	var uinks: Variant = parsed.get("unlocked_inks", [0, 1])
+	if typeof(uinks) == TYPE_ARRAY:
+		unlocked_inks = []
+		for i_val in uinks:
+			var ii := int(i_val)
+			if ii >= 0 and ii <= 3 and not unlocked_inks.has(ii):
+				unlocked_inks.append(ii)
+		for base_i in [0, 1]:
+			if not unlocked_inks.has(base_i):
+				unlocked_inks.append(base_i)
+	var ucanv: Variant = parsed.get("unlocked_canvases", {})
+	if typeof(ucanv) == TYPE_DICTIONARY:
+		unlocked_canvases = ucanv
+	for cid in completed_canvases.keys():
+		if float(completed_canvases.get(cid, 0.0)) > 0.0:
+			unlocked_canvases[str(cid)] = true
+	var creward: Variant = parsed.get("coin_reward_claimed", {})
+	if typeof(creward) == TYPE_DICTIONARY:
+		coin_reward_claimed = creward
 	last_canvas_dir = str(parsed.get("last_canvas_dir", ""))
 	last_canvas_title = str(parsed.get("last_canvas_title", ""))
 	_is_loading_settings = false

@@ -138,6 +138,13 @@ var _active_mood_id: String = "original"
 var _mood_btn: Button = null
 var _living_breath_tween: Tween = null
 var _living_motes: CPUParticles2D = null
+var _zoom_pill: PanelContainer = null
+var _zoom_out_btn: Button = null
+var _zoom_fit_btn: Button = null
+var _zoom_in_btn: Button = null
+var _calm_toast: PanelContainer = null
+var _calm_toast_label: Label = null
+var _calm_toast_tween: Tween = null
 
 
 func _ready() -> void:
@@ -149,6 +156,8 @@ func _ready() -> void:
 	_setup_mixing_dish()
 	_setup_wax_seal_ritual()
 	_setup_mood_button()
+	_setup_zoom_pill()
+	_setup_calm_toast()
 	_setup_daily_mode_ui()
 	_setup_party_mode_ui()
 	_connect_ui()
@@ -221,14 +230,14 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 		_hud_dim_tween.kill()
 	var target_alpha := 0.0 if dimmed else 1.0
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
-		for ctrl in [_palette_rail, _right_pill]:
+		for ctrl in [_palette_rail, _right_pill, _zoom_pill]:
 			if ctrl != null:
 				ctrl.modulate.a = target_alpha
 				ctrl.visible = not dimmed
 		return
 	_hud_dim_tween = create_tween()
 	_hud_dim_tween.set_parallel(true)
-	for ctrl in [_palette_rail, _right_pill]:
+	for ctrl in [_palette_rail, _right_pill, _zoom_pill]:
 		if ctrl == null:
 			continue
 		if not dimmed:
@@ -236,7 +245,7 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 		_hud_dim_tween.tween_property(ctrl, "modulate:a", target_alpha, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if dimmed:
 		_hud_dim_tween.chain().tween_callback(func() -> void:
-			for ctrl in [_palette_rail, _right_pill]:
+			for ctrl in [_palette_rail, _right_pill, _zoom_pill]:
 				if is_instance_valid(ctrl):
 					ctrl.visible = false
 		)
@@ -450,6 +459,8 @@ func _exit_tree() -> void:
 
 func _on_camera_zoom_changed(z: float) -> void:
 	_label_overlay.set_zoom(z)
+	_update_zoom_pill_state()
+	call_deferred("_position_zoom_pill")
 
 
 func _on_theme_changed(_is_night: bool) -> void:
@@ -947,6 +958,8 @@ func _handle_canvas_completed() -> void:
 		GameState.save_settings()
 		got_stamp = true
 
+	var earned_coins := GameState.award_completion_coins(_canvas_id, _regions_list.size())
+
 	_save_colored_thumbnail()
 	AudioManager.play_canvas_complete()
 	IOSBridge.trigger_haptic("success")
@@ -960,7 +973,10 @@ func _handle_canvas_completed() -> void:
 	var canvas_title := str(_meta.get("title", _canvas_id))
 	var badge := "+1 Palette Stamp" if got_stamp else "Masterpiece Complete"
 	_completion_title_label.text = "Beautifully Finished!"
-	_completion_subtitle_label.text = "%s  •  %s" % [canvas_title, badge]
+	if earned_coins > 0:
+		_completion_subtitle_label.text = "%s  •  %s  •  +%d Coins" % [canvas_title, badge, earned_coins]
+	else:
+		_completion_subtitle_label.text = "%s  •  %s" % [canvas_title, badge]
 	_wax_seal_stamped = false
 	if _wax_seal_stamp != null:
 		_wax_seal_stamp.visible = false
@@ -983,9 +999,13 @@ func _find_next_canvas_entry() -> Dictionary:
 		return {}
 	for i in range(canvases.size()):
 		if str(canvases[i].get("id", "")) == _canvas_id:
-			var next_item: Dictionary = canvases[(i + 1) % canvases.size()]
-			if str(next_item.get("id", "")) != _canvas_id:
-				return next_item
+			for step in range(1, canvases.size()):
+				var cand_idx := (i + step) % canvases.size()
+				var next_item: Dictionary = canvases[cand_idx]
+				var next_id := str(next_item.get("id", ""))
+				if next_id != _canvas_id and not GameState.is_canvas_locked(next_id, cand_idx):
+					return next_item
+			return {}
 	return {}
 
 
@@ -1287,12 +1307,170 @@ func _make_mood_dot_icon(mood_id: String, col: Color) -> ImageTexture:
 func _on_mood_pressed() -> void:
 	if _timelapse_active:
 		return
-	var idx := GameState.MOOD_ORDER.find(_active_mood_id)
-	_active_mood_id = GameState.MOOD_ORDER[(idx + 1) % GameState.MOOD_ORDER.size()]
+	var unlocked := GameState.get_unlocked_mood_order()
+	if unlocked.size() <= 1:
+		_show_calm_toast("Unlock more moods in the Shop")
+		return
+	var idx := unlocked.find(_active_mood_id)
+	_active_mood_id = unlocked[(idx + 1) % unlocked.size()]
 	GameState.set_canvas_mood(_canvas_id, _active_mood_id)
 	_apply_active_mood_to_canvas(true)
 	AudioManager.play_button_tap()
 	UITheme.trigger_haptic(8, 0.25)
+
+
+func _setup_zoom_pill() -> void:
+	if _hud_layer == null:
+		return
+	_zoom_pill = PanelContainer.new()
+	_zoom_pill.name = "ZoomPill"
+	_zoom_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hud_layer.add_child(_zoom_pill)
+
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	_zoom_pill.add_child(margin)
+
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 6)
+	margin.add_child(hbox)
+
+	_zoom_out_btn = Button.new()
+	_zoom_out_btn.name = "ZoomOutButton"
+	_zoom_out_btn.text = "−"
+	_zoom_out_btn.custom_minimum_size = Vector2(44, 44)
+	_zoom_out_btn.focus_mode = Control.FOCUS_NONE
+	_zoom_out_btn.tooltip_text = "Zoom Out"
+	UITheme.attach_button_feedback(_zoom_out_btn)
+	_zoom_out_btn.pressed.connect(func() -> void:
+		if _camera != null:
+			_camera.zoom_by_factor(1.0 / 1.35)
+	)
+	hbox.add_child(_zoom_out_btn)
+
+	_zoom_fit_btn = Button.new()
+	_zoom_fit_btn.name = "ZoomFitButton"
+	_zoom_fit_btn.text = "Fit"
+	_zoom_fit_btn.custom_minimum_size = Vector2(54, 44)
+	_zoom_fit_btn.focus_mode = Control.FOCUS_NONE
+	_zoom_fit_btn.visible = false
+	_zoom_fit_btn.tooltip_text = "Fit Canvas"
+	UITheme.attach_button_feedback(_zoom_fit_btn)
+	_zoom_fit_btn.pressed.connect(func() -> void:
+		if _camera != null:
+			_camera.reset_zoom()
+	)
+	hbox.add_child(_zoom_fit_btn)
+
+	_zoom_in_btn = Button.new()
+	_zoom_in_btn.name = "ZoomInButton"
+	_zoom_in_btn.text = "+"
+	_zoom_in_btn.custom_minimum_size = Vector2(44, 44)
+	_zoom_in_btn.focus_mode = Control.FOCUS_NONE
+	_zoom_in_btn.tooltip_text = "Zoom In"
+	UITheme.attach_button_feedback(_zoom_in_btn)
+	_zoom_in_btn.pressed.connect(func() -> void:
+		if _camera != null:
+			_camera.zoom_by_factor(1.35)
+	)
+	hbox.add_child(_zoom_in_btn)
+	call_deferred("_position_zoom_pill")
+	call_deferred("_update_zoom_pill_state")
+
+
+func _setup_calm_toast() -> void:
+	if _hud_layer == null:
+		return
+	_calm_toast = PanelContainer.new()
+	_calm_toast.name = "CalmToast"
+	_calm_toast.visible = false
+	_calm_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_calm_toast.anchor_left = 0.5
+	_calm_toast.anchor_right = 0.5
+	_calm_toast.anchor_top = 0.0
+	_calm_toast.anchor_bottom = 0.0
+	_calm_toast.offset_left = -160.0
+	_calm_toast.offset_right = 160.0
+	_calm_toast.offset_top = 72.0
+	_calm_toast.offset_bottom = 114.0
+	_hud_layer.add_child(_calm_toast)
+
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	_calm_toast.add_child(margin)
+
+	_calm_toast_label = Label.new()
+	_calm_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_calm_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_calm_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_calm_toast_label.add_theme_font_size_override("font_size", 14)
+	margin.add_child(_calm_toast_label)
+
+
+func _show_calm_toast(msg: String) -> void:
+	if _calm_toast == null or _calm_toast_label == null:
+		return
+	_calm_toast_label.text = msg
+	_calm_toast.visible = true
+	_calm_toast.modulate.a = 1.0
+	if _calm_toast_tween != null and _calm_toast_tween.is_valid():
+		_calm_toast_tween.kill()
+	if DisplayServer.get_name() == "headless":
+		return
+	_calm_toast_tween = create_tween()
+	_calm_toast_tween.tween_interval(1.8)
+	_calm_toast_tween.tween_property(_calm_toast, "modulate:a", 0.0, 0.4)
+	_calm_toast_tween.tween_callback(func() -> void:
+		if is_instance_valid(_calm_toast):
+			_calm_toast.visible = false
+	)
+
+
+func _update_zoom_pill_state() -> void:
+	if _camera == null or _zoom_out_btn == null or _zoom_fit_btn == null or _zoom_in_btn == null:
+		return
+	_zoom_out_btn.disabled = _camera.zoom.x <= _camera._min_zoom + 0.01
+	_zoom_fit_btn.visible = _camera.is_zoomed_in()
+	_zoom_in_btn.disabled = _camera.zoom.x >= _camera.MAX_ZOOM - 0.01
+
+
+func _position_zoom_pill() -> void:
+	if _zoom_pill == null:
+		return
+	var insets := UITheme.get_safe_insets(self)
+	var left_pad := float(insets.get("left", 0.0)) + 16.0
+	var right_pad := float(insets.get("right", 0.0)) + 16.0
+	var bottom_pad := float(insets.get("bottom", 0.0)) + (120.0 if _is_compact_layout else 18.0)
+	_zoom_pill.reset_size()
+	var pill_size := _zoom_pill.get_combined_minimum_size()
+	var place_left := _is_compact_layout or GameState.palette_on_right
+	if place_left:
+		_zoom_pill.anchor_left = 0.0
+		_zoom_pill.anchor_right = 0.0
+		_zoom_pill.anchor_top = 1.0
+		_zoom_pill.anchor_bottom = 1.0
+		_zoom_pill.offset_left = left_pad
+		_zoom_pill.offset_right = left_pad + pill_size.x
+		_zoom_pill.offset_top = -bottom_pad - pill_size.y
+		_zoom_pill.offset_bottom = -bottom_pad
+	else:
+		_zoom_pill.anchor_left = 1.0
+		_zoom_pill.anchor_right = 1.0
+		_zoom_pill.anchor_top = 1.0
+		_zoom_pill.anchor_bottom = 1.0
+		_zoom_pill.offset_left = -right_pad - pill_size.x
+		_zoom_pill.offset_right = -right_pad
+		_zoom_pill.offset_top = -bottom_pad - pill_size.y
+		_zoom_pill.offset_bottom = -bottom_pad
 
 
 func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
@@ -1968,6 +2146,10 @@ func _apply_safe_area_insets() -> void:
 	_ftue_sweep_chip.offset_bottom = 104.0 + top_pad
 	_celebration_banner.offset_top = -176.0 - bottom_pad
 	_celebration_banner.offset_bottom = -28.0 - bottom_pad
+	if _calm_toast != null:
+		_calm_toast.offset_top = 72.0 + top_pad
+		_calm_toast.offset_bottom = 114.0 + top_pad
+	_position_zoom_pill()
 
 
 func _get_canvas_visible_rect() -> Rect2:
@@ -2040,6 +2222,7 @@ func _update_palette_rail_side() -> void:
 			_main_hbox.move_child(_palette_rail, 0)
 	if _mixing_dish != null and _mixing_dish.visible:
 		_position_mixing_dish()
+	_position_zoom_pill()
 
 
 func _on_menu_pressed() -> void:
@@ -2124,6 +2307,15 @@ func _apply_theme() -> void:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
 	if _mood_btn != null:
 		UITheme.apply_pill_button(_mood_btn, tokens, false, 16)
+	if _zoom_pill != null:
+		_zoom_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+		for zbtn in [_zoom_out_btn, _zoom_fit_btn, _zoom_in_btn]:
+			if zbtn != null:
+				UITheme.apply_pill_button(zbtn, tokens, false, 18)
+	if _calm_toast != null:
+		_calm_toast.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
+	if _calm_toast_label != null:
+		_calm_toast_label.add_theme_color_override("font_color", tokens["text"])
 	UITheme.set_button_icon(_back_btn, "back", tokens, false, true)
 	_back_btn.tooltip_text = "Back to Atlas"
 	UITheme.set_button_icon(_undo_btn, "undo", tokens, false, true)

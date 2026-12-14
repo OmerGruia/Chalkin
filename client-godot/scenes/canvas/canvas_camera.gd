@@ -65,6 +65,26 @@ func reset_zoom() -> void:
 	_tween.tween_method(_set_zoom_scalar, zoom.x, _home_zoom, HINT_DURATION)
 
 
+func zoom_by_factor(factor: float) -> void:
+	var target_z := clampf(zoom.x * factor, _min_zoom, MAX_ZOOM)
+	if is_equal_approx(zoom.x, target_z):
+		return
+	_kill_tween()
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_set_zoom_scalar(target_z)
+		_clamp_position()
+		return
+	_tween = create_tween()
+	_tween.set_trans(Tween.TRANS_CUBIC)
+	_tween.set_ease(Tween.EASE_OUT)
+	_tween.tween_method(_set_zoom_scalar, zoom.x, target_z, 0.22)
+	_tween.tween_callback(_clamp_position)
+
+
+func is_zoomed_in() -> bool:
+	return zoom.x > _home_zoom * 1.06
+
+
 func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_kill_tween()
 	var clamped_pos := _clamp_world_point(world_pos)

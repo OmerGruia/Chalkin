@@ -3,10 +3,16 @@ class_name AtlasCard
 
 signal open_requested(canvas_dir: String)
 signal unlock_early_toggled
+signal unlock_coins_requested(canvas_id: String, region_count: int)
+signal unlock_ad_requested(canvas_id: String)
 
 const ORGANIC_TILTS := [-0.8, 0.5, -0.5]
 
 var _canvas_dir: String = ""
+var _canvas_id: String = ""
+var _region_count: int = 0
+var _is_locked: bool = false
+var _unlock_row: HBoxContainer = null
 var _press_pos: Vector2 = Vector2(-1, -1)
 var _shader_mat: ShaderMaterial
 var _title_label: Label
@@ -27,9 +33,14 @@ func setup(
 	animate_from_zero: bool,
 	tokens: Dictionary,
 	reduced_motion: bool,
-	order_index: int = 0
+	order_index: int = 0,
+	is_locked: bool = false,
+	unlock_cost: int = 25
 ) -> void:
 	_canvas_dir = str(item.get("dir", ""))
+	_canvas_id = str(item.get("id", ""))
+	_region_count = int(item.get("region_count", 0))
+	_is_locked = is_locked
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	custom_minimum_size = Vector2(300, 380)
@@ -123,6 +134,8 @@ func setup(
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if tex != null:
 		thumb.texture = tex
+	if is_locked:
+		thumb.modulate.a = 0.72
 
 	_shader_mat = ShaderMaterial.new()
 	_shader_mat.shader = reveal_shader
@@ -150,7 +163,40 @@ func setup(
 	sub.add_theme_color_override("font_color", tokens["text_muted"])
 	vbox.add_child(sub)
 
-	if tier >= 2 and not tier2_unlocked and not GameState.all_worlds_unlocked_for_preview:
+	if is_locked:
+		_unlock_row = HBoxContainer.new()
+		_unlock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_unlock_row.add_theme_constant_override("separation", 8)
+		vbox.add_child(_unlock_row)
+
+		var coins_btn := Button.new()
+		coins_btn.name = "UnlockCoinsButton"
+		coins_btn.text = "Unlock · %d" % unlock_cost
+		coins_btn.icon = _make_coin_dot_icon()
+		coins_btn.custom_minimum_size = Vector2(0, 40)
+		coins_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		coins_btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+		coins_btn.add_theme_color_override("icon_hover_color", Color.WHITE)
+		coins_btn.add_theme_color_override("icon_pressed_color", Color.WHITE)
+		UITheme.apply_pill_button(coins_btn, tokens, true, 16)
+		UITheme.attach_button_feedback(coins_btn)
+		coins_btn.pressed.connect(func() -> void:
+			unlock_coins_requested.emit(_canvas_id, _region_count)
+		)
+		_unlock_row.add_child(coins_btn)
+
+		var ad_btn := Button.new()
+		ad_btn.name = "UnlockAdButton"
+		ad_btn.text = "Watch Ad"
+		ad_btn.custom_minimum_size = Vector2(0, 40)
+		ad_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UITheme.apply_pill_button(ad_btn, tokens, false, 16)
+		UITheme.attach_button_feedback(ad_btn)
+		ad_btn.pressed.connect(func() -> void:
+			unlock_ad_requested.emit(_canvas_id)
+		)
+		_unlock_row.add_child(ad_btn)
+	elif tier >= 2 and not tier2_unlocked and not GameState.all_worlds_unlocked_for_preview:
 		var lock_row := HBoxContainer.new()
 		lock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lock_row.add_theme_constant_override("separation", 8)
@@ -267,10 +313,31 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _trigger_open() -> void:
+	if _is_locked:
+		if _unlock_row != null:
+			UITheme.pulse_scale(_unlock_row, 1.05, 0.16)
+		AudioManager.play_button_tap()
+		return
 	AudioManager.play_page_turn()
 	UITheme.trigger_haptic(10, 0.3)
 	IOSBridge.trigger_haptic("light")
 	open_requested.emit(_canvas_dir)
+
+
+func _make_coin_dot_icon() -> ImageTexture:
+	var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var center := Vector2(5.5, 5.5)
+	var gold := Color("#E5B54F")
+	var rim := Color("#B88422")
+	for y in range(12):
+		for x in range(12):
+			var d := Vector2(x, y).distance_to(center)
+			if d <= 3.8:
+				img.set_pixel(x, y, gold)
+			elif d <= 5.0:
+				img.set_pixel(x, y, rim)
+	return ImageTexture.create_from_image(img)
 
 
 func _on_unlock_early_pressed() -> void:
