@@ -330,14 +330,13 @@ func _test_canvas_view_loads(gs: Node) -> void:
 
 func _test_asset_cache(ac: Node) -> void:
 	var canvases: Array = ac.list_atlas_canvases("starter_conservatory")
-	_assert(canvases.size() == 5, "AssetCache.list_atlas_canvases returns 5 starter canvases (got %d)" % canvases.size())
-	if canvases.size() >= 5:
+	_assert(canvases.size() == 10, "AssetCache.list_atlas_canvases returns 10 starter canvases (got %d)" % canvases.size())
+	if canvases.size() >= 10:
 		_assert(
 			str(canvases[0].get("id", "")) == "ftue_sunlit_fern"
 			and str(canvases[1].get("id", "")) == "conservatory_teacup"
-			and str(canvases[2].get("id", "")) == "conservatory_robin"
-			and str(canvases[3].get("id", "")) == "demo_conservatory_60"
-			and str(canvases[4].get("id", "")) == "demo_conservatory_tier2_mix",
+			and str(canvases[8].get("id", "")) == "demo_conservatory_60"
+			and str(canvases[9].get("id", "")) == "demo_conservatory_tier2_mix",
 			"AssetCache.list_atlas_canvases returns ordered starter canvas IDs"
 		)
 		var first_dir := str(canvases[0].get("dir", ""))
@@ -536,7 +535,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	await main_inst.call("_open_world_book", "starter_conservatory")
 	await process_frame
 	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening World Book switches Main to 'gallery' view mode")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 5, "Glass Conservatory gallery shows 5 AtlasCard plates")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 10, "Glass Conservatory gallery shows 10 AtlasCard plates")
 	for lbl in main_inst.find_children("*", "Label", true, false):
 		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
 			has_ftue_text = true
@@ -557,7 +556,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
 	for pack_id in ["starter_conservatory", "paid_brass_observatory", "paid_lantern_archipelago"]:
 		var canvases: Array = ac.list_atlas_canvases(pack_id)
-		_assert(canvases.size() == 5, "World Book '%s' has 5 canvases (got %d)" % [pack_id, canvases.size()])
+		_assert(canvases.size() == 10, "World Book '%s' has 10 canvases (got %d)" % [pack_id, canvases.size()])
 
 	for cover_name in ["cover_conservatory.webp", "cover_observatory.webp", "cover_archipelago.webp"]:
 		var cover_path := "res://assets/covers/%s" % cover_name

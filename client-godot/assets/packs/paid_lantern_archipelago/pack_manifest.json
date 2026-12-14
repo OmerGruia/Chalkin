@@ -12,11 +12,19 @@
       "thumb_path": "thumb.webp"
     },
     {
+      "canvas_id": "lantern_seashell",
+      "title": "Seashell & Starfish",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 1,
+      "thumb_path": "thumb.webp"
+    },
+    {
       "canvas_id": "lantern_lighthouse",
       "title": "Harbor Lighthouse",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 1,
+      "order_index": 2,
       "thumb_path": "thumb.webp"
     },
     {
@@ -24,7 +32,31 @@
       "title": "Lantern & Lotus",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 2,
+      "order_index": 3,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_crane",
+      "title": "Crane & Rising Sun",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 4,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_turtle",
+      "title": "Sea Turtle & Waves",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 5,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_teahouse",
+      "title": "Cozy Island Teahouse",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 6,
       "thumb_path": "thumb.webp"
     },
     {
@@ -32,7 +64,15 @@
       "title": "Koi & Waterlily",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 3,
+      "order_index": 7,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_bridge",
+      "title": "Wooden Bridge & Lanterns",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 8,
       "thumb_path": "thumb.webp"
     },
     {
@@ -40,7 +80,7 @@
       "title": "Paper Boat Harbor",
       "difficulty_tier": 2,
       "is_ftue": false,
-      "order_index": 4,
+      "order_index": 9,
       "thumb_path": "thumb.webp"
     }
   ]

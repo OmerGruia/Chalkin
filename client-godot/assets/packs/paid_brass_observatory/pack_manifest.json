@@ -4,8 +4,8 @@
   "version": 1,
   "canvases": [
     {
-      "canvas_id": "brass_crescent_moon",
-      "title": "Crescent Moon & Star",
+      "canvas_id": "brass_saturn",
+      "title": "Ringed Saturn",
       "difficulty_tier": 1,
       "is_ftue": false,
       "order_index": 0,
@@ -20,11 +20,51 @@
       "thumb_path": "thumb.webp"
     },
     {
+      "canvas_id": "brass_balloon",
+      "title": "Hot Air Balloon",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 2,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "brass_crescent_moon",
+      "title": "Crescent Moon & Star",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 3,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "brass_pocket_watch",
+      "title": "Antique Pocket Watch",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 4,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "brass_hourglass",
+      "title": "Vintage Hourglass",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 5,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "brass_mountain_dome",
+      "title": "Moonlit Mountain Dome",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 6,
+      "thumb_path": "thumb.webp"
+    },
+    {
       "canvas_id": "brass_sundial",
       "title": "Pocket Sundial",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 2,
+      "order_index": 7,
       "thumb_path": "thumb.webp"
     },
     {
@@ -32,7 +72,7 @@
       "title": "Brass Telescope",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 3,
+      "order_index": 8,
       "thumb_path": "thumb.webp"
     },
     {
@@ -40,7 +80,7 @@
       "title": "Pocket Astrolabe",
       "difficulty_tier": 2,
       "is_ftue": false,
-      "order_index": 4,
+      "order_index": 9,
       "thumb_path": "thumb.webp"
     }
   ]

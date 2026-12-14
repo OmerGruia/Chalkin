@@ -20,11 +20,51 @@
       "thumb_path": "thumb.webp"
     },
     {
+      "canvas_id": "conservatory_terrarium",
+      "title": "Hanging Terrarium",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 2,
+      "thumb_path": "thumb.webp"
+    },
+    {
       "canvas_id": "conservatory_robin",
       "title": "Garden Robin",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 2,
+      "order_index": 3,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "conservatory_watering_can",
+      "title": "Watering Can & Tulips",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 4,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "conservatory_sleeping_cat",
+      "title": "Sleeping Cat",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 5,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "conservatory_lemons",
+      "title": "Basket of Lemons",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 6,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "conservatory_butterfly",
+      "title": "Butterfly & Sunflower",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 7,
       "thumb_path": "thumb.webp"
     },
     {
@@ -32,7 +72,7 @@
       "title": "Potting Bench",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 3,
+      "order_index": 8,
       "thumb_path": "thumb.webp"
     },
     {
@@ -40,7 +80,7 @@
       "title": "Sunlit Fern Arch",
       "difficulty_tier": 2,
       "is_ftue": false,
-      "order_index": 4,
+      "order_index": 9,
       "thumb_path": "thumb.webp"
     }
   ]

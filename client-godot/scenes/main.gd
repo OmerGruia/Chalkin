@@ -12,21 +12,21 @@ const PACK_META := {
 		"accent": Color("#5B8A78"),
 		"thumb_id": "ftue_sunlit_fern",
 		"cover_path": "res://assets/covers/cover_conservatory.webp",
-		"subtitle": "5 Pictures",
+		"subtitle": "10 Pictures",
 	},
 	"paid_brass_observatory": {
 		"title": "The Brass Observatory",
 		"accent": Color("#B88B44"),
 		"thumb_id": "brass_crescent_moon",
 		"cover_path": "res://assets/covers/cover_observatory.webp",
-		"subtitle": "5 Pictures",
+		"subtitle": "10 Pictures",
 	},
 	"paid_lantern_archipelago": {
 		"title": "The Lantern Archipelago",
 		"accent": Color("#C97252"),
 		"thumb_id": "lantern_lotus",
 		"cover_path": "res://assets/covers/cover_archipelago.webp",
-		"subtitle": "5 Pictures",
+		"subtitle": "10 Pictures",
 	},
 }
 
