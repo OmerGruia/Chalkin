@@ -27,6 +27,7 @@ func _run_all() -> void:
 	_test_pass1_pass2(game_state)
 	_test_pass6_typography_icons_haptics(game_state)
 	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
+	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -548,6 +549,40 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 			if (child as Button).text == "Open Canvas":
 				has_open_canvas_btn = true
 	_assert(first_card != null and not has_open_canvas_btn, "AtlasCard builds without an 'Open Canvas' button")
+
+	main_inst.queue_free()
+	await process_frame
+
+
+func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
+	for pack_id in ["starter_conservatory", "paid_brass_observatory", "paid_lantern_archipelago"]:
+		var canvases: Array = ac.list_atlas_canvases(pack_id)
+		_assert(canvases.size() == 5, "World Book '%s' has 5 canvases (got %d)" % [pack_id, canvases.size()])
+
+	for cover_name in ["cover_conservatory.webp", "cover_observatory.webp", "cover_archipelago.webp"]:
+		var cover_path := "res://assets/covers/%s" % cover_name
+		var tex := ResourceLoader.load(cover_path)
+		_assert(tex is Texture2D, "Book cover '%s' loads as Texture2D" % cover_name)
+
+	var am := root.get_node_or_null("AudioManager")
+	_assert(am != null and am.has_method("play_wax_seal"), "AudioManager has play_wax_seal")
+	if am != null:
+		am.call("play_wax_seal")
+		am.call("play_canvas_complete")
+		am.call("play_page_turn")
+		var stem: Variant = am.call("_load_audio_stream", "res://assets/audio/foley_wax_seal.wav")
+		_assert(stem is AudioStream, "AudioManager loads foley_wax_seal.wav as AudioStream")
+
+	var main_packed := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_packed.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+
+	var my_art_btn := main_inst.get_node_or_null("Margin/VBox/Header/MyArtButton") as Button
+	_assert(my_art_btn != null and my_art_btn.text == "My Art", "Main has 'My Art' button in header")
+	await main_inst.call("_on_my_art_pressed")
+	await process_frame
+	_assert(str(main_inst.get("_view_mode")) == "my_art", "Main switches cleanly to 'my_art' view mode")
 
 	main_inst.queue_free()
 	await process_frame

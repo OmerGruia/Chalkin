@@ -4,11 +4,35 @@
   "version": 1,
   "canvases": [
     {
+      "canvas_id": "lantern_sailboat",
+      "title": "Paper Sailboat",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 0,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_lighthouse",
+      "title": "Harbor Lighthouse",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 1,
+      "thumb_path": "thumb.webp"
+    },
+    {
       "canvas_id": "lantern_lotus",
       "title": "Lantern & Lotus",
       "difficulty_tier": 1,
       "is_ftue": false,
-      "order_index": 0,
+      "order_index": 2,
+      "thumb_path": "thumb.webp"
+    },
+    {
+      "canvas_id": "lantern_koi_lily",
+      "title": "Koi & Waterlily",
+      "difficulty_tier": 1,
+      "is_ftue": false,
+      "order_index": 3,
       "thumb_path": "thumb.webp"
     },
     {
@@ -16,7 +40,7 @@
       "title": "Paper Boat Harbor",
       "difficulty_tier": 2,
       "is_ftue": false,
-      "order_index": 1,
+      "order_index": 4,
       "thumb_path": "thumb.webp"
     }
   ]

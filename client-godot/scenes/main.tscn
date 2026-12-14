@@ -68,6 +68,12 @@ theme_override_font_sizes/font_size = 14
 text = ""
 vertical_alignment = 1
 
+[node name="MyArtButton" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(124, 48)
+layout_mode = 2
+size_flags_vertical = 4
+text = "My Art"
+
 [node name="SettingsButton" type="Button" parent="Margin/VBox/Header"]
 custom_minimum_size = Vector2(132, 48)
 layout_mode = 2

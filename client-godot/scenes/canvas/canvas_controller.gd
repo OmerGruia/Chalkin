@@ -129,6 +129,10 @@ var _ftue_taps: int = 0
 var _ftue_drag_swept_count: int = 0
 var _ftue_sweep_dismissed: bool = false
 var _completed_this_session: bool = false
+var _wax_seal_stamp: PanelContainer
+var _stamp_seal_btn: Button
+var _save_picture_btn: Button
+var _wax_seal_stamped: bool = false
 
 
 func _ready() -> void:
@@ -138,6 +142,7 @@ func _ready() -> void:
 		_active_ink_tex = clampi(int(party_modifier_state.get("mystery_ink_tex", 1)), 0, 3)
 	_init_bloom_arrays()
 	_setup_mixing_dish()
+	_setup_wax_seal_ritual()
 	_setup_daily_mode_ui()
 	_setup_party_mode_ui()
 	_connect_ui()
@@ -148,6 +153,156 @@ func _ready() -> void:
 	_update_palette_rail_side()
 	_refresh_hud_labels()
 	call_deferred("_sync_camera_bounds", true)
+
+
+func _setup_wax_seal_ritual() -> void:
+	var banner_vbox := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox") as VBoxContainer
+	var buttons_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as HBoxContainer
+	if banner_vbox == null or buttons_row == null:
+		return
+
+	_wax_seal_stamp = PanelContainer.new()
+	_wax_seal_stamp.name = "WaxSealStamp"
+	_wax_seal_stamp.custom_minimum_size = Vector2(56, 56)
+	_wax_seal_stamp.pivot_offset = Vector2(28, 28)
+	_wax_seal_stamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_wax_seal_stamp.visible = false
+	var seal_style := StyleBoxFlat.new()
+	seal_style.bg_color = Color("#B54B3C")
+	seal_style.border_color = Color("#8D3529")
+	seal_style.set_border_width_all(3)
+	seal_style.set_corner_radius_all(28)
+	seal_style.shadow_color = Color(0.25, 0.08, 0.05, 0.35)
+	seal_style.shadow_size = 8
+	seal_style.shadow_offset = Vector2(0, 3)
+	_wax_seal_stamp.add_theme_stylebox_override("panel", seal_style)
+	var seal_icon := TextureRect.new()
+	seal_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	seal_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	seal_icon.custom_minimum_size = Vector2(26, 26)
+	seal_icon.modulate = Color("#FAF7F2")
+	seal_icon.texture = UITheme.load_icon("check")
+	_wax_seal_stamp.add_child(seal_icon)
+	banner_vbox.add_child(_wax_seal_stamp)
+	banner_vbox.move_child(_wax_seal_stamp, 0)
+
+	_stamp_seal_btn = Button.new()
+	_stamp_seal_btn.name = "StampWaxSealButton"
+	_stamp_seal_btn.text = "Stamp Wax Seal"
+	_stamp_seal_btn.custom_minimum_size = Vector2(220, 50)
+	_stamp_seal_btn.pressed.connect(_on_stamp_wax_seal_pressed)
+	buttons_row.add_child(_stamp_seal_btn)
+	buttons_row.move_child(_stamp_seal_btn, 0)
+
+	_save_picture_btn = Button.new()
+	_save_picture_btn.name = "SavePictureButton"
+	_save_picture_btn.text = "Save Picture"
+	_save_picture_btn.custom_minimum_size = Vector2(156, 46)
+	_save_picture_btn.visible = false
+	_save_picture_btn.pressed.connect(_on_save_picture_pressed)
+	buttons_row.add_child(_save_picture_btn)
+
+	_next_canvas_btn.text = "Next Picture"
+	_return_atlas_btn.text = "Back to Book"
+
+
+var _hud_dim_tween: Tween = null
+var _saving_picture: bool = false
+
+
+func _set_celebration_hud_dimmed(dimmed: bool) -> void:
+	if _hud_dim_tween != null and _hud_dim_tween.is_valid():
+		_hud_dim_tween.kill()
+	var target_alpha := 0.0 if dimmed else 1.0
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		for ctrl in [_palette_rail, _right_pill]:
+			if ctrl != null:
+				ctrl.modulate.a = target_alpha
+				ctrl.visible = not dimmed
+		return
+	_hud_dim_tween = create_tween()
+	_hud_dim_tween.set_parallel(true)
+	for ctrl in [_palette_rail, _right_pill]:
+		if ctrl == null:
+			continue
+		if not dimmed:
+			ctrl.visible = true
+		_hud_dim_tween.tween_property(ctrl, "modulate:a", target_alpha, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if dimmed:
+		_hud_dim_tween.chain().tween_callback(func() -> void:
+			for ctrl in [_palette_rail, _right_pill]:
+				if is_instance_valid(ctrl):
+					ctrl.visible = false
+		)
+
+
+func _on_stamp_wax_seal_pressed() -> void:
+	if _wax_seal_stamped:
+		return
+	_wax_seal_stamped = true
+	AudioManager.play_wax_seal()
+	IOSBridge.trigger_haptic("medium")
+	UITheme.trigger_haptic(22, 0.65)
+
+	if _wax_seal_stamp != null:
+		_wax_seal_stamp.visible = true
+		var pivot := _wax_seal_stamp.size * 0.5
+		_wax_seal_stamp.pivot_offset = pivot if pivot.x > 1.0 else Vector2(28.0, 28.0)
+		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+			_wax_seal_stamp.scale = Vector2.ONE
+			_wax_seal_stamp.modulate.a = 1.0
+		else:
+			_wax_seal_stamp.scale = Vector2(1.6, 1.6)
+			_wax_seal_stamp.modulate.a = 0.0
+			var tw := create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(_wax_seal_stamp, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(_wax_seal_stamp, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if _stamp_seal_btn != null:
+		_stamp_seal_btn.visible = false
+	if _save_picture_btn != null:
+		_save_picture_btn.visible = true
+	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
+	_return_atlas_btn.visible = true
+	_replay_timelapse_btn.visible = true
+
+
+func _on_save_picture_pressed() -> void:
+	if _canvas_id.is_empty() or _saving_picture:
+		return
+	_saving_picture = true
+	if _save_picture_btn != null:
+		_save_picture_btn.disabled = true
+	var art_img := _render_colored_image(512)
+	if art_img == null:
+		_saving_picture = false
+		if _save_picture_btn != null:
+			_save_picture_btn.disabled = false
+		return
+	var framed := Image.create(600, 600, false, Image.FORMAT_RGB8)
+	framed.fill(Color("#FAF7F2"))
+	var bevel := Color("#DFD5C5")
+	for i in range(516):
+		framed.set_pixel(42 + i, 42, bevel)
+		framed.set_pixel(42 + i, 557, bevel)
+		framed.set_pixel(42, 42 + i, bevel)
+		framed.set_pixel(557, 42 + i, bevel)
+	framed.blit_rect(art_img, Rect2i(0, 0, 512, 512), Vector2i(44, 44))
+
+	var exports_dir := ProjectSettings.globalize_path("user://exports")
+	DirAccess.make_dir_recursive_absolute(exports_dir)
+	var out_path := "user://exports/%s_framed.png" % _canvas_id
+	if framed.save_png(out_path) == OK:
+		AudioManager.play_button_tap()
+		IOSBridge.trigger_haptic("success")
+		UITheme.trigger_haptic(14, 0.45)
+		if _save_picture_btn != null:
+			_save_picture_btn.text = "Saved!"
+			UITheme.set_button_icon(_save_picture_btn, "check", GameState.get_tokens(), false, false)
+	if _save_picture_btn != null:
+		_save_picture_btn.disabled = false
+	_saving_picture = false
 
 
 func _setup_party_mode_ui() -> void:
@@ -776,12 +931,24 @@ func _handle_canvas_completed() -> void:
 	_spawn_completion_confetti()
 	_camera.reset_zoom()
 	_on_timelapse_pressed()
+	_set_celebration_hud_dimmed(true)
 
 	var canvas_title := str(_meta.get("title", _canvas_id))
 	var badge := "+1 Palette Stamp" if got_stamp else "Masterpiece Complete"
-	_completion_title_label.text = "Artwork Restored!"
+	_completion_title_label.text = "Beautifully Finished!"
 	_completion_subtitle_label.text = "%s  •  %s" % [canvas_title, badge]
-	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
+	_wax_seal_stamped = false
+	if _wax_seal_stamp != null:
+		_wax_seal_stamp.visible = false
+	if _stamp_seal_btn != null:
+		_stamp_seal_btn.visible = true
+	if _save_picture_btn != null:
+		_save_picture_btn.visible = false
+		_save_picture_btn.text = "Save Picture"
+		_save_picture_btn.icon = null
+	_next_canvas_btn.visible = false
+	_return_atlas_btn.visible = false
+	_replay_timelapse_btn.visible = false
 	_celebration_banner.visible = true
 
 
@@ -968,7 +1135,9 @@ func _on_clear_pressed() -> void:
 	if _mode == "paint_by_number" and not party_mode:
 		GameState.set_canvas_completion(_canvas_id, 0.0)
 	_completed_this_session = false
+	_wax_seal_stamped = false
 	_celebration_banner.visible = false
+	_set_celebration_hud_dimmed(false)
 	var thumb_path := "user://thumbs/%s.png" % _canvas_id
 	if FileAccess.file_exists(thumb_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
@@ -1134,14 +1303,13 @@ func _on_back_pressed() -> void:
 		TransitionManager.transition_to_scene("res://scenes/main.tscn")
 
 
-func _save_colored_thumbnail() -> void:
+func _render_colored_image(out_size: int) -> Image:
 	if _id_map_img == null or _lineart_img == null or _canvas_id.is_empty():
-		return
-	const THUMB_SIZE := 256
+		return null
 	var id_small := _id_map_img.duplicate() as Image
-	id_small.resize(THUMB_SIZE, THUMB_SIZE, Image.INTERPOLATE_NEAREST)
+	id_small.resize(out_size, out_size, Image.INTERPOLATE_NEAREST)
 	var line_small := _lineart_img.duplicate() as Image
-	line_small.resize(THUMB_SIZE, THUMB_SIZE, Image.INTERPOLATE_BILINEAR)
+	line_small.resize(out_size, out_size, Image.INTERPOLATE_BILINEAR)
 
 	var fill_colors := {}
 	for rid in _region_state.keys():
@@ -1150,16 +1318,22 @@ func _save_colored_thumbnail() -> void:
 			fill_colors[int(rid)] = Color(str(st["hex"]))
 
 	var paper_col := Color("#FAF7F2")
-	var out_img := Image.create(THUMB_SIZE, THUMB_SIZE, false, Image.FORMAT_RGB8)
-	for y in range(THUMB_SIZE):
-		for x in range(THUMB_SIZE):
+	var out_img := Image.create(out_size, out_size, false, Image.FORMAT_RGB8)
+	for y in range(out_size):
+		for x in range(out_size):
 			var id_px := id_small.get_pixel(x, y)
 			var rid := int(round(id_px.r * 255.0)) + (int(round(id_px.g * 255.0)) << 8)
 			var base_col: Color = fill_colors.get(rid, paper_col)
 			var ink_px := line_small.get_pixel(x, y)
 			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a)
 			out_img.set_pixel(x, y, final_col)
+	return out_img
 
+
+func _save_colored_thumbnail() -> void:
+	var out_img := _render_colored_image(256)
+	if out_img == null:
+		return
 	var thumbs_dir := ProjectSettings.globalize_path("user://thumbs")
 	DirAccess.make_dir_recursive_absolute(thumbs_dir)
 	out_img.save_png("user://thumbs/%s.png" % _canvas_id)
@@ -1756,7 +1930,14 @@ func _apply_theme() -> void:
 		if child is Button:
 			UITheme.apply_pill_button(child as Button, tokens, _erase_tool and (child as Button).text.begins_with("Eraser"), 14)
 	UITheme.apply_pill_button(_confirm_clear_btn, tokens, true, 16)
-	UITheme.apply_pill_button(_return_atlas_btn, tokens, true, 22)
+	UITheme.apply_pill_button(_return_atlas_btn, tokens, false, 20)
+	UITheme.apply_pill_button(_next_canvas_btn, tokens, true, 20)
+	UITheme.apply_pill_button(_replay_timelapse_btn, tokens, false, 20)
+	if _stamp_seal_btn != null:
+		UITheme.apply_pill_button(_stamp_seal_btn, tokens, true, 24)
+		UITheme.set_button_icon(_stamp_seal_btn, "check", tokens, true, false)
+	if _save_picture_btn != null:
+		UITheme.apply_pill_button(_save_picture_btn, tokens, false, 20)
 	if _submit_daily_btn != null:
 		UITheme.apply_pill_button(_submit_daily_btn, tokens, true, 16)
 	if _submit_party_btn != null:

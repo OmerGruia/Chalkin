@@ -11,19 +11,22 @@ const PACK_META := {
 		"title": "The Glass Conservatory",
 		"accent": Color("#5B8A78"),
 		"thumb_id": "ftue_sunlit_fern",
-		"subtitle": "5 Pictures · Easy to Detailed",
+		"cover_path": "res://assets/covers/cover_conservatory.webp",
+		"subtitle": "5 Pictures",
 	},
 	"paid_brass_observatory": {
 		"title": "The Brass Observatory",
 		"accent": Color("#B88B44"),
 		"thumb_id": "brass_crescent_moon",
-		"subtitle": "2 Pictures",
+		"cover_path": "res://assets/covers/cover_observatory.webp",
+		"subtitle": "5 Pictures",
 	},
 	"paid_lantern_archipelago": {
 		"title": "The Lantern Archipelago",
 		"accent": Color("#C97252"),
 		"thumb_id": "lantern_lotus",
-		"subtitle": "2 Pictures",
+		"cover_path": "res://assets/covers/cover_archipelago.webp",
+		"subtitle": "5 Pictures",
 	},
 }
 
@@ -100,6 +103,7 @@ class BotanicalSwayOverlay extends Control:
 @onready var _title_label: Label = $Margin/VBox/Header/TitleVBox/TitleLabel
 @onready var _subtitle_label: Label = $Margin/VBox/Header/TitleVBox/SubtitleLabel
 @onready var _status_chip: Label = $Margin/VBox/Header/StatusChip
+@onready var _my_art_btn: Button = $Margin/VBox/Header/MyArtButton
 @onready var _settings_btn: Button = $Margin/VBox/Header/SettingsButton
 @onready var _pack_switcher: HBoxContainer = $Margin/VBox/PackSwitcher
 @onready var _conservatory_btn: Button = $Margin/VBox/PackSwitcher/ConservatoryButton
@@ -155,6 +159,7 @@ func _ready() -> void:
 	resized.connect(_on_viewport_resized)
 
 	_back_to_books_btn.pressed.connect(_on_back_to_books_pressed)
+	_my_art_btn.pressed.connect(_on_my_art_pressed)
 	_settings_btn.pressed.connect(_on_profile_pressed)
 	_atlas_btn.pressed.connect(_on_atlas_pressed)
 	_daily_btn.pressed.connect(_on_daily_pressed)
@@ -314,6 +319,8 @@ func _sync_feature_flag_visibility() -> void:
 func _build_current_view() -> void:
 	if _view_mode == "gallery":
 		_build_cards()
+	elif _view_mode == "my_art":
+		_build_my_art()
 	else:
 		_build_world_books()
 	_update_header_for_view()
@@ -327,6 +334,10 @@ func _update_header_for_view() -> void:
 		_back_to_books_btn.visible = true
 		var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
 		_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
+		UITheme.apply_serif_title(_title_label, 32)
+	elif _view_mode == "my_art":
+		_back_to_books_btn.visible = true
+		_title_label.text = "My Finished Art"
 		UITheme.apply_serif_title(_title_label, 32)
 	else:
 		_back_to_books_btn.visible = false
@@ -396,6 +407,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	# Artwork folio preview
 	var mat_frame := PanelContainer.new()
 	mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mat_frame.clip_contents = true
 	mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mat_frame.custom_minimum_size = Vector2(210, 220)
 	var mat_style := StyleBoxFlat.new()
@@ -404,19 +416,22 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	mat_style.border_color = Color(book_accent.r, book_accent.g, book_accent.b, 0.42)
 	mat_style.set_border_width_all(1)
 	mat_style.set_corner_radius_all(8)
-	mat_style.content_margin_left = 10
-	mat_style.content_margin_right = 10
-	mat_style.content_margin_top = 10
-	mat_style.content_margin_bottom = 10
+	mat_style.content_margin_left = 0
+	mat_style.content_margin_right = 0
+	mat_style.content_margin_top = 0
+	mat_style.content_margin_bottom = 0
 	mat_frame.add_theme_stylebox_override("panel", mat_style)
 	vbox.add_child(mat_frame)
 
 	var thumb := TextureRect.new()
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var thumb_dir := AssetCache.get_canvas_dir(pack_id, thumb_id)
-	var tex := _load_texture(thumb_dir + "/thumb.webp")
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var cover_path := str(info.get("cover_path", ""))
+	var tex: Texture2D = _load_texture(cover_path) if not cover_path.is_empty() else null
+	if tex == null:
+		var thumb_dir := AssetCache.get_canvas_dir(pack_id, thumb_id)
+		tex = _load_texture(thumb_dir + "/thumb.webp")
 	if tex != null:
 		thumb.texture = tex
 	mat_frame.add_child(thumb)
@@ -494,6 +509,317 @@ func _on_back_to_books_pressed() -> void:
 	_view_mode = "worlds"
 	AudioManager.play_page_turn()
 	await _animate_view_switch(1.0)
+
+
+func _on_my_art_pressed() -> void:
+	if _transitioning_view or _view_mode == "my_art":
+		return
+	_view_mode = "my_art"
+	AudioManager.play_page_turn()
+	await _animate_view_switch(-1.0)
+
+
+func _build_my_art() -> void:
+	for child in _cards_grid.get_children():
+		child.queue_free()
+
+	var tokens := GameState.get_tokens()
+	var finished_items: Array[Dictionary] = []
+	for pack_id in WORLD_ORDER:
+		var canvases := AssetCache.list_atlas_canvases(pack_id)
+		for item in canvases:
+			var cid := str(item.get("id", ""))
+			if cid.is_empty():
+				continue
+			if GameState.get_canvas_completion(cid) >= 0.999 or float(GameState.completed_canvases.get(cid, 0.0)) >= 0.999:
+				finished_items.append(item)
+
+	if finished_items.is_empty():
+		var empty_card := PanelContainer.new()
+		empty_card.name = "MyArtEmptyCard"
+		empty_card.mouse_filter = Control.MOUSE_FILTER_PASS
+		empty_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty_card.custom_minimum_size = Vector2(360, 260)
+		empty_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+		var margin := MarginContainer.new()
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_theme_constant_override("margin_left", 28)
+		margin.add_theme_constant_override("margin_right", 28)
+		margin.add_theme_constant_override("margin_top", 28)
+		margin.add_theme_constant_override("margin_bottom", 28)
+		empty_card.add_child(margin)
+		var vbox := VBoxContainer.new()
+		vbox.add_theme_constant_override("separation", 14)
+		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		margin.add_child(vbox)
+
+		var title_lbl := Label.new()
+		title_lbl.text = "Your Finished Pictures"
+		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UITheme.apply_serif_title(title_lbl, 26)
+		title_lbl.add_theme_color_override("font_color", tokens["text"])
+		vbox.add_child(title_lbl)
+
+		var body_lbl := Label.new()
+		body_lbl.text = "When you finish a picture, it will be framed and kept here."
+		body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body_lbl.add_theme_font_size_override("font_size", 16)
+		body_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		vbox.add_child(body_lbl)
+
+		var pick_btn := Button.new()
+		pick_btn.text = "Pick a Picture"
+		pick_btn.custom_minimum_size = Vector2(220, 52)
+		pick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		UITheme.apply_pill_button(pick_btn, tokens, true, 24)
+		pick_btn.pressed.connect(_on_back_to_books_pressed)
+		vbox.add_child(pick_btn)
+
+		_cards_grid.add_child(empty_card)
+		return
+
+	for item in finished_items:
+		var cid := str(item["id"])
+		var fallback_thumb := str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
+		var user_thumb := "user://thumbs/%s.png" % cid
+		var tex: Texture2D = _load_texture(user_thumb) if FileAccess.file_exists(user_thumb) else null
+		if tex == null:
+			tex = _load_texture(fallback_thumb)
+
+		var card := PanelContainer.new()
+		card.name = "MyArt_%s" % cid
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(280, 390)
+		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+
+		var margin := MarginContainer.new()
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_theme_constant_override("margin_left", 18)
+		margin.add_theme_constant_override("margin_right", 18)
+		margin.add_theme_constant_override("margin_top", 18)
+		margin.add_theme_constant_override("margin_bottom", 18)
+		card.add_child(margin)
+
+		var vbox := VBoxContainer.new()
+		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_theme_constant_override("separation", 12)
+		margin.add_child(vbox)
+
+		var mat_frame := PanelContainer.new()
+		mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mat_frame.clip_contents = true
+		mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mat_frame.custom_minimum_size = Vector2(210, 210)
+		var mat_style := StyleBoxFlat.new()
+		mat_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
+		mat_style.border_color = tokens.get("border", Color("#D9CEBE"))
+		mat_style.set_border_width_all(1)
+		mat_style.set_corner_radius_all(8)
+		mat_style.set_content_margin_all(8)
+		mat_frame.add_theme_stylebox_override("panel", mat_style)
+		vbox.add_child(mat_frame)
+
+		var thumb := TextureRect.new()
+		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if tex != null:
+			thumb.texture = tex
+		mat_frame.add_child(thumb)
+
+		var title_row := HBoxContainer.new()
+		title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_theme_constant_override("separation", 8)
+		vbox.add_child(title_row)
+
+		var seal_badge := _make_wax_seal_badge(tokens)
+		title_row.add_child(seal_badge)
+
+		var title_lbl := Label.new()
+		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_lbl.text = str(item.get("title", cid))
+		title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UITheme.apply_serif_title(title_lbl, 22)
+		title_lbl.add_theme_color_override("font_color", tokens["text"])
+		title_row.add_child(title_lbl)
+
+		var btn_row := HBoxContainer.new()
+		btn_row.add_theme_constant_override("separation", 10)
+		vbox.add_child(btn_row)
+
+		var view_btn := Button.new()
+		view_btn.text = "View"
+		view_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		view_btn.custom_minimum_size = Vector2(0, 48)
+		UITheme.apply_pill_button(view_btn, tokens, false, 20)
+		view_btn.pressed.connect(func() -> void:
+			_open_my_art_lightbox(item, tex)
+		)
+		btn_row.add_child(view_btn)
+
+		var save_btn := Button.new()
+		save_btn.text = "Save Picture"
+		save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		save_btn.custom_minimum_size = Vector2(0, 48)
+		UITheme.apply_pill_button(save_btn, tokens, true, 20)
+		save_btn.pressed.connect(func() -> void:
+			_on_save_picture_pressed(cid, fallback_thumb, save_btn)
+		)
+		btn_row.add_child(save_btn)
+
+		_cards_grid.add_child(card)
+
+
+func _make_wax_seal_badge(tokens: Dictionary) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.custom_minimum_size = Vector2(28, 28)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#B54B3C")
+	st.border_color = Color("#8D3529")
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(14)
+	badge.add_theme_stylebox_override("panel", st)
+	var icon_rect := TextureRect.new()
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.custom_minimum_size = Vector2(14, 14)
+	icon_rect.modulate = tokens.get("bg", Color("#FAF7F2"))
+	icon_rect.texture = UITheme.load_icon("check")
+	badge.add_child(icon_rect)
+	return badge
+
+
+func _on_save_picture_pressed(cid: String, fallback_thumb: String, btn: Button) -> void:
+	var exported := _save_framed_picture(cid, fallback_thumb)
+	if exported.is_empty():
+		return
+	AudioManager.play_wax_seal()
+	IOSBridge.trigger_haptic("success")
+	UITheme.trigger_haptic(24, 0.65)
+	if is_instance_valid(btn):
+		btn.text = "Picture Saved!"
+		btn.tooltip_text = "Saved to Photos folder"
+		get_tree().create_timer(2.2).timeout.connect(func() -> void:
+			if is_instance_valid(btn):
+				btn.text = "Save Picture"
+		)
+
+
+func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
+	var out_path := "user://exports/%s_framed.png" % cid
+	if FileAccess.file_exists(out_path):
+		return out_path
+	var src_path := "user://thumbs/%s.png" % cid
+	var src_img := Image.new()
+	var err := OK
+	if FileAccess.file_exists(src_path):
+		err = src_img.load(src_path)
+	else:
+		var bytes := FileAccess.get_file_as_bytes(fallback_thumb)
+		if bytes.is_empty():
+			return ""
+		err = src_img.load_webp_from_buffer(bytes) if fallback_thumb.ends_with(".webp") else src_img.load_png_from_buffer(bytes)
+	if err != OK or src_img.is_empty():
+		return ""
+	if src_img.get_format() != Image.FORMAT_RGB8:
+		src_img.convert(Image.FORMAT_RGB8)
+	src_img.resize(864, 864, Image.INTERPOLATE_BILINEAR)
+
+	var framed := Image.create(1024, 1024, false, Image.FORMAT_RGB8)
+	framed.fill(Color("#FAF7F2"))
+	var bevel := Color("#DFD5C5")
+	for i in range(868):
+		framed.set_pixel(78 + i, 78, bevel)
+		framed.set_pixel(78 + i, 945, bevel)
+		framed.set_pixel(78, 78 + i, bevel)
+		framed.set_pixel(945, 78 + i, bevel)
+	framed.blit_rect(src_img, Rect2i(0, 0, 864, 864), Vector2i(80, 80))
+
+	var exports_dir := ProjectSettings.globalize_path("user://exports")
+	DirAccess.make_dir_recursive_absolute(exports_dir)
+	if framed.save_png(out_path) != OK:
+		return ""
+	return out_path
+
+
+func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
+	var existing := get_node_or_null("MyArtLightbox")
+	if existing != null:
+		remove_child(existing)
+		existing.queue_free()
+
+	var tokens := GameState.get_tokens()
+	var cid := str(item.get("id", ""))
+	var fallback_thumb := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
+
+	var overlay := ColorRect.new()
+	overlay.name = "MyArtLightbox"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.08, 0.06, 0.05, 0.72)
+	add_child(overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(minf(size.x - 48.0, 560.0), minf(size.y - 64.0, 620.0))
+	frame.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
+	center.add_child(frame)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	frame.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = str(item.get("title", cid))
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title_lbl, 26)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	vbox.add_child(title_lbl)
+
+	var img_rect := TextureRect.new()
+	img_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	img_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img_rect.texture = tex
+	vbox.add_child(img_rect)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(btn_row)
+
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(140, 50)
+	UITheme.apply_pill_button(close_btn, tokens, false, 22)
+	close_btn.pressed.connect(func() -> void:
+		overlay.queue_free()
+	)
+	btn_row.add_child(close_btn)
+
+	var save_btn := Button.new()
+	save_btn.text = "Save Picture"
+	save_btn.custom_minimum_size = Vector2(180, 50)
+	UITheme.apply_pill_button(save_btn, tokens, true, 22)
+	save_btn.pressed.connect(func() -> void:
+		_on_save_picture_pressed(cid, fallback_thumb, save_btn)
+	)
+	btn_row.add_child(save_btn)
 
 
 func _animate_view_switch(slide_dir: float) -> void:
@@ -854,6 +1180,9 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
 	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, false)
 	_back_to_books_btn.text = "Books"
+	UITheme.apply_pill_button(_my_art_btn, tokens, _view_mode == "my_art", 22)
+	UITheme.set_button_icon(_my_art_btn, "atlas", tokens, _view_mode == "my_art", false)
+	_my_art_btn.text = "My Art"
 	UITheme.apply_pill_button(_settings_btn, tokens, false, 22)
 	UITheme.set_button_icon(_settings_btn, "profile", tokens, false, false)
 	_settings_btn.text = "Settings"
