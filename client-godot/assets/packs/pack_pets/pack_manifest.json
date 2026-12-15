@@ -1,0 +1,80 @@
+{
+  "pack_id": "pack_pets",
+  "title": "Paws & Mischief",
+  "biome_theme": "conservatory",
+  "version": 1,
+  "is_free": false,
+  "cover_thumb": "canvases/pack_pets_espresso_corgi/thumb.webp",
+  "canvases": [
+    {
+      "canvas_id": "pack_pets_espresso_corgi",
+      "title": "The Espresso Corgi",
+      "subtitle": "Whipped cream & café mischief · Relaxing",
+      "category": "Pets",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 0,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_pets_espresso_corgi/thumb.webp",
+      "meta_path": "canvases/pack_pets_espresso_corgi/meta.json",
+      "meta_sha256": "23a6b37a7f7551f5d6103ba16b83489c910becfdf227e4256590f6a9c6fb6bc2"
+    },
+    {
+      "canvas_id": "pack_pets_yarn_calico",
+      "title": "Tangled Yarn Mischief",
+      "subtitle": "Innocent paws & colorful skeins · Relaxing",
+      "category": "Pets",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 1,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_pets_yarn_calico/thumb.webp",
+      "meta_path": "canvases/pack_pets_yarn_calico/meta.json",
+      "meta_sha256": "adaf61c88bb3eedae4f5bca45e2daf89daf486f68a543eb1798964de89718691"
+    },
+    {
+      "canvas_id": "pack_pets_bubble_retriever",
+      "title": "Bubble Bath Golden",
+      "subtitle": "Soap bubble crown & rubber duck · Breeze",
+      "category": "Pets",
+      "difficulty": "Breeze",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 2,
+      "region_count": 150,
+      "thumb_path": "canvases/pack_pets_bubble_retriever/thumb.webp",
+      "meta_path": "canvases/pack_pets_bubble_retriever/meta.json",
+      "meta_sha256": "c8e489602e5d81a1e8031fd69b6a7fffeb4856c6da93989200063bde14a7d219"
+    },
+    {
+      "canvas_id": "pack_pets_aquarium_cat",
+      "title": "The Goldfish Observer",
+      "subtitle": "Tuxedo cat & calico fantails · Masterpiece",
+      "category": "Pets",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 3,
+      "region_count": 209,
+      "thumb_path": "canvases/pack_pets_aquarium_cat/thumb.webp",
+      "meta_path": "canvases/pack_pets_aquarium_cat/meta.json",
+      "meta_sha256": "7550bbb42a98071566502f66d055880b42b3e49f041d4d8a69f7bd98aa36e969"
+    },
+    {
+      "canvas_id": "pack_pets_bakery_dachshund",
+      "title": "The Bakery Loaf",
+      "subtitle": "Warm baguettes & cheeky hound · Relaxing",
+      "category": "Pets",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 4,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_pets_bakery_dachshund/thumb.webp",
+      "meta_path": "canvases/pack_pets_bakery_dachshund/meta.json",
+      "meta_sha256": "fbbfd322e612f759f16984f02abc6a4da815f8019cf17ce5ffaa60a6a5fab0f1"
+    }
+  ]
+}
