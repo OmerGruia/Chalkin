@@ -38,9 +38,10 @@ class IllustratedCanvasConfig:
     target_width: int = 1200
     target_height: int = 1600
     target_colors: int = 20
-    min_region_area: int = 240
-    min_inscribed_radius: float = 4.5
-    max_regions: int = 220
+    min_region_area: int = 320
+    min_inscribed_radius: float = 7.0
+    max_regions: int = 200
+    min_palette_delta_e: float = 14.0
     ink_l_thresh: int = 135
     ink_adaptive_c: int = 11
 
@@ -313,6 +314,7 @@ def _extract_regions_and_palette(
     id_map: np.ndarray,
     art_color: np.ndarray,
     target_colors: int,
+    min_delta_e: float = 14.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Compute region metadata, true CIELAB-clustered palette, and flood seeds."""
     h, w = id_map.shape
@@ -380,6 +382,28 @@ def _extract_regions_and_palette(
 
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.5)
     _, _, centers_lab = cv2.kmeans(samples, k, None, criteria, 6, cv2.KMEANS_PP_CENTERS)
+
+    # Merge near-duplicate swatches (CIELAB Euclidean distance < min_delta_e) so the palette
+    # never contains muddy duplicate browns/beiges.
+    merged_labs: list[np.ndarray] = [c.copy() for c in centers_lab]
+    while len(merged_labs) > 8:
+        best_d = 1e9
+        best_pair = (-1, -1)
+        for i in range(len(merged_labs)):
+            for j in range(i + 1, len(merged_labs)):
+                # OpenCV 8-bit Lab scale: L is 0..255 (2.55x standard 0..100), a/b are 0..255 (1x)
+                diff = merged_labs[i] - merged_labs[j]
+                de = math.sqrt((diff[0] / 2.55) ** 2 + diff[1] ** 2 + diff[2] ** 2)
+                if de < best_d:
+                    best_d = de
+                    best_pair = (i, j)
+        if best_d >= min_delta_e or best_pair[0] < 0:
+            break
+        i, j = best_pair
+        merged_labs[i] = 0.5 * (merged_labs[i] + merged_labs[j])
+        merged_labs.pop(j)
+    centers_lab = np.array(merged_labs, dtype=np.float32)
+    k = centers_lab.shape[0]
 
     # Convert Lab centers back to RGB for palette hexes
     centers_lab_u8 = np.clip(np.round(centers_lab), 0, 255).astype(np.uint8).reshape(1, k, 3)
@@ -449,7 +473,10 @@ def process_illustrated_canvas(
     )
 
     regions, palette, seeds = _extract_regions_and_palette(
-        id_map_u16, art_color, target_colors=cfg.target_colors
+        id_map_u16,
+        art_color,
+        target_colors=cfg.target_colors,
+        min_delta_e=cfg.min_palette_delta_e,
     )
 
     # Guarantee crisp, unbroken delicate outlines on 100% of paintable region boundaries

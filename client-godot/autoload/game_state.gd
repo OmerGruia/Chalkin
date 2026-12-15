@@ -148,6 +148,7 @@ var atlas_entered_this_session: bool = false
 var last_canvas_dir: String = ""
 var last_canvas_title: String = ""
 var apple_signin_enabled: bool = false
+var ads_enabled: bool = false
 var display_name: String = "Botanist"
 var palette_stamps: int = 0
 var active_daily_mode: bool = false

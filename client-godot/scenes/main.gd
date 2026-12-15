@@ -222,6 +222,23 @@ func _ready() -> void:
 	_build_current_view()
 	_apply_theme()
 
+	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and GameState.last_home_pack_id.is_empty():
+		var has_hero_progress := false
+		for h_item in AssetCache.list_hero_canvases():
+			var hid := str((h_item as Dictionary).get("id", ""))
+			if not hid.is_empty() and GameState.get_canvas_completion(hid) > 0.0:
+				has_hero_progress = true
+				break
+		if not has_hero_progress:
+			call_deferred("_launch_first_time_welcome")
+
+
+func _launch_first_time_welcome() -> void:
+	if not is_inside_tree():
+		return
+	GameState.ftue_seen = true
+	_open_canvas("res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+
 
 func _exit_tree() -> void:
 	if GameState.theme_changed.is_connected(_on_theme_changed):
@@ -1362,6 +1379,7 @@ func _build_shop() -> void:
 	# Section 3: Optional Bonus Card
 	var bonus_card := PanelContainer.new()
 	bonus_card.name = "ShopBonusCard"
+	bonus_card.visible = GameState.ads_enabled
 	bonus_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	bonus_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bonus_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))

@@ -15,8 +15,10 @@ uniform vec3 paper_base_rgb = vec3(0.988, 0.980, 0.969);
 uniform highp vec3 bloom_origins[32];
 uniform int bloom_region_ids[32];
 uniform vec4 bloom_colors[32];
-uniform float bloom_duration = 0.22;
+uniform float bloom_duration = 0.42;
 uniform bool reduced_motion = false;
+uniform int swatch_flash_palette_idx = -1;
+uniform float swatch_flash_intensity : hint_range(0.0, 1.0) = 0.0;
 
 uniform int highlighted_palette_idx = -1;
 uniform int selected_palette_idx = -1;
@@ -132,15 +134,16 @@ void fragment() {
 				} else {
 					float inv_t = 1.0 - t;
 					float ease = 1.0 - inv_t * inv_t * inv_t;
-					float dist = distance(UV, bloom_origins[i].xy);
-					float wave = ease * 1.15;
-					float bloom_mask = 1.0 - smoothstep(wave - 0.04, wave + 0.02, dist);
+					float noise_warp = (paper_grain - 0.5) * 0.095;
+					float dist = distance(UV, bloom_origins[i].xy) + noise_warp;
+					float wave = ease * 1.22;
+					float bloom_mask = 1.0 - smoothstep(wave - 0.055, wave + 0.025, dist);
 					if (t >= 0.999) {
 						bloom_mask = 1.0;
 					}
 					bloom_cov = bloom_mask;
 					float ring_d = (dist - wave) / 0.018;
-					float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t) * 0.10;
+					float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t) * 0.16;
 					fill_rgb = mix(prev_rgb, target_rgb, bloom_mask) * (1.0 - wet_ring);
 				}
 				break;
@@ -175,6 +178,11 @@ void fragment() {
 			float caustic_soft = smoothstep(0.35, 0.95, caustic_wave);
 			float lift = caustic_soft * 0.045 * living_breath;
 			fill_rgb = clamp(fill_rgb + vec3(lift, lift * 0.96, lift * 0.86), vec3(0.0), vec3(1.0));
+		}
+
+		// Swatch-Complete Shimmer
+		if (swatch_flash_palette_idx >= 1 && target_palette_idx == swatch_flash_palette_idx && swatch_flash_intensity > 0.001 && (prev_a > 0 || bloom_cov > 0.01)) {
+			fill_rgb = clamp(mix(fill_rgb, vec3(1.0, 0.96, 0.84), 0.32 * swatch_flash_intensity), vec3(0.0), vec3(1.0));
 		}
 
 		vec3 out_rgb = mix(fill_rgb, ink.rgb, eff_ink_a);

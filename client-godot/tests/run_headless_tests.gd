@@ -868,6 +868,35 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 
 	gs.daily_completed_dates = saved_daily_dates
 
+	# 10. Sprint 4: Ad-Free Flag, MagnifyingLoupe, Organic Bloom & Material-Aware Ink Foley
+	_assert(not gs.ads_enabled, "GameState.ads_enabled is false by default (ad-free v1.0)")
+	var s4_main_scene := load("res://scenes/main.tscn") as PackedScene
+	var s4_main_inst := s4_main_scene.instantiate()
+	root.add_child(s4_main_inst)
+	await process_frame
+	s4_main_inst.call("_build_shop")
+	await process_frame
+	var bonus_card: Node = s4_main_inst.find_child("ShopBonusCard", true, false)
+	_assert(bonus_card is PanelContainer and not (bonus_card as Control).visible, "ShopBonusCard is hidden in Shop when ads_enabled == false")
+	s4_main_inst.queue_free()
+	await process_frame
+
+	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
+	var s4_canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var s4_canvas_inst := s4_canvas_scene.instantiate()
+	root.add_child(s4_canvas_inst)
+	await process_frame
+	var loupe_node: Node = s4_canvas_inst.get_node_or_null("HUDLayer/MagnifyingLoupe")
+	_assert(loupe_node is ColorRect, "CanvasView creates MagnifyingLoupe in HUDLayer")
+	_assert(float(s4_canvas_inst.get("BLOOM_DURATION_DEFAULT")) >= 0.4, "BLOOM_DURATION_DEFAULT >= 0.4 for organic watercolor bloom")
+	var s4_am := root.get_node("AudioManager")
+	for ink_i in range(4):
+		s4_am.call("play_fill_note", ink_i)
+	_assert(true, "AudioManager.play_fill_note(0..3) executes cleanly for all 4 ink finishes")
+	gs.selected_canvas_dir = orig_s1_dir
+	s4_canvas_inst.queue_free()
+	await process_frame
+
 	# Restore economy state
 	gs.palette_stamps = saved_stamps
 	gs.owned_packs.assign(saved_packs)

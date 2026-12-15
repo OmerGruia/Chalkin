@@ -4,7 +4,7 @@ signal party_back_requested
 signal party_submit_requested(payload: Dictionary)
 
 const BLOOM_SLOTS := 32
-const BLOOM_DURATION_DEFAULT := 0.22
+const BLOOM_DURATION_DEFAULT := 0.42
 const BLOOM_DURATION_TIMELAPSE := 0.06
 const MAX_UNDO_ACTIONS := 100
 const MAX_SAVE_BYTES := 64000
@@ -153,6 +153,10 @@ var _zoom_out_btn: Button = null
 var _zoom_fit_btn: Button = null
 var _zoom_in_btn: Button = null
 var _calm_toast: PanelContainer = null
+var _pending_celebration_reveal: bool = false
+var _swatch_flash_tween: Tween = null
+var _loupe_ctrl: ColorRect = null
+var _loupe_mat: ShaderMaterial = null
 var _calm_toast_label: Label = null
 var _calm_toast_tween: Tween = null
 var _edge_cue_btn: Button = null
@@ -238,6 +242,7 @@ func _ready() -> void:
 	_setup_zoom_pill()
 	_setup_edge_cue()
 	_setup_calm_toast()
+	_setup_loupe()
 	_setup_daily_mode_ui()
 	_setup_party_mode_ui()
 	_connect_ui()
@@ -882,7 +887,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_sync_selected_palette_shader()
 	_sync_label_overlay()
 
-	_ftue_active = bool(_meta.get("is_ftue", false)) and not GameState.ftue_completed
+	_ftue_active = (bool(_meta.get("is_ftue", false)) or _canvas_id == "hero_camellia_teacup") and not GameState.ftue_completed
 	_completed_this_session = false
 	_ftue_taps = 0
 	_ftue_drag_swept_count = 0
@@ -899,6 +904,8 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_hint_timer = 9999.0
 		if _shader_mat != null:
 			_shader_mat.set_shader_parameter("highlighted_palette_idx", 1)
+		_ftue_chip_label.text = "Tap any shaded shape to paint"
+		_ftue_sweep_chip.visible = true
 		_rebuild_palette_buttons()
 
 
@@ -975,6 +982,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
+			_update_loupe(Vector2.ZERO, false)
 		return
 
 	if event is InputEventMouseButton:
@@ -991,6 +999,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_is_painting = false
 				_last_swept_region_id = 0
 				_ftue_drag_swept_count = 0
+				_update_loupe(Vector2.ZERO, false)
 
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -998,6 +1007,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if _is_painting and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 			_try_paint_at_screen_pos(mm.position, _mode == "paint_by_number")
+			_update_loupe(mm.position, _mode == "paint_by_number")
 		else:
 			_update_hover_at_screen_pos(mm.position)
 
@@ -1007,6 +1017,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
+			_update_loupe(Vector2.ZERO, false)
 			return
 		if te.pressed:
 			_pending_touch_id = te.index
@@ -1021,6 +1032,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_is_painting = false
 			_last_swept_region_id = 0
 			_ftue_drag_swept_count = 0
+			_update_loupe(Vector2.ZERO, false)
 
 	elif event is InputEventScreenDrag:
 		var de := event as InputEventScreenDrag
@@ -1028,17 +1040,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
+			_update_loupe(Vector2.ZERO, false)
 			return
 		if _mode == "paint_by_number":
 			if _camera.is_zoomed_in():
 				if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 					_cancel_pending_touch()
+				_update_loupe(Vector2.ZERO, false)
 				return
 			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 				_commit_pending_touch(true)
 				_try_paint_at_screen_pos(de.position, true)
+				_update_loupe(de.position, true)
 			elif _is_painting:
 				_try_paint_at_screen_pos(de.position, true)
+				_update_loupe(de.position, true)
 			return
 		if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 			_commit_pending_touch()
@@ -1209,14 +1225,14 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		_cancel_bloom_for_region(rid)
 		_region_state[rid] = {"hex": null, "tex": 0, "ts": ts}
 		_write_lut_color(rid, null, 0)
-		AudioManager.play_fill_note()
+		AudioManager.play_fill_note(_active_ink_tex)
 	else:
 		var fill_col := Color(str(new_hex))
 		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": ts}
 		_start_bloom(rid, tap_uv, fill_col, new_tex)
 		var world_pos := Vector2(tap_uv.x * _canvas_size.x, tap_uv.y * _canvas_size.y)
 		_spawn_pigment_sparkles(world_pos, fill_col)
-		AudioManager.play_fill_note()
+		AudioManager.play_fill_note(_active_ink_tex)
 		IOSBridge.trigger_haptic("light")
 		UITheme.trigger_haptic(10, 0.35)
 
@@ -1245,9 +1261,14 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 			_highlighted_palette_idx = -1
 			if _shader_mat != null:
 				_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
-		if _ftue_drag_swept_count >= 2:
+			if not _ftue_sweep_dismissed:
+				_ftue_chip_label.text = "Tip: Drag across matching shapes to sweep"
+				_ftue_sweep_chip.visible = true
+		if _ftue_taps >= 3:
 			_ftue_sweep_dismissed = true
 			_ftue_sweep_chip.visible = false
+			_ftue_active = false
+			GameState.ftue_completed = true
 
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and filled_count >= _regions_list.size() and not _completed_this_session and not party_mode and not GameState.active_daily_mode:
 		_handle_canvas_completed()
@@ -1303,6 +1324,8 @@ func _handle_canvas_completed() -> void:
 	_start_living_breath()
 	_hide_edge_cue()
 	_camera.reset_zoom()
+	var defer_banner := (not _history.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
+	_pending_celebration_reveal = defer_banner
 	_on_timelapse_pressed()
 	_set_celebration_hud_dimmed(true)
 
@@ -1332,7 +1355,12 @@ func _handle_canvas_completed() -> void:
 	_next_canvas_btn.visible = false
 	_return_atlas_btn.visible = false
 	_replay_timelapse_btn.visible = false
-	_celebration_banner.visible = true
+	if defer_banner:
+		_celebration_banner.visible = false
+		_celebration_banner.modulate.a = 0.0
+	else:
+		_celebration_banner.modulate.a = 1.0
+		_celebration_banner.visible = true
 
 
 func _find_next_canvas_entry() -> Dictionary:
@@ -1557,6 +1585,7 @@ func _on_clear_pressed() -> void:
 func _on_mode_pressed() -> void:
 	if _timelapse_active:
 		return
+	_update_loupe(Vector2.ZERO, false)
 	for i in range(BLOOM_SLOTS):
 		_bloom_region_ids[i] = 0
 	_push_bloom_uniforms()
@@ -2034,6 +2063,12 @@ func _finish_timelapse() -> void:
 	_restore_lut_from_region_state()
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
+	if _pending_celebration_reveal:
+		_pending_celebration_reveal = false
+		_celebration_banner.modulate.a = 0.0
+		_celebration_banner.visible = true
+		var tw := _celebration_banner.create_tween()
+		tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 
 
 func _on_zoom_reset_pressed() -> void:
@@ -2140,6 +2175,25 @@ func _check_swatch_completion(palette_idx: int) -> void:
 	AudioManager.play_swatch_complete()
 	IOSBridge.trigger_haptic("success")
 	UITheme.trigger_haptic(16, 0.5)
+	if _shader_mat != null and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+		if _swatch_flash_tween != null and _swatch_flash_tween.is_valid():
+			_swatch_flash_tween.kill()
+		_shader_mat.set_shader_parameter("swatch_flash_palette_idx", palette_idx)
+		_shader_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
+		_swatch_flash_tween = create_tween()
+		_swatch_flash_tween.tween_method(func(v: float) -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("swatch_flash_intensity", v)
+		, 0.0, 1.0, 0.16)
+		_swatch_flash_tween.tween_method(func(v: float) -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("swatch_flash_intensity", v)
+		, 1.0, 0.0, 0.34).set_trans(Tween.TRANS_SINE)
+		_swatch_flash_tween.tween_callback(func() -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("swatch_flash_palette_idx", -1)
+				_shader_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
+		)
 	for entry in _palette_buttons:
 		if int(entry["idx"]) == palette_idx:
 			var c_btn: Control = entry["btn"] as Control
@@ -2287,6 +2341,25 @@ func _on_mix_unlocked(palette_idx: int) -> void:
 	AudioManager.play_swatch_complete()
 	IOSBridge.trigger_haptic("success")
 	UITheme.trigger_haptic(16, 0.5)
+	if _shader_mat != null and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+		if _swatch_flash_tween != null and _swatch_flash_tween.is_valid():
+			_swatch_flash_tween.kill()
+		_shader_mat.set_shader_parameter("swatch_flash_palette_idx", palette_idx)
+		_shader_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
+		_swatch_flash_tween = create_tween()
+		_swatch_flash_tween.tween_method(func(v: float) -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("swatch_flash_intensity", v)
+		, 0.0, 1.0, 0.16)
+		_swatch_flash_tween.tween_method(func(v: float) -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("swatch_flash_intensity", v)
+		, 1.0, 0.0, 0.34).set_trans(Tween.TRANS_SINE)
+		_swatch_flash_tween.tween_callback(func() -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("swatch_flash_palette_idx", -1)
+				_shader_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
+		)
 	for entry in _palette_buttons:
 		if int(entry["idx"]) == palette_idx:
 			var c_btn: Control = entry["btn"] as Control
@@ -2945,6 +3018,43 @@ func _setup_edge_cue() -> void:
 	UITheme.attach_button_feedback(_edge_cue_btn)
 	_edge_cue_btn.pressed.connect(_on_edge_cue_pressed)
 	_hud_layer.add_child(_edge_cue_btn)
+
+
+func _setup_loupe() -> void:
+	if _hud_layer == null:
+		return
+	_loupe_ctrl = ColorRect.new()
+	_loupe_ctrl.name = "MagnifyingLoupe"
+	_loupe_ctrl.size = Vector2(116, 116)
+	_loupe_ctrl.custom_minimum_size = Vector2(116, 116)
+	_loupe_ctrl.visible = false
+	_loupe_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := load("res://shaders/loupe.gdshader") as Shader
+	if shader != null:
+		_loupe_mat = ShaderMaterial.new()
+		_loupe_mat.shader = shader
+		_loupe_ctrl.material = _loupe_mat
+	_hud_layer.add_child(_loupe_ctrl)
+
+
+func _update_loupe(screen_pos: Vector2, active: bool) -> void:
+	if _loupe_ctrl == null:
+		return
+	if not active or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_loupe_ctrl.visible = false
+		return
+	var vp_size := get_viewport_rect().size
+	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		_loupe_ctrl.visible = false
+		return
+	var loupe_sz := _loupe_ctrl.size
+	var pos_x := clampf(screen_pos.x - loupe_sz.x * 0.5, 8.0, maxf(8.0, vp_size.x - loupe_sz.x - 8.0))
+	var pos_y := clampf(screen_pos.y - 96.0 - loupe_sz.y * 0.5, 8.0, maxf(8.0, vp_size.y - loupe_sz.y - 8.0))
+	_loupe_ctrl.position = Vector2(pos_x, pos_y)
+	if _loupe_mat != null:
+		_loupe_mat.set_shader_parameter("focus_uv", screen_pos / vp_size)
+		_loupe_mat.set_shader_parameter("viewport_size", vp_size)
+	_loupe_ctrl.visible = true
 
 
 func _hide_edge_cue() -> void:
