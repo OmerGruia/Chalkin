@@ -1375,9 +1375,8 @@ func _build_shop() -> void:
 			var count_copy := p_count
 			action_btn.pressed.connect(func() -> void:
 				AdManager.show_rewarded_ad("Unlock %s (%d paintings)" % [title_copy, count_copy], func() -> void:
-					if GameState.unlock_store_pack_with_ad(pack_id_copy):
-						AudioManager.play_wax_seal()
-						_build_current_view()
+					# AdManager already plays wax seal & unlock_store_pack_with_ad emits settings_changed -> _build_current_view()
+					GameState.unlock_store_pack_with_ad(pack_id_copy)
 				)
 			)
 		else:
@@ -1833,7 +1832,6 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 			_iap_modal_layer = null
 		if GameState.unlock_store_pack_with_iap(pid):
 			AudioManager.play_wax_seal()
-			_build_current_view()
 	)
 	btn_row.add_child(confirm_btn)
 

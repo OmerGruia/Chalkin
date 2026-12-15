@@ -400,6 +400,21 @@ func _on_stamp_wax_seal_pressed() -> void:
 	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
 	_return_atlas_btn.visible = true
 	_replay_timelapse_btn.visible = true
+	call_deferred("_fit_celebration_banner_size")
+
+
+func _fit_celebration_banner_size() -> void:
+	if _celebration_banner == null or not is_instance_valid(_celebration_banner):
+		return
+	_celebration_banner.custom_minimum_size = Vector2.ZERO
+	_celebration_banner.reset_size()
+	var min_sz := _celebration_banner.get_combined_minimum_size()
+	var bottom_off := minf(_celebration_banner.offset_bottom, -22.0)
+	_celebration_banner.offset_bottom = bottom_off
+	_celebration_banner.offset_left = -min_sz.x * 0.5
+	_celebration_banner.offset_right = min_sz.x * 0.5
+	_celebration_banner.offset_top = bottom_off - min_sz.y
+	_celebration_banner.size = min_sz
 
 
 func _capture_gpu_canvas_image(out_w: int) -> Image:
@@ -480,6 +495,7 @@ func _on_save_picture_pressed() -> void:
 		if _save_picture_btn != null:
 			_save_picture_btn.text = "Saved!"
 			UITheme.set_button_icon(_save_picture_btn, "check", GameState.get_tokens(), false, false)
+			call_deferred("_fit_celebration_banner_size")
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = false
 	_saving_picture = false
@@ -1376,6 +1392,7 @@ func _handle_canvas_completed() -> void:
 	else:
 		_celebration_banner.modulate.a = 1.0
 		_celebration_banner.visible = true
+	call_deferred("_fit_celebration_banner_size")
 
 
 func _find_next_canvas_entry() -> Dictionary:
@@ -1383,13 +1400,14 @@ func _find_next_canvas_entry() -> Dictionary:
 	var canvases := AssetCache.list_atlas_canvases(pack_id)
 	if canvases.size() <= 1:
 		return {}
+	var pack_always_unlocked := (pack_id == "hero_studio") or GameState.has_store_pack(pack_id)
 	for i in range(canvases.size()):
 		if str(canvases[i].get("id", "")) == _canvas_id:
 			for step in range(1, canvases.size()):
 				var cand_idx := (i + step) % canvases.size()
 				var next_item: Dictionary = canvases[cand_idx]
 				var next_id := str(next_item.get("id", ""))
-				if next_id != _canvas_id and not GameState.is_canvas_locked(next_id, cand_idx):
+				if next_id != _canvas_id and (pack_always_unlocked or not GameState.is_canvas_locked(next_id, cand_idx)):
 					return next_item
 			return {}
 	return {}
@@ -2143,6 +2161,7 @@ func _finish_timelapse() -> void:
 		_pending_celebration_reveal = false
 		_celebration_banner.modulate.a = 0.0
 		_celebration_banner.visible = true
+		call_deferred("_fit_celebration_banner_size")
 		var tw := _celebration_banner.create_tween()
 		tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 
