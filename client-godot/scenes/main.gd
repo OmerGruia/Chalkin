@@ -801,8 +801,10 @@ func _build_todays_picture_card() -> void:
 
 
 func _play_todays_sheen(clip_ctrl: Control, sheen: ColorRect) -> void:
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
-	if not is_instance_valid(clip_ctrl) or not is_instance_valid(sheen):
+	if not is_inside_tree() or not is_instance_valid(clip_ctrl) or not is_instance_valid(sheen):
 		return
 	var w := maxf(clip_ctrl.size.x, 320.0)
 	var h := maxf(clip_ctrl.size.y, 92.0)

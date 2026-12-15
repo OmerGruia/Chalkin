@@ -370,6 +370,8 @@ func _test_ink_unions_and_trays(gs: Node) -> void:
 	gs.palette_stamps = 0
 	var default_packs: Array[String] = ["starter_conservatory"]
 	gs.owned_packs = default_packs
+	var base_inks: Array[int] = [0, 1]
+	gs.unlocked_inks = base_inks
 	gs.gilded_explorer = false
 	gs._is_loading_settings = false
 

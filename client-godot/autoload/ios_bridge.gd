@@ -40,12 +40,17 @@ func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, f
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	var abs_frames := ProjectSettings.globalize_path(frames_user_dir)
 	var abs_out := ProjectSettings.globalize_path(out_mp4_user_path)
-	var req := FileAccess.open("user://exports/.video_request", FileAccess.WRITE)
+	var tmp_path := "user://exports/.video_request.tmp"
+	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
 		return false
 	req.store_string("%s\n%s\n%d\n" % [abs_frames, abs_out, clampi(fps, 6, 30)])
 	req.close()
-	return true
+	var err := DirAccess.rename_absolute(
+		ProjectSettings.globalize_path(tmp_path),
+		ProjectSettings.globalize_path("user://exports/.video_request")
+	)
+	return err == OK
 
 
 func share_image(user_path: String) -> bool:
@@ -56,9 +61,14 @@ func share_image(user_path: String) -> bool:
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	var abs_path := ProjectSettings.globalize_path(user_path)
-	var req := FileAccess.open("user://exports/.share_request", FileAccess.WRITE)
+	var tmp_path := "user://exports/.share_request.tmp"
+	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
 		return false
 	req.store_string(abs_path)
 	req.close()
-	return true
+	var err := DirAccess.rename_absolute(
+		ProjectSettings.globalize_path(tmp_path),
+		ProjectSettings.globalize_path("user://exports/.share_request")
+	)
+	return err == OK

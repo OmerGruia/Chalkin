@@ -22,6 +22,8 @@ const BIOME_AMBIENCE_PATHS := {
 	"starter_conservatory": "res://assets/audio/ambience_conservatory.wav",
 	"paid_brass_observatory": "res://assets/audio/ambience_observatory.wav",
 	"paid_lantern_archipelago": "res://assets/audio/ambience_archipelago.wav",
+	"pack_pets": "res://assets/audio/ambience_conservatory.wav",
+	"pack_marine": "res://assets/audio/ambience_archipelago.wav",
 }
 
 const ZEN_PHRASE_PATHS := [
@@ -94,6 +96,20 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameState != null and GameState.has_signal("settings_changed") and GameState.settings_changed.is_connected(_sync_ambience_state):
 		GameState.settings_changed.disconnect(_sync_ambience_state)
+	if _ambience_tween != null and _ambience_tween.is_valid():
+		_ambience_tween.kill()
+	_ambience_tween = null
+	_playback = null
+	_target_biome_stream = null
+	for p in [_player, _ambience_player, _music_player, _stinger_player]:
+		if p != null and is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	for fp in _foley_players:
+		if fp != null and is_instance_valid(fp):
+			fp.stop()
+			fp.stream = null
+	_stream_cache.clear()
 
 
 func _load_audio_stream(res_path: String) -> AudioStream:

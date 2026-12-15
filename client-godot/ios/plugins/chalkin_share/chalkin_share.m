@@ -134,8 +134,14 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
     int32_t safeFps = (fps >= 6 && fps <= 30) ? fps : 12;
     for (NSUInteger i = 0; i < pngs.count; i++) {
         @autoreleasepool {
-            while (!writerInput.readyForMoreMediaData) {
+            int waitTries = 0;
+            while (!writerInput.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting && waitTries < 600) {
                 [NSThread sleepForTimeInterval:0.005];
+                waitTries++;
+            }
+            if (writer.status != AVAssetWriterStatusWriting || !writerInput.readyForMoreMediaData) {
+                [writer cancelWriting];
+                return;
             }
             NSString *framePath = [framesDir stringByAppendingPathComponent:pngs[i]];
             UIImage *img = [UIImage imageWithContentsOfFile:framePath];
