@@ -15,7 +15,7 @@ uniform vec3 paper_base_rgb = vec3(0.988, 0.980, 0.969);
 uniform highp vec3 bloom_origins[32];
 uniform int bloom_region_ids[32];
 uniform vec4 bloom_colors[32];
-uniform float bloom_duration = 0.42;
+uniform float bloom_duration = 0.52;
 uniform bool reduced_motion = false;
 uniform int swatch_flash_palette_idx = -1;
 uniform float swatch_flash_intensity : hint_range(0.0, 1.0) = 0.0;
@@ -132,18 +132,19 @@ void fragment() {
 					bloom_cov = t;
 					fill_rgb = mix(prev_rgb, target_rgb, t);
 				} else {
-					float inv_t = 1.0 - t;
-					float ease = 1.0 - inv_t * inv_t * inv_t;
-					float noise_warp = (paper_grain - 0.5) * 0.095;
+					float wave = 0.22 * t + 0.98 * t * t * t;
+					float grain_hi = texture(paper_grain_tex, UV * 11.5).g;
+					float wave_noise = paper_grain * 0.65 + grain_hi * 0.35;
+					float warp_amp = 0.055 * smoothstep(0.0, 0.14, t);
+					float noise_warp = (wave_noise - 0.5) * warp_amp;
 					float dist = distance(UV, bloom_origins[i].xy) + noise_warp;
-					float wave = ease * 1.22;
-					float bloom_mask = 1.0 - smoothstep(wave - 0.055, wave + 0.025, dist);
+					float bloom_mask = 1.0 - smoothstep(wave - 0.032, wave + 0.018, dist);
 					if (t >= 0.999) {
 						bloom_mask = 1.0;
 					}
 					bloom_cov = bloom_mask;
-					float ring_d = (dist - wave) / 0.018;
-					float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t) * 0.16;
+					float ring_d = (dist - (wave - 0.008)) / 0.016;
+					float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t * 0.65) * 0.28;
 					fill_rgb = mix(prev_rgb, target_rgb, bloom_mask) * (1.0 - wet_ring);
 				}
 				break;

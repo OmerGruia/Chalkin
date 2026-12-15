@@ -4,7 +4,7 @@ signal party_back_requested
 signal party_submit_requested(payload: Dictionary)
 
 const BLOOM_SLOTS := 32
-const BLOOM_DURATION_DEFAULT := 0.42
+const BLOOM_DURATION_DEFAULT := 0.52
 const BLOOM_DURATION_TIMELAPSE := 0.06
 const MAX_UNDO_ACTIONS := 100
 const MAX_SAVE_BYTES := 64000
@@ -3025,8 +3025,8 @@ func _setup_loupe() -> void:
 		return
 	_loupe_ctrl = ColorRect.new()
 	_loupe_ctrl.name = "MagnifyingLoupe"
-	_loupe_ctrl.size = Vector2(116, 116)
-	_loupe_ctrl.custom_minimum_size = Vector2(116, 116)
+	_loupe_ctrl.size = Vector2(168, 168)
+	_loupe_ctrl.custom_minimum_size = Vector2(168, 168)
 	_loupe_ctrl.visible = false
 	_loupe_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shader := load("res://shaders/loupe.gdshader") as Shader
@@ -3049,11 +3049,12 @@ func _update_loupe(screen_pos: Vector2, active: bool) -> void:
 		return
 	var loupe_sz := _loupe_ctrl.size
 	var pos_x := clampf(screen_pos.x - loupe_sz.x * 0.5, 8.0, maxf(8.0, vp_size.x - loupe_sz.x - 8.0))
-	var pos_y := clampf(screen_pos.y - 96.0 - loupe_sz.y * 0.5, 8.0, maxf(8.0, vp_size.y - loupe_sz.y - 8.0))
+	var pos_y := clampf(screen_pos.y - 124.0 - loupe_sz.y * 0.5, 8.0, maxf(8.0, vp_size.y - loupe_sz.y - 8.0))
 	_loupe_ctrl.position = Vector2(pos_x, pos_y)
 	if _loupe_mat != null:
 		_loupe_mat.set_shader_parameter("focus_uv", screen_pos / vp_size)
 		_loupe_mat.set_shader_parameter("viewport_size", vp_size)
+		_loupe_mat.set_shader_parameter("loupe_diameter", loupe_sz.x)
 	_loupe_ctrl.visible = true
 
 
