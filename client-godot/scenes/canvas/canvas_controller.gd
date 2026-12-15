@@ -137,6 +137,10 @@ var _completed_this_session: bool = false
 var _wax_seal_stamp: PanelContainer
 var _stamp_seal_btn: Button
 var _save_picture_btn: Button
+var _soften_lines_btn: Button = null
+var _soften_lines: bool = false
+var _soften_lines_tween: Tween = null
+var _swatch_scroll_tween: Tween = null
 var _wax_seal_stamped: bool = false
 
 var _active_mood_id: String = "original"
@@ -247,7 +251,7 @@ func _ready() -> void:
 
 func _setup_wax_seal_ritual() -> void:
 	var banner_vbox := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox") as VBoxContainer
-	var buttons_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as HBoxContainer
+	var buttons_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as Container
 	if banner_vbox == null or buttons_row == null:
 		return
 
@@ -291,6 +295,14 @@ func _setup_wax_seal_ritual() -> void:
 	_save_picture_btn.visible = false
 	_save_picture_btn.pressed.connect(_on_save_picture_pressed)
 	buttons_row.add_child(_save_picture_btn)
+
+	_soften_lines_btn = Button.new()
+	_soften_lines_btn.name = "SoftenLinesButton"
+	_soften_lines_btn.text = "Soften Lines"
+	_soften_lines_btn.custom_minimum_size = Vector2(148, 46)
+	_soften_lines_btn.visible = false
+	_soften_lines_btn.pressed.connect(_on_soften_lines_pressed)
+	buttons_row.add_child(_soften_lines_btn)
 
 	_next_canvas_btn.text = "Next Picture"
 	_return_atlas_btn.text = "Back to Book"
@@ -353,6 +365,8 @@ func _on_stamp_wax_seal_pressed() -> void:
 		_stamp_seal_btn.visible = false
 	if _save_picture_btn != null:
 		_save_picture_btn.visible = true
+	if _soften_lines_btn != null:
+		_soften_lines_btn.visible = true
 	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
 	_return_atlas_btn.visible = true
 	_replay_timelapse_btn.visible = true
@@ -398,6 +412,39 @@ func _on_save_picture_pressed() -> void:
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = false
 	_saving_picture = false
+
+
+func _reset_soften_lines() -> void:
+	_soften_lines = false
+	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
+		_soften_lines_tween.kill()
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
+	if _soften_lines_btn != null:
+		_soften_lines_btn.text = "Soften Lines"
+		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), false, 20)
+
+
+func _on_soften_lines_pressed() -> void:
+	_soften_lines = not _soften_lines
+	var target_alpha := 0.14 if _soften_lines else 1.0
+	if _soften_lines_btn != null:
+		_soften_lines_btn.text = "Show Lines" if _soften_lines else "Soften Lines"
+		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 20)
+	AudioManager.play_button_tap()
+	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
+		_soften_lines_tween.kill()
+	if _shader_mat == null:
+		return
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_shader_mat.set_shader_parameter("lineart_opacity", target_alpha)
+	else:
+		var start_alpha := float(_shader_mat.get_shader_parameter("lineart_opacity"))
+		_soften_lines_tween = create_tween()
+		_soften_lines_tween.tween_method(func(val: float) -> void:
+			if _shader_mat != null:
+				_shader_mat.set_shader_parameter("lineart_opacity", val)
+		, start_alpha, target_alpha, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _setup_party_mode_ui() -> void:
@@ -665,6 +712,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_shader_mat.set_shader_parameter("is_base_layer", true)
 	_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_mood_paper_rgb(_active_mood_id))
 	_shader_mat.set_shader_parameter("living_breath", 0.0)
+	_reset_soften_lines()
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
 	_shader_mat.set_shader_parameter("reduced_motion", GameState.reduced_motion)
 	_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
@@ -1105,6 +1153,11 @@ func _handle_canvas_completed() -> void:
 	_completed_this_session = true
 	GameState.set_canvas_completion(_canvas_id, 1.0)
 	GameState.newly_completed_canvas_id = _canvas_id
+	var today_d := Time.get_date_dict_from_system()
+	var today_key := "%04d-%02d-%02d" % [int(today_d.get("year", 2026)), int(today_d.get("month", 1)), int(today_d.get("day", 1))]
+	var target_date_key := GameState.active_daily_calendar_date if not GameState.active_daily_calendar_date.is_empty() else today_key
+	GameState.mark_daily_date_completed(target_date_key, _canvas_id)
+	GameState.active_daily_calendar_date = ""
 	if _ftue_active:
 		_ftue_active = false
 		_ftue_sweep_chip.visible = false
@@ -1146,6 +1199,9 @@ func _handle_canvas_completed() -> void:
 		_save_picture_btn.visible = false
 		_save_picture_btn.text = "Save Picture"
 		_save_picture_btn.icon = null
+	if _soften_lines_btn != null:
+		_soften_lines_btn.visible = false
+	_reset_soften_lines()
 	_next_canvas_btn.visible = false
 	_return_atlas_btn.visible = false
 	_replay_timelapse_btn.visible = false
@@ -1289,6 +1345,7 @@ func _on_undo_pressed() -> void:
 		GameState.set_canvas_completion(_canvas_id, pct)
 		if filled_count < _regions_list.size():
 			_stop_living_breath()
+			_reset_soften_lines()
 			if _completed_this_session or _celebration_banner.visible:
 				_completed_this_session = false
 				_wax_seal_stamped = false
@@ -1357,6 +1414,7 @@ func _on_clear_pressed() -> void:
 	_completed_this_session = false
 	_wax_seal_stamped = false
 	_stop_living_breath()
+	_reset_soften_lines()
 	_celebration_banner.visible = false
 	_set_celebration_hud_dimmed(false)
 	var thumb_path := "user://thumbs/%s.png" % _canvas_id
@@ -1787,6 +1845,7 @@ func _on_hint_pressed() -> void:
 				_active_palette_idx = tidx
 				_update_palette_buttons_in_place()
 				_sync_selected_palette_shader()
+				_scroll_swatch_idx_into_view(tidx)
 				break
 
 	if best_region.is_empty():
@@ -1807,6 +1866,7 @@ func _on_hint_pressed() -> void:
 	_hint_timer = 2.4
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
+	_scroll_swatch_idx_into_view(_highlighted_palette_idx)
 	var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
 	var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
 	if _camera != null:
@@ -1830,6 +1890,9 @@ func _on_timelapse_pressed() -> void:
 	_lut_color_img.fill(Color(0, 0, 0, 0))
 	_lut_color_tex.update(_lut_color_img)
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
+	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
+		_soften_lines_tween.kill()
+	_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
 	_label_overlay.visible = false
 	_hide_edge_cue()
 	_sync_selected_palette_shader()
@@ -1839,6 +1902,7 @@ func _on_timelapse_pressed() -> void:
 func _finish_timelapse() -> void:
 	_timelapse_active = false
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
+	_shader_mat.set_shader_parameter("lineart_opacity", 0.14 if _soften_lines else 1.0)
 	_label_overlay.visible = true
 	_restore_lut_from_region_state()
 	_sync_selected_palette_shader()
@@ -1903,7 +1967,8 @@ func _render_colored_image(out_w: int) -> Image:
 				else:
 					base_col = fill_colors[rid]
 			var ink_px := line_small.get_pixel(x, y)
-			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a)
+			var line_alpha := 0.14 if _soften_lines else 1.0
+			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a * line_alpha)
 			out_img.set_pixel(x, y, final_col)
 	return out_img
 
@@ -1979,6 +2044,13 @@ func _check_swatch_completion(palette_idx: int) -> void:
 				return
 
 
+func _scroll_swatch_idx_into_view(target_idx: int) -> void:
+	for entry in _palette_buttons:
+		if int(entry["idx"]) == target_idx:
+			_scroll_swatch_into_view(entry["btn"] as Control)
+			return
+
+
 func _scroll_swatch_into_view(target_btn: Control) -> void:
 	if _palette_scroll == null or target_btn == null or not is_instance_valid(target_btn):
 		return
@@ -1990,8 +2062,10 @@ func _scroll_swatch_into_view(target_btn: Control) -> void:
 	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
 		_palette_scroll.scroll_horizontal = int(round(target_scroll))
 	else:
-		var s_tw := create_tween()
-		s_tw.tween_property(_palette_scroll, "scroll_horizontal", int(round(target_scroll)), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if _swatch_scroll_tween != null and _swatch_scroll_tween.is_valid():
+			_swatch_scroll_tween.kill()
+		_swatch_scroll_tween = create_tween()
+		_swatch_scroll_tween.tween_property(_palette_scroll, "scroll_horizontal", int(round(target_scroll)), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _is_free_tray_mode() -> bool:
@@ -2526,6 +2600,8 @@ func _apply_theme() -> void:
 		UITheme.set_button_icon(_stamp_seal_btn, "check", tokens, true, false)
 	if _save_picture_btn != null:
 		UITheme.apply_pill_button(_save_picture_btn, tokens, false, 20)
+	if _soften_lines_btn != null:
+		UITheme.apply_pill_button(_soften_lines_btn, tokens, _soften_lines, 20)
 	if _submit_daily_btn != null:
 		UITheme.apply_pill_button(_submit_daily_btn, tokens, true, 16)
 	if _submit_party_btn != null:
@@ -2631,6 +2707,7 @@ func _spawn_chalk_ring(screen_pos: Vector2, col: Color) -> void:
 
 
 func _nudge_palette_swatch(target_idx: int) -> void:
+	_scroll_swatch_idx_into_view(target_idx)
 	if DisplayServer.get_name() == "headless":
 		return
 	for entry in _palette_buttons:

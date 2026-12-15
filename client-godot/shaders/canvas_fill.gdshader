@@ -23,6 +23,7 @@ uniform int selected_palette_idx = -1;
 uniform int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
 uniform float living_breath : hint_range(0.0, 1.0) = 0.0;
+uniform float lineart_opacity : hint_range(0.0, 1.0) = 1.0;
 
 varying float v_layer_alpha;
 
@@ -92,14 +93,15 @@ void fragment() {
 	vec3 paper_sample = texture(paper_grain_tex, UV * 4.0).rgb;
 	float paper_grain = paper_sample.r * 0.50 + paper_sample.g * 0.32 + paper_sample.b * 0.18;
 	float paper_grain_mod = mix(0.955, 1.025, paper_grain);
+	float eff_ink_a = ink.a * lineart_opacity;
 
 	if (id == 0) {
 		if (is_base_layer) {
 			vec3 base_rgb = paper_base_rgb * paper_grain_mod;
-			vec3 out_rgb = mix(base_rgb, ink.rgb, ink.a);
+			vec3 out_rgb = mix(base_rgb, ink.rgb, eff_ink_a);
 			COLOR = vec4(out_rgb, 1.0 * layer_alpha);
 		} else {
-			COLOR = vec4(ink.rgb, ink.a * layer_alpha);
+			COLOR = vec4(ink.rgb, eff_ink_a * layer_alpha);
 		}
 	} else {
 		ivec2 lut_coord = ivec2(id & 255, id >> 8);
@@ -175,7 +177,7 @@ void fragment() {
 			fill_rgb = clamp(fill_rgb + vec3(lift, lift * 0.96, lift * 0.86), vec3(0.0), vec3(1.0));
 		}
 
-		vec3 out_rgb = mix(fill_rgb, ink.rgb, ink.a);
+		vec3 out_rgb = mix(fill_rgb, ink.rgb, eff_ink_a);
 		COLOR = vec4(out_rgb, 1.0 * layer_alpha);
 	}
 }

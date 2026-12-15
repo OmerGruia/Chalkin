@@ -159,6 +159,11 @@ var _active_category: String = "All"
 var _category_bar: ScrollContainer = null
 var _category_hbox: HBoxContainer = null
 var _category_buttons: Dictionary = {}
+var _studio_tab_bar: PanelContainer = null
+var _studio_tab_buttons: Dictionary = {}
+var _my_studio_bar: HBoxContainer = null
+var _my_studio_buttons: Dictionary = {}
+var _my_studio_filter: String = ""
 
 
 func _ready() -> void:
@@ -210,6 +215,7 @@ func _ready() -> void:
 	AudioManager.set_world_biome(_active_pack_id)
 
 	_sync_feature_flag_visibility()
+	_ensure_studio_tab_bar()
 	_on_viewport_resized()
 	_sync_profile_drawer()
 	_build_current_view()
@@ -336,12 +342,22 @@ func _sync_feature_flag_visibility() -> void:
 
 func _build_current_view() -> void:
 	_ensure_category_bar()
+	_ensure_my_studio_bar()
+	_ensure_studio_tab_bar()
 	if _category_bar != null:
 		_category_bar.visible = (_view_mode == "worlds")
+	if _my_studio_bar != null:
+		_my_studio_bar.visible = (_view_mode == "my_art")
+	if _studio_tab_bar != null:
+		_studio_tab_bar.visible = (not _nav_pill.visible) and (_view_mode in ["worlds", "daily", "my_art"])
 	if _view_mode == "gallery":
 		if _todays_picture_card != null:
 			_todays_picture_card.visible = false
 		_build_cards()
+	elif _view_mode == "daily":
+		if _todays_picture_card != null:
+			_todays_picture_card.visible = false
+		_build_daily_calendar()
 	elif _view_mode == "my_art":
 		if _todays_picture_card != null:
 			_todays_picture_card.visible = false
@@ -356,6 +372,7 @@ func _build_current_view() -> void:
 	_update_header_for_view()
 	_update_grid_columns()
 	_update_coin_pill()
+	_on_viewport_resized()
 
 
 func _ensure_category_bar() -> void:
@@ -399,8 +416,136 @@ func _on_category_selected(cat: String) -> void:
 	_active_category = cat
 	AudioManager.play_button_tap()
 	_update_category_bar_theme()
+	_build_todays_picture_card()
 	_build_world_books()
 	_update_grid_columns()
+
+
+func _ensure_studio_tab_bar() -> void:
+	if _studio_tab_bar != null:
+		return
+	_studio_tab_bar = PanelContainer.new()
+	_studio_tab_bar.name = "StudioTabBar"
+	_studio_tab_bar.anchor_left = 0.5
+	_studio_tab_bar.anchor_right = 0.5
+	_studio_tab_bar.anchor_top = 1.0
+	_studio_tab_bar.anchor_bottom = 1.0
+	_studio_tab_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_studio_tab_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_studio_tab_bar.offset_left = -210.0
+	_studio_tab_bar.offset_right = 210.0
+	_studio_tab_bar.offset_top = -72.0
+	_studio_tab_bar.offset_bottom = -18.0
+	add_child(_studio_tab_bar)
+	if _drawer_scrim != null:
+		move_child(_studio_tab_bar, _drawer_scrim.get_index())
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	_studio_tab_bar.add_child(margin)
+
+	var hbox := HBoxContainer.new()
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_theme_constant_override("separation", 8)
+	margin.add_child(hbox)
+
+	var tabs := [
+		{"mode": "worlds", "label": "Library", "icon": "atlas"},
+		{"mode": "daily", "label": "Daily", "icon": "daily"},
+		{"mode": "my_art", "label": "My Studio", "icon": "ink"},
+	]
+	for t in tabs:
+		var mode: String = str(t["mode"])
+		var btn := Button.new()
+		btn.name = "%sTabButton" % str(t["label"]).replace(" ", "")
+		btn.text = str(t["label"])
+		btn.custom_minimum_size = Vector2(124, 42)
+		btn.focus_mode = Control.FOCUS_NONE
+		UITheme.attach_button_feedback(btn)
+		btn.pressed.connect(func() -> void:
+			_on_studio_tab_pressed(mode)
+		)
+		hbox.add_child(btn)
+		_studio_tab_buttons[mode] = {"btn": btn, "icon": str(t["icon"])}
+	_update_studio_tab_bar_theme()
+
+
+func _on_studio_tab_pressed(target_mode: String) -> void:
+	if _transitioning_view or _view_mode == target_mode:
+		return
+	_set_profile_drawer_open(false)
+	var slide := -1.0 if target_mode != "worlds" else 1.0
+	if target_mode == "worlds":
+		GameState.last_home_pack_id = ""
+	_view_mode = target_mode
+	AudioManager.play_page_turn()
+	await _animate_view_switch(slide)
+
+
+func _update_studio_tab_bar_theme() -> void:
+	if _studio_tab_bar == null:
+		return
+	var tokens := GameState.get_tokens()
+	_studio_tab_bar.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
+	for mode in _studio_tab_buttons.keys():
+		var entry: Dictionary = _studio_tab_buttons[mode]
+		var btn: Button = entry.get("btn") as Button
+		var icon_name: String = str(entry.get("icon", "atlas"))
+		if btn != null:
+			var is_active: bool = (_view_mode == mode)
+			UITheme.apply_pill_button(btn, tokens, is_active, 20)
+			UITheme.set_button_icon(btn, icon_name, tokens, is_active, false)
+
+
+func _ensure_my_studio_bar() -> void:
+	if _my_studio_bar != null:
+		return
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox == null:
+		return
+	_my_studio_bar = HBoxContainer.new()
+	_my_studio_bar.name = "MyStudioBar"
+	_my_studio_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_my_studio_bar.add_theme_constant_override("separation", 10)
+	_my_studio_bar.visible = false
+	vbox.add_child(_my_studio_bar)
+	vbox.move_child(_my_studio_bar, _cards_scroll.get_index())
+
+	for filter_name in ["In Progress", "Completed"]:
+		var btn := Button.new()
+		btn.name = "%sFilterButton" % filter_name.replace(" ", "")
+		btn.text = filter_name
+		btn.custom_minimum_size = Vector2(132, 38)
+		btn.focus_mode = Control.FOCUS_NONE
+		UITheme.attach_button_feedback(btn)
+		btn.pressed.connect(func() -> void:
+			_on_my_studio_filter_selected(filter_name)
+		)
+		_my_studio_bar.add_child(btn)
+		_my_studio_buttons[filter_name] = btn
+	_update_my_studio_bar_theme()
+
+
+func _on_my_studio_filter_selected(filter_name: String) -> void:
+	if _my_studio_filter == filter_name:
+		return
+	_my_studio_filter = filter_name
+	AudioManager.play_button_tap()
+	_update_my_studio_bar_theme()
+	_build_my_art()
+
+
+func _update_my_studio_bar_theme() -> void:
+	if _my_studio_buttons.is_empty():
+		return
+	var tokens := GameState.get_tokens()
+	for filter_name in _my_studio_buttons.keys():
+		var btn: Button = _my_studio_buttons[filter_name] as Button
+		if btn != null:
+			UITheme.apply_pill_button(btn, tokens, filter_name == _my_studio_filter, 19)
 
 
 func _update_category_bar_theme() -> void:
@@ -413,11 +558,10 @@ func _update_category_bar_theme() -> void:
 			UITheme.apply_pill_button(btn, tokens, cat == _active_category, 18)
 
 
-func _get_todays_picture() -> Dictionary:
+func _get_daily_canvas_for_date(year: int, month: int, day: int) -> Dictionary:
 	var heroes := AssetCache.list_hero_canvases()
 	if not heroes.is_empty():
-		var d := Time.get_date_dict_from_system()
-		var seed_idx := (int(d.get("year", 2026)) * 372 + int(d.get("month", 1)) * 31 + int(d.get("day", 1))) % heroes.size()
+		var seed_idx := (year * 372 + month * 31 + day) % heroes.size()
 		return heroes[seed_idx]
 	var easy_canvases: Array[Dictionary] = []
 	for pack_id in WORLD_ORDER:
@@ -430,9 +574,13 @@ func _get_todays_picture() -> Dictionary:
 	if easy_canvases.is_empty():
 		var fallback := AssetCache.list_atlas_canvases(WORLD_ORDER[0])
 		return fallback[0] if not fallback.is_empty() else {}
-	var d := Time.get_date_dict_from_system()
-	var seed_idx := (int(d.get("year", 2026)) * 372 + int(d.get("month", 1)) * 31 + int(d.get("day", 1))) % easy_canvases.size()
+	var seed_idx := (year * 372 + month * 31 + day) % easy_canvases.size()
 	return easy_canvases[seed_idx]
+
+
+func _get_todays_picture() -> Dictionary:
+	var d := Time.get_date_dict_from_system()
+	return _get_daily_canvas_for_date(int(d.get("year", 2026)), int(d.get("month", 1)), int(d.get("day", 1)))
 
 
 func _build_todays_picture_card() -> void:
@@ -445,10 +593,15 @@ func _build_todays_picture_card() -> void:
 		_todays_picture_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_todays_picture_card.custom_minimum_size = Vector2(0, 92)
 		vbox.add_child(_todays_picture_card)
-		vbox.move_child(_todays_picture_card, _cards_scroll.get_index())
+		var target_idx := _category_bar.get_index() if _category_bar != null else _cards_scroll.get_index()
+		vbox.move_child(_todays_picture_card, target_idx)
 
 	for child in _todays_picture_card.get_children():
 		child.queue_free()
+
+	if _active_category != "All":
+		_todays_picture_card.visible = false
+		return
 
 	var item := _get_todays_picture()
 	if item.is_empty():
@@ -584,9 +737,13 @@ func _update_header_for_view() -> void:
 		var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
 		_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
 		UITheme.apply_serif_title(_title_label, 32)
+	elif _view_mode == "daily":
+		_back_to_books_btn.visible = false
+		_title_label.text = "Daily Studio"
+		UITheme.apply_serif_title(_title_label, 32)
 	elif _view_mode == "my_art":
-		_back_to_books_btn.visible = true
-		_title_label.text = "My Finished Art"
+		_back_to_books_btn.visible = false
+		_title_label.text = "My Studio"
 		UITheme.apply_serif_title(_title_label, 32)
 	elif _view_mode == "shop":
 		_back_to_books_btn.visible = true
@@ -1112,6 +1269,244 @@ func _build_shop() -> void:
 	_animate_cards_stagger()
 
 
+func _build_daily_calendar() -> void:
+	for child in _cards_grid.get_children():
+		_cards_grid.remove_child(child)
+		child.queue_free()
+
+	var tokens := GameState.get_tokens()
+	var d := Time.get_date_dict_from_system()
+	var year := int(d.get("year", 2026))
+	var month := int(d.get("month", 1))
+	var today_day := int(d.get("day", 1))
+	var month_names: Array[String] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+	var month_label: String = month_names[clampi(month - 1, 0, 11)]
+
+	var root_vbox := VBoxContainer.new()
+	root_vbox.name = "DailyCalendarRoot"
+	root_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override("separation", 20)
+	_cards_grid.add_child(root_vbox)
+
+	# 1. Today's Featured Painting Card
+	var today_item := _get_daily_canvas_for_date(year, month, today_day)
+	if not today_item.is_empty():
+		var today_cid := str(today_item.get("id", ""))
+		var today_key := "%04d-%02d-%02d" % [year, month, today_day]
+		var today_done := GameState.daily_completed_dates.has(today_key) or GameState.get_canvas_completion(today_cid) >= 0.999
+
+		var feat_card := PanelContainer.new()
+		feat_card.name = "DailyFeaturedCard"
+		feat_card.mouse_filter = Control.MOUSE_FILTER_PASS
+		feat_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		feat_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+		root_vbox.add_child(feat_card)
+
+		var feat_margin := MarginContainer.new()
+		feat_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		feat_margin.add_theme_constant_override("margin_left", 22)
+		feat_margin.add_theme_constant_override("margin_right", 22)
+		feat_margin.add_theme_constant_override("margin_top", 20)
+		feat_margin.add_theme_constant_override("margin_bottom", 20)
+		feat_card.add_child(feat_margin)
+
+		var feat_hbox := HBoxContainer.new()
+		feat_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		feat_hbox.add_theme_constant_override("separation", 22)
+		feat_margin.add_child(feat_hbox)
+
+		var preview_frame := PanelContainer.new()
+		preview_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview_frame.custom_minimum_size = Vector2(168, 224)
+		preview_frame.clip_contents = true
+		var pf_style := StyleBoxFlat.new()
+		pf_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
+		pf_style.set_corner_radius_all(12)
+		preview_frame.add_theme_stylebox_override("panel", pf_style)
+		feat_hbox.add_child(preview_frame)
+
+		var art_path := str(today_item.get("dir", "")) + "/art_color.webp"
+		var preview_path := art_path if FileAccess.file_exists(art_path) else str(today_item.get("thumb_path", str(today_item.get("dir", "")) + "/thumb.webp"))
+		var preview_tex := _load_texture(preview_path)
+		var preview_rect := TextureRect.new()
+		preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		preview_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		preview_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		if preview_tex != null:
+			preview_rect.texture = preview_tex
+		preview_frame.add_child(preview_rect)
+
+		var info_vbox := VBoxContainer.new()
+		info_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		info_vbox.add_theme_constant_override("separation", 8)
+		feat_hbox.add_child(info_vbox)
+
+		var eyebrow := Label.new()
+		eyebrow.text = "TODAY'S PAINTING  •  %s %d" % [month_label.to_upper(), today_day]
+		eyebrow.add_theme_font_size_override("font_size", 12)
+		eyebrow.add_theme_color_override("font_color", Color("#7A9E7E") if not today_done else Color("#C8A252"))
+		info_vbox.add_child(eyebrow)
+
+		var ftitle := Label.new()
+		ftitle.text = str(today_item.get("title", "Daily Painting"))
+		ftitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UITheme.apply_serif_title(ftitle, 28)
+		ftitle.add_theme_color_override("font_color", tokens["text"])
+		info_vbox.add_child(ftitle)
+
+		var fsub := Label.new()
+		var rcount := int(today_item.get("region_count", 0))
+		fsub.text = "%d regions  •  %s" % [rcount, "Completed ✓" if today_done else "Ready to color"]
+		fsub.add_theme_font_size_override("font_size", 15)
+		fsub.add_theme_color_override("font_color", tokens["text_muted"])
+		info_vbox.add_child(fsub)
+
+		var cta := Button.new()
+		cta.mouse_filter = Control.MOUSE_FILTER_PASS
+		cta.text = "Completed ✓" if today_done else "Color Today's Art"
+		cta.custom_minimum_size = Vector2(196, 48)
+		cta.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		UITheme.apply_pill_button(cta, tokens, not today_done, 22)
+		UITheme.attach_button_feedback(cta)
+		cta.pressed.connect(func() -> void:
+			AudioManager.play_button_tap()
+			GameState.active_daily_calendar_date = today_key
+			_open_canvas(str(today_item.get("dir", "")))
+		)
+		info_vbox.add_child(cta)
+
+	# 2. Monthly Visual Calendar Card
+	var cal_card := PanelContainer.new()
+	cal_card.name = "DailyCalendarCard"
+	cal_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	cal_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cal_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	root_vbox.add_child(cal_card)
+
+	var cal_margin := MarginContainer.new()
+	cal_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cal_margin.add_theme_constant_override("margin_left", 22)
+	cal_margin.add_theme_constant_override("margin_right", 22)
+	cal_margin.add_theme_constant_override("margin_top", 20)
+	cal_margin.add_theme_constant_override("margin_bottom", 22)
+	cal_card.add_child(cal_margin)
+
+	var cal_vbox := VBoxContainer.new()
+	cal_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cal_vbox.add_theme_constant_override("separation", 14)
+	cal_margin.add_child(cal_vbox)
+
+	var days_in_month := 31
+	if month in [4, 6, 9, 11]:
+		days_in_month = 30
+	elif month == 2:
+		var is_leap := (year % 4 == 0 and year % 100 != 0) or (year % 400 == 0)
+		days_in_month = 29 if is_leap else 28
+
+	var cal_header := HBoxContainer.new()
+	cal_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cal_vbox.add_child(cal_header)
+
+	var cal_title := Label.new()
+	cal_title.text = "%s %d" % [month_label, year]
+	cal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_serif_title(cal_title, 24)
+	cal_title.add_theme_color_override("font_color", tokens["text"])
+	cal_header.add_child(cal_title)
+
+	var cal_count := Label.new()
+	cal_count.add_theme_font_size_override("font_size", 14)
+	cal_count.add_theme_color_override("font_color", tokens["text_muted"])
+	cal_header.add_child(cal_count)
+
+	var cal_grid := GridContainer.new()
+	cal_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cal_grid.columns = 7
+	cal_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cal_grid.add_theme_constant_override("h_separation", 8)
+	cal_grid.add_theme_constant_override("v_separation", 8)
+	cal_vbox.add_child(cal_grid)
+
+	for wd in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]:
+		var wd_lbl := Label.new()
+		wd_lbl.text = wd
+		wd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wd_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wd_lbl.add_theme_font_size_override("font_size", 13)
+		wd_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		cal_grid.add_child(wd_lbl)
+
+	var first_unix := Time.get_unix_time_from_datetime_dict({"year": year, "month": month, "day": 1, "hour": 12, "minute": 0, "second": 0})
+	var first_dict := Time.get_datetime_dict_from_unix_time(first_unix)
+	var first_weekday := int(first_dict.get("weekday", 0))
+	for _s in range(first_weekday):
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cal_grid.add_child(spacer)
+
+	var completed_count := 0
+	for day_num in range(1, days_in_month + 1):
+		var dk := "%04d-%02d-%02d" % [year, month, day_num]
+		var is_completed := GameState.daily_completed_dates.has(dk)
+		var is_today := (day_num == today_day)
+		var is_future := (day_num > today_day)
+		var day_item := _get_daily_canvas_for_date(year, month, day_num)
+		if is_today and not is_completed and not day_item.is_empty():
+			if GameState.get_canvas_completion(str(day_item.get("id", ""))) >= 0.999:
+				is_completed = true
+		if is_completed:
+			completed_count += 1
+
+		var cell := Button.new()
+		cell.name = "DayCell_%02d" % day_num
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
+		cell.text = "%d ✓" % day_num if is_completed else str(day_num)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.custom_minimum_size = Vector2(44, 48)
+		cell.focus_mode = Control.FOCUS_NONE
+		cell.disabled = is_future or day_item.is_empty()
+
+		var cell_sb := StyleBoxFlat.new()
+		cell_sb.set_corner_radius_all(12)
+		if is_completed:
+			cell_sb.bg_color = Color("#7A9E7E")
+			cell.add_theme_color_override("font_color", Color.WHITE)
+			cell.add_theme_color_override("font_hover_color", Color.WHITE)
+		elif is_today:
+			cell_sb.bg_color = tokens.get("surface", Color("#FAF7F2"))
+			cell_sb.border_color = tokens.get("accent", Color("#B54B3C"))
+			cell_sb.set_border_width_all(2)
+			cell.add_theme_color_override("font_color", tokens["accent"])
+		else:
+			cell_sb.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
+			cell.add_theme_color_override("font_color", tokens["text"])
+			if is_future:
+				cell.modulate.a = 0.45
+		cell.add_theme_stylebox_override("normal", cell_sb)
+		cell.add_theme_stylebox_override("hover", cell_sb)
+		cell.add_theme_stylebox_override("pressed", cell_sb)
+		cell.add_theme_stylebox_override("disabled", cell_sb)
+		if not cell.disabled:
+			UITheme.attach_button_feedback(cell)
+			var target_dir := str(day_item.get("dir", ""))
+			var cell_dk := dk
+			cell.pressed.connect(func() -> void:
+				AudioManager.play_button_tap()
+				GameState.active_daily_calendar_date = cell_dk
+				_open_canvas(target_dir)
+			)
+		cal_grid.add_child(cell)
+	cal_count.text = "%d completed this month" % completed_count
+
+	_animate_cards_stagger()
+
+
 func _build_my_art() -> void:
 	for child in _cards_grid.get_children():
 		_cards_grid.remove_child(child)
@@ -1119,18 +1514,179 @@ func _build_my_art() -> void:
 
 	var tokens := GameState.get_tokens()
 	var finished_items: Array[Dictionary] = []
-	for item in AssetCache.list_hero_canvases():
-		var cid := str(item.get("id", ""))
-		if not cid.is_empty() and (GameState.get_canvas_completion(cid) >= 0.999 or float(GameState.completed_canvases.get(cid, 0.0)) >= 0.999):
-			finished_items.append(item)
+	var in_progress_items: Array[Dictionary] = []
+	var all_candidates: Array[Dictionary] = []
+	all_candidates.append_array(AssetCache.list_hero_canvases())
 	for pack_id in WORLD_ORDER:
-		var canvases := AssetCache.list_atlas_canvases(pack_id)
-		for item in canvases:
-			var cid := str(item.get("id", ""))
-			if cid.is_empty():
-				continue
-			if GameState.get_canvas_completion(cid) >= 0.999 or float(GameState.completed_canvases.get(cid, 0.0)) >= 0.999:
-				finished_items.append(item)
+		all_candidates.append_array(AssetCache.list_atlas_canvases(pack_id))
+
+	for item in all_candidates:
+		var cid := str(item.get("id", ""))
+		if cid.is_empty():
+			continue
+		var prog := maxf(GameState.get_canvas_completion(cid), float(GameState.completed_canvases.get(cid, 0.0)))
+		if prog >= 0.999:
+			finished_items.append(item)
+		elif prog > 0.001:
+			var ip := item.duplicate()
+			ip["_progress"] = prog
+			in_progress_items.append(ip)
+
+	if _my_studio_filter.is_empty():
+		_my_studio_filter = "Completed" if not finished_items.is_empty() else "In Progress"
+	_update_my_studio_bar_theme()
+
+	if _my_studio_filter == "In Progress":
+		if in_progress_items.is_empty():
+			var empty_ip := PanelContainer.new()
+			empty_ip.name = "MyStudioInProgressEmpty"
+			empty_ip.mouse_filter = Control.MOUSE_FILTER_PASS
+			empty_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			empty_ip.custom_minimum_size = Vector2(360, 260)
+			empty_ip.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+			var m_ip := MarginContainer.new()
+			m_ip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			m_ip.add_theme_constant_override("margin_left", 28)
+			m_ip.add_theme_constant_override("margin_right", 28)
+			m_ip.add_theme_constant_override("margin_top", 28)
+			m_ip.add_theme_constant_override("margin_bottom", 28)
+			empty_ip.add_child(m_ip)
+			var vb_ip := VBoxContainer.new()
+			vb_ip.add_theme_constant_override("separation", 14)
+			vb_ip.alignment = BoxContainer.ALIGNMENT_CENTER
+			m_ip.add_child(vb_ip)
+			var t_ip := Label.new()
+			t_ip.text = "No Paintings in Progress"
+			t_ip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UITheme.apply_serif_title(t_ip, 26)
+			t_ip.add_theme_color_override("font_color", tokens["text"])
+			vb_ip.add_child(t_ip)
+			var b_ip := Label.new()
+			b_ip.text = "Start coloring any painting and your progress will be saved here."
+			b_ip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b_ip.add_theme_font_size_override("font_size", 16)
+			b_ip.add_theme_color_override("font_color", tokens["text_muted"])
+			vb_ip.add_child(b_ip)
+			var pick_ip := Button.new()
+			pick_ip.text = "Browse Library"
+			pick_ip.custom_minimum_size = Vector2(220, 52)
+			pick_ip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			UITheme.apply_pill_button(pick_ip, tokens, true, 24)
+			pick_ip.pressed.connect(_on_back_to_books_pressed)
+			vb_ip.add_child(pick_ip)
+			_cards_grid.add_child(empty_ip)
+			return
+
+		for item in in_progress_items:
+			var cid := str(item["id"])
+			var prog := float(item.get("_progress", 0.0))
+			var fallback_thumb := str(item.get("dir", "")) + "/art_color.webp"
+			if not FileAccess.file_exists(fallback_thumb):
+				fallback_thumb = str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
+			var user_thumb := "user://thumbs/%s.png" % cid
+			var tex: Texture2D = _load_texture(user_thumb) if FileAccess.file_exists(user_thumb) else null
+			if tex == null:
+				tex = _load_texture(fallback_thumb)
+
+			var card := PanelContainer.new()
+			card.name = "InProgress_%s" % cid
+			card.mouse_filter = Control.MOUSE_FILTER_PASS
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			card.custom_minimum_size = Vector2(280, 380)
+			card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+
+			var margin := MarginContainer.new()
+			margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			margin.add_theme_constant_override("margin_left", 18)
+			margin.add_theme_constant_override("margin_right", 18)
+			margin.add_theme_constant_override("margin_top", 18)
+			margin.add_theme_constant_override("margin_bottom", 18)
+			card.add_child(margin)
+
+			var vbox := VBoxContainer.new()
+			vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vbox.add_theme_constant_override("separation", 10)
+			margin.add_child(vbox)
+
+			var mat_frame := PanelContainer.new()
+			mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mat_frame.clip_contents = true
+			mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			mat_frame.custom_minimum_size = Vector2(210, 210)
+			var mat_style := StyleBoxFlat.new()
+			mat_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
+			mat_style.border_color = tokens.get("border", Color("#D9CEBE"))
+			mat_style.set_border_width_all(1)
+			mat_style.set_corner_radius_all(8)
+			mat_style.set_content_margin_all(8)
+			mat_frame.add_theme_stylebox_override("panel", mat_style)
+			vbox.add_child(mat_frame)
+
+			var thumb := TextureRect.new()
+			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			if tex != null:
+				thumb.texture = tex
+			mat_frame.add_child(thumb)
+
+			var title_lbl := Label.new()
+			title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			title_lbl.text = str(item.get("title", cid))
+			title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UITheme.apply_serif_title(title_lbl, 22)
+			title_lbl.add_theme_color_override("font_color", tokens["text"])
+			vbox.add_child(title_lbl)
+
+			var prog_lbl := Label.new()
+			prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			prog_lbl.text = "%d%% Colored" % int(round(prog * 100.0))
+			prog_lbl.add_theme_font_size_override("font_size", 14)
+			prog_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+			vbox.add_child(prog_lbl)
+
+			var cont_btn := Button.new()
+			cont_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+			cont_btn.text = "Continue"
+			cont_btn.custom_minimum_size = Vector2(0, 46)
+			UITheme.apply_pill_button(cont_btn, tokens, true, 20)
+			UITheme.attach_button_feedback(cont_btn)
+			var target_dir := str(item.get("dir", ""))
+			cont_btn.pressed.connect(func() -> void:
+				AudioManager.play_button_tap()
+				_open_canvas(target_dir)
+			)
+			vbox.add_child(cont_btn)
+
+			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			var press_state := {"pos": Vector2(-1, -1)}
+			card.gui_input.connect(func(ev: InputEvent) -> void:
+				if ev is InputEventScreenTouch:
+					var te := ev as InputEventScreenTouch
+					if te.pressed:
+						press_state["pos"] = te.position
+					elif press_state["pos"].x >= 0.0 and te.position.distance_to(press_state["pos"]) <= 18.0:
+						press_state["pos"] = Vector2(-1, -1)
+						AudioManager.play_button_tap()
+						_open_canvas(target_dir)
+					else:
+						press_state["pos"] = Vector2(-1, -1)
+				elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
+					var mb := ev as InputEventMouseButton
+					if mb.button_index == MOUSE_BUTTON_LEFT:
+						if mb.pressed:
+							press_state["pos"] = mb.position
+						elif press_state["pos"].x >= 0.0 and mb.position.distance_to(press_state["pos"]) <= 18.0:
+							press_state["pos"] = Vector2(-1, -1)
+							AudioManager.play_button_tap()
+							_open_canvas(target_dir)
+						else:
+							press_state["pos"] = Vector2(-1, -1)
+			)
+			_cards_grid.add_child(card)
+		_animate_cards_stagger()
+		return
 
 	if finished_items.is_empty():
 		var empty_card := PanelContainer.new()
@@ -1692,7 +2248,7 @@ func _animate_cards_stagger() -> void:
 
 func _update_grid_columns() -> void:
 	var w := size.x
-	if _view_mode == "shop":
+	if _view_mode == "shop" or _view_mode == "daily":
 		_cards_grid.columns = 1
 		return
 	if _view_mode == "worlds":
@@ -1716,11 +2272,15 @@ func _update_grid_columns() -> void:
 
 func _on_viewport_resized() -> void:
 	var insets := UITheme.get_safe_insets(self)
-	var bottom_margin := 92 if _nav_pill.visible else 28
+	var bottom_bar_visible := _nav_pill.visible or (_studio_tab_bar != null and _studio_tab_bar.visible)
+	var bottom_margin := 92 if bottom_bar_visible else 28
 	UITheme.apply_safe_margin(_margin, insets, 36, 28, 36, bottom_margin)
 	var bottom_pad := float(insets.get("bottom", 0.0))
 	_nav_pill.offset_top = -72.0 - bottom_pad
 	_nav_pill.offset_bottom = -18.0 - bottom_pad
+	if _studio_tab_bar != null:
+		_studio_tab_bar.offset_top = -72.0 - bottom_pad
+		_studio_tab_bar.offset_bottom = -18.0 - bottom_pad
 	if _dust_motes != null:
 		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
 		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
@@ -1748,6 +2308,8 @@ func _load_texture(res_path: String) -> Texture2D:
 
 func _open_canvas(canvas_dir: String) -> void:
 	GameState.active_daily_mode = false
+	if _view_mode != "daily":
+		GameState.active_daily_calendar_date = ""
 	GameState.selected_canvas_dir = canvas_dir
 	var meta_path := canvas_dir + "/meta.json"
 	var title := ""
@@ -1932,7 +2494,9 @@ func _sync_profile_drawer() -> void:
 	_profile_drawer.reset_size()
 	var min_h := _profile_drawer.get_combined_minimum_size().y
 	if min_h > 0.0:
-		var bottom_y := -24.0 if not _nav_pill.visible else -88.0
+		var bottom_pad := float(UITheme.get_safe_insets(self).get("bottom", 0.0))
+		var bottom_bar_vis := _nav_pill.visible or (_studio_tab_bar != null and _studio_tab_bar.visible)
+		var bottom_y := (-24.0 if not bottom_bar_vis else -88.0) - bottom_pad
 		_profile_drawer.offset_bottom = bottom_y
 		_profile_drawer.offset_top = bottom_y - min_h
 
@@ -1964,6 +2528,8 @@ func _apply_theme() -> void:
 
 	_update_header_for_view()
 	_update_category_bar_theme()
+	_update_my_studio_bar_theme()
+	_update_studio_tab_bar_theme()
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])

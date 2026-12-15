@@ -523,7 +523,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 5, "Main displays 5 Hero Studio canvases on Home")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 14, "Main displays 14 Hero Studio canvases on Home")
 	main_inst.call("_on_category_selected", "Classic Books")
 	await process_frame
 	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
@@ -767,12 +767,12 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 5, "AssetCache.list_hero_canvases() returns 5 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 14, "AssetCache.list_hero_canvases() returns 14 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
 			all_hero_art = false
-	_assert(all_hero_art, "All 5 hero_studio canvases have has_art_color == true")
+	_assert(all_hero_art, "All 14 hero_studio canvases have has_art_color == true")
 
 	var orig_s1_dir: String = gs.selected_canvas_dir
 	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
@@ -797,6 +797,47 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.selected_canvas_dir = orig_s1_dir
 	s1_canvas_inst.queue_free()
 	await process_frame
+
+	# 8. Sprint 2: 3-Tab StudioTabBar, Visual Monthly Daily Calendar, Soften Lines & Hero Aspect Ratio
+	var saved_daily_dates: Dictionary = gs.daily_completed_dates.duplicate(true)
+	gs.mark_daily_date_completed("2026-12-15", "hero_camellia_teacup")
+	_assert(str(gs.daily_completed_dates.get("2026-12-15", "")) == "hero_camellia_teacup", "GameState.mark_daily_date_completed() stores date in daily_completed_dates")
+	gs.daily_completed_dates = {}
+	gs.load_settings()
+	_assert(str(gs.daily_completed_dates.get("2026-12-15", "")) == "hero_camellia_teacup", "GameState.daily_completed_dates persists across load_settings()")
+
+	var s2_main_scene := load("res://scenes/main.tscn") as PackedScene
+	var s2_main_inst := s2_main_scene.instantiate()
+	root.add_child(s2_main_inst)
+	await process_frame
+	var tab_bar: Node = s2_main_inst.get_node_or_null("StudioTabBar")
+	_assert(tab_bar is PanelContainer, "Main creates StudioTabBar")
+	var tab_btns := s2_main_inst.get("_studio_tab_buttons") as Dictionary
+	_assert(tab_btns.has("worlds") and tab_btns.has("daily") and tab_btns.has("my_art"), "StudioTabBar has Library, Daily, and My Studio tabs")
+	s2_main_inst.call("_on_studio_tab_pressed", "daily")
+	await process_frame
+	_assert(str(s2_main_inst.get("_view_mode")) == "daily", "Main switches cleanly to 'daily' view mode")
+	var daily_cal_card: Node = s2_main_inst.find_child("DailyCalendarCard", true, false)
+	_assert(daily_cal_card is PanelContainer, "Main builds DailyCalendarCard in 'daily' view mode")
+	s2_main_inst.queue_free()
+	await process_frame
+
+	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
+	var s2_canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var s2_canvas_inst := s2_canvas_scene.instantiate()
+	root.add_child(s2_canvas_inst)
+	await process_frame
+	var soften_btn: Node = s2_canvas_inst.get("_soften_lines_btn")
+	var s2_mat: ShaderMaterial = s2_canvas_inst.get("_shader_mat") as ShaderMaterial
+	_assert(soften_btn is Button, "CanvasView has _soften_lines_btn")
+	_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("lineart_opacity")), 1.0), "CanvasView initializes lineart_opacity shader parameter to 1.0")
+	s2_canvas_inst.call("_on_soften_lines_pressed")
+	_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("lineart_opacity")), 0.14), "CanvasView._on_soften_lines_pressed softens lineart_opacity to 0.14")
+	gs.selected_canvas_dir = orig_s1_dir
+	s2_canvas_inst.queue_free()
+	await process_frame
+
+	gs.daily_completed_dates = saved_daily_dates
 
 	# Restore economy state
 	gs.palette_stamps = saved_stamps

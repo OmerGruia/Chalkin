@@ -24,6 +24,7 @@ var _unlock_btn: Button
 var _thumb_rect: TextureRect = null
 var _reduced_motion: bool = false
 var _base_rotation_deg: float = 0.0
+var _is_hero_card: bool = false
 
 
 func setup(
@@ -51,8 +52,10 @@ func setup(
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 	if bool(item.get("has_art_color", false)):
+		_is_hero_card = true
 		_setup_hero_card(item, tex, progress, tokens)
 		return
+	_is_hero_card = false
 
 	custom_minimum_size = Vector2(300, 380)
 
@@ -384,6 +387,10 @@ func _build_wax_seal() -> PanelContainer:
 
 func _on_card_resized() -> void:
 	pivot_offset = size * 0.5
+	if _is_hero_card and size.x > 40.0:
+		var target_h := clampf(round(size.x * 1.28), 260.0, 420.0)
+		if absf(custom_minimum_size.y - target_h) > 8.0:
+			set_deferred("custom_minimum_size", Vector2(custom_minimum_size.x, target_h))
 
 
 func animate_reveal(target_progress: float, animate_from_zero: bool, reduced_motion: bool) -> void:

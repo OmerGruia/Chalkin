@@ -390,10 +390,11 @@ theme_override_font_sizes/font_size = 13
 text = "+1 Palette Stamp"
 horizontal_alignment = 1
 
-[node name="ButtonsRow" type="HBoxContainer" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox"]
+[node name="ButtonsRow" type="HFlowContainer" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox"]
 layout_mode = 2
 alignment = 1
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
 
 [node name="ReplayTimelapseButton" type="Button" parent="HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/ButtonsRow"]
 custom_minimum_size = Vector2(130, 44)

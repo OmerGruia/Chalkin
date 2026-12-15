@@ -168,6 +168,8 @@ var unlocked_moods: Array[String] = ["original"]
 var unlocked_inks: Array[int] = [0, 1]
 var unlocked_canvases: Dictionary = {}
 var coin_reward_claimed: Dictionary = {}
+var daily_completed_dates: Dictionary = {}
+var active_daily_calendar_date: String = ""
 var daily_enabled: bool = false
 var party_enabled: bool = false
 var packs_store_enabled: bool = false
@@ -552,6 +554,14 @@ func set_last_canvas(canvas_dir: String, title: String = "") -> void:
 		save_settings()
 
 
+func mark_daily_date_completed(date_key: String, canvas_id: String) -> void:
+	if date_key.is_empty() or canvas_id.is_empty():
+		return
+	daily_completed_dates[date_key] = canvas_id
+	settings_changed.emit()
+	save_settings()
+
+
 func save_settings() -> void:
 	if _is_loading_settings:
 		return
@@ -580,6 +590,7 @@ func save_settings() -> void:
 		"unlocked_inks": unlocked_inks,
 		"unlocked_canvases": unlocked_canvases,
 		"coin_reward_claimed": coin_reward_claimed,
+		"daily_completed_dates": daily_completed_dates,
 		"last_canvas_dir": last_canvas_dir,
 		"last_canvas_title": last_canvas_title,
 	}
@@ -664,6 +675,9 @@ func load_settings() -> void:
 	var creward: Variant = parsed.get("coin_reward_claimed", {})
 	if typeof(creward) == TYPE_DICTIONARY:
 		coin_reward_claimed = creward
+	var dcd: Variant = parsed.get("daily_completed_dates", {})
+	if typeof(dcd) == TYPE_DICTIONARY:
+		daily_completed_dates = dcd
 	last_canvas_dir = str(parsed.get("last_canvas_dir", ""))
 	last_canvas_title = str(parsed.get("last_canvas_title", ""))
 	_is_loading_settings = false
