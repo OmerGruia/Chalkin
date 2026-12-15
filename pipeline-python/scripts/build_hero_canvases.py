@@ -215,21 +215,119 @@ HERO_SPECS = [
         min_inscribed_radius=4.0,
         max_regions=210,
     ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_bluebird_sakura",
+        title="Bluebird & Sakura",
+        subtitle="Cherry blossoms & pastel dawn · Breeze",
+        pack_id="hero_studio",
+        category="Botanical",
+        difficulty="Breeze",
+        target_width=1200,
+        target_height=1600,
+        target_colors=18,
+        min_region_area=250,
+        min_inscribed_radius=4.4,
+        max_regions=140,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_parisian_patisserie",
+        title="Morning Patisserie",
+        subtitle="Croissants, berries & striped awning · Relaxing",
+        pack_id="hero_studio",
+        category="Cozy Spaces",
+        difficulty="Relaxing",
+        target_width=1200,
+        target_height=1600,
+        target_colors=22,
+        min_region_area=240,
+        min_inscribed_radius=4.2,
+        max_regions=190,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_rainy_reading_nook",
+        title="Rainy Reading Nook",
+        subtitle="Warm bay window & knitted throw · Relaxing",
+        pack_id="hero_studio",
+        category="Cozy Spaces",
+        difficulty="Relaxing",
+        target_width=1200,
+        target_height=1600,
+        target_colors=22,
+        min_region_area=240,
+        min_inscribed_radius=4.2,
+        max_regions=190,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_sunhat_portrait",
+        title="Sunhat & Sunflowers",
+        subtitle="Summer meadow bouquet · Relaxing",
+        pack_id="hero_studio",
+        category="Portraits",
+        difficulty="Relaxing",
+        target_width=1200,
+        target_height=1600,
+        target_colors=22,
+        min_region_area=240,
+        min_inscribed_radius=4.2,
+        max_regions=190,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_venetian_gondola",
+        title="Venetian Flower Gondola",
+        subtitle="Sunflowers, roses & canal light · Masterpiece",
+        pack_id="hero_studio",
+        category="Botanical",
+        difficulty="Masterpiece",
+        target_width=1200,
+        target_height=1600,
+        target_colors=24,
+        min_region_area=220,
+        min_inscribed_radius=4.0,
+        max_regions=210,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_alpine_chalet",
+        title="Alpine Chalet Bakery",
+        subtitle="Wildflower valley & mountain peaks · Masterpiece",
+        pack_id="hero_studio",
+        category="Cozy Spaces",
+        difficulty="Masterpiece",
+        target_width=1200,
+        target_height=1600,
+        target_colors=24,
+        min_region_area=220,
+        min_inscribed_radius=4.0,
+        max_regions=210,
+    ),
 ]
 
 
 def main() -> None:
     summaries = []
     for idx, cfg in enumerate(HERO_SPECS):
-        src = RAW_DIR / f"{cfg.canvas_id}.jpg"
+        src = RAW_DIR / f"{cfg.canvas_id}.png"
+        if not src.exists():
+            src = RAW_DIR / f"{cfg.canvas_id}.jpg"
         if not src.exists():
             raise FileNotFoundError(f"Missing hero raw art: {src}")
         out_dir = CANVASES_DIR / cfg.canvas_id
-        res = process_illustrated_canvas(src, out_dir, cfg)
-        print(
-            f"[OK] {cfg.canvas_id}: {res['region_count']} regions, "
-            f"{res['color_count']} colors ({cfg.category} / {cfg.difficulty})"
-        )
+        # Skip already-built canvases if meta.json + art_color.webp already exist (unless --force)
+        if "--force" not in sys.argv and (out_dir / "meta.json").exists() and (out_dir / "art_color.webp").exists():
+            meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+            import hashlib
+            sha = hashlib.sha256((out_dir / "meta.json").read_bytes()).hexdigest()
+            res = {
+                "region_count": int(meta["region_count"]),
+                "color_count": len(meta["palette"]),
+                "meta_sha256": sha,
+            }
+            print(f"[SKIP] {cfg.canvas_id}: already built ({res['region_count']} regions)")
+        else:
+            res = process_illustrated_canvas(src, out_dir, cfg)
+            print(
+                f"[OK] {cfg.canvas_id}: {res['region_count']} regions, "
+                f"{res['color_count']} colors ({cfg.category} / {cfg.difficulty})"
+            )
         summaries.append(
             {
                 "canvas_id": cfg.canvas_id,

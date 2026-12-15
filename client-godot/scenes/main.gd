@@ -648,7 +648,8 @@ func _build_todays_picture_card() -> void:
 	_todays_picture_card.visible = true
 	var tokens := GameState.get_tokens()
 	var cid := str(item.get("id", ""))
-	var is_done := GameState.get_canvas_completion(cid) >= 0.999
+	var prog := GameState.get_canvas_completion(cid)
+	var is_done := prog >= 0.999
 
 	var card_style := UITheme.make_paper_card(tokens, 16)
 	card_style.border_color = Color("#C8A252") if is_done else Color("#7A9E7E")
@@ -720,13 +721,14 @@ func _build_todays_picture_card() -> void:
 		status_row.add_child(seal)
 
 	var status_lbl := Label.new()
-	status_lbl.text = "Finished today" if is_done else "A calm 5-minute picture"
+	var pct_int := clampi(int(round(prog * 100.0)), 1, 99)
+	status_lbl.text = "Finished today" if is_done else (("%d%% painted" % pct_int) if prog > 0.001 else "A calm 5-minute picture")
 	status_lbl.add_theme_font_size_override("font_size", 13)
 	status_lbl.add_theme_color_override("font_color", Color("#9E342D") if is_done else tokens.get("text_muted", Color("#6E655B")))
 	status_row.add_child(status_lbl)
 
 	var action_btn := Button.new()
-	action_btn.text = "View Again" if is_done else "Color Now"
+	action_btn.text = "View Again" if is_done else ("Continue" if prog > 0.001 else "Color Now")
 	action_btn.custom_minimum_size = Vector2(132, 44)
 	action_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(action_btn, tokens, not is_done, 22)
@@ -1461,7 +1463,8 @@ func _build_daily_calendar() -> void:
 	if not today_item.is_empty():
 		var today_cid := str(today_item.get("id", ""))
 		var today_key := "%04d-%02d-%02d" % [year, month, today_day]
-		var today_done := GameState.daily_completed_dates.has(today_key) or GameState.get_canvas_completion(today_cid) >= 0.999
+		var today_prog := GameState.get_canvas_completion(today_cid)
+		var today_done := today_prog >= 0.999
 
 		var feat_card := PanelContainer.new()
 		feat_card.name = "DailyFeaturedCard"
@@ -1528,14 +1531,16 @@ func _build_daily_calendar() -> void:
 
 		var fsub := Label.new()
 		var rcount := int(today_item.get("region_count", 0))
-		fsub.text = "%d regions  •  %s" % [rcount, "Completed ✓" if today_done else "Ready to color"]
+		var today_pct := clampi(int(round(today_prog * 100.0)), 1, 99)
+		var today_status := "Completed ✓" if today_done else (("%d%% painted" % today_pct) if today_prog > 0.001 else "Ready to color")
+		fsub.text = "%d regions  •  %s" % [rcount, today_status]
 		fsub.add_theme_font_size_override("font_size", 15)
 		fsub.add_theme_color_override("font_color", tokens["text_muted"])
 		info_vbox.add_child(fsub)
 
 		var cta := Button.new()
 		cta.mouse_filter = Control.MOUSE_FILTER_PASS
-		cta.text = "Completed ✓" if today_done else "Color Today's Art"
+		cta.text = "Completed ✓" if today_done else ("Continue Painting" if today_prog > 0.001 else "Color Today's Art")
 		cta.custom_minimum_size = Vector2(196, 48)
 		cta.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		UITheme.apply_pill_button(cta, tokens, not today_done, 22)
@@ -1620,13 +1625,18 @@ func _build_daily_calendar() -> void:
 	var completed_count := 0
 	for day_num in range(1, days_in_month + 1):
 		var dk := "%04d-%02d-%02d" % [year, month, day_num]
-		var is_completed := GameState.daily_completed_dates.has(dk)
 		var is_today := (day_num == today_day)
 		var is_future := (day_num > today_day)
 		var day_item := _get_daily_canvas_for_date(year, month, day_num)
-		if is_today and not is_completed and not day_item.is_empty():
-			if GameState.get_canvas_completion(str(day_item.get("id", ""))) >= 0.999:
-				is_completed = true
+		var day_cid := str(day_item.get("id", ""))
+		var day_prog := GameState.get_canvas_completion(day_cid) if not day_cid.is_empty() else 0.0
+		var recorded_cid := str(GameState.daily_completed_dates.get(dk, ""))
+		var is_completed := false
+		if not is_future and not day_cid.is_empty():
+			if is_today:
+				is_completed = day_prog >= 0.999
+			else:
+				is_completed = (recorded_cid == day_cid) and (day_prog >= 0.999)
 		if is_completed:
 			completed_count += 1
 

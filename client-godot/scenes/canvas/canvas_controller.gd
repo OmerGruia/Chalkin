@@ -1278,11 +1278,9 @@ func _handle_canvas_completed() -> void:
 	_completed_this_session = true
 	GameState.set_canvas_completion(_canvas_id, 1.0)
 	GameState.newly_completed_canvas_id = _canvas_id
-	var today_d := Time.get_date_dict_from_system()
-	var today_key := "%04d-%02d-%02d" % [int(today_d.get("year", 2026)), int(today_d.get("month", 1)), int(today_d.get("day", 1))]
-	var target_date_key := GameState.active_daily_calendar_date if not GameState.active_daily_calendar_date.is_empty() else today_key
-	GameState.mark_daily_date_completed(target_date_key, _canvas_id)
-	GameState.active_daily_calendar_date = ""
+	if not GameState.active_daily_calendar_date.is_empty():
+		GameState.mark_daily_date_completed(GameState.active_daily_calendar_date, _canvas_id)
+		GameState.active_daily_calendar_date = ""
 	if _ftue_active:
 		_ftue_active = false
 		_ftue_sweep_chip.visible = false
@@ -2048,6 +2046,7 @@ func _on_back_pressed() -> void:
 		return
 	_save_state()
 	_save_colored_thumbnail()
+	GameState.active_daily_calendar_date = ""
 	if GameState.active_daily_mode:
 		TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")
 	else:

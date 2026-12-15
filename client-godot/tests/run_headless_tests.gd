@@ -523,7 +523,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 14, "Main displays 14 Hero Studio canvases on Home")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 20, "Main displays 20 Hero Studio canvases on Home")
 	main_inst.call("_on_category_selected", "Classic Books")
 	await process_frame
 	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
@@ -767,12 +767,12 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 14, "AssetCache.list_hero_canvases() returns 14 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 20, "AssetCache.list_hero_canvases() returns 20 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
 			all_hero_art = false
-	_assert(all_hero_art, "All 14 hero_studio canvases have has_art_color == true")
+	_assert(all_hero_art, "All 20 hero_studio canvases have has_art_color == true")
 
 	var orig_s1_dir: String = gs.selected_canvas_dir
 	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
