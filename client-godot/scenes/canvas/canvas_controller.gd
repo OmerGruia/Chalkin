@@ -5,7 +5,7 @@ signal party_submit_requested(payload: Dictionary)
 
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.52
-const BLOOM_DURATION_TIMELAPSE := 0.06
+const BLOOM_DURATION_TIMELAPSE := 0.14
 const MAX_UNDO_ACTIONS := 100
 const MAX_SAVE_BYTES := 64000
 const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
@@ -263,63 +263,74 @@ func _setup_wax_seal_ritual() -> void:
 
 	_wax_seal_stamp = PanelContainer.new()
 	_wax_seal_stamp.name = "WaxSealStamp"
-	_wax_seal_stamp.custom_minimum_size = Vector2(56, 56)
-	_wax_seal_stamp.pivot_offset = Vector2(28, 28)
+	_wax_seal_stamp.custom_minimum_size = Vector2(38, 38)
+	_wax_seal_stamp.pivot_offset = Vector2(19, 19)
 	_wax_seal_stamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_wax_seal_stamp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wax_seal_stamp.visible = false
 	var seal_style := StyleBoxFlat.new()
 	seal_style.bg_color = Color("#B54B3C")
 	seal_style.border_color = Color("#8D3529")
-	seal_style.set_border_width_all(3)
-	seal_style.set_corner_radius_all(28)
+	seal_style.set_border_width_all(2)
+	seal_style.set_corner_radius_all(19)
 	seal_style.shadow_color = Color(0.25, 0.08, 0.05, 0.35)
-	seal_style.shadow_size = 8
-	seal_style.shadow_offset = Vector2(0, 3)
+	seal_style.shadow_size = 6
+	seal_style.shadow_offset = Vector2(0, 2)
 	_wax_seal_stamp.add_theme_stylebox_override("panel", seal_style)
 	var seal_icon := TextureRect.new()
 	seal_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	seal_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	seal_icon.custom_minimum_size = Vector2(26, 26)
+	seal_icon.custom_minimum_size = Vector2(18, 18)
 	seal_icon.modulate = Color("#FAF7F2")
 	seal_icon.texture = UITheme.load_icon("check")
 	_wax_seal_stamp.add_child(seal_icon)
-	banner_vbox.add_child(_wax_seal_stamp)
-	banner_vbox.move_child(_wax_seal_stamp, 0)
+	buttons_row.add_child(_wax_seal_stamp)
+	buttons_row.move_child(_wax_seal_stamp, 0)
 
 	_stamp_seal_btn = Button.new()
 	_stamp_seal_btn.name = "StampWaxSealButton"
 	_stamp_seal_btn.text = "Stamp Wax Seal"
-	_stamp_seal_btn.custom_minimum_size = Vector2(220, 50)
+	_stamp_seal_btn.custom_minimum_size = Vector2(188, 42)
 	_stamp_seal_btn.pressed.connect(_on_stamp_wax_seal_pressed)
 	buttons_row.add_child(_stamp_seal_btn)
-	buttons_row.move_child(_stamp_seal_btn, 0)
+	buttons_row.move_child(_stamp_seal_btn, 1)
 
 	_save_picture_btn = Button.new()
 	_save_picture_btn.name = "SavePictureButton"
-	_save_picture_btn.text = "Save Picture"
-	_save_picture_btn.custom_minimum_size = Vector2(156, 46)
+	_save_picture_btn.text = "Save"
+	_save_picture_btn.tooltip_text = "Save Picture"
+	_save_picture_btn.custom_minimum_size = Vector2(78, 40)
 	_save_picture_btn.visible = false
 	_save_picture_btn.pressed.connect(_on_save_picture_pressed)
 	buttons_row.add_child(_save_picture_btn)
 
 	_share_video_btn = Button.new()
 	_share_video_btn.name = "ShareVideoButton"
-	_share_video_btn.text = "Share Video"
-	_share_video_btn.custom_minimum_size = Vector2(152, 46)
+	_share_video_btn.text = "Video"
+	_share_video_btn.tooltip_text = "Share Video"
+	_share_video_btn.custom_minimum_size = Vector2(80, 40)
 	_share_video_btn.visible = false
 	_share_video_btn.pressed.connect(_on_share_video_pressed)
 	buttons_row.add_child(_share_video_btn)
 
 	_soften_lines_btn = Button.new()
 	_soften_lines_btn.name = "SoftenLinesButton"
-	_soften_lines_btn.text = "Soften Lines"
-	_soften_lines_btn.custom_minimum_size = Vector2(148, 46)
+	_soften_lines_btn.text = "Lines"
+	_soften_lines_btn.tooltip_text = "Soften Lines"
+	_soften_lines_btn.custom_minimum_size = Vector2(78, 40)
 	_soften_lines_btn.visible = false
 	_soften_lines_btn.pressed.connect(_on_soften_lines_pressed)
 	buttons_row.add_child(_soften_lines_btn)
 
-	_next_canvas_btn.text = "Next Picture"
-	_return_atlas_btn.text = "Back to Book"
+	_replay_timelapse_btn.text = "Replay"
+	_replay_timelapse_btn.custom_minimum_size = Vector2(80, 40)
+	_next_canvas_btn.text = "Next →"
+	_next_canvas_btn.custom_minimum_size = Vector2(96, 40)
+	_return_atlas_btn.text = "Library"
+	_return_atlas_btn.custom_minimum_size = Vector2(84, 40)
+	buttons_row.move_child(_replay_timelapse_btn, buttons_row.get_child_count() - 1)
+	buttons_row.move_child(_next_canvas_btn, buttons_row.get_child_count() - 1)
+	buttons_row.move_child(_return_atlas_btn, buttons_row.get_child_count() - 1)
 
 
 var _hud_dim_tween: Tween = null
@@ -378,6 +389,8 @@ func _on_stamp_wax_seal_pressed() -> void:
 
 	if _stamp_seal_btn != null:
 		_stamp_seal_btn.visible = false
+	_completion_title_label.visible = false
+	_completion_subtitle_label.visible = false
 	if _save_picture_btn != null:
 		_save_picture_btn.visible = true
 	if _share_video_btn != null:
@@ -478,7 +491,7 @@ func _on_share_video_pressed() -> void:
 	_sharing_video = true
 	if _share_video_btn != null:
 		_share_video_btn.disabled = true
-		_share_video_btn.text = "Creating Video..."
+		_share_video_btn.text = "Video..."
 	if DisplayServer.get_name() != "headless":
 		await get_tree().process_frame
 
@@ -539,7 +552,7 @@ func _on_share_video_pressed() -> void:
 	AudioManager.play_button_tap()
 
 	if _share_video_btn != null:
-		_share_video_btn.text = "Share Video"
+		_share_video_btn.text = "Video"
 		_share_video_btn.disabled = false
 	_sharing_video = false
 
@@ -551,16 +564,16 @@ func _reset_soften_lines() -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
 	if _soften_lines_btn != null:
-		_soften_lines_btn.text = "Soften Lines"
-		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), false, 20)
+		_soften_lines_btn.text = "Lines"
+		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), false, 18)
 
 
 func _on_soften_lines_pressed() -> void:
 	_soften_lines = not _soften_lines
 	var target_alpha := 0.14 if _soften_lines else 1.0
 	if _soften_lines_btn != null:
-		_soften_lines_btn.text = "Show Lines" if _soften_lines else "Soften Lines"
-		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 20)
+		_soften_lines_btn.text = "Soft" if _soften_lines else "Lines"
+		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 18)
 	AudioManager.play_button_tap()
 	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
 		_soften_lines_tween.kill()
@@ -1324,13 +1337,15 @@ func _handle_canvas_completed() -> void:
 	_start_living_breath()
 	_hide_edge_cue()
 	_camera.reset_zoom()
-	var defer_banner := (not _history.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
+	var defer_banner := (not _region_state.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
 	_pending_celebration_reveal = defer_banner
-	_on_timelapse_pressed()
+	_play_bottom_up_reveal()
 	_set_celebration_hud_dimmed(true)
 
 	var canvas_title := str(_meta.get("title", _canvas_id))
-	var badge := "+1 Palette Stamp" if got_stamp else "Masterpiece Complete"
+	var badge := "+1 Stamp" if got_stamp else "Complete"
+	_completion_title_label.visible = true
+	_completion_subtitle_label.visible = true
 	_completion_title_label.text = "Beautifully Finished!"
 	if earned_coins > 0:
 		_completion_subtitle_label.text = "%s  •  %s  •  +%d Coins" % [canvas_title, badge, earned_coins]
@@ -1343,11 +1358,11 @@ func _handle_canvas_completed() -> void:
 		_stamp_seal_btn.visible = true
 	if _save_picture_btn != null:
 		_save_picture_btn.visible = false
-		_save_picture_btn.text = "Save Picture"
+		_save_picture_btn.text = "Save"
 		_save_picture_btn.icon = null
 	if _share_video_btn != null:
 		_share_video_btn.visible = false
-		_share_video_btn.text = "Share Video"
+		_share_video_btn.text = "Video"
 		_share_video_btn.disabled = false
 	if _soften_lines_btn != null:
 		_soften_lines_btn.visible = false
@@ -2030,8 +2045,69 @@ func _on_hint_pressed() -> void:
 	_update_edge_cue()
 
 
+func _build_bottom_up_events() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for rid_var in _region_state.keys():
+		var rid := int(rid_var)
+		var st: Variant = _region_state[rid_var]
+		if typeof(st) != TYPE_DICTIONARY or st.get("hex", null) == null:
+			continue
+		var uv := _get_region_centroid_uv(rid)
+		entries.append({
+			"r": rid,
+			"hex": str(st["hex"]),
+			"tex": int(st.get("tex", 0)),
+			"sort_y": uv.y,
+			"sort_x": uv.x,
+		})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ay := float(a["sort_y"])
+		var by := float(b["sort_y"])
+		if absf(ay - by) > 0.015:
+			return ay > by
+		return float(a["sort_x"]) < float(b["sort_x"])
+	)
+	return entries
+
+
+func _play_bottom_up_reveal() -> void:
+	if _timelapse_active:
+		return
+	var ordered := _build_bottom_up_events()
+	if ordered.is_empty():
+		return
+	if _celebration_banner != null and _celebration_banner.visible:
+		_pending_celebration_reveal = true
+		_celebration_banner.visible = false
+	_timelapse_active = true
+	_timelapse_events = ordered
+	_timelapse_idx = 0
+	_timelapse_elapsed = 0.0
+	var total_dur := 2.2
+	_timelapse_step_sec = total_dur / maxf(1.0, float(_timelapse_events.size()))
+
+	for i in range(BLOOM_SLOTS):
+		_bloom_region_ids[i] = 0
+	_push_bloom_uniforms()
+	_lut_color_img.fill(Color(0, 0, 0, 0))
+	_lut_color_tex.update(_lut_color_img)
+	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
+	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
+		_soften_lines_tween.kill()
+	_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
+	_label_overlay.visible = false
+	_hide_edge_cue()
+	_sync_selected_palette_shader()
+	_refresh_hud_labels()
+
+
 func _on_timelapse_pressed() -> void:
-	if _timelapse_active or _history.is_empty():
+	if _timelapse_active:
+		return
+	if not _region_state.is_empty():
+		_play_bottom_up_reveal()
+		return
+	if _history.is_empty():
 		return
 	_timelapse_active = true
 	_timelapse_events = _history.duplicate(true)
