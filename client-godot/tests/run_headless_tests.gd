@@ -837,6 +837,35 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	s2_canvas_inst.queue_free()
 	await process_frame
 
+	# 9. Sprint 3: Hide Classic Books, Gallery Settings, Studio Shop, StudioMenu Auto-Sizing & Share Video
+	var s3_main_scene := load("res://scenes/main.tscn") as PackedScene
+	var s3_main_inst := s3_main_scene.instantiate()
+	root.add_child(s3_main_inst)
+	await process_frame
+	var home_cats: Array = s3_main_inst.get("HOME_CATEGORIES")
+	_assert(not home_cats.has("Classic Books"), "HOME_CATEGORIES does not contain Classic Books")
+	s3_main_inst.call("_set_profile_drawer_open", true)
+	var drawer: PanelContainer = s3_main_inst.get_node_or_null("ProfileDrawer") as PanelContainer
+	_assert(drawer != null and is_equal_approx(drawer.offset_right - drawer.offset_left, 440.0), "ProfileDrawer is centered at 440px width")
+	s3_main_inst.queue_free()
+	await process_frame
+
+	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
+	var s3_canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var s3_canvas_inst := s3_canvas_scene.instantiate()
+	root.add_child(s3_canvas_inst)
+	await process_frame
+	var share_vid_btn: Node = s3_canvas_inst.get("_share_video_btn")
+	_assert(share_vid_btn is Button, "CanvasView has _share_video_btn")
+	s3_canvas_inst.call("_on_menu_pressed")
+	var s3_menu: PanelContainer = s3_canvas_inst.get_node_or_null("HUDLayer/StudioMenu") as PanelContainer
+	var expected_menu_h := maxf(120.0, s3_menu.get_combined_minimum_size().y)
+	_assert(s3_menu != null and is_equal_approx(s3_menu.offset_right - s3_menu.offset_left, 268.0), "StudioMenu is 268px wide")
+	_assert(s3_menu != null and is_equal_approx(s3_menu.offset_bottom - s3_menu.offset_top, expected_menu_h), "StudioMenu height auto-fits get_combined_minimum_size().y")
+	gs.selected_canvas_dir = orig_s1_dir
+	s3_canvas_inst.queue_free()
+	await process_frame
+
 	gs.daily_completed_dates = saved_daily_dates
 
 	# Restore economy state

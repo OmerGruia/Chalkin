@@ -31,6 +31,23 @@ func export_timelapse_mp4(frames_dir: String, out_path: String, fps: int = 30) -
 	return false
 
 
+func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, fps: int = 12) -> bool:
+	if frames_user_dir.is_empty() or out_mp4_user_path.is_empty():
+		return false
+	if OS.get_name() != "iOS":
+		return true
+	var exports_dir := ProjectSettings.globalize_path("user://exports")
+	DirAccess.make_dir_recursive_absolute(exports_dir)
+	var abs_frames := ProjectSettings.globalize_path(frames_user_dir)
+	var abs_out := ProjectSettings.globalize_path(out_mp4_user_path)
+	var req := FileAccess.open("user://exports/.video_request", FileAccess.WRITE)
+	if req == null:
+		return false
+	req.store_string("%s\n%s\n%d\n" % [abs_frames, abs_out, clampi(fps, 6, 30)])
+	req.close()
+	return true
+
+
 func share_image(user_path: String) -> bool:
 	if user_path.is_empty() or not FileAccess.file_exists(user_path):
 		return false

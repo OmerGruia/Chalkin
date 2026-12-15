@@ -150,28 +150,28 @@ color = Color(0.1, 0.08, 0.06, 0.42)
 [node name="ProfileDrawer" type="PanelContainer" parent="."]
 visible = false
 layout_mode = 1
-anchors_preset = 7
+anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 1.0
+anchor_top = 0.5
 anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -180.0
-offset_top = -516.0
-offset_right = 180.0
-offset_bottom = -88.0
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -240.0
+offset_right = 220.0
+offset_bottom = 240.0
 grow_horizontal = 2
-grow_vertical = 0
+grow_vertical = 2
 
 [node name="DrawerMargin" type="MarginContainer" parent="ProfileDrawer"]
 layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_bottom = 28
 
 [node name="DrawerVBox" type="VBoxContainer" parent="ProfileDrawer/DrawerMargin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="DrawerHeader" type="HBoxContainer" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
@@ -180,62 +180,100 @@ theme_override_constants/separation = 8
 [node name="DrawerTitle" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 26
 text = "Settings"
 
 [node name="CloseDrawerButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DrawerHeader"]
-custom_minimum_size = Vector2(44, 44)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 text = "×"
 
-[node name="DisplayNameRow" type="HBoxContainer" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+[node name="HeaderSep" type="HSeparator" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+
+[node name="DisplayNameRow" type="HBoxContainer" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_constants/separation = 12
 
 [node name="DisplayNameLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow"]
 layout_mode = 2
-text = "Name:"
+text = "Name"
 
 [node name="DisplayNameEdit" type="LineEdit" parent="ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow"]
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Botanist"
 
 [node name="StampsLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+visible = false
 layout_mode = 2
 text = "Palette Stamps: 0"
 
 [node name="AppleSignInButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+visible = false
 layout_mode = 2
 disabled = true
 text = "Sign in with Apple (Requires Dev Account)"
 
+[node name="AppearanceSep" type="HSeparator" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+
+[node name="AppearanceSectionLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "APPEARANCE"
+
 [node name="NightCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Night Mode"
 
+[node name="ComfortSep" type="HSeparator" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+
+[node name="ComfortSectionLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "COMFORT"
+
 [node name="ReducedMotionCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Gentle Motion"
 
 [node name="ColorblindCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Color Symbols"
 
 [node name="HandednessButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+visible = false
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Palette Side: Right"
 
 [node name="UnlockEarlyCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+visible = false
 layout_mode = 2
 text = "All Canvases Unlocked"
 
+[node name="AudioSep" type="HSeparator" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+
+[node name="AudioSectionLabel" type="Label" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "AUDIO & FEEL"
+
 [node name="AmbientCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Relaxing Music"
 
 [node name="HapticsCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Touch Vibration"
 

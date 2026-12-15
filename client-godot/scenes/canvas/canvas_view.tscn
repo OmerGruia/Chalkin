@@ -215,67 +215,82 @@ visible = false
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -244.0
+offset_left = -280.0
 offset_top = 64.0
 offset_right = -12.0
-offset_bottom = 356.0
+offset_bottom = 480.0
 grow_horizontal = 0
 
 [node name="MenuMargin" type="MarginContainer" parent="HUDLayer/StudioMenu"]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
 
 [node name="MenuVBox" type="VBoxContainer" parent="HUDLayer/StudioMenu/MenuMargin"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="ModeButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
 text = "Mode: Paint-by-Number"
 
 [node name="MenuInkButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
 text = "Ink: Smooth"
 
 [node name="MenuMoodButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
 text = "Mood: Original"
 
-[node name="TimelapseButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+[node name="MenuSep1" type="HSeparator" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 layout_mode = 2
-text = "Replay Timelapse"
 
 [node name="ZoomResetButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
 text = "Reset Zoom (1x)"
 
-[node name="NightButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+[node name="TimelapseButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
+text = "Replay Timelapse"
+
+[node name="NightButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(236, 44)
+layout_mode = 2
+alignment = 0
 text = "Night Mode: Off"
 
 [node name="SymbolsButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
 text = "Colorblind Symbols: Off"
 
 [node name="MuteButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
+alignment = 0
 text = "Mute Audio: Off"
 
-[node name="ClearButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(204, 38)
+[node name="MenuSep2" type="HSeparator" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 layout_mode = 2
-text = "Clear Canvas..."
+
+[node name="ClearButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(236, 44)
+layout_mode = 2
+alignment = 0
+text = "Clear Canvas"
 
 [node name="ClearConfirm" type="PanelContainer" parent="HUDLayer"]
 visible = false
@@ -284,19 +299,19 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -88.0
-offset_right = 180.0
-offset_bottom = 88.0
+offset_left = -190.0
+offset_top = -104.0
+offset_right = 190.0
+offset_bottom = 104.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="ConfirmMargin" type="MarginContainer" parent="HUDLayer/ClearConfirm"]
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
 
 [node name="ConfirmVBox" type="VBoxContainer" parent="HUDLayer/ClearConfirm/ConfirmMargin"]
 layout_mode = 2
@@ -304,13 +319,13 @@ theme_override_constants/separation = 14
 
 [node name="ConfirmTitle" type="Label" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "Clear Canvas?"
+theme_override_font_sizes/font_size = 24
+text = "Start Fresh?"
 horizontal_alignment = 1
 
 [node name="ConfirmBody" type="Label" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox"]
 layout_mode = 2
-text = "Clear this artwork? This cannot be undone."
+text = "This clears your current colors on this painting."
 horizontal_alignment = 1
 autowrap_mode = 2
 
@@ -320,12 +335,12 @@ alignment = 1
 theme_override_constants/separation = 12
 
 [node name="CancelClearButton" type="Button" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons"]
-custom_minimum_size = Vector2(110, 40)
+custom_minimum_size = Vector2(130, 44)
 layout_mode = 2
 text = "Cancel"
 
 [node name="ConfirmClearButton" type="Button" parent="HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons"]
-custom_minimum_size = Vector2(110, 40)
+custom_minimum_size = Vector2(130, 44)
 layout_mode = 2
 text = "Clear"
 

@@ -137,6 +137,7 @@ var _completed_this_session: bool = false
 var _wax_seal_stamp: PanelContainer
 var _stamp_seal_btn: Button
 var _save_picture_btn: Button
+var _share_video_btn: Button
 var _soften_lines_btn: Button = null
 var _soften_lines: bool = false
 var _soften_lines_tween: Tween = null
@@ -296,6 +297,14 @@ func _setup_wax_seal_ritual() -> void:
 	_save_picture_btn.pressed.connect(_on_save_picture_pressed)
 	buttons_row.add_child(_save_picture_btn)
 
+	_share_video_btn = Button.new()
+	_share_video_btn.name = "ShareVideoButton"
+	_share_video_btn.text = "Share Video"
+	_share_video_btn.custom_minimum_size = Vector2(152, 46)
+	_share_video_btn.visible = false
+	_share_video_btn.pressed.connect(_on_share_video_pressed)
+	buttons_row.add_child(_share_video_btn)
+
 	_soften_lines_btn = Button.new()
 	_soften_lines_btn.name = "SoftenLinesButton"
 	_soften_lines_btn.text = "Soften Lines"
@@ -310,6 +319,7 @@ func _setup_wax_seal_ritual() -> void:
 
 var _hud_dim_tween: Tween = null
 var _saving_picture: bool = false
+var _sharing_video: bool = false
 
 
 func _set_celebration_hud_dimmed(dimmed: bool) -> void:
@@ -365,11 +375,50 @@ func _on_stamp_wax_seal_pressed() -> void:
 		_stamp_seal_btn.visible = false
 	if _save_picture_btn != null:
 		_save_picture_btn.visible = true
+	if _share_video_btn != null:
+		_share_video_btn.visible = true
 	if _soften_lines_btn != null:
 		_soften_lines_btn.visible = true
 	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
 	_return_atlas_btn.visible = true
 	_replay_timelapse_btn.visible = true
+
+
+func _capture_gpu_canvas_image(out_w: int) -> Image:
+	if DisplayServer.get_name() == "headless":
+		return null
+	if _canvas_sprite == null or _canvas_sprite.texture == null or _shader_mat == null:
+		return null
+	var aspect := _canvas_size.y / maxf(_canvas_size.x, 1.0)
+	var out_h := maxi(1, int(round(float(out_w) * aspect)))
+	var vp := SubViewport.new()
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.size = Vector2i(out_w, out_h)
+	var spr := Sprite2D.new()
+	spr.texture = _canvas_sprite.texture
+	spr.centered = false
+	spr.position = Vector2.ZERO
+	spr.material = _shader_mat
+	spr.scale = Vector2(float(out_w) / maxf(_canvas_size.x, 1.0), float(out_h) / maxf(_canvas_size.y, 1.0))
+	vp.add_child(spr)
+	add_child(vp)
+	await get_tree().process_frame
+	if not is_inside_tree():
+		if is_instance_valid(vp):
+			vp.queue_free()
+		return null
+	await get_tree().process_frame
+	if not is_inside_tree():
+		if is_instance_valid(vp):
+			vp.queue_free()
+		return null
+	var tex := vp.get_texture()
+	var img: Image = tex.get_image() if tex != null else null
+	if img != null and not img.is_empty() and img.get_format() != Image.FORMAT_RGB8:
+		img.convert(Image.FORMAT_RGB8)
+	vp.queue_free()
+	return img
 
 
 func _on_save_picture_pressed() -> void:
@@ -378,7 +427,11 @@ func _on_save_picture_pressed() -> void:
 	_saving_picture = true
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = true
-	var art_img := _render_colored_image(768)
+	var art_img: Image = null
+	if DisplayServer.get_name() != "headless":
+		art_img = await _capture_gpu_canvas_image(1200)
+	if art_img == null:
+		art_img = _render_colored_image(768)
 	if art_img == null:
 		_saving_picture = false
 		if _save_picture_btn != null:
@@ -412,6 +465,78 @@ func _on_save_picture_pressed() -> void:
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = false
 	_saving_picture = false
+
+
+func _on_share_video_pressed() -> void:
+	if _canvas_id.is_empty() or _sharing_video:
+		return
+	_sharing_video = true
+	if _share_video_btn != null:
+		_share_video_btn.disabled = true
+		_share_video_btn.text = "Creating Video..."
+	if DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+
+	var frames_user_dir := "user://exports/timelapse_frames"
+	var frames_abs_dir := ProjectSettings.globalize_path(frames_user_dir)
+	DirAccess.make_dir_recursive_absolute(frames_abs_dir)
+	var da := DirAccess.open(frames_user_dir)
+	if da != null:
+		da.list_dir_begin()
+		var fname := da.get_next()
+		while not fname.is_empty():
+			if not da.current_is_dir() and fname.ends_with(".png"):
+				da.remove(fname)
+			fname = da.get_next()
+		da.list_dir_end()
+
+	var frame_idx := 0
+	var sample_steps := 16
+	var final_img: Image = null
+	if _history.is_empty():
+		final_img = _render_colored_image(600)
+		if final_img != null:
+			for _i in range(sample_steps):
+				final_img.save_png("%s/frame_%03d.png" % [frames_user_dir, frame_idx])
+				frame_idx += 1
+	else:
+		var fills: Dictionary = {}
+		var applied := 0
+		for s in range(sample_steps):
+			var target_count := int(round(float(s) / float(sample_steps - 1) * float(_history.size())))
+			while applied < target_count and applied < _history.size():
+				var h := _history[applied]
+				var rid := int(h.get("r", 0))
+				var hex_val: Variant = h.get("hex", null)
+				if hex_val == null:
+					fills.erase(rid)
+				else:
+					fills[rid] = Color(str(hex_val))
+				applied += 1
+			var step_img := _render_colored_image_from_fills(600, fills)
+			if step_img != null:
+				step_img.save_png("%s/frame_%03d.png" % [frames_user_dir, frame_idx])
+				final_img = step_img
+				frame_idx += 1
+			if DisplayServer.get_name() != "headless" and (s % 4 == 3):
+				await get_tree().process_frame
+				if not is_inside_tree():
+					_sharing_video = false
+					return
+
+	if final_img != null:
+		for _h in range(4):
+			final_img.save_png("%s/frame_%03d.png" % [frames_user_dir, frame_idx])
+			frame_idx += 1
+
+	var out_mp4 := "user://exports/%s_timelapse.mp4" % _canvas_id
+	IOSBridge.share_timelapse_video(frames_user_dir, out_mp4, 12)
+	AudioManager.play_button_tap()
+
+	if _share_video_btn != null:
+		_share_video_btn.text = "Share Video"
+		_share_video_btn.disabled = false
+	_sharing_video = false
 
 
 func _reset_soften_lines() -> void:
@@ -1199,6 +1324,10 @@ func _handle_canvas_completed() -> void:
 		_save_picture_btn.visible = false
 		_save_picture_btn.text = "Save Picture"
 		_save_picture_btn.icon = null
+	if _share_video_btn != null:
+		_share_video_btn.visible = false
+		_share_video_btn.text = "Share Video"
+		_share_video_btn.disabled = false
 	if _soften_lines_btn != null:
 		_soften_lines_btn.visible = false
 	_reset_soften_lines()
@@ -1926,6 +2055,15 @@ func _on_back_pressed() -> void:
 
 
 func _render_colored_image(out_w: int) -> Image:
+	var fill_colors := {}
+	for rid in _region_state.keys():
+		var st: Variant = _region_state[rid]
+		if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
+			fill_colors[int(rid)] = Color(str(st["hex"]))
+	return _render_colored_image_from_fills(out_w, fill_colors)
+
+
+func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Image:
 	if _id_map_img == null or _lineart_img == null or _canvas_id.is_empty():
 		return null
 	var aspect := _canvas_size.y / maxf(_canvas_size.x, 1.0)
@@ -1938,12 +2076,6 @@ func _render_colored_image(out_w: int) -> Image:
 	if _has_art_color and _art_color_img != null and not _art_color_img.is_empty():
 		art_small = _art_color_img.duplicate() as Image
 		art_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
-
-	var fill_colors := {}
-	for rid in _region_state.keys():
-		var st: Variant = _region_state[rid]
-		if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
-			fill_colors[int(rid)] = Color(str(st["hex"]))
 
 	var use_direct := _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
 	var paper_col := Color("#FCFAF7")
@@ -2415,10 +2547,7 @@ func _apply_safe_area_insets() -> void:
 	var top_pad := float(insets.get("top", 0.0))
 	var right_pad := float(insets.get("right", 0.0))
 	var bottom_pad := float(insets.get("bottom", 0.0))
-	_studio_menu.offset_top = 64.0 + top_pad
-	_studio_menu.offset_bottom = 446.0 + top_pad
-	_studio_menu.offset_left = -244.0 - right_pad
-	_studio_menu.offset_right = -12.0 - right_pad
+	_resize_studio_menu()
 	_ftue_sweep_chip.offset_top = 64.0 + top_pad
 	_ftue_sweep_chip.offset_bottom = 104.0 + top_pad
 	_celebration_banner.offset_top = -176.0 - bottom_pad
@@ -2427,6 +2556,20 @@ func _apply_safe_area_insets() -> void:
 		_calm_toast.offset_top = 72.0 + top_pad
 		_calm_toast.offset_bottom = 114.0 + top_pad
 	_position_zoom_pill()
+
+
+func _resize_studio_menu() -> void:
+	if _studio_menu == null:
+		return
+	var insets := UITheme.get_safe_insets(self)
+	var top_pad := float(insets.get("top", 0.0))
+	var right_pad := float(insets.get("right", 0.0))
+	_studio_menu.reset_size()
+	var menu_h := maxf(120.0, _studio_menu.get_combined_minimum_size().y)
+	_studio_menu.offset_top = 64.0 + top_pad
+	_studio_menu.offset_bottom = 64.0 + top_pad + menu_h
+	_studio_menu.offset_left = -280.0 - right_pad
+	_studio_menu.offset_right = -12.0 - right_pad
 
 
 func _get_canvas_visible_rect() -> Rect2:
@@ -2474,6 +2617,8 @@ func _update_palette_rail_side() -> void:
 
 func _on_menu_pressed() -> void:
 	_studio_menu.visible = not _studio_menu.visible
+	if _studio_menu.visible:
+		_resize_studio_menu()
 
 
 func _on_mix_btn_pressed() -> void:
@@ -2540,7 +2685,7 @@ func _apply_theme() -> void:
 	if _party_banner_label != null:
 		_party_banner_label.add_theme_color_override("font_color", tokens["text"])
 	_status_label.add_theme_color_override("font_color", tokens["text"])
-	UITheme.apply_serif_title(_confirm_title, 22)
+	UITheme.apply_serif_title(_confirm_title, 24)
 	_confirm_title.add_theme_color_override("font_color", tokens["text"])
 	_confirm_body.add_theme_color_override("font_color", tokens["text_muted"])
 	UITheme.apply_serif_title(_completion_title_label, 28)
@@ -2549,15 +2694,57 @@ func _apply_theme() -> void:
 	_left_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
 	_center_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
 	_right_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
-	_studio_menu.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
-	_clear_confirm.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
+	_studio_menu.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 18))
+	var confirm_style := UITheme.make_paper_card(tokens, 20)
+	confirm_style.shadow_size = 18
+	confirm_style.shadow_color = Color(0.0, 0.0, 0.0, 0.16)
+	confirm_style.shadow_offset = Vector2(0, 8)
+	_clear_confirm.add_theme_stylebox_override("panel", confirm_style)
 	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_sweep_chip.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_chip_label.add_theme_color_override("font_color", tokens["text"])
 	_celebration_banner.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 
-	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _clear_btn, _mode_btn, _menu_ink_btn, _menu_mood_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
+	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
+	var menu_btn_icons := {
+		_mode_btn: "swap",
+		_menu_ink_btn: "ink",
+		_menu_mood_btn: "daily",
+		_zoom_reset_btn: "atlas",
+		_timelapse_btn: "redo",
+		_night_btn: "hint",
+		_symbols_btn: "mix",
+		_mute_btn: "party",
+	}
+	for mbtn in menu_btn_icons.keys():
+		var b := mbtn as Button
+		if b != null:
+			UITheme.apply_pill_button(b, tokens, false, 12)
+			UITheme.set_button_icon(b, str(menu_btn_icons[mbtn]), tokens, false, false)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_constant_override("h_separation", 10)
+	var terracotta := Color("#C25442")
+	UITheme.apply_pill_button(_clear_btn, tokens, false, 12)
+	UITheme.set_button_icon(_clear_btn, "clear", tokens, false, false)
+	_clear_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_clear_btn.add_theme_constant_override("h_separation", 10)
+	_clear_btn.add_theme_color_override("font_color", terracotta)
+	_clear_btn.add_theme_color_override("font_hover_color", terracotta)
+	_clear_btn.add_theme_color_override("font_pressed_color", terracotta)
+	_clear_btn.add_theme_color_override("icon_normal_color", terracotta)
+	_clear_btn.add_theme_color_override("icon_hover_color", terracotta)
+	_clear_btn.add_theme_color_override("icon_pressed_color", terracotta)
+	var menu_border: Color = tokens.get("border", Color(0.5, 0.45, 0.4))
+	var menu_sep_style := StyleBoxLine.new()
+	menu_sep_style.color = Color(menu_border.r, menu_border.g, menu_border.b, 0.12)
+	menu_sep_style.thickness = 1
+	var menu_vbox := _studio_menu.get_node_or_null("MenuMargin/MenuVBox")
+	if menu_vbox != null:
+		for child in menu_vbox.get_children():
+			if child is HSeparator:
+				(child as HSeparator).add_theme_stylebox_override("separator", menu_sep_style)
+	_resize_studio_menu()
 	if _mood_btn != null:
 		UITheme.apply_pill_button(_mood_btn, tokens, false, 16)
 	if _zoom_pill != null:
@@ -2586,12 +2773,22 @@ func _apply_theme() -> void:
 	_swap_rail_btn.tooltip_text = "Swap Palette Side"
 	UITheme.set_button_icon(_mix_btn, "mix", tokens, false, false)
 	_mix_btn.text = "Mix"
-	UITheme.set_button_icon(_clear_btn, "clear", tokens, false, false)
 	_clear_btn.text = "Clear Canvas"
 	for child in _aux_box.get_children():
 		if child is Button:
 			UITheme.apply_pill_button(child as Button, tokens, _erase_tool and (child as Button).text.begins_with("Eraser"), 14)
-	UITheme.apply_pill_button(_confirm_clear_btn, tokens, true, 16)
+	UITheme.apply_pill_button(_confirm_clear_btn, tokens, true, 18)
+	var confirm_clear_bg := StyleBoxFlat.new()
+	confirm_clear_bg.bg_color = Color("#C25442")
+	confirm_clear_bg.corner_radius_top_left = 18
+	confirm_clear_bg.corner_radius_top_right = 18
+	confirm_clear_bg.corner_radius_bottom_left = 18
+	confirm_clear_bg.corner_radius_bottom_right = 18
+	_confirm_clear_btn.add_theme_stylebox_override("normal", confirm_clear_bg)
+	var confirm_clear_hover := confirm_clear_bg.duplicate() as StyleBoxFlat
+	confirm_clear_hover.bg_color = Color("#AD4635")
+	_confirm_clear_btn.add_theme_stylebox_override("hover", confirm_clear_hover)
+	_confirm_clear_btn.add_theme_stylebox_override("pressed", confirm_clear_hover)
 	UITheme.apply_pill_button(_return_atlas_btn, tokens, false, 20)
 	UITheme.apply_pill_button(_next_canvas_btn, tokens, true, 20)
 	UITheme.apply_pill_button(_replay_timelapse_btn, tokens, false, 20)
@@ -2600,6 +2797,8 @@ func _apply_theme() -> void:
 		UITheme.set_button_icon(_stamp_seal_btn, "check", tokens, true, false)
 	if _save_picture_btn != null:
 		UITheme.apply_pill_button(_save_picture_btn, tokens, false, 20)
+	if _share_video_btn != null:
+		UITheme.apply_pill_button(_share_video_btn, tokens, false, 20)
 	if _soften_lines_btn != null:
 		UITheme.apply_pill_button(_soften_lines_btn, tokens, _soften_lines, 20)
 	if _submit_daily_btn != null:

@@ -6,7 +6,7 @@ const WORLD_ORDER := [
 	"paid_lantern_archipelago",
 ]
 
-const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Classic Books"]
+const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial"]
 
 const PACK_META := {
 	"starter_conservatory": {
@@ -1072,6 +1072,16 @@ func _build_shop() -> void:
 	mood_grid.add_theme_constant_override("v_separation", 18)
 	root_vbox.add_child(mood_grid)
 
+	# Resolve miniature artwork texture for Lighting Mood previews
+	var preview_art_tex: Texture2D = null
+	var heroes := AssetCache.list_hero_canvases()
+	var kumquat_path := "res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai/art_color.webp"
+	preview_art_tex = _load_texture(kumquat_path)
+	if preview_art_tex == null and not heroes.is_empty():
+		var first_dir := str((heroes[0] as Dictionary).get("dir", ""))
+		if not first_dir.is_empty():
+			preview_art_tex = _load_texture(first_dir + "/art_color.webp")
+
 	for mood_id in ["morning", "golden", "autumn", "moonlit"]:
 		var m_info: Dictionary = GameState.MOOD_PALETTES.get(mood_id, {})
 		var price := int(GameState.MOOD_PRICES.get(mood_id, 30))
@@ -1080,7 +1090,7 @@ func _build_shop() -> void:
 		var card := PanelContainer.new()
 		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 		mood_grid.add_child(card)
 
 		var cm := MarginContainer.new()
@@ -1096,26 +1106,70 @@ func _build_shop() -> void:
 		cv.add_theme_constant_override("separation", 12)
 		cm.add_child(cv)
 
-		var strip := HBoxContainer.new()
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		strip.add_theme_constant_override("separation", 6)
-		cv.add_child(strip)
-		var colors: Array = m_info.get("colors", [])
-		for ci in range(mini(4, colors.size())):
-			var sw := ColorRect.new()
-			sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			sw.custom_minimum_size = Vector2(36, 22)
-			sw.color = Color.html(str(colors[ci]))
-			strip.add_child(sw)
+		# Live miniature artwork preview tinted with mood's paper_tint & swatch blend
+		var preview_clip := PanelContainer.new()
+		preview_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		preview_clip.custom_minimum_size = Vector2(0, 130)
+		preview_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var clip_style := StyleBoxFlat.new()
+		var paper_tint: Color = m_info.get("paper_tint", Color.WHITE)
+		var swatch_col: Color = m_info.get("swatch", Color.WHITE)
+		var preview_tint := paper_tint.lerp(swatch_col, 0.14)
+		clip_style.bg_color = preview_tint
+		clip_style.corner_radius_top_left = 12
+		clip_style.corner_radius_top_right = 12
+		clip_style.corner_radius_bottom_left = 12
+		clip_style.corner_radius_bottom_right = 12
+		preview_clip.add_theme_stylebox_override("panel", clip_style)
+		cv.add_child(preview_clip)
+
+		if preview_art_tex != null:
+			var preview_rect := TextureRect.new()
+			preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			preview_rect.clip_contents = true
+			preview_rect.texture = preview_art_tex
+			preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			preview_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			preview_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			preview_rect.modulate = preview_tint
+			preview_clip.add_child(preview_rect)
+
+		var title_row := HBoxContainer.new()
+		title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_theme_constant_override("separation", 10)
+		cv.add_child(title_row)
 
 		var m_title := Label.new()
 		m_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		m_title.text = str(m_info.get("label", mood_id.capitalize()))
 		UITheme.apply_serif_title(m_title, 22)
 		m_title.add_theme_color_override("font_color", tokens["text"])
-		cv.add_child(m_title)
+		title_row.add_child(m_title)
+
+		var strip := HBoxContainer.new()
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		strip.add_theme_constant_override("separation", 6)
+		title_row.add_child(strip)
+		var colors: Array = m_info.get("colors", [])
+		for ci in range(mini(4, colors.size())):
+			var dot := PanelContainer.new()
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			dot.custom_minimum_size = Vector2(18, 18)
+			var dot_style := StyleBoxFlat.new()
+			dot_style.bg_color = Color.html(str(colors[ci]))
+			dot_style.corner_radius_top_left = 9
+			dot_style.corner_radius_top_right = 9
+			dot_style.corner_radius_bottom_left = 9
+			dot_style.corner_radius_bottom_right = 9
+			dot.add_theme_stylebox_override("panel", dot_style)
+			strip.add_child(dot)
 
 		var buy_btn := Button.new()
+		buy_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		buy_btn.custom_minimum_size = Vector2(0, 44)
 		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.attach_button_feedback(buy_btn)
@@ -1125,7 +1179,7 @@ func _build_shop() -> void:
 			UITheme.set_button_icon(buy_btn, "check", tokens, false, false)
 			UITheme.apply_pill_button(buy_btn, tokens, false, 18)
 		else:
-			buy_btn.text = "Unlock · %d Coins" % price
+			buy_btn.text = "Unlock · %d" % price
 			buy_btn.disabled = GameState.coins < price
 			UITheme.apply_pill_button(buy_btn, tokens, true, 18)
 			var mid: String = str(mood_id)
@@ -1164,7 +1218,7 @@ func _build_shop() -> void:
 		var card := PanelContainer.new()
 		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 		ink_grid.add_child(card)
 
 		var cm := MarginContainer.new()
@@ -1179,6 +1233,58 @@ func _build_shop() -> void:
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_theme_constant_override("separation", 10)
 		cm.add_child(cv)
+
+		# Visual finish preview banner
+		var banner_clip := PanelContainer.new()
+		banner_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		banner_clip.custom_minimum_size = Vector2(0, 72)
+		banner_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var banner_style := StyleBoxFlat.new()
+		banner_style.bg_color = Color("#1F1A16") if ink_idx == 3 else Color("#C89B3C")
+		banner_style.corner_radius_top_left = 12
+		banner_style.corner_radius_top_right = 12
+		banner_style.corner_radius_bottom_left = 12
+		banner_style.corner_radius_bottom_right = 12
+		banner_clip.add_theme_stylebox_override("panel", banner_style)
+		cv.add_child(banner_clip)
+
+		if ink_idx == 2:
+			var grad := Gradient.new()
+			grad.colors = PackedColorArray([
+				Color("#7D581B"),
+				Color("#CFA349"),
+				Color("#F6E29B"),
+				Color("#B98834"),
+				Color("#6E4C14"),
+			])
+			grad.offsets = PackedFloat32Array([0.0, 0.28, 0.52, 0.78, 1.0])
+			var gtex := GradientTexture2D.new()
+			gtex.gradient = grad
+			gtex.fill_from = Vector2(0.0, 0.2)
+			gtex.fill_to = Vector2(1.0, 0.8)
+			var grad_rect := TextureRect.new()
+			grad_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			grad_rect.texture = gtex
+			grad_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			grad_rect.stretch_mode = TextureRect.STRETCH_SCALE
+			grad_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grad_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			banner_clip.add_child(grad_rect)
+		else:
+			var mosaic := HBoxContainer.new()
+			mosaic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mosaic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mosaic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			mosaic.add_theme_constant_override("separation", 3)
+			banner_clip.add_child(mosaic)
+			for jewel_hex in ["#2D6A73", "#B84A5E", "#D49B38", "#4A6FA5", "#6E4E82"]:
+				var pane := ColorRect.new()
+				pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				pane.color = Color.html(jewel_hex)
+				mosaic.add_child(pane)
 
 		var i_title := Label.new()
 		i_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1196,6 +1302,7 @@ func _build_shop() -> void:
 		cv.add_child(i_desc)
 
 		var buy_btn := Button.new()
+		buy_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		buy_btn.custom_minimum_size = Vector2(0, 44)
 		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.attach_button_feedback(buy_btn)
@@ -1205,7 +1312,7 @@ func _build_shop() -> void:
 			UITheme.set_button_icon(buy_btn, "check", tokens, false, false)
 			UITheme.apply_pill_button(buy_btn, tokens, false, 18)
 		else:
-			buy_btn.text = "Unlock · %d Coins" % price
+			buy_btn.text = "Unlock · %d" % price
 			buy_btn.disabled = GameState.coins < price
 			UITheme.apply_pill_button(buy_btn, tokens, true, 18)
 			var ii := ink_idx
@@ -1220,7 +1327,7 @@ func _build_shop() -> void:
 	bonus_card.name = "ShopBonusCard"
 	bonus_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	bonus_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bonus_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
+	bonus_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 	root_vbox.add_child(bonus_card)
 
 	var bm := MarginContainer.new()
@@ -1235,6 +1342,28 @@ func _build_shop() -> void:
 	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bh.add_theme_constant_override("separation", 16)
 	bm.add_child(bh)
+
+	var coin_badge := PanelContainer.new()
+	coin_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coin_badge.custom_minimum_size = Vector2(44, 44)
+	coin_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = Color("#E4AE43")
+	badge_style.corner_radius_top_left = 22
+	badge_style.corner_radius_top_right = 22
+	badge_style.corner_radius_bottom_left = 22
+	badge_style.corner_radius_bottom_right = 22
+	coin_badge.add_theme_stylebox_override("panel", badge_style)
+	bh.add_child(coin_badge)
+
+	var badge_lbl := Label.new()
+	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge_lbl.text = "+"
+	badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(badge_lbl, 24)
+	badge_lbl.add_theme_color_override("font_color", Color("#FAF7F2"))
+	coin_badge.add_child(badge_lbl)
 
 	var bv := VBoxContainer.new()
 	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1257,6 +1386,7 @@ func _build_shop() -> void:
 	bv.add_child(b_sub)
 
 	var ad_btn := Button.new()
+	ad_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	ad_btn.text = "Watch Ad · +25 Coins"
 	ad_btn.custom_minimum_size = Vector2(210, 46)
 	ad_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2386,11 +2516,30 @@ func _on_profile_pressed() -> void:
 	_set_profile_drawer_open(not _profile_drawer.visible)
 
 
+var _drawer_tween: Tween = null
+
+
 func _set_profile_drawer_open(open: bool) -> void:
-	_profile_drawer.visible = open
-	_drawer_scrim.visible = open
-	if open:
-		_sync_profile_drawer()
+	if _drawer_tween != null and _drawer_tween.is_valid():
+		_drawer_tween.kill()
+	if not open:
+		_profile_drawer.visible = false
+		_drawer_scrim.visible = false
+		return
+	_profile_drawer.visible = true
+	_drawer_scrim.visible = true
+	_sync_profile_drawer()
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_profile_drawer.modulate.a = 1.0
+		_profile_drawer.scale = Vector2.ONE
+		return
+	_profile_drawer.pivot_offset = _profile_drawer.size * 0.5
+	_profile_drawer.modulate.a = 0.0
+	_profile_drawer.scale = Vector2(0.96, 0.96)
+	_drawer_tween = create_tween()
+	_drawer_tween.set_parallel(true)
+	_drawer_tween.tween_property(_profile_drawer, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_drawer_tween.tween_property(_profile_drawer, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _on_drawer_scrim_gui_input(event: InputEvent) -> void:
@@ -2474,9 +2623,11 @@ func _sync_profile_drawer() -> void:
 	_syncing_drawer = true
 	var show_social := GameState.packs_store_enabled or GameState.daily_enabled or GameState.party_enabled
 	_display_name_row.visible = show_social
-	_stamps_label.visible = show_social
-	_apple_signin_btn.visible = show_social and GameState.apple_signin_enabled
-	_unlock_early_check.visible = show_social
+	# Hide developer/obsolete rows cleanly in the gallery modal sheet
+	_stamps_label.visible = false
+	_apple_signin_btn.visible = false
+	_unlock_early_check.visible = false
+	_handedness_btn.visible = false
 
 	_drawer_title.text = "Settings"
 	_display_name_edit.text = GameState.display_name
@@ -2492,15 +2643,16 @@ func _sync_profile_drawer() -> void:
 	_haptics_check.button_pressed = GameState.haptics_enabled
 	_syncing_drawer = false
 
-	# Resize drawer cleanly to fit visible toggles without empty bottom gap
+	# Keep Settings modal sheet centered and clamped to viewport height
 	_profile_drawer.reset_size()
-	var min_h := _profile_drawer.get_combined_minimum_size().y
+	var vp_h := get_viewport_rect().size.y
+	var max_h := maxf(240.0, vp_h - 48.0)
+	var min_h := minf(_profile_drawer.get_combined_minimum_size().y, max_h)
 	if min_h > 0.0:
-		var bottom_pad := float(UITheme.get_safe_insets(self).get("bottom", 0.0))
-		var bottom_bar_vis := _nav_pill.visible or (_studio_tab_bar != null and _studio_tab_bar.visible)
-		var bottom_y := (-24.0 if not bottom_bar_vis else -88.0) - bottom_pad
-		_profile_drawer.offset_bottom = bottom_y
-		_profile_drawer.offset_top = bottom_y - min_h
+		_profile_drawer.offset_left = -220.0
+		_profile_drawer.offset_right = 220.0
+		_profile_drawer.offset_top = -min_h * 0.5
+		_profile_drawer.offset_bottom = min_h * 0.5
 
 
 func _apply_atmosphere_uniforms() -> void:
@@ -2535,12 +2687,27 @@ func _apply_theme() -> void:
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])
-	UITheme.apply_serif_title(_drawer_title, 24)
+	UITheme.apply_serif_title(_drawer_title, 26)
 	_drawer_title.add_theme_color_override("font_color", tokens["text"])
 	_stamps_label.add_theme_color_override("font_color", tokens["accent"])
 
 	_nav_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
-	_profile_drawer.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	var drawer_style := UITheme.make_paper_card(tokens, 20)
+	drawer_style.shadow_size = 18
+	drawer_style.shadow_color = Color(0.0, 0.0, 0.0, 0.16)
+	drawer_style.shadow_offset = Vector2(0, 8)
+	_profile_drawer.add_theme_stylebox_override("panel", drawer_style)
+	var border_col: Color = tokens.get("border", Color(0.5, 0.45, 0.4))
+	var sep_style := StyleBoxLine.new()
+	sep_style.color = Color(border_col.r, border_col.g, border_col.b, 0.12)
+	sep_style.thickness = 1
+	var drawer_vbox := _profile_drawer.get_node_or_null("DrawerMargin/DrawerVBox")
+	if drawer_vbox != null:
+		for child in drawer_vbox.get_children():
+			if child is HSeparator:
+				(child as HSeparator).add_theme_stylebox_override("separator", sep_style)
+			elif child is Label and child.name.ends_with("SectionLabel"):
+				(child as Label).add_theme_color_override("font_color", tokens["text_muted"])
 
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
 	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, false)
@@ -2570,7 +2737,7 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_profile_btn, tokens, false, 20)
 	UITheme.set_button_icon(_profile_btn, "profile", tokens, false, false)
 
-	UITheme.apply_pill_button(_close_drawer_btn, tokens, false, 16)
+	UITheme.apply_pill_button(_close_drawer_btn, tokens, false, 20)
 	UITheme.set_button_icon(_close_drawer_btn, "close", tokens, false, true)
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
