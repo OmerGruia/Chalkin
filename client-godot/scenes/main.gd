@@ -159,6 +159,7 @@ var _active_category: String = "All"
 var _category_bar: ScrollContainer = null
 var _category_hbox: HBoxContainer = null
 var _category_buttons: Dictionary = {}
+var _framed_counter_label: Label = null
 var _studio_tab_bar: PanelContainer = null
 var _studio_tab_buttons: Dictionary = {}
 var _my_studio_bar: HBoxContainer = null
@@ -372,6 +373,7 @@ func _build_current_view() -> void:
 	_update_header_for_view()
 	_update_grid_columns()
 	_update_coin_pill()
+	_update_framed_counter()
 	_on_viewport_resized()
 
 
@@ -407,7 +409,40 @@ func _ensure_category_bar() -> void:
 		)
 		_category_hbox.add_child(btn)
 		_category_buttons[cat] = btn
+
+	var counter_pill := PanelContainer.new()
+	counter_pill.name = "FramedCounterPill"
+	counter_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	counter_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var cp_sb := StyleBoxFlat.new()
+	cp_sb.bg_color = Color(0.84, 0.65, 0.28, 0.16)
+	cp_sb.border_color = Color(0.84, 0.65, 0.28, 0.65)
+	cp_sb.set_border_width_all(1)
+	cp_sb.set_corner_radius_all(18)
+	cp_sb.content_margin_left = 12
+	cp_sb.content_margin_right = 12
+	cp_sb.content_margin_top = 6
+	cp_sb.content_margin_bottom = 6
+	counter_pill.add_theme_stylebox_override("panel", cp_sb)
+	_framed_counter_label = Label.new()
+	_framed_counter_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_framed_counter_label.add_theme_font_size_override("font_size", 13)
+	_framed_counter_label.add_theme_color_override("font_color", Color("#B58425"))
+	counter_pill.add_child(_framed_counter_label)
+	_category_hbox.add_child(counter_pill)
+	_update_framed_counter()
 	_update_category_bar_theme()
+
+
+func _update_framed_counter() -> void:
+	if _framed_counter_label == null:
+		return
+	var heroes := AssetCache.list_hero_canvases()
+	var done := 0
+	for h in heroes:
+		if GameState.get_canvas_completion(str((h as Dictionary).get("id", ""))) >= 0.999:
+			done += 1
+	_framed_counter_label.text = "★ %d / %d Framed" % [done, heroes.size()]
 
 
 func _on_category_selected(cat: String) -> void:

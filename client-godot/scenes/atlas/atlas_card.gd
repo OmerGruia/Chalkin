@@ -233,6 +233,48 @@ func setup(
 	animate_reveal(progress, animate_from_zero, reduced_motion)
 
 
+class _GildedFrameOverlay extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 40.0 or h < 40.0:
+			return
+		var inset := 7.0
+		var r := Rect2(inset, inset, w - inset * 2.0, h - inset * 2.0)
+		var gold_light := Color(0.97, 0.87, 0.60, 0.78)
+		var gold_rich := Color(0.84, 0.65, 0.28, 0.92)
+
+		# Inner champagne-gold museum hairline
+		draw_rect(r, gold_light, false, 1.4, true)
+
+		# Four gilded corner filigree brackets + diamond finials
+		var arm := 16.0
+		var corners := [
+			[Vector2(r.position.x, r.position.y), Vector2(1.0, 0.0), Vector2(0.0, 1.0)],
+			[Vector2(r.end.x, r.position.y), Vector2(-1.0, 0.0), Vector2(0.0, 1.0)],
+			[Vector2(r.position.x, r.end.y), Vector2(1.0, 0.0), Vector2(0.0, -1.0)],
+			[Vector2(r.end.x, r.end.y), Vector2(-1.0, 0.0), Vector2(0.0, -1.0)],
+		]
+		for c in corners:
+			var p: Vector2 = c[0]
+			var dx: Vector2 = c[1]
+			var dy: Vector2 = c[2]
+			draw_line(p, p + dx * arm, gold_rich, 2.6, true)
+			draw_line(p, p + dy * arm, gold_rich, 2.6, true)
+			var inner_p := p + dx * 4.5 + dy * 4.5
+			var dm := 2.8
+			var pts := PackedVector2Array([
+				inner_p + Vector2(0.0, -dm),
+				inner_p + Vector2(dm, 0.0),
+				inner_p + Vector2(0.0, dm),
+				inner_p + Vector2(-dm, 0.0),
+			])
+			draw_colored_polygon(pts, gold_light)
+
+
 func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
 	custom_minimum_size = Vector2(210, 280)
 	_base_rotation_deg = 0.0
@@ -242,15 +284,26 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		resized.connect(_on_card_resized)
 	_on_card_resized()
 
+	var is_complete := progress >= 0.999
 	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = tokens.get("surface", Color("#FAF7F2"))
-	var border_col: Color = tokens.get("border", Color("#D9CEBE"))
-	card_style.border_color = Color(border_col.r, border_col.g, border_col.b, 0.55)
-	card_style.set_border_width_all(1)
-	card_style.set_corner_radius_all(16)
-	card_style.shadow_color = Color(0.14, 0.11, 0.09, 0.14)
-	card_style.shadow_size = 12
-	card_style.shadow_offset = Vector2(0, 6)
+	card_style.bg_color = Color("#3A2B16") if is_complete else tokens.get("surface", Color("#FAF7F2"))
+	if is_complete:
+		# BTD6-inspired Prestige Gilded Border for completed masterpieces
+		card_style.border_color = Color("#D8A94B")
+		card_style.set_border_width_all(4)
+		card_style.set_content_margin_all(3)
+		card_style.set_corner_radius_all(18)
+		card_style.shadow_color = Color(0.84, 0.65, 0.28, 0.44)
+		card_style.shadow_size = 18
+		card_style.shadow_offset = Vector2(0, 4)
+	else:
+		var border_col: Color = tokens.get("border", Color("#D9CEBE"))
+		card_style.border_color = Color(border_col.r, border_col.g, border_col.b, 0.55)
+		card_style.set_border_width_all(1)
+		card_style.set_corner_radius_all(16)
+		card_style.shadow_color = Color(0.14, 0.11, 0.09, 0.14)
+		card_style.shadow_size = 12
+		card_style.shadow_offset = Vector2(0, 6)
 	add_theme_stylebox_override("panel", card_style)
 
 	# Inner rounded clip panel (no shadow) so full-bleed art never bleeds into the outer drop shadow
@@ -261,7 +314,7 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	clip_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var clip_sb := StyleBoxFlat.new()
 	clip_sb.bg_color = Color.WHITE
-	clip_sb.set_corner_radius_all(15)
+	clip_sb.set_corner_radius_all(13 if is_complete else 15)
 	clip_panel.add_theme_stylebox_override("panel", clip_sb)
 	add_child(clip_panel)
 
@@ -281,15 +334,6 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	root_ctrl.add_child(thumb)
 	_thumb_rect = thumb
 
-	var is_complete := progress >= 0.999
-	if is_complete:
-		var wax_seal := _build_wax_seal()
-		wax_seal.offset_left = -44.0
-		wax_seal.offset_top = 12.0
-		wax_seal.offset_right = -12.0
-		wax_seal.offset_bottom = 44.0
-		root_ctrl.add_child(wax_seal)
-
 	var bottom_bar := PanelContainer.new()
 	bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_bar.anchor_left = 0.0
@@ -299,7 +343,10 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	bottom_bar.offset_top = -76.0
 	bottom_bar.offset_bottom = 0.0
 	var bar_style := StyleBoxFlat.new()
-	bar_style.bg_color = Color(0.11, 0.09, 0.08, 0.78)
+	bar_style.bg_color = Color(0.11, 0.09, 0.07, 0.84) if is_complete else Color(0.11, 0.09, 0.08, 0.78)
+	if is_complete:
+		bar_style.border_width_top = 1
+		bar_style.border_color = Color(0.90, 0.75, 0.41, 0.75)
 	bar_style.content_margin_left = 14
 	bar_style.content_margin_right = 14
 	bar_style.content_margin_top = 10
@@ -333,7 +380,27 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meta_row.add_child(_badge_label)
 
-	if not is_complete and progress > 0.001:
+	if is_complete:
+		var framed_lbl := Label.new()
+		framed_lbl.name = "FramedBadge"
+		framed_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		framed_lbl.text = "★ Framed"
+		framed_lbl.add_theme_font_size_override("font_size", 12)
+		framed_lbl.add_theme_color_override("font_color", Color("#F5DC9B"))
+		meta_row.add_child(framed_lbl)
+
+		var filigree := _GildedFrameOverlay.new()
+		filigree.name = "GildedFrameOverlay"
+		filigree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		root_ctrl.add_child(filigree)
+
+		var wax_seal := _build_wax_seal()
+		wax_seal.offset_left = -46.0
+		wax_seal.offset_top = 14.0
+		wax_seal.offset_right = -14.0
+		wax_seal.offset_bottom = 46.0
+		root_ctrl.add_child(wax_seal)
+	elif progress > 0.001:
 		_progress_label = Label.new()
 		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
