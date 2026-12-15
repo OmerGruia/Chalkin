@@ -437,6 +437,8 @@ func _ensure_studio_tab_bar() -> void:
 	_studio_tab_bar.offset_top = -72.0
 	_studio_tab_bar.offset_bottom = -18.0
 	add_child(_studio_tab_bar)
+	if _my_art_btn != null:
+		_my_art_btn.visible = false
 	if _drawer_scrim != null:
 		move_child(_studio_tab_bar, _drawer_scrim.get_index())
 
