@@ -5,9 +5,12 @@ uniform sampler2D lineart_tex : source_color, filter_linear_mipmap;
 uniform sampler2D lut_color_tex : filter_nearest;
 uniform sampler2D lut_meta_tex : filter_nearest;
 uniform sampler2D paper_grain_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D art_color_tex : source_color, filter_linear_mipmap;
 
 uniform bool is_base_layer = true;
-uniform vec3 paper_base_rgb = vec3(0.980, 0.969, 0.949);
+uniform bool has_art_color = false;
+uniform bool use_art_color_direct = false;
+uniform vec3 paper_base_rgb = vec3(0.988, 0.980, 0.969);
 
 uniform highp vec3 bloom_origins[32];
 uniform int bloom_region_ids[32];
@@ -25,6 +28,18 @@ varying float v_layer_alpha;
 
 void vertex() {
 	v_layer_alpha = COLOR.a;
+}
+
+vec3 resolve_painted_rgb(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
+	if (!has_art_color) {
+		return flat_rgb;
+	}
+	if (use_art_color_direct) {
+		return art_rgb;
+	}
+	float art_luma = dot(art_rgb, vec3(0.299, 0.587, 0.114));
+	float shade = clamp(art_luma / max(canonical_luma, 0.08), 0.52, 1.48);
+	return clamp(flat_rgb * shade, vec3(0.0), vec3(1.0));
 }
 
 vec3 shade_ink(vec3 rgb, int tex_id, vec2 uv) {
@@ -90,11 +105,13 @@ void fragment() {
 		ivec2 lut_coord = ivec2(id & 255, id >> 8);
 		vec4 committed = texelFetch(lut_color_tex, lut_coord, 0);
 		vec4 meta_px = texelFetch(lut_meta_tex, lut_coord, 0);
+		vec3 art_rgb = has_art_color ? texture(art_color_tex, UV).rgb : vec3(1.0);
+		float canonical_luma = meta_px.g > 0.01 ? meta_px.g : 0.5;
 
 		int prev_a = int(round(committed.a * 255.0));
 		vec3 prev_rgb = (prev_a == 0)
 			? (paper_base_rgb * paper_grain_mod)
-			: shade_ink(committed.rgb, prev_a - 1, UV);
+			: shade_ink(resolve_painted_rgb(committed.rgb, art_rgb, canonical_luma), prev_a - 1, UV);
 
 		vec3 fill_rgb = prev_rgb;
 		float bloom_cov = 0.0;
@@ -104,7 +121,8 @@ void fragment() {
 				float elapsed = max(0.0, current_time - bloom_origins[i].z);
 				float t = clamp(elapsed / max(bloom_duration, 0.001), 0.0, 1.0);
 				int target_tex_id = clamp(int(round(bloom_colors[i].a * 255.0)) - 1, 0, 3);
-				vec3 target_rgb = shade_ink(bloom_colors[i].rgb, target_tex_id, UV);
+				vec3 resolved_target = resolve_painted_rgb(bloom_colors[i].rgb, art_rgb, canonical_luma);
+				vec3 target_rgb = shade_ink(resolved_target, target_tex_id, UV);
 
 				if (reduced_motion) {
 					bloom_cov = t;
@@ -131,9 +149,11 @@ void fragment() {
 		int target_palette_idx = int(round(meta_px.r * 255.0));
 		float unfilled_vis = 1.0 - bloom_cov;
 		if (selected_palette_idx >= 1 && target_palette_idx == selected_palette_idx && prev_a == 0 && unfilled_vis > 0.001) {
-			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 3.2));
-			float hatch = 0.5 + 0.5 * sin((UV.x + UV.y) * 180.0);
-			fill_rgb = mix(fill_rgb, vec3(0.95, 0.85, 0.55), (0.18 + 0.10 * sel_pulse + 0.04 * hatch) * unfilled_vis);
+			float diag_a = abs(fract((FRAGCOORD.x + FRAGCOORD.y) / 18.0) - 0.5);
+			float hatch_line = 1.0 - smoothstep(0.08, 0.16, diag_a);
+			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 2.6));
+			vec3 target_gray = mix(vec3(0.84, 0.83, 0.81), vec3(0.73, 0.72, 0.70), hatch_line);
+			fill_rgb = mix(fill_rgb, target_gray, (0.68 + 0.10 * sel_pulse) * unfilled_vis);
 		}
 
 		// Hint pulse on unfilled regions matching the highlighted palette swatch

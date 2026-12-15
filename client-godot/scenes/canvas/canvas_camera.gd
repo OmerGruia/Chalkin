@@ -3,7 +3,7 @@ extends Camera2D
 signal zoom_changed(new_zoom: float)
 signal camera_moved()
 
-const MIN_ZOOM_FLOOR := 0.35
+const MIN_ZOOM_FLOOR := 0.20
 const MAX_ZOOM := 6.0
 const WHEEL_STEP := 1.12
 const HINT_DURATION := 0.32

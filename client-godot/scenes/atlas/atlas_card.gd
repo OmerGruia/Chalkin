@@ -47,9 +47,14 @@ func setup(
 	_reduced_motion = reduced_motion
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(300, 380)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	if bool(item.get("has_art_color", false)):
+		_setup_hero_card(item, tex, progress, tokens)
+		return
+
+	custom_minimum_size = Vector2(300, 380)
 
 	var card_style := UITheme.make_paper_card(tokens, 10)
 	card_style.shadow_color = Color(0.23, 0.18, 0.14, 0.13)
@@ -223,6 +228,116 @@ func setup(
 		lock_row.add_child(_unlock_btn)
 
 	animate_reveal(progress, animate_from_zero, reduced_motion)
+
+
+func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
+	custom_minimum_size = Vector2(210, 280)
+	_base_rotation_deg = 0.0
+	rotation_degrees = 0.0
+	clip_children = Control.CLIP_CHILDREN_DISABLED
+	if not resized.is_connected(_on_card_resized):
+		resized.connect(_on_card_resized)
+	_on_card_resized()
+
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = tokens.get("surface", Color("#FAF7F2"))
+	var border_col: Color = tokens.get("border", Color("#D9CEBE"))
+	card_style.border_color = Color(border_col.r, border_col.g, border_col.b, 0.55)
+	card_style.set_border_width_all(1)
+	card_style.set_corner_radius_all(16)
+	card_style.shadow_color = Color(0.14, 0.11, 0.09, 0.14)
+	card_style.shadow_size = 12
+	card_style.shadow_offset = Vector2(0, 6)
+	add_theme_stylebox_override("panel", card_style)
+
+	# Inner rounded clip panel (no shadow) so full-bleed art never bleeds into the outer drop shadow
+	var clip_panel := Panel.new()
+	clip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip_panel.clip_children = Control.CLIP_CHILDREN_ONLY
+	clip_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clip_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var clip_sb := StyleBoxFlat.new()
+	clip_sb.bg_color = Color.WHITE
+	clip_sb.set_corner_radius_all(15)
+	clip_panel.add_theme_stylebox_override("panel", clip_sb)
+	add_child(clip_panel)
+
+	var root_ctrl := Control.new()
+	root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clip_panel.add_child(root_ctrl)
+
+	var thumb := TextureRect.new()
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.clip_contents = true
+	thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if tex != null:
+		thumb.texture = tex
+	root_ctrl.add_child(thumb)
+	_thumb_rect = thumb
+
+	var is_complete := progress >= 0.999
+	if is_complete:
+		var wax_seal := _build_wax_seal()
+		wax_seal.offset_left = -44.0
+		wax_seal.offset_top = 12.0
+		wax_seal.offset_right = -12.0
+		wax_seal.offset_bottom = 44.0
+		root_ctrl.add_child(wax_seal)
+
+	var bottom_bar := PanelContainer.new()
+	bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_bar.anchor_left = 0.0
+	bottom_bar.anchor_right = 1.0
+	bottom_bar.anchor_top = 1.0
+	bottom_bar.anchor_bottom = 1.0
+	bottom_bar.offset_top = -76.0
+	bottom_bar.offset_bottom = 0.0
+	var bar_style := StyleBoxFlat.new()
+	bar_style.bg_color = Color(0.11, 0.09, 0.08, 0.78)
+	bar_style.content_margin_left = 14
+	bar_style.content_margin_right = 14
+	bar_style.content_margin_top = 10
+	bar_style.content_margin_bottom = 12
+	bottom_bar.add_theme_stylebox_override("panel", bar_style)
+	root_ctrl.add_child(bottom_bar)
+
+	var bvbox := VBoxContainer.new()
+	bvbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bvbox.add_theme_constant_override("separation", 3)
+	bottom_bar.add_child(bvbox)
+
+	_title_label = Label.new()
+	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_label.text = str(item.get("title", "Canvas"))
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UITheme.apply_serif_title(_title_label, 19)
+	_title_label.add_theme_color_override("font_color", Color("#FAF7F2"))
+	bvbox.add_child(_title_label)
+
+	var meta_row := HBoxContainer.new()
+	meta_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meta_row.add_theme_constant_override("separation", 6)
+	bvbox.add_child(meta_row)
+
+	_badge_label = Label.new()
+	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge_label.text = str(item.get("difficulty", item.get("badge", "Relaxing")))
+	_badge_label.add_theme_font_size_override("font_size", 12)
+	_badge_label.add_theme_color_override("font_color", Color("#E8DFD1"))
+	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_row.add_child(_badge_label)
+
+	if not is_complete and progress > 0.001:
+		_progress_label = Label.new()
+		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
+		_progress_label.text = "%d%%" % pct if pct > 0 else "In progress"
+		_progress_label.add_theme_font_size_override("font_size", 12)
+		_progress_label.add_theme_color_override("font_color", Color("#F2CC8F"))
+		meta_row.add_child(_progress_label)
 
 
 func _build_wax_seal() -> PanelContainer:

@@ -1,0 +1,90 @@
+{
+  "pack_id": "hero_studio",
+  "title": "Chalkin Studio",
+  "biome_theme": "conservatory",
+  "version": 1,
+  "is_free": true,
+  "cover_thumb": "canvases/hero_camellia_teacup/thumb.webp",
+  "unlocked_ink_textures": [
+    0,
+    1
+  ],
+  "unlocked_swatches": [
+    "#E07A5F",
+    "#81B29A",
+    "#F2CC8F",
+    "#577590"
+  ],
+  "canvases": [
+    {
+      "canvas_id": "hero_camellia_teacup",
+      "title": "Camellia & Porcelain",
+      "subtitle": "Sunlit afternoon tea · Breeze",
+      "category": "Botanical",
+      "difficulty": "Breeze",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 0,
+      "region_count": 140,
+      "thumb_path": "canvases/hero_camellia_teacup/thumb.webp",
+      "meta_path": "canvases/hero_camellia_teacup/meta.json",
+      "meta_sha256": "fd39cf1d97e49cd115a7fc81fb54a5ed95b0d9db73268721e5a572a8961f9879"
+    },
+    {
+      "canvas_id": "hero_kumquat_bonsai",
+      "title": "Kumquat Veranda",
+      "subtitle": "Porcelain bonsai & shoji light · Relaxing",
+      "category": "Botanical",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 1,
+      "region_count": 190,
+      "thumb_path": "canvases/hero_kumquat_bonsai/thumb.webp",
+      "meta_path": "canvases/hero_kumquat_bonsai/meta.json",
+      "meta_sha256": "9852116673886856f319140f85b9be8602a67e6111bb4e46ef3500420e2a507e"
+    },
+    {
+      "canvas_id": "hero_conservatory_robin",
+      "title": "Morning Conservatory",
+      "subtitle": "Garden robin & rose terracotta · Relaxing",
+      "category": "Cozy Spaces",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 2,
+      "region_count": 190,
+      "thumb_path": "canvases/hero_conservatory_robin/thumb.webp",
+      "meta_path": "canvases/hero_conservatory_robin/meta.json",
+      "meta_sha256": "ed9c9125c186b5cce12200a99a3287c3ffa9fee47a2f9d3b5eaf46439f0aae49"
+    },
+    {
+      "canvas_id": "hero_celestial_owl",
+      "title": "Observatory Owl",
+      "subtitle": "Lantern light & crescent moon · Relaxing",
+      "category": "Celestial",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 3,
+      "region_count": 190,
+      "thumb_path": "canvases/hero_celestial_owl/thumb.webp",
+      "meta_path": "canvases/hero_celestial_owl/meta.json",
+      "meta_sha256": "0e5becb354dc31409350a3a02624c3f936d579dd8539520996f60db9a1206727"
+    },
+    {
+      "canvas_id": "hero_jade_dragon_portrait",
+      "title": "Keeper of the Jade Dragon",
+      "subtitle": "Silk kimono & blossom pins · Masterpiece",
+      "category": "Portraits",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 4,
+      "region_count": 210,
+      "thumb_path": "canvases/hero_jade_dragon_portrait/thumb.webp",
+      "meta_path": "canvases/hero_jade_dragon_portrait/meta.json",
+      "meta_sha256": "84dee54950ce5c373f4af3a778e36645f773d11890ed4ceaa6031917155e41b3"
+    }
+  ]
+}

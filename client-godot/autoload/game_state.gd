@@ -46,7 +46,7 @@ const LIGHT_TOKENS := {
 	"bg": Color("#F5F0E6"),
 	"surface": Color("#FAF7F2"),
 	"surface_alt": Color("#EFE8DA"),
-	"paper_rgb": Vector3(0.980, 0.969, 0.949),
+	"paper_rgb": Vector3(0.988, 0.980, 0.969),
 	"text": Color("#241F1A"),
 	"text_muted": Color("#6E655B"),
 	"accent": Color("#3D5A80"),

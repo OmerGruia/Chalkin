@@ -1,12 +1,16 @@
 extends Node2D
 
 const LABEL_INK := Color("#241F1A")
-const MIN_SCREEN_RADIUS_PX := 0.0
+const LABEL_INK_SELECTED := Color("#1C1714", 1.0)
+const LABEL_INK_OTHER := Color("#241F1A", 0.36)
+const MIN_SCREEN_RADIUS_SELECTED := 5.5
+const MIN_SCREEN_RADIUS_OTHER := 9.0
 
 var regions: Array[Dictionary] = []
 var filled_regions: Dictionary = {}
 var canvas_size: Vector2 = Vector2(512, 512)
 var current_zoom: float = 1.0
+var selected_palette_idx: int = -1
 var show_labels: bool = true
 var show_symbols: bool = false
 var _pulse_rid: int = -1
@@ -59,6 +63,12 @@ func set_display_flags(p_show_labels: bool, p_show_symbols: bool) -> void:
 	queue_redraw()
 
 
+func set_selected_palette(p_idx: int) -> void:
+	if selected_palette_idx != p_idx:
+		selected_palette_idx = p_idx
+		queue_redraw()
+
+
 func _draw() -> void:
 	if not show_labels or regions.is_empty():
 		return
@@ -67,7 +77,7 @@ func _draw() -> void:
 	if font == null:
 		return
 
-	var inv_z := 1.0 / maxf(current_zoom, 0.25)
+	var inv_z := 1.0 / maxf(current_zoom, 0.15)
 
 	for r in regions:
 		var rid: int = int(r.get("id", 0))
@@ -78,13 +88,15 @@ func _draw() -> void:
 			if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
 				continue
 
+		var palette_idx: int = int(r.get("target_palette_idx", 1))
+		var is_selected: bool = (selected_palette_idx >= 1 and palette_idx == selected_palette_idx)
 		var inscribed_r: float = float(r.get("inscribed_radius_px", 0.0))
-		if inscribed_r * current_zoom < MIN_SCREEN_RADIUS_PX:
+		var min_radius: float = MIN_SCREEN_RADIUS_SELECTED if is_selected else MIN_SCREEN_RADIUS_OTHER
+		if inscribed_r * current_zoom < min_radius:
 			continue
 
 		var uv: Array = r.get("centroid_uv", [0.5, 0.5])
 		var pos := Vector2(float(uv[0]) * canvas_size.x, float(uv[1]) * canvas_size.y)
-		var palette_idx: int = int(r.get("target_palette_idx", 1))
 		var text := str(palette_idx)
 
 		var font_size := clampi(int(round(inscribed_r * current_zoom * 0.95)), 11, 20)
@@ -92,12 +104,12 @@ func _draw() -> void:
 		var text_pos := Vector2(-text_size.x * 0.5, text_size.y * 0.32)
 
 		var pulse_scale := 1.0
-		var label_col := LABEL_INK
+		var label_col := LABEL_INK_SELECTED if is_selected else LABEL_INK_OTHER
 		if rid == _pulse_rid:
 			var wave := sin(_pulse_progress * PI)
 			if not GameState.reduced_motion:
 				pulse_scale = 1.0 + 0.18 * wave
-			label_col = LABEL_INK.lerp(Color("#C46B50"), 0.75 * wave)
+			label_col = label_col.lerp(Color("#C46B50"), 0.75 * wave)
 
 		draw_set_transform(pos, 0.0, Vector2(inv_z * pulse_scale, inv_z * pulse_scale))
 		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)

@@ -523,7 +523,10 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books on Home")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 5, "Main displays 5 Hero Studio canvases on Home")
+	main_inst.call("_on_category_selected", "Classic Books")
+	await process_frame
+	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
 
 	var nav_pill := main_inst.get_node_or_null("NavPill")
 	_assert(nav_pill != null and not (nav_pill as Control).visible, "NavPill hidden when daily/party/packs flags are false")
@@ -759,6 +762,40 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	var edge_btn_p12: Node = hud_p12.get_node_or_null("EdgeCueButton") if hud_p12 != null else null
 	_assert(edge_btn_p12 is Button, "CanvasView creates EdgeCueButton in HUDLayer")
 	canvas_p12_inst.queue_free()
+	await process_frame
+
+	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
+	var s1_ac := root.get_node("AssetCache")
+	var hero_list: Array = s1_ac.call("list_hero_canvases")
+	_assert(hero_list.size() == 5, "AssetCache.list_hero_canvases() returns 5 canvases (got %d)" % hero_list.size())
+	var all_hero_art := true
+	for h_item in hero_list:
+		if not bool((h_item as Dictionary).get("has_art_color", false)):
+			all_hero_art = false
+	_assert(all_hero_art, "All 5 hero_studio canvases have has_art_color == true")
+
+	var orig_s1_dir: String = gs.selected_canvas_dir
+	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
+	var s1_canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var s1_canvas_inst := s1_canvas_scene.instantiate()
+	root.add_child(s1_canvas_inst)
+	await process_frame
+
+	var s1_mat: ShaderMaterial = s1_canvas_inst.get("_shader_mat") as ShaderMaterial
+	_assert(bool(s1_canvas_inst.get("_has_art_color")) and s1_mat != null and bool(s1_mat.get_shader_parameter("has_art_color")), "CanvasView loads art_color.webp and sets has_art_color shader uniform")
+	var pal_list := s1_canvas_inst.get_node_or_null("HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll/PaletteList")
+	_assert(pal_list != null and pal_list.get_child_count() > 0, "Bottom dock PaletteList populated with SwatchRingButtons")
+	var first_swatch: Node = pal_list.get_child(0) if (pal_list != null and pal_list.get_child_count() > 0) else null
+	_assert(first_swatch != null and first_swatch.get_class() == "Button" and first_swatch.get("swatch_idx") != null, "Bottom dock uses SwatchRingButton instances")
+	var s1_lbl_overlay: Node = s1_canvas_inst.get("_label_overlay")
+	_assert(s1_lbl_overlay != null and s1_lbl_overlay.has_method("set_selected_palette"), "LabelOverlay has set_selected_palette()")
+	s1_lbl_overlay.call("set_selected_palette", 2)
+	_assert(int(s1_lbl_overlay.get("selected_palette_idx")) == 2, "LabelOverlay.set_selected_palette(2) updates selected_palette_idx")
+	var near_res: Variant = s1_canvas_inst.call("_find_nearest_matching_region", Vector2(200.0, 200.0), 14.0)
+	_assert(typeof(near_res) == TYPE_DICTIONARY and (near_res as Dictionary).has("rid"), "_find_nearest_matching_region() runs cleanly in headless mode")
+
+	gs.selected_canvas_dir = orig_s1_dir
+	s1_canvas_inst.queue_free()
 	await process_frame
 
 	# Restore economy state

@@ -27,12 +27,13 @@ const TOUCH_DRAG_COMMIT_PX := 6.0
 @onready var _right_pill: PanelContainer = $HUDLayer/HUDMargin/HUD/TopRow/RightPill
 @onready var _main_hbox: HBoxContainer = $HUDLayer/HUDMargin/HUD/MainHBox
 @onready var _canvas_area_spacer: Control = $HUDLayer/HUDMargin/HUD/MainHBox/CanvasAreaSpacer
-@onready var _palette_rail: PanelContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail
-@onready var _aux_box: BoxContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/AuxBox
-@onready var _palette_list: GridContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/PaletteList
-@onready var _swap_rail_btn: Button = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/SwapRailButton
-@onready var _mix_btn: Button = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox/MixButton
-@onready var _rail_vbox: BoxContainer = $HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox
+@onready var _palette_rail: PanelContainer = $HUDLayer/HUDMargin/HUD/PaletteRail
+@onready var _aux_box: BoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/AuxBox
+@onready var _palette_scroll: ScrollContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll
+@onready var _palette_list: HBoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll/PaletteList
+@onready var _swap_rail_btn: Button = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/SwapRailButton
+@onready var _mix_btn: Button = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/MixButton
+@onready var _rail_vbox: BoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox
 @onready var _status_label: Label = $HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin/LeftHBox/StatusLabel
 @onready var _ftue_sweep_chip: PanelContainer = $HUDLayer/FTUESweepChip
 @onready var _ftue_chip_label: Label = $HUDLayer/FTUESweepChip/ChipMargin/ChipLabel
@@ -52,6 +53,8 @@ const TOUCH_DRAG_COMMIT_PX := 6.0
 
 @onready var _studio_menu: PanelContainer = $HUDLayer/StudioMenu
 @onready var _mode_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ModeButton
+@onready var _menu_ink_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuInkButton
+@onready var _menu_mood_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuMoodButton
 @onready var _timelapse_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/TimelapseButton
 @onready var _zoom_reset_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ZoomResetButton
 @onready var _night_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/NightButton
@@ -87,6 +90,8 @@ var _lut_color_tex: ImageTexture
 var _lut_meta_img: Image
 var _lut_meta_tex: ImageTexture
 var _paper_grain_tex: Texture2D
+var _has_art_color: bool = false
+var _art_color_img: Image = null
 var _shader_mat: ShaderMaterial
 
 var _bloom_origins: Array[Vector3] = []
@@ -159,6 +164,61 @@ class _ChalkRingControl extends Control:
 		var alpha := lerpf(0.48, 0.0, progress)
 		var col := Color(ring_color.r, ring_color.g, ring_color.b, alpha)
 		draw_arc(size * 0.5, radius, 0.0, TAU, 28, col, 2.2, true)
+
+
+class SwatchRingButton extends Button:
+	var swatch_color: Color = Color.WHITE
+	var swatch_idx: int = 1
+	var progress: float = 0.0
+	var is_selected: bool = false
+	var is_complete: bool = false
+	var is_locked: bool = false
+	var show_symbol: bool = false
+	var symbol_glyph: String = ""
+	var ring_track_color: Color = Color(0.15, 0.13, 0.11, 0.14)
+	var ring_fill_color: Color = Color("#3D5A80")
+	var halo_color: Color = Color(0.24, 0.35, 0.50, 0.24)
+
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		custom_minimum_size = Vector2(62, 62)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var empty := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", empty)
+		add_theme_stylebox_override("hover", empty)
+		add_theme_stylebox_override("pressed", empty)
+		add_theme_stylebox_override("disabled", empty)
+		add_theme_stylebox_override("focus", empty)
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var s := 1.07 if is_selected else 1.0
+		if is_selected:
+			draw_circle(center, 25.0 * s, halo_color)
+
+		# 360-degree radial progress ring
+		draw_arc(center, 23.5 * s, 0.0, TAU, 44, ring_track_color, 3.0, true)
+		if progress > 0.001:
+			var arc_col := swatch_color.darkened(0.12) if is_complete else ring_fill_color
+			draw_arc(center, 23.5 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 44, arc_col, 3.0, true)
+
+		# Circular color well
+		var well_col := swatch_color.darkened(0.42) if is_locked else swatch_color
+		draw_circle(center, 20.0 * s, well_col)
+		var rim_col := Color.WHITE if is_selected else Color(0, 0, 0, 0.18)
+		draw_arc(center, 20.0 * s, 0.0, TAU, 40, rim_col, 2.0 if is_selected else 1.0, true)
+
+		# Crisp centered numeral / checkmark
+		var txt := "•" if is_locked else ("✓" if is_complete else (("%d%s" % [swatch_idx, symbol_glyph]) if show_symbol else str(swatch_idx)))
+		var ink_col := Color("#1C1714") if well_col.get_luminance() > 0.45 else Color("#FAF7F2")
+		var font := UITheme.get_sans_semibold_font()
+		if font != null:
+			var fsize := 13 if (show_symbol and not is_complete and not is_locked) else 15
+			var tsz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
+			draw_string(font, center + Vector2(-tsz.x * 0.5, tsz.y * 0.34), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, ink_col)
 
 
 func _ready() -> void:
@@ -245,14 +305,14 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 		_hud_dim_tween.kill()
 	var target_alpha := 0.0 if dimmed else 1.0
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
-		for ctrl in [_palette_rail, _right_pill, _zoom_pill]:
+		for ctrl in [_palette_rail, _right_pill]:
 			if ctrl != null:
 				ctrl.modulate.a = target_alpha
 				ctrl.visible = not dimmed
 		return
 	_hud_dim_tween = create_tween()
 	_hud_dim_tween.set_parallel(true)
-	for ctrl in [_palette_rail, _right_pill, _zoom_pill]:
+	for ctrl in [_palette_rail, _right_pill]:
 		if ctrl == null:
 			continue
 		if not dimmed:
@@ -260,7 +320,7 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 		_hud_dim_tween.tween_property(ctrl, "modulate:a", target_alpha, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if dimmed:
 		_hud_dim_tween.chain().tween_callback(func() -> void:
-			for ctrl in [_palette_rail, _right_pill, _zoom_pill]:
+			for ctrl in [_palette_rail, _right_pill]:
 				if is_instance_valid(ctrl):
 					ctrl.visible = false
 		)
@@ -304,21 +364,25 @@ func _on_save_picture_pressed() -> void:
 	_saving_picture = true
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = true
-	var art_img := _render_colored_image(512)
+	var art_img := _render_colored_image(768)
 	if art_img == null:
 		_saving_picture = false
 		if _save_picture_btn != null:
 			_save_picture_btn.disabled = false
 		return
-	var framed := Image.create(600, 600, false, Image.FORMAT_RGB8)
+	var aw := art_img.get_width()
+	var ah := art_img.get_height()
+	var pad := 48
+	var framed := Image.create(aw + pad * 2, ah + pad * 2, false, Image.FORMAT_RGB8)
 	framed.fill(Color("#FAF7F2"))
 	var bevel := Color("#DFD5C5")
-	for i in range(516):
-		framed.set_pixel(42 + i, 42, bevel)
-		framed.set_pixel(42 + i, 557, bevel)
-		framed.set_pixel(42, 42 + i, bevel)
-		framed.set_pixel(557, 42 + i, bevel)
-	framed.blit_rect(art_img, Rect2i(0, 0, 512, 512), Vector2i(44, 44))
+	for x in range(pad - 2, pad + aw + 2):
+		framed.set_pixel(x, pad - 2, bevel)
+		framed.set_pixel(x, pad + ah + 1, bevel)
+	for y in range(pad - 2, pad + ah + 2):
+		framed.set_pixel(pad - 2, y, bevel)
+		framed.set_pixel(pad + aw + 1, y, bevel)
+	framed.blit_rect(art_img, Rect2i(0, 0, aw, ah), Vector2i(pad, pad))
 
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
@@ -429,6 +493,12 @@ func _connect_ui() -> void:
 		_studio_menu.visible = false
 		_on_mode_pressed()
 	)
+	_menu_ink_btn.pressed.connect(func():
+		_on_ink_pressed()
+	)
+	_menu_mood_btn.pressed.connect(func():
+		_on_mood_pressed()
+	)
 	_timelapse_btn.pressed.connect(func():
 		_studio_menu.visible = false
 		_on_timelapse_pressed()
@@ -485,6 +555,10 @@ func _on_theme_changed(_is_night: bool) -> void:
 
 
 func _load_png_image(res_or_user_path: String) -> Image:
+	return _load_image_any(res_or_user_path)
+
+
+func _load_image_any(res_or_user_path: String) -> Image:
 	if res_or_user_path.begins_with("res://") and ResourceLoader.exists(res_or_user_path):
 		var res := ResourceLoader.load(res_or_user_path)
 		if res is Texture2D:
@@ -500,9 +574,9 @@ func _load_png_image(res_or_user_path: String) -> Image:
 		push_error("Failed to read image bytes from: " + res_or_user_path)
 		return null
 	var img := Image.new()
-	var err := img.load_png_from_buffer(bytes)
+	var err := img.load_webp_from_buffer(bytes) if res_or_user_path.to_lower().ends_with(".webp") else img.load_png_from_buffer(bytes)
 	if err != OK or img.is_empty():
-		push_error("Failed to decode PNG from: " + res_or_user_path)
+		push_error("Failed to decode image from: " + res_or_user_path)
 		return null
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)
@@ -573,7 +647,8 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	for rid in _regions_by_id.keys():
 		var r: Dictionary = _regions_by_id[rid]
 		var target_idx := int(r.get("target_palette_idx", 1))
-		_lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color8(target_idx, 0, 0, 255))
+		var luma_byte := int(round(clampf(float(r.get("canonical_luma", 0.5)), 0.0, 1.0) * 255.0))
+		_lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color8(target_idx, luma_byte, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(_lut_meta_img)
 
 	_paper_grain_tex = GameState.get_paper_grain_texture()
@@ -594,6 +669,23 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_shader_mat.set_shader_parameter("reduced_motion", GameState.reduced_motion)
 	_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
 	_shader_mat.set_shader_parameter("hovered_region_id", 0)
+
+	_has_art_color = false
+	_art_color_img = null
+	var art_path := canvas_dir + "/art_color.webp"
+	if FileAccess.file_exists(art_path):
+		var art_img := _load_image_any(art_path)
+		if art_img != null and not art_img.is_empty():
+			_art_color_img = art_img
+			var art_mip := art_img.duplicate() as Image
+			art_mip.generate_mipmaps()
+			var art_tex := ImageTexture.create_from_image(art_mip)
+			_shader_mat.set_shader_parameter("art_color_tex", art_tex)
+			_has_art_color = true
+	_shader_mat.set_shader_parameter("has_art_color", _has_art_color)
+	_sync_art_color_direct_shader()
+	if _zoom_pill != null:
+		_zoom_pill.visible = false
 	_push_bloom_uniforms()
 
 	# Use opaque id_map_tex as Sprite2D base texture so world dimensions match and alpha stays 1.0
@@ -706,7 +798,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mixing_dish.visible = false
 
 	if _camera.handle_input_event(event):
-		if _camera.is_multi_touch_active():
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
@@ -718,10 +810,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_is_painting = (_mode != "paint_by_number")
+				_is_painting = (_mode != "paint_by_number") or (not _camera.is_zoomed_in())
 				_last_swept_region_id = 0
 				_ftue_drag_swept_count = 0
-				_try_paint_at_screen_pos(mb.position)
+				_try_paint_at_screen_pos(mb.position, false)
 			else:
 				_is_painting = false
 				_last_swept_region_id = 0
@@ -731,8 +823,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		if mm.device == InputEvent.DEVICE_ID_EMULATION:
 			return
-		if _mode != "paint_by_number" and _is_painting and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-			_try_paint_at_screen_pos(mm.position)
+		if _is_painting and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_try_paint_at_screen_pos(mm.position, _mode == "paint_by_number")
 		else:
 			_update_hover_at_screen_pos(mm.position)
 
@@ -765,17 +857,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			_last_swept_region_id = 0
 			return
 		if _mode == "paint_by_number":
+			if _camera.is_zoomed_in():
+				if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
+					_cancel_pending_touch()
+				return
 			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
-				_cancel_pending_touch()
+				_commit_pending_touch(true)
+				_try_paint_at_screen_pos(de.position, true)
+			elif _is_painting:
+				_try_paint_at_screen_pos(de.position, true)
 			return
 		if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 			_commit_pending_touch()
-			_try_paint_at_screen_pos(de.position)
+			_try_paint_at_screen_pos(de.position, false)
 		elif _is_painting:
-			_try_paint_at_screen_pos(de.position)
+			_try_paint_at_screen_pos(de.position, false)
 
 
-func _commit_pending_touch() -> void:
+func _commit_pending_touch(is_drag_sweep: bool = false) -> void:
 	if _pending_touch_id < 0:
 		return
 	var pos := _pending_touch_pos
@@ -783,7 +882,7 @@ func _commit_pending_touch() -> void:
 	_is_painting = true
 	_last_swept_region_id = 0
 	_ftue_drag_swept_count = 0
-	_try_paint_at_screen_pos(pos)
+	_try_paint_at_screen_pos(pos, is_drag_sweep)
 
 
 func _cancel_pending_touch() -> void:
@@ -833,7 +932,66 @@ func _update_hover_at_screen_pos(screen_pos: Vector2) -> void:
 			_shader_mat.set_shader_parameter("hovered_region_id", _hovered_region_id)
 
 
-func _try_paint_at_screen_pos(screen_pos: Vector2) -> void:
+func _find_nearest_matching_region(screen_pos: Vector2, radius_px: float = 14.0) -> Dictionary:
+	var uv := _screen_to_canvas_uv(screen_pos)
+	var rid := _hit_test_region_id(uv)
+	if rid > 0 and _regions_by_id.has(rid):
+		var reg: Dictionary = _regions_by_id[rid]
+		if int(reg.get("target_palette_idx", -1)) == _active_palette_idx and not _is_region_filled(rid):
+			return {"rid": rid, "uv": uv}
+	for r_step: float in [radius_px * 0.5, radius_px]:
+		for k in range(8):
+			var ang := float(k) * (TAU / 8.0)
+			var sample_pos: Vector2 = screen_pos + Vector2(cos(ang), sin(ang)) * r_step
+			var s_uv := _screen_to_canvas_uv(sample_pos)
+			var s_rid := _hit_test_region_id(s_uv)
+			if s_rid <= 0:
+				continue
+			var s_reg: Dictionary = _regions_by_id.get(s_rid, {})
+			if s_reg.is_empty():
+				continue
+			if int(s_reg.get("target_palette_idx", -1)) == _active_palette_idx and not _is_region_filled(s_rid):
+				return {"rid": s_rid, "uv": s_uv}
+	return {"rid": 0, "uv": uv}
+
+
+func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) -> void:
+	if _mode == "paint_by_number":
+		if _is_palette_locked(_active_palette_idx):
+			if not is_drag_sweep:
+				AudioManager.play_error_tap()
+				IOSBridge.trigger_haptic("error")
+			return
+		var match_hit := _find_nearest_matching_region(screen_pos, 14.0)
+		var match_rid := int(match_hit.get("rid", 0))
+		if match_rid > 0:
+			if match_rid == _last_swept_region_id:
+				return
+			_last_swept_region_id = match_rid
+			var match_uv: Vector2 = match_hit.get("uv", _screen_to_canvas_uv(screen_pos))
+			var hex := _get_palette_hex(_active_palette_idx)
+			_apply_paint_action(match_rid, match_uv, hex, _active_ink_tex)
+			_check_swatch_completion(_active_palette_idx)
+			return
+		if is_drag_sweep:
+			return
+		var direct_uv := _screen_to_canvas_uv(screen_pos)
+		var direct_rid := _hit_test_region_id(direct_uv)
+		if direct_rid <= 0 or direct_rid == _last_swept_region_id:
+			return
+		_last_swept_region_id = direct_rid
+		var direct_reg: Dictionary = _regions_by_id.get(direct_rid, {})
+		if direct_reg.is_empty():
+			return
+		var target_idx := int(direct_reg.get("target_palette_idx", 1))
+		if target_idx != _active_palette_idx:
+			AudioManager.play_error_tap()
+			IOSBridge.trigger_haptic("error")
+			_spawn_chalk_ring(screen_pos, Color("#C46B50"))
+			_label_overlay.pulse_region(direct_rid)
+			_nudge_palette_swatch(target_idx)
+		return
+
 	var uv := _screen_to_canvas_uv(screen_pos)
 	var rid := _hit_test_region_id(uv)
 	if rid <= 0 or rid == _last_swept_region_id:
@@ -844,37 +1002,17 @@ func _try_paint_at_screen_pos(screen_pos: Vector2) -> void:
 	if region.is_empty():
 		return
 
-	if _mode == "paint_by_number":
-		if _is_palette_locked(_active_palette_idx):
-			AudioManager.play_error_tap()
-			IOSBridge.trigger_haptic("error")
-			return
-		var target_idx := int(region.get("target_palette_idx", 1))
-		if target_idx != _active_palette_idx:
-			AudioManager.play_error_tap()
-			IOSBridge.trigger_haptic("error")
-			_spawn_chalk_ring(screen_pos, Color("#C46B50"))
-			_label_overlay.pulse_region(rid)
-			_nudge_palette_swatch(target_idx)
-			return
+	if _erase_tool:
 		var existing: Dictionary = _region_state.get(rid, {})
-		if existing.get("hex", null) != null:
+		if existing.get("hex", null) == null:
 			return
-		var hex := _get_palette_hex(_active_palette_idx)
-		_apply_paint_action(rid, uv, hex, _active_ink_tex)
-		_check_swatch_completion(_active_palette_idx)
+		_apply_paint_action(rid, uv, null, 0)
 	else:
-		if _erase_tool:
-			var existing: Dictionary = _region_state.get(rid, {})
-			if existing.get("hex", null) == null:
-				return
-			_apply_paint_action(rid, uv, null, 0)
-		else:
-			var hex := _get_palette_hex(_active_palette_idx)
-			var existing: Dictionary = _region_state.get(rid, {})
-			if existing.get("hex", null) == hex and int(existing.get("tex", 0)) == _active_ink_tex:
-				return
-			_apply_paint_action(rid, uv, hex, _active_ink_tex)
+		var hex := _get_palette_hex(_active_palette_idx)
+		var existing: Dictionary = _region_state.get(rid, {})
+		if existing.get("hex", null) == hex and int(existing.get("tex", 0)) == _active_ink_tex:
+			return
+		_apply_paint_action(rid, uv, hex, _active_ink_tex)
 
 
 func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: int) -> void:
@@ -1264,9 +1402,15 @@ func _on_mode_pressed() -> void:
 	_sync_label_overlay()
 	_rebuild_palette_buttons()
 	_sync_selected_palette_shader()
+	_sync_art_color_direct_shader()
 	_refresh_hud_labels()
 	_update_edge_cue()
 	_save_state()
+
+
+func _sync_art_color_direct_shader() -> void:
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("use_art_color_direct", _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original")
 
 
 func _on_ink_pressed() -> void:
@@ -1308,6 +1452,7 @@ func _setup_mood_button() -> void:
 	var right_hbox := _ink_btn.get_parent()
 	_mood_btn = Button.new()
 	_mood_btn.name = "MoodButton"
+	_mood_btn.visible = false
 	_mood_btn.custom_minimum_size = Vector2(0, 44)
 	_mood_btn.focus_mode = Control.FOCUS_NONE
 	_mood_btn.text = "Original"
@@ -1556,6 +1701,7 @@ func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
 
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_mood_paper_rgb(_active_mood_id))
+	_sync_art_color_direct_shader()
 	_rebuild_palette_buttons()
 	_refresh_hud_labels()
 
@@ -1715,13 +1861,19 @@ func _on_back_pressed() -> void:
 		TransitionManager.transition_to_scene("res://scenes/main.tscn")
 
 
-func _render_colored_image(out_size: int) -> Image:
+func _render_colored_image(out_w: int) -> Image:
 	if _id_map_img == null or _lineart_img == null or _canvas_id.is_empty():
 		return null
+	var aspect := _canvas_size.y / maxf(_canvas_size.x, 1.0)
+	var out_h := maxi(1, int(round(float(out_w) * aspect)))
 	var id_small := _id_map_img.duplicate() as Image
-	id_small.resize(out_size, out_size, Image.INTERPOLATE_NEAREST)
+	id_small.resize(out_w, out_h, Image.INTERPOLATE_NEAREST)
 	var line_small := _lineart_img.duplicate() as Image
-	line_small.resize(out_size, out_size, Image.INTERPOLATE_BILINEAR)
+	line_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
+	var art_small: Image = null
+	if _has_art_color and _art_color_img != null and not _art_color_img.is_empty():
+		art_small = _art_color_img.duplicate() as Image
+		art_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
 
 	var fill_colors := {}
 	for rid in _region_state.keys():
@@ -1729,13 +1881,27 @@ func _render_colored_image(out_size: int) -> Image:
 		if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
 			fill_colors[int(rid)] = Color(str(st["hex"]))
 
-	var paper_col := Color("#FAF7F2")
-	var out_img := Image.create(out_size, out_size, false, Image.FORMAT_RGB8)
-	for y in range(out_size):
-		for x in range(out_size):
+	var use_direct := _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
+	var paper_col := Color("#FCFAF7")
+	var out_img := Image.create(out_w, out_h, false, Image.FORMAT_RGB8)
+	for y in range(out_h):
+		for x in range(out_w):
 			var id_px := id_small.get_pixel(x, y)
 			var rid := int(round(id_px.r * 255.0)) + (int(round(id_px.g * 255.0)) << 8)
-			var base_col: Color = fill_colors.get(rid, paper_col)
+			var base_col := paper_col
+			if fill_colors.has(rid):
+				if use_direct and art_small != null:
+					base_col = art_small.get_pixel(x, y)
+				elif art_small != null:
+					var art_px := art_small.get_pixel(x, y)
+					var art_luma := 0.299 * art_px.r + 0.587 * art_px.g + 0.114 * art_px.b
+					var r_info: Dictionary = _regions_by_id.get(rid, {})
+					var can_luma := maxf(float(r_info.get("canonical_luma", 0.5)), 0.08)
+					var shade := clampf(art_luma / can_luma, 0.52, 1.48)
+					var fc: Color = fill_colors[rid]
+					base_col = Color(clampf(fc.r * shade, 0.0, 1.0), clampf(fc.g * shade, 0.0, 1.0), clampf(fc.b * shade, 0.0, 1.0))
+				else:
+					base_col = fill_colors[rid]
 			var ink_px := line_small.get_pixel(x, y)
 			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a)
 			out_img.set_pixel(x, y, final_col)
@@ -1743,7 +1909,9 @@ func _render_colored_image(out_size: int) -> Image:
 
 
 func _save_colored_thumbnail() -> void:
-	var out_img := _render_colored_image(256)
+	if _count_filled_regions() <= 0:
+		return
+	var out_img := _render_colored_image(320)
 	if out_img == null:
 		return
 	var thumbs_dir := ProjectSettings.globalize_path("user://thumbs")
@@ -1803,10 +1971,27 @@ func _check_swatch_completion(palette_idx: int) -> void:
 				_sync_selected_palette_shader()
 				for entry in _palette_buttons:
 					if int(entry["idx"]) == idx:
-						UITheme.pulse_scale(entry["btn"] as Control, 1.10, 0.18)
+						var target_btn: Control = entry["btn"] as Control
+						UITheme.pulse_scale(target_btn, 1.10, 0.18)
+						_scroll_swatch_into_view(target_btn)
 						break
 				_update_edge_cue()
 				return
+
+
+func _scroll_swatch_into_view(target_btn: Control) -> void:
+	if _palette_scroll == null or target_btn == null or not is_instance_valid(target_btn):
+		return
+	var vis_w := _palette_scroll.size.x
+	if vis_w <= 0.0:
+		return
+	var max_scroll := maxf(0.0, _palette_list.size.x - vis_w)
+	var target_scroll := clampf(target_btn.position.x - (vis_w - target_btn.size.x) * 0.5, 0.0, max_scroll)
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		_palette_scroll.scroll_horizontal = int(round(target_scroll))
+	else:
+		var s_tw := create_tween()
+		s_tw.tween_property(_palette_scroll, "scroll_horizontal", int(round(target_scroll)), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _is_free_tray_mode() -> bool:
@@ -1949,12 +2134,13 @@ func _count_remaining_for_swatch(palette_idx: int) -> int:
 
 
 func _sync_selected_palette_shader() -> void:
-	if _shader_mat == null:
-		return
 	var sel := -1
 	if _mode == "paint_by_number" and not _timelapse_active and not _erase_tool and not _is_palette_locked(_active_palette_idx):
 		sel = _active_palette_idx
-	_shader_mat.set_shader_parameter("selected_palette_idx", sel)
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("selected_palette_idx", sel)
+	if _label_overlay != null:
+		_label_overlay.set_selected_palette(sel)
 
 
 func _rebuild_palette_buttons() -> void:
@@ -1995,42 +2181,21 @@ func _rebuild_palette_buttons() -> void:
 	_aux_box.visible = _aux_box.get_child_count() > 0
 
 	var effective_pal := _get_effective_palette()
-	if _is_compact_layout:
-		_palette_list.columns = maxi(4, mini(6, effective_pal.size()))
-	else:
-		_palette_list.columns = 1 if effective_pal.size() <= 6 else 2
-
-	var well_px := 44 if _is_compact_layout else 54
 	for p in effective_pal:
 		var idx := int(p["idx"])
 		var hex := str(p["hex"])
 		var is_mix := bool(p.get("is_mix", false))
 		var recipe: Variant = p.get("recipe", [1, 2])
 
-		var slot := VBoxContainer.new()
-		slot.alignment = BoxContainer.ALIGNMENT_CENTER
-		slot.add_theme_constant_override("separation", 2)
-		slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(well_px, well_px)
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_font_size_override("font_size", 14)
-
-		var caption := Label.new()
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.add_theme_font_size_override("font_size", 12)
-		caption.visible = (_mode == "paint_by_number")
-
-		slot.add_child(btn)
-		slot.add_child(caption)
-		_palette_list.add_child(slot)
+		var btn := SwatchRingButton.new()
+		btn.swatch_idx = idx
+		btn.swatch_color = Color(hex)
+		btn.symbol_glyph = SYMBOL_GLYPHS[(idx - 1) % 8]
+		_palette_list.add_child(btn)
 
 		_palette_buttons.append({
-			"slot": slot,
+			"slot": btn,
 			"btn": btn,
-			"caption": caption,
 			"idx": idx,
 			"hex": hex,
 			"is_mix": is_mix,
@@ -2056,69 +2221,48 @@ func _rebuild_palette_buttons() -> void:
 	_update_palette_buttons_in_place()
 
 
+func _count_total_for_swatch(palette_idx: int) -> int:
+	var total := 0
+	for r in _regions_list:
+		if int(r["target_palette_idx"]) == palette_idx:
+			total += 1
+	return total
+
+
 func _update_palette_buttons_in_place() -> void:
 	var tokens := GameState.get_tokens()
-	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
 	var accent_col: Color = tokens.get("accent", Color("#3D5A80"))
+	var track_col: Color = Color(0.95, 0.92, 0.88, 0.22) if GameState.night_mode else Color(0.15, 0.13, 0.11, 0.14)
 
 	for entry in _palette_buttons:
-		var slot: Control = entry["slot"]
-		var btn: Button = entry["btn"]
-		var caption: Label = entry["caption"]
+		var btn: SwatchRingButton = entry["btn"] as SwatchRingButton
+		if btn == null:
+			continue
 		var idx: int = int(entry["idx"])
 		var hex: String = str(entry["hex"])
-		var recipe: Variant = entry["recipe"]
 		var locked := _is_palette_locked(idx)
 		var complete := (_mode == "paint_by_number" and _is_swatch_complete(idx))
 		var is_selected := (idx == _active_palette_idx and not _erase_tool and not locked)
-		if slot != null:
-			slot.modulate.a = 0.45 if complete else 1.0
-
-		if locked:
-			btn.text = "•"
-		elif complete:
-			btn.text = "✓"
-		elif GameState.colorblind_symbols:
-			btn.text = "%d\n%s" % [idx, SYMBOL_GLYPHS[(idx - 1) % 8]]
-		else:
-			btn.text = str(idx)
-
-		var style := StyleBoxFlat.new()
-		var base_col := Color(hex)
-		style.bg_color = base_col.darkened(0.42) if locked else base_col
-		style.set_corner_radius_all(27)
-		style.set_border_width_all(3 if is_selected else (2 if locked else 1))
-		if is_selected:
-			style.border_color = Color.WHITE
-			style.shadow_size = 6
-			style.shadow_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.35)
-		elif locked:
-			style.border_color = Color(1, 1, 1, 0.45)
-		else:
-			style.border_color = Color(0, 0, 0, 0.22)
-		btn.add_theme_stylebox_override("normal", style)
-		btn.add_theme_stylebox_override("hover", style)
-		btn.add_theme_stylebox_override("pressed", style)
-
-		var text_col := Color("#241F1A") if style.bg_color.get_luminance() > 0.45 else Color("#FAF7F2")
-		btn.add_theme_color_override("font_color", text_col)
-		btn.add_theme_color_override("font_hover_color", text_col)
-		btn.add_theme_color_override("font_pressed_color", text_col)
-
+		var prog := 0.0
 		if _mode == "paint_by_number":
-			caption.visible = true
-			if locked:
-				if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
-					caption.text = "Mix %d+%d" % [int(recipe[0]), int(recipe[1])]
-				else:
-					caption.text = "Mix"
-			elif complete:
-				caption.text = "Done"
-			else:
-				caption.text = "%d left" % _count_remaining_for_swatch(idx)
-			caption.add_theme_color_override("font_color", accent_col if is_selected else muted_col)
-		else:
-			caption.visible = false
+			var total_cnt := _count_total_for_swatch(idx)
+			if total_cnt > 0:
+				var rem_cnt := _count_remaining_for_swatch(idx)
+				prog = float(total_cnt - rem_cnt) / float(total_cnt)
+
+		btn.swatch_idx = idx
+		btn.swatch_color = Color(hex)
+		btn.progress = prog
+		btn.is_selected = is_selected
+		btn.is_complete = complete
+		btn.is_locked = locked
+		btn.show_symbol = GameState.colorblind_symbols
+		btn.symbol_glyph = SYMBOL_GLYPHS[(idx - 1) % 8]
+		btn.ring_track_color = track_col
+		btn.ring_fill_color = accent_col
+		btn.halo_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.26)
+		btn.modulate.a = 0.55 if complete else 1.0
+		btn.queue_redraw()
 
 
 func _sync_label_overlay() -> void:
@@ -2198,7 +2342,7 @@ func _apply_safe_area_insets() -> void:
 	var right_pad := float(insets.get("right", 0.0))
 	var bottom_pad := float(insets.get("bottom", 0.0))
 	_studio_menu.offset_top = 64.0 + top_pad
-	_studio_menu.offset_bottom = 356.0 + top_pad
+	_studio_menu.offset_bottom = 446.0 + top_pad
 	_studio_menu.offset_left = -244.0 - right_pad
 	_studio_menu.offset_right = -12.0 - right_pad
 	_ftue_sweep_chip.offset_top = 64.0 + top_pad
@@ -2215,11 +2359,7 @@ func _get_canvas_visible_rect() -> Rect2:
 	if _canvas_area_spacer != null and _canvas_area_spacer.size.x > 0.0 and _canvas_area_spacer.size.y > 0.0:
 		return _canvas_area_spacer.get_global_rect()
 	var vp := get_viewport_rect().size
-	if _is_compact_layout:
-		return Rect2(12.0, 64.0, maxf(100.0, vp.x - 24.0), maxf(100.0, vp.y - 184.0))
-	var rail_w := 116.0
-	var x0 := 12.0 if GameState.palette_on_right else (12.0 + rail_w)
-	return Rect2(x0, 64.0, maxf(100.0, vp.x - rail_w - 24.0), maxf(100.0, vp.y - 80.0))
+	return Rect2(12.0, 64.0, maxf(100.0, vp.x - 24.0), maxf(100.0, vp.y - 168.0))
 
 
 func _sync_camera_bounds(reset_view: bool) -> void:
@@ -2233,52 +2373,26 @@ func _position_mixing_dish() -> void:
 		return
 	var dish_size := _mixing_dish.get_combined_minimum_size()
 	var vp := get_viewport_rect().size
-	if _is_compact_layout:
-		var rail_rect := _palette_rail.get_global_rect()
-		var x := clampf((vp.x - dish_size.x) * 0.5, 12.0, maxf(12.0, vp.x - dish_size.x - 12.0))
-		var y := maxf(64.0, rail_rect.position.y - dish_size.y - 10.0)
-		_mixing_dish.position = Vector2(x, y)
-	else:
-		var rail_rect := _palette_rail.get_global_rect()
-		var x := (rail_rect.position.x - dish_size.x - 12.0) if GameState.palette_on_right else (rail_rect.end.x + 12.0)
-		x = clampf(x, 12.0, maxf(12.0, vp.x - dish_size.x - 12.0))
-		var y := clampf(rail_rect.position.y + 12.0, 64.0, maxf(64.0, vp.y - dish_size.y - 16.0))
-		_mixing_dish.position = Vector2(x, y)
+	var rail_rect := _palette_rail.get_global_rect()
+	var x := clampf((vp.x - dish_size.x) * 0.5, 12.0, maxf(12.0, vp.x - dish_size.x - 12.0))
+	var y := maxf(64.0, rail_rect.position.y - dish_size.y - 10.0)
+	_mixing_dish.position = Vector2(x, y)
 
 
 func _update_responsive_layout() -> void:
 	var compact := size.x < 720.0
 	if compact != _is_compact_layout:
 		_is_compact_layout = compact
-		if compact:
-			if _palette_rail.get_parent() == _main_hbox:
-				_main_hbox.remove_child(_palette_rail)
-				_hud_vbox.add_child(_palette_rail)
-			_palette_rail.custom_minimum_size = Vector2(0, 96)
-			_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_END
-			_rail_vbox.vertical = true
-			_aux_box.vertical = false
-			_swap_rail_btn.visible = false
-		else:
-			if _palette_rail.get_parent() == _hud_vbox:
-				_hud_vbox.remove_child(_palette_rail)
-				_main_hbox.add_child(_palette_rail)
-			_palette_rail.custom_minimum_size = Vector2(132, 0)
-			_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			_rail_vbox.vertical = true
-			_aux_box.vertical = true
-			_swap_rail_btn.visible = true
-		_rebuild_palette_buttons()
 		_refresh_hud_labels()
+	_palette_rail.custom_minimum_size = Vector2(0, 84)
+	_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_END
+	_rail_vbox.vertical = false
+	_aux_box.vertical = false
+	_swap_rail_btn.visible = false
 	_update_palette_rail_side()
 
 
 func _update_palette_rail_side() -> void:
-	if not _is_compact_layout:
-		if GameState.palette_on_right:
-			_main_hbox.move_child(_palette_rail, _main_hbox.get_child_count() - 1)
-		else:
-			_main_hbox.move_child(_palette_rail, 0)
 	if _mixing_dish != null and _mixing_dish.visible:
 		_position_mixing_dish()
 	_position_zoom_pill()
@@ -2306,9 +2420,15 @@ func _on_clear_requested() -> void:
 func _refresh_hud_labels() -> void:
 	_mode_btn.text = "Mode: Paint-by-Number" if _mode == "paint_by_number" else "Mode: Free Expression"
 	_ink_btn.text = INK_NAMES[_active_ink_tex]
+	if _menu_ink_btn != null:
+		_menu_ink_btn.text = "Ink: %s" % INK_NAMES[_active_ink_tex]
+		_menu_ink_btn.disabled = party_mode and party_modifiers.has("mystery_ink")
+	var mood_info: Dictionary = GameState.MOOD_PALETTES.get(_active_mood_id, GameState.MOOD_PALETTES["original"])
+	var mood_label := str(mood_info.get("label", "Original"))
+	if _menu_mood_btn != null:
+		_menu_mood_btn.text = "Mood: %s" % mood_label
+		_menu_mood_btn.disabled = _timelapse_active
 	if _mood_btn != null:
-		var mood_info: Dictionary = GameState.MOOD_PALETTES.get(_active_mood_id, GameState.MOOD_PALETTES["original"])
-		var mood_label := str(mood_info.get("label", "Original"))
 		_mood_btn.text = "" if _is_compact_layout else mood_label
 		_mood_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if _is_compact_layout else HORIZONTAL_ALIGNMENT_LEFT
 		_mood_btn.icon = _make_mood_dot_icon(_active_mood_id, mood_info.get("swatch", Color("#7A9E7E")))
@@ -2357,12 +2477,12 @@ func _apply_theme() -> void:
 	_right_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
 	_studio_menu.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
 	_clear_confirm.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
-	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 24))
+	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_sweep_chip.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_chip_label.add_theme_color_override("font_color", tokens["text"])
 	_celebration_banner.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 
-	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _clear_btn, _mode_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
+	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _clear_btn, _mode_btn, _menu_ink_btn, _menu_mood_btn, _timelapse_btn, _zoom_reset_btn, _night_btn, _symbols_btn, _mute_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
 	if _mood_btn != null:
 		UITheme.apply_pill_button(_mood_btn, tokens, false, 16)

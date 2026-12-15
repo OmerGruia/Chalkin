@@ -6,6 +6,8 @@ const WORLD_ORDER := [
 	"paid_lantern_archipelago",
 ]
 
+const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Classic Books"]
+
 const PACK_META := {
 	"starter_conservatory": {
 		"title": "The Glass Conservatory",
@@ -153,6 +155,10 @@ var _coin_target_coins: int = -1
 var _coin_roll_tween: Tween = null
 var _todays_sheen_played: bool = false
 var _unlock_in_flight: bool = false
+var _active_category: String = "All"
+var _category_bar: ScrollContainer = null
+var _category_hbox: HBoxContainer = null
+var _category_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -302,6 +308,7 @@ func _setup_atmosphere() -> void:
 func _setup_botanical_overlay() -> void:
 	_botanical_overlay = BotanicalSwayOverlay.new()
 	_botanical_overlay.name = "BotanicalSwayOverlay"
+	_botanical_overlay.visible = false
 	add_child(_botanical_overlay)
 	move_child(_botanical_overlay, _dust_motes.get_index() + 1)
 
@@ -328,6 +335,9 @@ func _sync_feature_flag_visibility() -> void:
 
 
 func _build_current_view() -> void:
+	_ensure_category_bar()
+	if _category_bar != null:
+		_category_bar.visible = (_view_mode == "worlds")
 	if _view_mode == "gallery":
 		if _todays_picture_card != null:
 			_todays_picture_card.visible = false
@@ -348,7 +358,67 @@ func _build_current_view() -> void:
 	_update_coin_pill()
 
 
+func _ensure_category_bar() -> void:
+	if _category_bar != null:
+		return
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox == null:
+		return
+	_category_bar = ScrollContainer.new()
+	_category_bar.name = "CategoryBar"
+	_category_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_category_bar.custom_minimum_size = Vector2(0, 44)
+	_category_bar.scroll_deadzone = 12
+	_category_bar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_category_bar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(_category_bar)
+	vbox.move_child(_category_bar, _cards_scroll.get_index())
+
+	_category_hbox = HBoxContainer.new()
+	_category_hbox.add_theme_constant_override("separation", 8)
+	_category_bar.add_child(_category_hbox)
+
+	for cat in HOME_CATEGORIES:
+		var btn := Button.new()
+		btn.text = cat
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		btn.custom_minimum_size = Vector2(0, 36)
+		btn.focus_mode = Control.FOCUS_NONE
+		UITheme.attach_button_feedback(btn)
+		btn.pressed.connect(func() -> void:
+			_on_category_selected(cat)
+		)
+		_category_hbox.add_child(btn)
+		_category_buttons[cat] = btn
+	_update_category_bar_theme()
+
+
+func _on_category_selected(cat: String) -> void:
+	if _active_category == cat:
+		return
+	_active_category = cat
+	AudioManager.play_button_tap()
+	_update_category_bar_theme()
+	_build_world_books()
+	_update_grid_columns()
+
+
+func _update_category_bar_theme() -> void:
+	if _category_buttons.is_empty():
+		return
+	var tokens := GameState.get_tokens()
+	for cat in _category_buttons.keys():
+		var btn: Button = _category_buttons[cat] as Button
+		if btn != null:
+			UITheme.apply_pill_button(btn, tokens, cat == _active_category, 18)
+
+
 func _get_todays_picture() -> Dictionary:
+	var heroes := AssetCache.list_hero_canvases()
+	if not heroes.is_empty():
+		var d := Time.get_date_dict_from_system()
+		var seed_idx := (int(d.get("year", 2026)) * 372 + int(d.get("month", 1)) * 31 + int(d.get("day", 1))) % heroes.size()
+		return heroes[seed_idx]
 	var easy_canvases: Array[Dictionary] = []
 	for pack_id in WORLD_ORDER:
 		var canvases := AssetCache.list_atlas_canvases(pack_id)
@@ -536,10 +606,52 @@ func _build_world_books() -> void:
 		child.queue_free()
 
 	var tokens := GameState.get_tokens()
-	for idx in range(WORLD_ORDER.size()):
-		var pack_id: String = WORLD_ORDER[idx]
-		var card := _make_world_book_card(pack_id, tokens, idx)
+	if _active_category == "Classic Books":
+		for idx in range(WORLD_ORDER.size()):
+			var pack_id: String = WORLD_ORDER[idx]
+			var card := _make_world_book_card(pack_id, tokens, idx)
+			_cards_grid.add_child(card)
+		return
+
+	var heroes := AssetCache.list_hero_canvases()
+	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
+	var newly_id := GameState.newly_completed_canvas_id
+	var card_idx := 0
+	for item in heroes:
+		if _active_category != "All" and str(item.get("category", "")) != _active_category:
+			continue
+		var cid := str(item.get("id", ""))
+		var thumb_path := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
+		var progress := GameState.get_canvas_completion(cid)
+		var user_thumb_path := "user://thumbs/%s.png" % cid
+		var tex: Texture2D = null
+		# Keep the vibrant full-color hero thumb.webp on Home cards unless completed
+		if progress >= 0.999 and FileAccess.file_exists(user_thumb_path):
+			tex = _load_texture(user_thumb_path)
+		if tex == null:
+			tex = _load_texture(thumb_path)
+		var animate_from_zero := (cid == newly_id and progress > 0.0)
+		var card := AtlasCard.new()
 		_cards_grid.add_child(card)
+		card.setup(
+			item,
+			tex,
+			_paper_grain_tex,
+			_reveal_shader,
+			progress,
+			tier2_unlocked,
+			animate_from_zero,
+			tokens,
+			GameState.reduced_motion,
+			card_idx,
+			false,
+			0
+		)
+		card.open_requested.connect(_open_canvas)
+		card_idx += 1
+	if not newly_id.is_empty():
+		GameState.newly_completed_canvas_id = ""
+	_animate_cards_stagger()
 
 
 func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int) -> PanelContainer:
@@ -1007,6 +1119,10 @@ func _build_my_art() -> void:
 
 	var tokens := GameState.get_tokens()
 	var finished_items: Array[Dictionary] = []
+	for item in AssetCache.list_hero_canvases():
+		var cid := str(item.get("id", ""))
+		if not cid.is_empty() and (GameState.get_canvas_completion(cid) >= 0.999 or float(GameState.completed_canvases.get(cid, 0.0)) >= 0.999):
+			finished_items.append(item)
 	for pack_id in WORLD_ORDER:
 		var canvases := AssetCache.list_atlas_canvases(pack_id)
 		for item in canvases:
@@ -1580,7 +1696,15 @@ func _update_grid_columns() -> void:
 		_cards_grid.columns = 1
 		return
 	if _view_mode == "worlds":
-		_cards_grid.columns = 1 if w < 780.0 else 3
+		if _active_category == "Classic Books":
+			_cards_grid.columns = 1 if w < 780.0 else 3
+		else:
+			if w < 720.0:
+				_cards_grid.columns = 2
+			elif w < 1040.0:
+				_cards_grid.columns = 3
+			else:
+				_cards_grid.columns = 4
 		return
 	if w < 720.0:
 		_cards_grid.columns = 1
@@ -1839,6 +1963,7 @@ func _apply_theme() -> void:
 	_apply_atmosphere_uniforms()
 
 	_update_header_for_view()
+	_update_category_bar_theme()
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])

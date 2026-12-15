@@ -1,0 +1,143 @@
+"""Build the Sprint 1 'hero_studio' full-color illustrated canvases."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pipeline-python"))
+
+from pipeline.illustrated_pipeline import (  # noqa: E402
+    IllustratedCanvasConfig,
+    process_illustrated_canvas,
+)
+
+RAW_DIR = ROOT / "pipeline-python" / "raw_art"
+PACK_DIR = ROOT / "client-godot" / "assets" / "packs" / "hero_studio"
+CANVASES_DIR = PACK_DIR / "canvases"
+
+HERO_SPECS = [
+    IllustratedCanvasConfig(
+        canvas_id="hero_camellia_teacup",
+        title="Camellia & Porcelain",
+        subtitle="Sunlit afternoon tea · Breeze",
+        pack_id="hero_studio",
+        category="Botanical",
+        difficulty="Breeze",
+        target_width=1200,
+        target_height=1600,
+        target_colors=18,
+        min_region_area=260,
+        min_inscribed_radius=4.5,
+        max_regions=140,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_kumquat_bonsai",
+        title="Kumquat Veranda",
+        subtitle="Porcelain bonsai & shoji light · Relaxing",
+        pack_id="hero_studio",
+        category="Botanical",
+        difficulty="Relaxing",
+        target_width=1200,
+        target_height=1600,
+        target_colors=22,
+        min_region_area=240,
+        min_inscribed_radius=4.2,
+        max_regions=190,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_conservatory_robin",
+        title="Morning Conservatory",
+        subtitle="Garden robin & rose terracotta · Relaxing",
+        pack_id="hero_studio",
+        category="Cozy Spaces",
+        difficulty="Relaxing",
+        target_width=1200,
+        target_height=1600,
+        target_colors=22,
+        min_region_area=240,
+        min_inscribed_radius=4.2,
+        max_regions=190,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_celestial_owl",
+        title="Observatory Owl",
+        subtitle="Lantern light & crescent moon · Relaxing",
+        pack_id="hero_studio",
+        category="Celestial",
+        difficulty="Relaxing",
+        target_width=1200,
+        target_height=1600,
+        target_colors=22,
+        min_region_area=240,
+        min_inscribed_radius=4.2,
+        max_regions=190,
+    ),
+    IllustratedCanvasConfig(
+        canvas_id="hero_jade_dragon_portrait",
+        title="Keeper of the Jade Dragon",
+        subtitle="Silk kimono & blossom pins · Masterpiece",
+        pack_id="hero_studio",
+        category="Portraits",
+        difficulty="Masterpiece",
+        target_width=1200,
+        target_height=1600,
+        target_colors=24,
+        min_region_area=220,
+        min_inscribed_radius=4.0,
+        max_regions=210,
+    ),
+]
+
+
+def main() -> None:
+    summaries = []
+    for idx, cfg in enumerate(HERO_SPECS):
+        src = RAW_DIR / f"{cfg.canvas_id}.jpg"
+        if not src.exists():
+            raise FileNotFoundError(f"Missing hero raw art: {src}")
+        out_dir = CANVASES_DIR / cfg.canvas_id
+        res = process_illustrated_canvas(src, out_dir, cfg)
+        print(
+            f"[OK] {cfg.canvas_id}: {res['region_count']} regions, "
+            f"{res['color_count']} colors ({cfg.category} / {cfg.difficulty})"
+        )
+        summaries.append(
+            {
+                "canvas_id": cfg.canvas_id,
+                "title": cfg.title,
+                "subtitle": cfg.subtitle,
+                "category": cfg.category,
+                "difficulty": cfg.difficulty,
+                "has_art_color": True,
+                "tier": 1,
+                "order_index": idx,
+                "region_count": res["region_count"],
+                "thumb_path": f"canvases/{cfg.canvas_id}/thumb.webp",
+                "meta_path": f"canvases/{cfg.canvas_id}/meta.json",
+                "meta_sha256": res["meta_sha256"],
+            }
+        )
+
+    manifest = {
+        "pack_id": "hero_studio",
+        "title": "Chalkin Studio",
+        "biome_theme": "conservatory",
+        "version": 1,
+        "is_free": True,
+        "cover_thumb": summaries[0]["thumb_path"],
+        "unlocked_ink_textures": [0, 1],
+        "unlocked_swatches": ["#E07A5F", "#81B29A", "#F2CC8F", "#577590"],
+        "canvases": summaries,
+    }
+    PACK_DIR.mkdir(parents=True, exist_ok=True)
+    (PACK_DIR / "pack_manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    print(f"Wrote {PACK_DIR / 'pack_manifest.json'} with {len(summaries)} hero canvases.")
+
+
+if __name__ == "__main__":
+    main()

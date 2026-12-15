@@ -124,8 +124,11 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 				"id": cid,
 				"dir": canvas_dir,
 				"title": str(entry.get("title", cid)),
-				"subtitle": subtitle,
-				"badge": badge,
+				"subtitle": str(entry.get("subtitle", subtitle)),
+				"badge": str(entry.get("difficulty", badge)),
+				"category": str(entry.get("category", "Botanical")),
+				"difficulty": str(entry.get("difficulty", badge)),
+				"has_art_color": bool(entry.get("has_art_color", false)),
 				"tier": tier,
 				"is_ftue": is_ftue,
 				"thumb_path": thumb_abs,
@@ -145,6 +148,9 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 				"title": str(fb["title"]),
 				"subtitle": str(fb["subtitle"]),
 				"badge": str(fb["badge"]),
+				"category": "Botanical",
+				"difficulty": str(fb["badge"]),
+				"has_art_color": false,
 				"tier": int(fb["tier"]),
 				"is_ftue": bool(fb["is_ftue"]),
 				"thumb_path": canvas_dir + "/thumb.webp",
@@ -153,6 +159,10 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 			})
 
 	return out
+
+
+func list_hero_canvases() -> Array[Dictionary]:
+	return list_atlas_canvases("hero_studio")
 
 
 func verify_file_sha256(file_path: String, expected_hex: String) -> bool:

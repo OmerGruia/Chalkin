@@ -131,6 +131,7 @@ layout_mode = 2
 text = "Undo"
 
 [node name="RedoButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+visible = false
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 text = "Redo"
@@ -141,6 +142,7 @@ layout_mode = 2
 text = "Hint"
 
 [node name="InkButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
+visible = false
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Smooth"
@@ -161,43 +163,52 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="PaletteRail" type="PanelContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox"]
-custom_minimum_size = Vector2(132, 0)
+[node name="PaletteRail" type="PanelContainer" parent="HUDLayer/HUDMargin/HUD"]
+custom_minimum_size = Vector2(0, 90)
 layout_mode = 2
-size_flags_vertical = 4
+size_flags_horizontal = 3
+size_flags_vertical = 8
 
-[node name="RailMargin" type="MarginContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail"]
+[node name="RailMargin" type="MarginContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail"]
 layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
 
-[node name="RailVBox" type="BoxContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin"]
+[node name="RailVBox" type="BoxContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin"]
 layout_mode = 2
-theme_override_constants/separation = 8
-vertical = true
+theme_override_constants/separation = 10
+vertical = false
 
-[node name="SwapRailButton" type="Button" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+[node name="SwapRailButton" type="Button" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox"]
+visible = false
 layout_mode = 2
 text = "⇄"
 
-[node name="MixButton" type="Button" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+[node name="MixButton" type="Button" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox"]
 visible = false
 layout_mode = 2
 text = "Mix"
 
-[node name="AuxBox" type="BoxContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+[node name="AuxBox" type="BoxContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
-vertical = true
+vertical = false
 
-[node name="PaletteList" type="GridContainer" parent="HUDLayer/HUDMargin/HUD/MainHBox/PaletteRail/RailMargin/RailVBox"]
+[node name="PaletteScroll" type="ScrollContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox"]
 layout_mode = 2
-size_flags_horizontal = 4
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 8
-columns = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+scroll_deadzone = 12
+horizontal_scroll_mode = 3
+vertical_scroll_mode = 0
+
+[node name="PaletteList" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll"]
+layout_mode = 2
+size_flags_horizontal = 6
+size_flags_vertical = 4
+theme_override_constants/separation = 12
 
 [node name="StudioMenu" type="PanelContainer" parent="HUDLayer"]
 visible = false
@@ -225,6 +236,16 @@ theme_override_constants/separation = 8
 custom_minimum_size = Vector2(204, 38)
 layout_mode = 2
 text = "Mode: Paint-by-Number"
+
+[node name="MenuInkButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Ink: Smooth"
+
+[node name="MenuMoodButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(204, 38)
+layout_mode = 2
+text = "Mood: Original"
 
 [node name="TimelapseButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 custom_minimum_size = Vector2(204, 38)
