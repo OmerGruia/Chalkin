@@ -29,6 +29,7 @@ func _run_all() -> void:
 	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
 	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
 	await _test_pass10_moods_living_breath_todays_picture(game_state)
+	await _test_store_painting_packages(game_state)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -905,4 +906,53 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.unlocked_canvases = saved_canvases
 	gs.coin_reward_claimed = saved_claimed
 	gs.coins = saved_coins
+	gs.save_settings()
+
+
+func _test_store_painting_packages(gs: Node) -> void:
+	var orig_owned: Array[String] = gs.owned_packs.duplicate()
+	var orig_ad_packs: Array[String] = gs.ad_unlocked_pack_ids.duplicate()
+
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs.ad_unlocked_pack_ids.assign([])
+	gs._is_loading_settings = false
+
+	_assert(gs.FREE_AD_PACK_LIMIT == 2, "GameState.FREE_AD_PACK_LIMIT == 2")
+	_assert(gs.get_store_painting_packs().size() >= 2, "GameState.get_store_painting_packs() has >= 2 packages")
+	_assert(gs.can_unlock_pack_with_ad("pack_pets"), "can_unlock_pack_with_ad('pack_pets') == true initially")
+
+	var u1: bool = gs.unlock_store_pack_with_ad("pack_pets")
+	var u2: bool = gs.unlock_store_pack_with_ad("pack_marine")
+	_assert(u1 and u2, "unlock_store_pack_with_ad succeeds for pack_pets and pack_marine")
+	_assert(gs.get_ad_unlocked_pack_count() == 2, "get_ad_unlocked_pack_count() == 2 after 2 ad unlocks")
+	_assert(gs.get_remaining_free_ad_packs() == 0, "get_remaining_free_ad_packs() == 0 after 2 ad unlocks")
+	_assert(not gs.can_unlock_pack_with_ad("__test_pack_3__"), "can_unlock_pack_with_ad('__test_pack_3__') == false after 2 ad unlocks")
+
+	gs.save_settings()
+	gs._is_loading_settings = true
+	gs.ad_unlocked_pack_ids.assign([])
+	gs._is_loading_settings = false
+	gs.load_settings()
+	_assert(
+		gs.ad_unlocked_pack_ids.has("pack_pets") and gs.ad_unlocked_pack_ids.has("pack_marine"),
+		"ad_unlocked_pack_ids persists across save_settings() / load_settings()"
+	)
+
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	main_inst.call("_build_shop")
+	await process_frame
+	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
+	_assert(packs_grid is GridContainer and packs_grid.get_child_count() >= 2, "Shop renders ShopPacksGrid with >= 2 pack cards")
+	main_inst.queue_free()
+	await process_frame
+
+	# Restore original settings cleanly
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(orig_owned)
+	gs.ad_unlocked_pack_ids.assign(orig_ad_packs)
+	gs._is_loading_settings = false
 	gs.save_settings()

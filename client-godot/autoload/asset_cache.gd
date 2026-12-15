@@ -165,6 +165,29 @@ func list_hero_canvases() -> Array[Dictionary]:
 	return list_atlas_canvases("hero_studio")
 
 
+func list_store_pack_canvases(pack_id: String) -> Array[Dictionary]:
+	var entries := list_atlas_canvases(pack_id)
+	for entry in entries:
+		entry["pack_id"] = pack_id
+	return entries
+
+
+func list_unlocked_store_canvases() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for pack in GameState.get_store_painting_packs():
+		var pid := str(pack.get("id", ""))
+		if not pid.is_empty() and GameState.has_store_pack(pid):
+			out.append_array(list_store_pack_canvases(pid))
+	return out
+
+
+func list_all_library_canvases() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append_array(list_hero_canvases())
+	out.append_array(list_unlocked_store_canvases())
+	return out
+
+
 func verify_file_sha256(file_path: String, expected_hex: String) -> bool:
 	var clean_expected := expected_hex.strip_edges().to_lower()
 	if clean_expected.length() != 64:

@@ -9,6 +9,31 @@ const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
 const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "moonlit"]
 const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const INK_PRICES := {2: 60, 3: 80}
+const FREE_AD_PACK_LIMIT := 2
+const STORE_PAINTING_PACKS: Array[Dictionary] = [
+	{
+		"id": "pack_pets",
+		"title": "Paws & Mischief",
+		"subtitle": "5 playful storybook pet paintings",
+		"category": "Pets",
+		"style_tag": "Storybook Gouache",
+		"accent_hex": "#D97B54",
+		"iap_sku": "com.omergruia.chalkin.pack.pets",
+		"price_usd": "$0.99",
+		"expected_count": 5,
+	},
+	{
+		"id": "pack_marine",
+		"title": "Deep Blue Sanctuary",
+		"subtitle": "5 sunlit underwater marine paintings",
+		"category": "Marine",
+		"style_tag": "Sea-Glass Watercolor",
+		"accent_hex": "#2D7A8C",
+		"iap_sku": "com.omergruia.chalkin.pack.marine",
+		"price_usd": "$0.99",
+		"expected_count": 5,
+	},
+]
 const MOOD_PALETTES := {
 	"original": {
 		"label": "Original",
@@ -156,6 +181,7 @@ var active_daily_date: String = ""
 var active_daily_theme: String = ""
 var active_daily_canvas_id: String = ""
 var owned_packs: Array[String] = ["starter_conservatory"]
+var ad_unlocked_pack_ids: Array[String] = []
 var active_swatch_tray: String = "conservatory"
 var gilded_explorer: bool = false
 var coins: int = 20:
@@ -544,6 +570,80 @@ func grant_local_dev_sku(sku: String) -> bool:
 	return true
 
 
+func get_store_painting_packs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.assign(STORE_PAINTING_PACKS)
+	return out
+
+
+func get_store_pack_meta(pack_id: String) -> Dictionary:
+	for pack in STORE_PAINTING_PACKS:
+		if str(pack.get("id", "")) == pack_id:
+			return pack
+	return {}
+
+
+func has_store_pack(pack_id: String) -> bool:
+	return owned_packs.has(pack_id)
+
+
+func get_ad_unlocked_pack_count() -> int:
+	return ad_unlocked_pack_ids.size()
+
+
+func get_remaining_free_ad_packs() -> int:
+	return maxi(0, FREE_AD_PACK_LIMIT - ad_unlocked_pack_ids.size())
+
+
+func can_unlock_pack_with_ad(pack_id: String) -> bool:
+	return not pack_id.is_empty() and not has_store_pack(pack_id) and ad_unlocked_pack_ids.size() < FREE_AD_PACK_LIMIT
+
+
+func unlock_store_pack_with_ad(pack_id: String) -> bool:
+	if not can_unlock_pack_with_ad(pack_id):
+		return false
+	if get_store_pack_meta(pack_id).is_empty():
+		return false
+	if not owned_packs.has(pack_id):
+		owned_packs.append(pack_id)
+	if not ad_unlocked_pack_ids.has(pack_id):
+		ad_unlocked_pack_ids.append(pack_id)
+	settings_changed.emit()
+	save_settings()
+	return true
+
+
+func unlock_store_pack_with_iap(pack_id: String) -> bool:
+	var resolved_id := ""
+	for pack in STORE_PAINTING_PACKS:
+		var pid := str(pack.get("id", ""))
+		var sku := str(pack.get("iap_sku", ""))
+		if pack_id == pid or (not sku.is_empty() and pack_id == sku):
+			resolved_id = pid
+			break
+	if resolved_id.is_empty() or has_store_pack(resolved_id):
+		return false
+	owned_packs.append(resolved_id)
+	settings_changed.emit()
+	save_settings()
+	return true
+
+
+func restore_store_packs(pack_ids: Array[String]) -> int:
+	var restored := 0
+	for raw_id in pack_ids:
+		var pid := str(raw_id)
+		if get_store_pack_meta(pid).is_empty():
+			continue
+		if not owned_packs.has(pid):
+			owned_packs.append(pid)
+			restored += 1
+	if restored > 0:
+		settings_changed.emit()
+		save_settings()
+	return restored
+
+
 func set_last_canvas(canvas_dir: String, title: String = "") -> void:
 	if canvas_dir.is_empty():
 		return
@@ -584,6 +684,7 @@ func save_settings() -> void:
 		"unlocked_mixes_by_canvas": unlocked_mixes_by_canvas,
 		"canvas_moods": canvas_moods,
 		"owned_packs": owned_packs,
+		"ad_unlocked_pack_ids": ad_unlocked_pack_ids,
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
@@ -645,6 +746,13 @@ func load_settings() -> void:
 				owned_packs.append(ps)
 		if not owned_packs.has("starter_conservatory"):
 			owned_packs.insert(0, "starter_conservatory")
+	var aup: Variant = parsed.get("ad_unlocked_pack_ids", [])
+	if typeof(aup) == TYPE_ARRAY:
+		ad_unlocked_pack_ids = []
+		for p in aup:
+			var ps := str(p)
+			if not ps.is_empty() and not ad_unlocked_pack_ids.has(ps):
+				ad_unlocked_pack_ids.append(ps)
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))
