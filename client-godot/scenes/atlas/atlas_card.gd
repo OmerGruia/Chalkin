@@ -276,7 +276,7 @@ class _GildedFrameOverlay extends Control:
 
 
 func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
-	custom_minimum_size = Vector2(210, 280)
+	custom_minimum_size = Vector2(210, 256)
 	_base_rotation_deg = 0.0
 	rotation_degrees = 0.0
 	clip_children = Control.CLIP_CHILDREN_DISABLED
@@ -340,17 +340,17 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	bottom_bar.anchor_right = 1.0
 	bottom_bar.anchor_top = 1.0
 	bottom_bar.anchor_bottom = 1.0
-	bottom_bar.offset_top = -76.0
+	bottom_bar.offset_top = -66.0
 	bottom_bar.offset_bottom = 0.0
 	var bar_style := StyleBoxFlat.new()
 	bar_style.bg_color = Color(0.11, 0.09, 0.07, 0.84) if is_complete else Color(0.11, 0.09, 0.08, 0.78)
 	if is_complete:
 		bar_style.border_width_top = 1
 		bar_style.border_color = Color(0.90, 0.75, 0.41, 0.75)
-	bar_style.content_margin_left = 14
-	bar_style.content_margin_right = 14
-	bar_style.content_margin_top = 10
-	bar_style.content_margin_bottom = 12
+	bar_style.content_margin_left = 12
+	bar_style.content_margin_right = 12
+	bar_style.content_margin_top = 8
+	bar_style.content_margin_bottom = 10
 	bottom_bar.add_theme_stylebox_override("panel", bar_style)
 	root_ctrl.add_child(bottom_bar)
 
@@ -363,7 +363,7 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	UITheme.apply_serif_title(_title_label, 19)
+	UITheme.apply_serif_title(_title_label, 17)
 	_title_label.add_theme_color_override("font_color", Color("#FAF7F2"))
 	bvbox.add_child(_title_label)
 

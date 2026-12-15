@@ -618,7 +618,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.unlocked_moods.assign(orig_unlocked_moods_persist)
 	gs.save_settings()
 
-	# 3. Main shows TodaysPictureCard in 'worlds' view and hides it in 'gallery' view
+	# 3. Main keeps Library free of TodaysPictureCard banner in 'worlds' and 'gallery' views
 	var orig_last_pack: String = gs.last_home_pack_id
 	gs.last_home_pack_id = ""
 	var main_packed := load("res://scenes/main.tscn") as PackedScene
@@ -627,11 +627,11 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	await process_frame
 
 	var todays_card := main_inst.get_node_or_null("Margin/VBox/TodaysPictureCard") as Control
-	_assert(todays_card != null and todays_card.visible, "Main shows TodaysPictureCard in 'worlds' view")
+	_assert(todays_card == null or not todays_card.visible, "Main keeps TodaysPictureCard removed/hidden in 'worlds' view")
 
 	await main_inst.call("_open_world_book", "starter_conservatory")
 	await process_frame
-	_assert(todays_card != null and not todays_card.visible, "Main hides TodaysPictureCard in 'gallery' view")
+	_assert(todays_card == null or not todays_card.visible, "Main keeps TodaysPictureCard hidden in 'gallery' view")
 
 	gs.last_home_pack_id = orig_last_pack
 	main_inst.queue_free()

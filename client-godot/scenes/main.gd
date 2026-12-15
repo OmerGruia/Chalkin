@@ -374,24 +374,17 @@ func _build_current_view() -> void:
 		_my_studio_bar.visible = (_view_mode == "my_art")
 	if _studio_tab_bar != null:
 		_studio_tab_bar.visible = (not _nav_pill.visible) and (_view_mode in ["worlds", "daily", "my_art"])
+	if _todays_picture_card != null:
+		_todays_picture_card.visible = false
 	if _view_mode == "gallery":
-		if _todays_picture_card != null:
-			_todays_picture_card.visible = false
 		_build_cards()
 	elif _view_mode == "daily":
-		if _todays_picture_card != null:
-			_todays_picture_card.visible = false
 		_build_daily_calendar()
 	elif _view_mode == "my_art":
-		if _todays_picture_card != null:
-			_todays_picture_card.visible = false
 		_build_my_art()
 	elif _view_mode == "shop":
-		if _todays_picture_card != null:
-			_todays_picture_card.visible = false
 		_build_shop()
 	else:
-		_build_todays_picture_card()
 		_build_world_books()
 	_update_header_for_view()
 	_update_grid_columns()
@@ -409,7 +402,7 @@ func _ensure_category_bar() -> void:
 	_category_bar = ScrollContainer.new()
 	_category_bar.name = "CategoryBar"
 	_category_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar.custom_minimum_size = Vector2(0, 44)
+	_category_bar.custom_minimum_size = Vector2(0, 38)
 	_category_bar.scroll_deadzone = 12
 	_category_bar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_category_bar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -475,7 +468,7 @@ func _refresh_category_bar() -> void:
 			var btn := Button.new()
 			btn.text = cat
 			btn.mouse_filter = Control.MOUSE_FILTER_PASS
-			btn.custom_minimum_size = Vector2(0, 36)
+			btn.custom_minimum_size = Vector2(0, 32)
 			btn.focus_mode = Control.FOCUS_NONE
 			UITheme.attach_button_feedback(btn)
 			var c_copy := cat
@@ -507,7 +500,6 @@ func _on_category_selected(cat: String) -> void:
 	_active_category = cat
 	AudioManager.play_button_tap()
 	_update_category_bar_theme()
-	_build_todays_picture_card()
 	_build_world_books()
 	_update_grid_columns()
 
@@ -847,7 +839,7 @@ func _update_header_for_view() -> void:
 	else:
 		_back_to_books_btn.visible = false
 		_title_label.text = "Chalkin"
-		UITheme.apply_serif_title(_title_label, 42)
+		UITheme.apply_serif_title(_title_label, 34)
 	if _status_chip != null:
 		_status_chip.visible = not _status_chip.text.strip_edges().is_empty()
 
@@ -2909,8 +2901,8 @@ func _update_grid_columns() -> void:
 func _on_viewport_resized() -> void:
 	var insets := UITheme.get_safe_insets(self)
 	var bottom_bar_visible := _nav_pill.visible or (_studio_tab_bar != null and _studio_tab_bar.visible)
-	var bottom_margin := 92 if bottom_bar_visible else 28
-	UITheme.apply_safe_margin(_margin, insets, 36, 28, 36, bottom_margin)
+	var bottom_margin := 80 if bottom_bar_visible else 24
+	UITheme.apply_safe_margin(_margin, insets, 36, 16, 36, bottom_margin)
 	var bottom_pad := float(insets.get("bottom", 0.0))
 	_nav_pill.offset_top = -72.0 - bottom_pad
 	_nav_pill.offset_bottom = -18.0 - bottom_pad
