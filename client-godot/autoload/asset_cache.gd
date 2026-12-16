@@ -3,6 +3,8 @@ extends Node
 const USER_PACKS_DIR := "user://packs/"
 const RES_PACKS_DIR := "res://assets/packs/"
 const MOCK_CANVASES_DIR := "res://assets/mock_canvases/"
+const CUSTOM_CANVASES_DIR := "user://custom_canvases/"
+const CUSTOM_INDEX_PATH := "user://custom_canvases/index.json"
 
 const FALLBACK_STARTER_CANVASES := [
 	{
@@ -55,6 +57,7 @@ const FALLBACK_STARTER_CANVASES := [
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(USER_PACKS_DIR))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CUSTOM_CANVASES_DIR))
 
 
 func get_pack_manifest(pack_id: String) -> Dictionary:
@@ -186,6 +189,171 @@ func list_all_library_canvases() -> Array[Dictionary]:
 	out.append_array(list_hero_canvases())
 	out.append_array(list_unlocked_store_canvases())
 	return out
+
+
+func list_custom_canvases() -> Array[Dictionary]:
+	var raw_entries := _read_custom_index()
+	var out: Array[Dictionary] = []
+	for item in raw_entries:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var entry := item as Dictionary
+		var cid := str(entry.get("id", entry.get("canvas_id", "")))
+		if cid.is_empty():
+			continue
+		var cdir := str(entry.get("dir", CUSTOM_CANVASES_DIR + cid))
+		if not FileAccess.file_exists(cdir + "/meta.json"):
+			continue
+		var difficulty := str(entry.get("difficulty", "Relaxing"))
+		var region_count := int(entry.get("region_count", 0))
+		if region_count <= 0:
+			region_count = _read_region_count(cdir)
+		var thumb_path := str(entry.get("thumb_path", ""))
+		if thumb_path.is_empty() or not FileAccess.file_exists(thumb_path):
+			if FileAccess.file_exists(cdir + "/thumb.jpg"):
+				thumb_path = cdir + "/thumb.jpg"
+			elif FileAccess.file_exists(cdir + "/thumb.webp"):
+				thumb_path = cdir + "/thumb.webp"
+			else:
+				thumb_path = cdir + "/art_color.jpg"
+		out.append({
+			"id": cid,
+			"dir": cdir,
+			"title": str(entry.get("title", "My Photo")),
+			"subtitle": str(entry.get("subtitle", difficulty)),
+			"badge": str(entry.get("badge", difficulty)),
+			"category": "My Photos",
+			"difficulty": difficulty,
+			"has_art_color": true,
+			"is_custom_photo": true,
+			"tier": 1,
+			"thumb_path": thumb_path,
+			"region_count": region_count,
+		})
+	return out
+
+
+func register_custom_canvas(entry: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CUSTOM_CANVASES_DIR))
+	var cid := str(entry.get("id", entry.get("canvas_id", "")))
+	if cid.is_empty():
+		return
+	var cdir := str(entry.get("dir", CUSTOM_CANVASES_DIR + cid))
+	var difficulty := str(entry.get("difficulty", "Relaxing"))
+	var region_count := int(entry.get("region_count", 0))
+	if region_count <= 0 and FileAccess.file_exists(cdir + "/meta.json"):
+		region_count = _read_region_count(cdir)
+	var thumb_path := str(entry.get("thumb_path", cdir + "/thumb.jpg"))
+	var normalized := {
+		"id": cid,
+		"dir": cdir,
+		"title": str(entry.get("title", "My Photo")),
+		"subtitle": str(entry.get("subtitle", difficulty)),
+		"badge": str(entry.get("badge", difficulty)),
+		"category": "My Photos",
+		"difficulty": difficulty,
+		"has_art_color": true,
+		"is_custom_photo": true,
+		"tier": 1,
+		"thumb_path": thumb_path,
+		"region_count": region_count,
+	}
+	var existing := _read_custom_index()
+	var updated: Array = [normalized]
+	for item in existing:
+		if typeof(item) == TYPE_DICTIONARY:
+			var d := item as Dictionary
+			if str(d.get("id", d.get("canvas_id", ""))) != cid:
+				updated.append(d)
+	_write_custom_index(updated)
+
+
+func delete_custom_canvas(canvas_id: String) -> bool:
+	if canvas_id.is_empty():
+		return false
+	var existing := _read_custom_index()
+	var kept: Array = []
+	var found_in_index := false
+	var target_dir := CUSTOM_CANVASES_DIR + canvas_id
+	for item in existing:
+		if typeof(item) == TYPE_DICTIONARY:
+			var d := item as Dictionary
+			var did := str(d.get("id", d.get("canvas_id", "")))
+			if did == canvas_id:
+				found_in_index = true
+				var d_dir := str(d.get("dir", ""))
+				if not d_dir.is_empty():
+					target_dir = d_dir
+				continue
+			kept.append(d)
+	if found_in_index:
+		_write_custom_index(kept)
+
+	var abs_dir := ProjectSettings.globalize_path(target_dir)
+	var dir_existed := DirAccess.dir_exists_absolute(abs_dir)
+	if dir_existed:
+		_remove_dir_recursive(abs_dir)
+
+	var saves_abs := ProjectSettings.globalize_path(GameState.SAVES_DIR)
+	var saves_da := DirAccess.open(saves_abs)
+	if saves_da != null:
+		saves_da.list_dir_begin()
+		var fname := saves_da.get_next()
+		while not fname.is_empty():
+			if not saves_da.current_is_dir() and fname.begins_with(canvas_id) and fname.ends_with(".json"):
+				DirAccess.remove_absolute(saves_abs.path_join(fname))
+			fname = saves_da.get_next()
+		saves_da.list_dir_end()
+
+	var thumb_user := "user://thumbs/%s.png" % canvas_id
+	if FileAccess.file_exists(thumb_user):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_user))
+
+	return found_in_index or dir_existed
+
+
+func _read_custom_index() -> Array:
+	if not FileAccess.file_exists(CUSTOM_INDEX_PATH):
+		return []
+	var file := FileAccess.open(CUSTOM_INDEX_PATH, FileAccess.READ)
+	if file == null:
+		return []
+	var text := file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) == TYPE_ARRAY:
+		return parsed as Array
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var arr: Variant = (parsed as Dictionary).get("canvases", [])
+		if typeof(arr) == TYPE_ARRAY:
+			return arr as Array
+	return []
+
+
+func _write_custom_index(entries: Array) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CUSTOM_CANVASES_DIR))
+	var file := FileAccess.open(CUSTOM_INDEX_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(entries))
+		file.close()
+
+
+func _remove_dir_recursive(abs_dir: String) -> void:
+	var da := DirAccess.open(abs_dir)
+	if da == null:
+		return
+	da.list_dir_begin()
+	var item := da.get_next()
+	while not item.is_empty():
+		if item != "." and item != "..":
+			var child_abs := abs_dir.path_join(item)
+			if da.current_is_dir():
+				_remove_dir_recursive(child_abs)
+			else:
+				DirAccess.remove_absolute(child_abs)
+		item = da.get_next()
+	da.list_dir_end()
+	DirAccess.remove_absolute(abs_dir)
 
 
 func verify_file_sha256(file_path: String, expected_hex: String) -> bool:

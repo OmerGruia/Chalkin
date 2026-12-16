@@ -30,6 +30,7 @@ func _run_all() -> void:
 	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
 	await _test_pass10_moods_living_breath_todays_picture(game_state)
 	await _test_store_painting_packages(game_state)
+	await _test_custom_photo_flow(game_state, asset_cache)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
@@ -956,5 +957,82 @@ func _test_store_painting_packages(gs: Node) -> void:
 	gs._is_loading_settings = true
 	gs.owned_packs.assign(orig_owned)
 	gs.ad_unlocked_pack_ids.assign(orig_ad_packs)
+	gs._is_loading_settings = false
+	gs.save_settings()
+
+
+func _test_custom_photo_flow(gs: Node, ac: Node) -> void:
+	var orig_count: int = int(gs.custom_photos_created_count)
+
+	gs._is_loading_settings = true
+	gs.custom_photos_created_count = 0
+	gs._is_loading_settings = false
+
+	_assert(gs.FREE_CUSTOM_PHOTO_LIMIT == 1, "GameState.FREE_CUSTOM_PHOTO_LIMIT == 1")
+	_assert(gs.is_next_custom_photo_free(), "is_next_custom_photo_free() == true initially")
+	gs.record_custom_photo_created()
+	_assert(gs.custom_photos_created_count == 1, "custom_photos_created_count == 1 after record_custom_photo_created()")
+	_assert(not gs.is_next_custom_photo_free(), "is_next_custom_photo_free() == false after 1 created")
+
+	gs._is_loading_settings = true
+	gs.custom_photos_created_count = 0
+	gs._is_loading_settings = false
+	gs.load_settings()
+	_assert(gs.custom_photos_created_count == 1, "custom_photos_created_count persists across save_settings() / load_settings()")
+
+	# Test AssetCache custom canvas register / list / delete
+	var test_cid := "__test_photo__"
+	var test_dir: String = str(ac.CUSTOM_CANVASES_DIR) + test_cid
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(test_dir))
+	var meta_f := FileAccess.open(test_dir + "/meta.json", FileAccess.WRITE)
+	if meta_f != null:
+		meta_f.store_string(JSON.stringify({
+			"canvas_id": test_cid,
+			"title": "Test Photo",
+			"region_count": 42,
+			"pack_id": "custom_photos",
+		}))
+		meta_f.close()
+	ac.register_custom_canvas({
+		"id": test_cid,
+		"dir": test_dir,
+		"title": "Test Photo",
+		"difficulty": "Relaxing",
+		"region_count": 42,
+	})
+	var listed: Array = ac.list_custom_canvases()
+	var found_listed := false
+	for item in listed:
+		if str((item as Dictionary).get("id", "")) == test_cid:
+			found_listed = true
+			break
+	_assert(found_listed, "AssetCache.register_custom_canvas + list_custom_canvases returns __test_photo__")
+	var deleted: bool = ac.delete_custom_canvas(test_cid)
+	_assert(deleted, "AssetCache.delete_custom_canvas('__test_photo__') returns true")
+	var listed_after: Array = ac.list_custom_canvases()
+	var still_present := false
+	for item in listed_after:
+		if str((item as Dictionary).get("id", "")) == test_cid:
+			still_present = true
+			break
+	_assert(not still_present, "AssetCache.delete_custom_canvas removes __test_photo__ from list")
+
+	# Test Main UI entry points
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	var header_btn: Node = main_inst.find_child("CreatePhotoHeaderButton", true, false)
+	_assert(header_btn is Button, "Main has CreatePhotoHeaderButton in header")
+	main_inst.call("_on_my_art_pressed")
+	await process_frame
+	var studio_card: Node = main_inst.find_child("CreatePhotoStudioCard", true, false)
+	_assert(studio_card != null and (studio_card as Control).visible, "Main has visible CreatePhotoStudioCard in My Studio")
+	main_inst.queue_free()
+	await process_frame
+
+	# Restore original count
+	gs._is_loading_settings = true
+	gs.custom_photos_created_count = orig_count
 	gs._is_loading_settings = false
 	gs.save_settings()

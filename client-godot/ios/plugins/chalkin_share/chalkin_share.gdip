@@ -8,7 +8,7 @@ deinitialization="chalkin_share_deinit"
 [dependencies]
 linked=[]
 embedded=[]
-system=["UIKit.framework", "Foundation.framework", "AVFoundation.framework", "CoreVideo.framework", "CoreMedia.framework", "CoreGraphics.framework"]
+system=["UIKit.framework", "Foundation.framework", "AVFoundation.framework", "CoreVideo.framework", "CoreMedia.framework", "CoreGraphics.framework", "PhotosUI.framework"]
 
 capabilities=[]
 
@@ -18,3 +18,4 @@ linker_flags=[]
 
 [plist]
 NSPhotoLibraryAddUsageDescription:string="Save your finished Chalkin paintings to Photos."
+NSCameraUsageDescription:string="Take a photo to turn into a custom Chalkin watercolor painting."

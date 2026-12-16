@@ -782,7 +782,14 @@ func _load_image_any(res_or_user_path: String) -> Image:
 		push_error("Failed to read image bytes from: " + res_or_user_path)
 		return null
 	var img := Image.new()
-	var err := img.load_webp_from_buffer(bytes) if res_or_user_path.to_lower().ends_with(".webp") else img.load_png_from_buffer(bytes)
+	var lower_path := res_or_user_path.to_lower()
+	var err := OK
+	if lower_path.ends_with(".webp"):
+		err = img.load_webp_from_buffer(bytes)
+	elif lower_path.ends_with(".jpg") or lower_path.ends_with(".jpeg"):
+		err = img.load_jpg_from_buffer(bytes)
+	else:
+		err = img.load_png_from_buffer(bytes)
 	if err != OK or img.is_empty():
 		push_error("Failed to decode image from: " + res_or_user_path)
 		return null
@@ -881,8 +888,12 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 
 	_has_art_color = false
 	_art_color_img = null
-	var art_path := canvas_dir + "/art_color.webp"
-	if (art_path.begins_with("res://") and ResourceLoader.exists(art_path)) or FileAccess.file_exists(art_path):
+	var art_path := ""
+	for candidate in [canvas_dir + "/art_color.webp", canvas_dir + "/art_color.jpg", canvas_dir + "/art_color.png"]:
+		if (candidate.begins_with("res://") and ResourceLoader.exists(candidate)) or FileAccess.file_exists(candidate):
+			art_path = candidate
+			break
+	if not art_path.is_empty():
 		var art_img := _load_image_any(art_path)
 		if art_img != null and not art_img.is_empty():
 			_art_color_img = art_img
@@ -1407,10 +1418,14 @@ func _handle_canvas_completed() -> void:
 
 func _find_next_canvas_entry() -> Dictionary:
 	var pack_id := str(_meta.get("pack_id", "starter_conservatory"))
-	var canvases := AssetCache.list_atlas_canvases(pack_id)
+	var canvases: Array[Dictionary] = []
+	if pack_id == "custom_photos":
+		canvases = AssetCache.list_custom_canvases()
+	else:
+		canvases = AssetCache.list_atlas_canvases(pack_id)
 	if canvases.size() <= 1:
 		return {}
-	var pack_always_unlocked := (pack_id == "hero_studio") or GameState.has_store_pack(pack_id)
+	var pack_always_unlocked := (pack_id == "hero_studio") or (pack_id == "custom_photos") or GameState.has_store_pack(pack_id)
 	for i in range(canvases.size()):
 		if str(canvases[i].get("id", "")) == _canvas_id:
 			for step in range(1, canvases.size()):

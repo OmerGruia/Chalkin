@@ -10,6 +10,7 @@ const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "m
 const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const INK_PRICES := {2: 60, 3: 80}
 const FREE_AD_PACK_LIMIT := 2
+const FREE_CUSTOM_PHOTO_LIMIT := 1
 const STORE_PAINTING_PACKS: Array[Dictionary] = [
 	{
 		"id": "pack_pets",
@@ -182,6 +183,7 @@ var active_daily_theme: String = ""
 var active_daily_canvas_id: String = ""
 var owned_packs: Array[String] = ["starter_conservatory"]
 var ad_unlocked_pack_ids: Array[String] = []
+var custom_photos_created_count: int = 0
 var active_swatch_tray: String = "conservatory"
 var gilded_explorer: bool = false
 var coins: int = 20:
@@ -663,6 +665,16 @@ func mark_daily_date_completed(date_key: String, canvas_id: String) -> void:
 	save_settings()
 
 
+func is_next_custom_photo_free() -> bool:
+	return custom_photos_created_count < FREE_CUSTOM_PHOTO_LIMIT
+
+
+func record_custom_photo_created() -> void:
+	custom_photos_created_count += 1
+	settings_changed.emit()
+	save_settings()
+
+
 func save_settings() -> void:
 	if _is_loading_settings:
 		return
@@ -685,6 +697,7 @@ func save_settings() -> void:
 		"canvas_moods": canvas_moods,
 		"owned_packs": owned_packs,
 		"ad_unlocked_pack_ids": ad_unlocked_pack_ids,
+		"custom_photos_created_count": custom_photos_created_count,
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
@@ -753,6 +766,7 @@ func load_settings() -> void:
 			var ps := str(p)
 			if not ps.is_empty() and not ad_unlocked_pack_ids.has(ps):
 				ad_unlocked_pack_ids.append(ps)
+	custom_photos_created_count = maxi(0, int(parsed.get("custom_photos_created_count", 0)))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))

@@ -170,6 +170,13 @@ var _studio_tab_buttons: Dictionary = {}
 var _my_studio_bar: HBoxContainer = null
 var _my_studio_buttons: Dictionary = {}
 var _my_studio_filter: String = ""
+var _create_photo_header_btn: Button = null
+var _create_photo_studio_card: PanelContainer = null
+var _photo_modal_layer: CanvasLayer = null
+var _photo_prep_build_btn: Button = null
+var _photo_prep_status_lbl: Label = null
+var _photo_prep_controls: Array[Control] = []
+var _pending_custom_photo_meta: Dictionary = {}
 
 
 func _ready() -> void:
@@ -221,7 +228,12 @@ func _ready() -> void:
 	AudioManager.set_world_biome(_active_pack_id)
 
 	_sync_feature_flag_visibility()
+	_ensure_create_photo_header_btn()
 	_ensure_studio_tab_bar()
+	if not IOSBridge.photo_picked.is_connected(_on_ios_photo_picked):
+		IOSBridge.photo_picked.connect(_on_ios_photo_picked)
+	if not IOSBridge.photo_built.is_connected(_on_ios_photo_built):
+		IOSBridge.photo_built.connect(_on_ios_photo_built)
 	_on_viewport_resized()
 	_sync_profile_drawer()
 	_build_current_view()
@@ -250,6 +262,10 @@ func _exit_tree() -> void:
 		GameState.theme_changed.disconnect(_on_theme_changed)
 	if GameState.settings_changed.is_connected(_on_settings_changed):
 		GameState.settings_changed.disconnect(_on_settings_changed)
+	if IOSBridge.photo_picked.is_connected(_on_ios_photo_picked):
+		IOSBridge.photo_picked.disconnect(_on_ios_photo_picked)
+	if IOSBridge.photo_built.is_connected(_on_ios_photo_built):
+		IOSBridge.photo_built.disconnect(_on_ios_photo_built)
 
 
 func _get_time_of_day_palette(is_night: bool) -> Dictionary:
@@ -366,10 +382,13 @@ func _sync_feature_flag_visibility() -> void:
 func _build_current_view() -> void:
 	_ensure_category_bar()
 	_refresh_category_bar()
+	_ensure_create_photo_header_btn()
 	_ensure_my_studio_bar()
 	_ensure_studio_tab_bar()
 	if _category_bar != null:
 		_category_bar.visible = (_view_mode == "worlds")
+	if _create_photo_studio_card != null:
+		_create_photo_studio_card.visible = (_view_mode == "my_art")
 	if _my_studio_bar != null:
 		_my_studio_bar.visible = (_view_mode == "my_art")
 	if _studio_tab_bar != null:
@@ -844,6 +863,8 @@ func _update_header_for_view() -> void:
 		UITheme.apply_serif_title(_title_label, 34)
 	if _status_chip != null:
 		_status_chip.visible = not _status_chip.text.strip_edges().is_empty()
+	if _create_photo_header_btn != null:
+		_create_photo_header_btn.visible = (_view_mode == "worlds")
 
 
 func _build_world_books() -> void:
@@ -2142,9 +2163,14 @@ func _build_my_art() -> void:
 		child.queue_free()
 
 	var tokens := GameState.get_tokens()
+	_ensure_create_photo_studio_card(tokens)
+	if _create_photo_studio_card != null:
+		_create_photo_studio_card.visible = (_view_mode == "my_art")
+
 	var finished_items: Array[Dictionary] = []
 	var in_progress_items: Array[Dictionary] = []
 	var all_candidates: Array[Dictionary] = []
+	all_candidates.append_array(AssetCache.list_custom_canvases())
 	all_candidates.append_array(AssetCache.list_hero_canvases())
 	for pack_id in WORLD_ORDER:
 		all_candidates.append_array(AssetCache.list_atlas_canvases(pack_id))
@@ -2154,9 +2180,10 @@ func _build_my_art() -> void:
 		if cid.is_empty():
 			continue
 		var prog := maxf(GameState.get_canvas_completion(cid), float(GameState.completed_canvases.get(cid, 0.0)))
+		var is_custom := bool(item.get("is_custom_photo", false))
 		if prog >= 0.999:
 			finished_items.append(item)
-		elif prog > 0.001:
+		elif prog > 0.001 or is_custom:
 			var ip := item.duplicate()
 			ip["_progress"] = prog
 			in_progress_items.append(ip)
@@ -2209,13 +2236,16 @@ func _build_my_art() -> void:
 
 		for item in in_progress_items:
 			var cid := str(item["id"])
+			var is_custom := bool(item.get("is_custom_photo", false))
 			var prog := float(item.get("_progress", 0.0))
-			var fallback_thumb := str(item.get("dir", "")) + "/art_color.webp"
-			if not ((fallback_thumb.begins_with("res://") and ResourceLoader.exists(fallback_thumb)) or FileAccess.file_exists(fallback_thumb)):
-				fallback_thumb = str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
+			var fallback_thumb := ""
+			for cand_art in [str(item.get("dir", "")) + "/art_color.webp", str(item.get("dir", "")) + "/art_color.jpg", str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))]:
+				if (cand_art.begins_with("res://") and ResourceLoader.exists(cand_art)) or FileAccess.file_exists(cand_art):
+					fallback_thumb = cand_art
+					break
 			var user_thumb := "user://thumbs/%s.png" % cid
 			var tex: Texture2D = _load_texture(user_thumb) if FileAccess.file_exists(user_thumb) else null
-			if tex == null:
+			if tex == null and not fallback_thumb.is_empty():
 				tex = _load_texture(fallback_thumb)
 
 			var card := PanelContainer.new()
@@ -2275,8 +2305,14 @@ func _build_my_art() -> void:
 			prog_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 			vbox.add_child(prog_lbl)
 
+			var action_row := HBoxContainer.new()
+			action_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			action_row.add_theme_constant_override("separation", 8)
+			vbox.add_child(action_row)
+
 			var cont_btn := Button.new()
 			cont_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+			cont_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cont_btn.text = "Continue"
 			cont_btn.custom_minimum_size = Vector2(0, 46)
 			UITheme.apply_pill_button(cont_btn, tokens, true, 20)
@@ -2286,7 +2322,22 @@ func _build_my_art() -> void:
 				AudioManager.play_button_tap()
 				_open_canvas(target_dir)
 			)
-			vbox.add_child(cont_btn)
+			action_row.add_child(cont_btn)
+
+			if is_custom:
+				var del_btn := Button.new()
+				del_btn.name = "DeleteCustomPhoto_%s" % cid
+				del_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+				del_btn.text = "Delete"
+				del_btn.custom_minimum_size = Vector2(84, 46)
+				UITheme.apply_pill_button(del_btn, tokens, false, 18)
+				UITheme.attach_button_feedback(del_btn)
+				var item_title := str(item.get("title", cid))
+				del_btn.pressed.connect(func() -> void:
+					AudioManager.play_button_tap()
+					_confirm_delete_custom_photo(cid, item_title)
+				)
+				action_row.add_child(del_btn)
 
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			var press_state := {"pos": Vector2(-1, -1)}
@@ -2452,6 +2503,19 @@ func _build_my_art() -> void:
 			_on_save_picture_pressed(cid, fallback_thumb, save_btn)
 		)
 		btn_row.add_child(save_btn)
+
+		if bool(item.get("is_custom_photo", false)):
+			var del_fin_btn := Button.new()
+			del_fin_btn.name = "DeleteCustomPhoto_%s" % cid
+			del_fin_btn.text = "Delete"
+			del_fin_btn.custom_minimum_size = Vector2(82, 48)
+			UITheme.apply_pill_button(del_fin_btn, tokens, false, 18)
+			var item_title_fin := str(item.get("title", cid))
+			del_fin_btn.pressed.connect(func() -> void:
+				AudioManager.play_button_tap()
+				_confirm_delete_custom_photo(cid, item_title_fin)
+			)
+			btn_row.add_child(del_fin_btn)
 
 		_cards_grid.add_child(card)
 	_animate_cards_stagger()
@@ -2925,9 +2989,12 @@ func _load_texture(res_path: String) -> Texture2D:
 	if bytes.is_empty():
 		return null
 	var img := Image.new()
+	var lower_path := res_path.to_lower()
 	var err := OK
-	if res_path.ends_with(".webp"):
+	if lower_path.ends_with(".webp"):
 		err = img.load_webp_from_buffer(bytes)
+	elif lower_path.ends_with(".jpg") or lower_path.ends_with(".jpeg"):
+		err = img.load_jpg_from_buffer(bytes)
 	else:
 		err = img.load_png_from_buffer(bytes)
 	if err != OK or img.is_empty():
@@ -3209,6 +3276,8 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
 	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, false)
 	_back_to_books_btn.text = "Books"
+	if _create_photo_header_btn != null:
+		UITheme.apply_pill_button(_create_photo_header_btn, tokens, false, 18)
 	UITheme.apply_pill_button(_coin_pill, tokens, false, 22)
 	_coin_pill.add_theme_color_override("icon_normal_color", Color.WHITE)
 	_coin_pill.add_theme_color_override("icon_hover_color", Color.WHITE)
@@ -3243,3 +3312,655 @@ func _apply_theme() -> void:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])
+
+
+func _ensure_create_photo_header_btn() -> void:
+	if _create_photo_header_btn != null and is_instance_valid(_create_photo_header_btn):
+		return
+	var header := $Margin/VBox/Header as HBoxContainer
+	if header == null:
+		return
+	var tokens := GameState.get_tokens()
+	_create_photo_header_btn = Button.new()
+	_create_photo_header_btn.name = "CreatePhotoHeaderButton"
+	_create_photo_header_btn.text = "+ Photo"
+	_create_photo_header_btn.custom_minimum_size = Vector2(96, 40)
+	_create_photo_header_btn.focus_mode = Control.FOCUS_NONE
+	_create_photo_header_btn.visible = (_view_mode == "worlds")
+	UITheme.apply_pill_button(_create_photo_header_btn, tokens, false, 18)
+	UITheme.attach_button_feedback(_create_photo_header_btn)
+	_create_photo_header_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_open_create_photo_flow()
+	)
+	header.add_child(_create_photo_header_btn)
+	if _coin_pill != null and _coin_pill.get_parent() == header:
+		header.move_child(_create_photo_header_btn, _coin_pill.get_index())
+
+
+func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox == null:
+		return
+	if _create_photo_studio_card != null and is_instance_valid(_create_photo_studio_card):
+		var badge_lbl := _create_photo_studio_card.find_child("CreatePhotoBadgeLabel", true, false) as Label
+		if badge_lbl != null:
+			badge_lbl.text = "First photo free" if GameState.is_next_custom_photo_free() else "Watch short video to create"
+		return
+
+	_create_photo_studio_card = PanelContainer.new()
+	_create_photo_studio_card.name = "CreatePhotoStudioCard"
+	_create_photo_studio_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_create_photo_studio_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	_create_photo_studio_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var card_sb := UITheme.make_paper_card(tokens, 16)
+	card_sb.bg_color = Color(0.976, 0.945, 0.894) if not GameState.night_mode else Color(0.22, 0.19, 0.16)
+	card_sb.border_color = Color(0.81, 0.67, 0.48, 0.55)
+	card_sb.set_border_width_all(1)
+	_create_photo_studio_card.add_theme_stylebox_override("panel", card_sb)
+
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 18)
+	m.add_theme_constant_override("margin_right", 18)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
+	_create_photo_studio_card.add_child(m)
+
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 14)
+	m.add_child(hbox)
+
+	var text_vb := VBoxContainer.new()
+	text_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_vb.add_theme_constant_override("separation", 4)
+	hbox.add_child(text_vb)
+
+	var title_lbl := Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = "+ Create from Photo"
+	UITheme.apply_serif_title(title_lbl, 22)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	text_vb.add_child(title_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_lbl.text = "Turn any photo into a Chalkin painting"
+	sub_lbl.add_theme_font_size_override("font_size", 14)
+	sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	text_vb.add_child(sub_lbl)
+
+	var right_vb := VBoxContainer.new()
+	right_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_vb.add_theme_constant_override("separation", 6)
+	hbox.add_child(right_vb)
+
+	var badge_pill := PanelContainer.new()
+	badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bp_sb := StyleBoxFlat.new()
+	bp_sb.bg_color = Color(0.84, 0.72, 0.50, 0.22)
+	bp_sb.set_corner_radius_all(10)
+	bp_sb.set_content_margin_all(6)
+	badge_pill.add_theme_stylebox_override("panel", bp_sb)
+	right_vb.add_child(badge_pill)
+
+	var badge_lbl := Label.new()
+	badge_lbl.name = "CreatePhotoBadgeLabel"
+	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge_lbl.text = "First photo free" if GameState.is_next_custom_photo_free() else "Watch short video to create"
+	badge_lbl.add_theme_font_size_override("font_size", 12)
+	badge_lbl.add_theme_color_override("font_color", tokens["accent"])
+	badge_pill.add_child(badge_lbl)
+
+	var go_btn := Button.new()
+	go_btn.text = "Create"
+	go_btn.custom_minimum_size = Vector2(110, 40)
+	go_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(go_btn, tokens, true, 18)
+	UITheme.attach_button_feedback(go_btn)
+	go_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_open_create_photo_flow()
+	)
+	right_vb.add_child(go_btn)
+
+	_create_photo_studio_card.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
+			AudioManager.play_button_tap()
+			_open_create_photo_flow()
+		elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
+			AudioManager.play_button_tap()
+			_open_create_photo_flow()
+	)
+
+	vbox.add_child(_create_photo_studio_card)
+	if _my_studio_bar != null and _my_studio_bar.get_parent() == vbox:
+		vbox.move_child(_create_photo_studio_card, _my_studio_bar.get_index())
+
+
+func _close_photo_modal() -> void:
+	if _photo_modal_layer != null and is_instance_valid(_photo_modal_layer):
+		_photo_modal_layer.queue_free()
+	_photo_modal_layer = null
+	_photo_prep_build_btn = null
+	_photo_prep_status_lbl = null
+	_photo_prep_controls.clear()
+
+
+func _open_create_photo_flow() -> void:
+	_close_photo_modal()
+	var tokens := GameState.get_tokens()
+	_photo_modal_layer = CanvasLayer.new()
+	_photo_modal_layer.name = "PhotoSourceModalLayer"
+	_photo_modal_layer.layer = 30
+	add_child(_photo_modal_layer)
+
+	var scrim := ColorRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.06, 0.05, 0.04, 0.55)
+	scrim.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+			_close_photo_modal()
+	)
+	_photo_modal_layer.add_child(scrim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo_modal_layer.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(420, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	center.add_child(card)
+
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 24)
+	m.add_theme_constant_override("margin_right", 24)
+	m.add_theme_constant_override("margin_top", 24)
+	m.add_theme_constant_override("margin_bottom", 24)
+	card.add_child(m)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	m.add_child(vb)
+
+	var title := Label.new()
+	title.text = "Create from Photo"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title, 26)
+	title.add_theme_color_override("font_color", tokens["text"])
+	vb.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "Processed 100% privately on your iPad."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", tokens["text_muted"])
+	vb.add_child(sub)
+
+	var lib_btn := Button.new()
+	lib_btn.text = "Choose from Photos"
+	lib_btn.custom_minimum_size = Vector2(0, 50)
+	lib_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(lib_btn, tokens, true, 20)
+	UITheme.attach_button_feedback(lib_btn)
+	lib_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_close_photo_modal()
+		IOSBridge.request_photo_pick("library")
+	)
+	vb.add_child(lib_btn)
+
+	var cam_btn := Button.new()
+	cam_btn.text = "Take a Photo"
+	cam_btn.custom_minimum_size = Vector2(0, 50)
+	cam_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(cam_btn, tokens, false, 20)
+	UITheme.attach_button_feedback(cam_btn)
+	cam_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_close_photo_modal()
+		IOSBridge.request_photo_pick("camera")
+	)
+	vb.add_child(cam_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.custom_minimum_size = Vector2(0, 44)
+	cancel_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
+	cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_close_photo_modal()
+	)
+	vb.add_child(cancel_btn)
+
+
+func _on_ios_photo_picked(status: String, path_or_error: String) -> void:
+	if status == "ok":
+		_show_photo_prep_modal(path_or_error)
+	elif status == "error":
+		_show_shop_toast(path_or_error if not path_or_error.is_empty() else "Could not load photo.")
+
+
+func _show_photo_prep_modal(preview_path: String) -> void:
+	_close_photo_modal()
+	var tex := _load_texture(preview_path)
+	if tex == null:
+		_show_shop_toast("Could not load photo preview.")
+		return
+
+	var tokens := GameState.get_tokens()
+	_photo_modal_layer = CanvasLayer.new()
+	_photo_modal_layer.name = "PhotoPrepModalLayer"
+	_photo_modal_layer.layer = 30
+	add_child(_photo_modal_layer)
+
+	var scrim := ColorRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.06, 0.05, 0.04, 0.58)
+	_photo_modal_layer.add_child(scrim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo_modal_layer.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(480, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	center.add_child(card)
+
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 24)
+	m.add_theme_constant_override("margin_right", 24)
+	m.add_theme_constant_override("margin_top", 22)
+	m.add_theme_constant_override("margin_bottom", 22)
+	card.add_child(m)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	m.add_child(vb)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Frame Your Painting"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title_lbl, 24)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	vb.add_child(title_lbl)
+
+	const FRAME_W := 270.0
+	const FRAME_H := 360.0
+	var crop_frame := Panel.new()
+	crop_frame.custom_minimum_size = Vector2(FRAME_W, FRAME_H)
+	crop_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	crop_frame.clip_contents = true
+	crop_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	var frame_sb := StyleBoxFlat.new()
+	frame_sb.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
+	frame_sb.border_color = tokens.get("border", Color("#D9CEBE"))
+	frame_sb.set_border_width_all(2)
+	frame_sb.set_corner_radius_all(10)
+	crop_frame.add_theme_stylebox_override("panel", frame_sb)
+	vb.add_child(crop_frame)
+
+	var preview_rect := TextureRect.new()
+	preview_rect.texture = tex
+	preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crop_frame.add_child(preview_rect)
+
+	var img_w := maxf(1.0, float(tex.get_width()))
+	var img_h := maxf(1.0, float(tex.get_height()))
+	var base_scale := maxf(FRAME_W / img_w, FRAME_H / img_h)
+	var crop_state := {
+		"zoom": 1.0,
+		"pan": Vector2.ZERO,
+		"dragging": false,
+		"crop_x": 0.0,
+		"crop_y": 0.0,
+		"crop_w": 1.0,
+		"crop_h": 1.0,
+	}
+
+	var update_crop := func() -> void:
+		var z := float(crop_state["zoom"])
+		var disp_w := img_w * base_scale * z
+		var disp_h := img_h * base_scale * z
+		var max_pan_x := maxf(0.0, (disp_w - FRAME_W) * 0.5)
+		var max_pan_y := maxf(0.0, (disp_h - FRAME_H) * 0.5)
+		var pan: Vector2 = crop_state["pan"]
+		pan.x = clampf(pan.x, -max_pan_x, max_pan_x)
+		pan.y = clampf(pan.y, -max_pan_y, max_pan_y)
+		crop_state["pan"] = pan
+		var img_pos := Vector2((FRAME_W - disp_w) * 0.5, (FRAME_H - disp_h) * 0.5) + pan
+		preview_rect.position = img_pos
+		preview_rect.size = Vector2(disp_w, disp_h)
+		var cx := clampf(-img_pos.x / disp_w, 0.0, 1.0)
+		var cy := clampf(-img_pos.y / disp_h, 0.0, 1.0)
+		crop_state["crop_x"] = cx
+		crop_state["crop_y"] = cy
+		crop_state["crop_w"] = clampf(FRAME_W / disp_w, 0.0, 1.0 - cx)
+		crop_state["crop_h"] = clampf(FRAME_H / disp_h, 0.0, 1.0 - cy)
+	update_crop.call()
+
+	crop_frame.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).device != InputEvent.DEVICE_ID_EMULATION:
+			var mb := ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				crop_state["dragging"] = mb.pressed
+		elif ev is InputEventScreenTouch:
+			crop_state["dragging"] = (ev as InputEventScreenTouch).pressed
+		elif ev is InputEventMouseMotion and bool(crop_state["dragging"]):
+			crop_state["pan"] = (crop_state["pan"] as Vector2) + (ev as InputEventMouseMotion).relative
+			update_crop.call()
+		elif ev is InputEventScreenDrag:
+			crop_state["pan"] = (crop_state["pan"] as Vector2) + (ev as InputEventScreenDrag).relative
+			update_crop.call()
+	)
+
+	var zoom_row := HBoxContainer.new()
+	zoom_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	zoom_row.add_theme_constant_override("separation", 10)
+	vb.add_child(zoom_row)
+
+	var zoom_out_btn := Button.new()
+	zoom_out_btn.text = "−"
+	zoom_out_btn.custom_minimum_size = Vector2(44, 36)
+	zoom_out_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(zoom_out_btn, tokens, false, 16)
+	zoom_out_btn.pressed.connect(func() -> void:
+		crop_state["zoom"] = maxf(1.0, float(crop_state["zoom"]) - 0.25)
+		update_crop.call()
+	)
+	zoom_row.add_child(zoom_out_btn)
+
+	var zoom_reset_btn := Button.new()
+	zoom_reset_btn.text = "Reset"
+	zoom_reset_btn.custom_minimum_size = Vector2(76, 36)
+	zoom_reset_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(zoom_reset_btn, tokens, false, 16)
+	zoom_reset_btn.pressed.connect(func() -> void:
+		crop_state["zoom"] = 1.0
+		crop_state["pan"] = Vector2.ZERO
+		update_crop.call()
+	)
+	zoom_row.add_child(zoom_reset_btn)
+
+	var zoom_in_btn := Button.new()
+	zoom_in_btn.text = "+"
+	zoom_in_btn.custom_minimum_size = Vector2(44, 36)
+	zoom_in_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(zoom_in_btn, tokens, false, 16)
+	zoom_in_btn.pressed.connect(func() -> void:
+		crop_state["zoom"] = minf(3.0, float(crop_state["zoom"]) + 0.25)
+		update_crop.call()
+	)
+	zoom_row.add_child(zoom_in_btn)
+
+	var title_edit := LineEdit.new()
+	title_edit.placeholder_text = "Name your painting..."
+	title_edit.text = "My Photo"
+	title_edit.custom_minimum_size = Vector2(0, 42)
+	vb.add_child(title_edit)
+
+	var presets := [
+		{"name": "Breeze", "colors": 10, "regions": 95},
+		{"name": "Relaxing", "colors": 14, "regions": 145},
+		{"name": "Masterpiece", "colors": 18, "regions": 195},
+	]
+	var selected_preset := {"idx": 1}
+	var preset_buttons: Array[Button] = []
+	var preset_row := HBoxContainer.new()
+	preset_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	preset_row.add_theme_constant_override("separation", 8)
+	vb.add_child(preset_row)
+
+	var refresh_presets := func() -> void:
+		for i in range(preset_buttons.size()):
+			UITheme.apply_pill_button(preset_buttons[i], tokens, i == int(selected_preset["idx"]), 16)
+
+	for i in range(presets.size()):
+		var p: Dictionary = presets[i]
+		var pbtn := Button.new()
+		pbtn.text = str(p["name"])
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.custom_minimum_size = Vector2(0, 40)
+		pbtn.focus_mode = Control.FOCUS_NONE
+		var idx := i
+		pbtn.pressed.connect(func() -> void:
+			AudioManager.play_button_tap()
+			selected_preset["idx"] = idx
+			refresh_presets.call()
+		)
+		preset_row.add_child(pbtn)
+		preset_buttons.append(pbtn)
+	refresh_presets.call()
+
+	_photo_prep_status_lbl = Label.new()
+	_photo_prep_status_lbl.text = ""
+	_photo_prep_status_lbl.visible = false
+	_photo_prep_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_photo_prep_status_lbl.add_theme_font_size_override("font_size", 14)
+	_photo_prep_status_lbl.add_theme_color_override("font_color", tokens["accent"])
+	vb.add_child(_photo_prep_status_lbl)
+
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 10)
+	vb.add_child(action_row)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.custom_minimum_size = Vector2(110, 48)
+	cancel_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
+	cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_close_photo_modal()
+	)
+	action_row.add_child(cancel_btn)
+
+	_photo_prep_build_btn = Button.new()
+	_photo_prep_build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_photo_prep_build_btn.custom_minimum_size = Vector2(0, 48)
+	_photo_prep_build_btn.focus_mode = Control.FOCUS_NONE
+	_photo_prep_build_btn.text = "Create Painting · Free" if GameState.is_next_custom_photo_free() else "Watch Ad · Create Painting"
+	UITheme.apply_pill_button(_photo_prep_build_btn, tokens, true, 20)
+	UITheme.attach_button_feedback(_photo_prep_build_btn)
+	action_row.add_child(_photo_prep_build_btn)
+
+	_photo_prep_controls = [zoom_out_btn, zoom_reset_btn, zoom_in_btn, title_edit, cancel_btn, _photo_prep_build_btn]
+	for pb in preset_buttons:
+		_photo_prep_controls.append(pb)
+
+	_photo_prep_build_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		var p_info: Dictionary = presets[int(selected_preset["idx"])]
+		var painting_title := title_edit.text.strip_edges()
+		if painting_title.is_empty():
+			painting_title = "My Photo"
+		var start_fn := func() -> void:
+			_start_custom_photo_build(
+				preview_path,
+				painting_title,
+				str(p_info["name"]),
+				float(crop_state["crop_x"]),
+				float(crop_state["crop_y"]),
+				float(crop_state["crop_w"]),
+				float(crop_state["crop_h"]),
+				int(p_info["colors"]),
+				int(p_info["regions"])
+			)
+		if GameState.is_next_custom_photo_free():
+			start_fn.call()
+		else:
+			AdManager.show_rewarded_ad("Create your custom painting", start_fn)
+	)
+
+
+func _start_custom_photo_build(
+	src_path: String,
+	painting_title: String,
+	difficulty: String,
+	crop_x: float,
+	crop_y: float,
+	crop_w: float,
+	crop_h: float,
+	target_colors: int,
+	max_regions: int
+) -> void:
+	for ctrl in _photo_prep_controls:
+		if is_instance_valid(ctrl):
+			if ctrl is Button:
+				(ctrl as Button).disabled = true
+			elif ctrl is LineEdit:
+				(ctrl as LineEdit).editable = false
+	if _photo_prep_status_lbl != null and is_instance_valid(_photo_prep_status_lbl):
+		_photo_prep_status_lbl.text = "Preparing watercolor paper..."
+		_photo_prep_status_lbl.visible = true
+
+	var ts := int(Time.get_unix_time_from_system())
+	var canvas_id := "custom_%d" % ts
+	var out_user_dir := AssetCache.CUSTOM_CANVASES_DIR + canvas_id
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_user_dir))
+
+	_pending_custom_photo_meta = {
+		"id": canvas_id,
+		"dir": out_user_dir,
+		"title": painting_title,
+		"difficulty": difficulty,
+		"region_count": max_regions,
+	}
+
+	var params := {
+		"src_path": ProjectSettings.globalize_path(src_path),
+		"out_dir": ProjectSettings.globalize_path(out_user_dir),
+		"canvas_id": canvas_id,
+		"title": painting_title,
+		"difficulty": difficulty,
+		"crop_x": crop_x,
+		"crop_y": crop_y,
+		"crop_w": crop_w,
+		"crop_h": crop_h,
+		"target_colors": target_colors,
+		"max_regions": max_regions,
+	}
+	IOSBridge.request_photo_build(params)
+
+
+func _on_ios_photo_built(status: String, out_dir_or_error: String) -> void:
+	if status == "ok":
+		var entry := _pending_custom_photo_meta.duplicate()
+		var open_dir := str(entry.get("dir", out_dir_or_error))
+		if str(entry.get("id", "")).is_empty():
+			entry["id"] = open_dir.get_file()
+			entry["dir"] = open_dir
+		AssetCache.register_custom_canvas(entry)
+		GameState.record_custom_photo_created()
+		_pending_custom_photo_meta.clear()
+		_close_photo_modal()
+		_open_canvas(open_dir)
+	else:
+		_pending_custom_photo_meta.clear()
+		for ctrl in _photo_prep_controls:
+			if is_instance_valid(ctrl):
+				if ctrl is Button:
+					(ctrl as Button).disabled = false
+				elif ctrl is LineEdit:
+					(ctrl as LineEdit).editable = true
+		if _photo_prep_status_lbl != null and is_instance_valid(_photo_prep_status_lbl):
+			_photo_prep_status_lbl.text = out_dir_or_error if not out_dir_or_error.is_empty() else "Could not create painting."
+			_photo_prep_status_lbl.visible = true
+		_show_shop_toast(out_dir_or_error if not out_dir_or_error.is_empty() else "Could not create painting.")
+
+
+func _confirm_delete_custom_photo(canvas_id: String, title: String) -> void:
+	_close_photo_modal()
+	var tokens := GameState.get_tokens()
+	_photo_modal_layer = CanvasLayer.new()
+	_photo_modal_layer.name = "DeletePhotoConfirmLayer"
+	_photo_modal_layer.layer = 30
+	add_child(_photo_modal_layer)
+
+	var scrim := ColorRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.06, 0.05, 0.04, 0.55)
+	scrim.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+			_close_photo_modal()
+	)
+	_photo_modal_layer.add_child(scrim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo_modal_layer.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(400, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	center.add_child(card)
+
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 24)
+	m.add_theme_constant_override("margin_right", 24)
+	m.add_theme_constant_override("margin_top", 24)
+	m.add_theme_constant_override("margin_bottom", 24)
+	card.add_child(m)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	m.add_child(vb)
+
+	var h := Label.new()
+	h.text = "Delete \"%s\"?" % title
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_serif_title(h, 24)
+	h.add_theme_color_override("font_color", tokens["text"])
+	vb.add_child(h)
+
+	var b := Label.new()
+	b.text = "This removes the custom painting and its saved progress from your studio."
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_color_override("font_color", tokens["text_muted"])
+	vb.add_child(b)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	vb.add_child(row)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cancel_btn.custom_minimum_size = Vector2(0, 46)
+	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
+	cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_close_photo_modal()
+	)
+	row.add_child(cancel_btn)
+
+	var del_btn := Button.new()
+	del_btn.text = "Delete"
+	del_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	del_btn.custom_minimum_size = Vector2(0, 46)
+	UITheme.apply_pill_button(del_btn, tokens, true, 18)
+	del_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		AssetCache.delete_custom_canvas(canvas_id)
+		_close_photo_modal()
+		_build_current_view()
+	)
+	row.add_child(del_btn)

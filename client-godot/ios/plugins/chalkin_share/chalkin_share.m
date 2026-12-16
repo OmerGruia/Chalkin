@@ -1,12 +1,137 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <PhotosUI/PhotosUI.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import "chalkin_photo_seg.h"
 
 static dispatch_source_t s_dir_watcher = nil;
 static int s_dir_fd = -1;
+static UIViewController *chalkin_top_view_controller(void);
+
+static void chalkin_atomic_write_string(NSString *path, NSString *content) {
+    NSString *tmpPath = [path stringByAppendingString:@".tmp"];
+    [content writeToFile:tmpPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm removeItemAtPath:path error:nil];
+    [fm moveItemAtPath:tmpPath toPath:path error:nil];
+}
+
+static UIImage *chalkin_downscale_oriented_image(UIImage *img, CGFloat maxDim) {
+    if (img == nil) return nil;
+    CGSize sz = img.size;
+    if (sz.width < 1.0 || sz.height < 1.0) return img;
+    CGFloat scale = 1.0;
+    CGFloat longest = MAX(sz.width, sz.height);
+    if (longest > maxDim) {
+        scale = maxDim / longest;
+    }
+    CGSize target = CGSizeMake(floor(sz.width * scale), floor(sz.height * scale));
+    UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat defaultFormat];
+    fmt.scale = 1.0;
+    fmt.opaque = YES;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:target format:fmt];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull ctx) {
+        [img drawInRect:CGRectMake(0, 0, target.width, target.height)];
+    }];
+}
+
+@interface ChalkinPhotoPickerBridge : NSObject <PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@property (nonatomic, copy) NSString *exportsDir;
+@end
+
+static ChalkinPhotoPickerBridge *s_picker_bridge = nil;
+
+@implementation ChalkinPhotoPickerBridge
+
+- (void)finishWithImage:(UIImage *)img {
+    NSString *readyPath = [self.exportsDir stringByAppendingPathComponent:@".photo_pick_ready"];
+    if (img == nil) {
+        chalkin_atomic_write_string(readyPath, @"CANCEL\n");
+        s_picker_bridge = nil;
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            UIImage *clean = chalkin_downscale_oriented_image(img, 1600.0);
+            NSString *previewPath = [self.exportsDir stringByAppendingPathComponent:@".photo_preview.jpg"];
+            NSData *jpg = UIImageJPEGRepresentation(clean, 0.90);
+            if (jpg != nil && [jpg writeToFile:previewPath atomically:YES]) {
+                chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", previewPath]);
+            } else {
+                chalkin_atomic_write_string(readyPath, @"ERR\nCould not save preview photo.\n");
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                s_picker_bridge = nil;
+            });
+        }
+    });
+}
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    if (results.count == 0) {
+        [self finishWithImage:nil];
+        return;
+    }
+    NSItemProvider *provider = results.firstObject.itemProvider;
+    if ([provider canLoadObjectOfClass:[UIImage class]]) {
+        [provider loadObjectOfClass:[UIImage class] completionHandler:^(__kindof id<NSItemProviderReading> _Nullable object, NSError * _Nullable error) {
+            UIImage *img = [object isKindOfClass:[UIImage class]] ? (UIImage *)object : nil;
+            [self finishWithImage:img];
+        }];
+    } else {
+        [self finishWithImage:nil];
+    }
+}
+
+- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> *)info {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    UIImage *img = info[UIImagePickerControllerOriginalImage];
+    [self finishWithImage:img];
+}
+
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    [self finishWithImage:nil];
+}
+
+@end
+
+static void chalkin_present_photo_picker(NSString *source, NSString *exportsDir) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *topVC = chalkin_top_view_controller();
+        NSString *readyPath = [exportsDir stringByAppendingPathComponent:@".photo_pick_ready"];
+        if (topVC == nil) {
+            chalkin_atomic_write_string(readyPath, @"ERR\nNo active view controller.\n");
+            return;
+        }
+        s_picker_bridge = [[ChalkinPhotoPickerBridge alloc] init];
+        s_picker_bridge.exportsDir = exportsDir;
+
+        if ([source isEqualToString:@"camera"]) {
+            if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera]) {
+                chalkin_atomic_write_string(readyPath, @"ERR\nCamera is not available on this device.\n");
+                s_picker_bridge = nil;
+                return;
+            }
+            UIImagePickerController *cam = [[UIImagePickerController alloc] init];
+            cam.sourceType = UIImagePickerControllerSourceTypeCamera;
+            cam.delegate = s_picker_bridge;
+            cam.modalPresentationStyle = UIModalPresentationFullScreen;
+            [topVC presentViewController:cam animated:YES completion:nil];
+        } else {
+            PHPickerConfiguration *cfg = [[PHPickerConfiguration alloc] init];
+            cfg.selectionLimit = 1;
+            cfg.filter = [PHPickerFilter imagesFilter];
+            PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:cfg];
+            picker.delegate = s_picker_bridge;
+            [topVC presentViewController:picker animated:YES completion:nil];
+        }
+    });
+}
 
 static UIViewController *chalkin_top_view_controller(void) {
     UIWindow *keyWindow = nil;
@@ -204,6 +329,54 @@ static void chalkin_check_share_request(NSString *exportsDir) {
             NSString *outMp4 = lines[1];
             int fps = (lines.count >= 3) ? [lines[2] intValue] : 12;
             chalkin_export_and_share_video(framesDir, outMp4, fps);
+        }
+    }
+
+    // 3. Check photo picker request ("library" or "camera")
+    NSString *pickReqPath = [exportsDir stringByAppendingPathComponent:@".photo_pick_request"];
+    if ([fm fileExistsAtPath:pickReqPath]) {
+        NSString *source = [[NSString stringWithContentsOfFile:pickReqPath
+                                                      encoding:NSUTF8StringEncoding
+                                                         error:nil]
+                            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:pickReqPath error:nil];
+        if (source.length > 0) {
+            chalkin_present_photo_picker(source, exportsDir);
+        }
+    }
+
+    // 4. Check custom photo segmentation build request (JSON)
+    NSString *buildReqPath = [exportsDir stringByAppendingPathComponent:@".photo_build_request"];
+    if ([fm fileExistsAtPath:buildReqPath]) {
+        NSData *jsonData = [NSData dataWithContentsOfFile:buildReqPath];
+        [fm removeItemAtPath:buildReqPath error:nil];
+        if (jsonData != nil) {
+            NSDictionary *req = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:nil];
+            if ([req isKindOfClass:[NSDictionary class]]) {
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                    NSString *errMsg = nil;
+                    BOOL ok = chalkin_build_custom_canvas(
+                        req[@"src_path"] ?: @"",
+                        req[@"out_dir"] ?: @"",
+                        req[@"canvas_id"] ?: @"custom_photo",
+                        req[@"title"] ?: @"My Photo",
+                        req[@"difficulty"] ?: @"Relaxing",
+                        [req[@"crop_x"] doubleValue],
+                        [req[@"crop_y"] doubleValue],
+                        [req[@"crop_w"] doubleValue],
+                        [req[@"crop_h"] doubleValue],
+                        [req[@"target_colors"] intValue],
+                        [req[@"max_regions"] intValue],
+                        &errMsg
+                    );
+                    NSString *readyPath = [exportsDir stringByAppendingPathComponent:@".photo_build_ready"];
+                    if (ok) {
+                        chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", req[@"out_dir"] ?: @""]);
+                    } else {
+                        chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n", errMsg ?: @"Segmentation failed."]);
+                    }
+                });
+            }
         }
     }
 }
