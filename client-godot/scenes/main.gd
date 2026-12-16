@@ -3849,6 +3849,53 @@ func _on_ios_photo_picked(status: String, path_or_error: String) -> void:
 		_show_shop_toast(path_or_error if not path_or_error.is_empty() else "Could not load photo.")
 
 
+func _analyze_photo_complexity(img: Image) -> int:
+	if img == null or img.is_empty():
+		return 1
+	var sample := img.duplicate() as Image
+	if sample.is_compressed():
+		sample.decompress()
+	sample.resize(96, 128, Image.INTERPOLATE_BILINEAR)
+	var w := sample.get_width()
+	var h := sample.get_height()
+	if w < 4 or h < 4:
+		return 1
+
+	var lumas := PackedFloat32Array()
+	lumas.resize(w * h)
+	var bins := PackedInt32Array()
+	bins.resize(64)
+	for y in range(h):
+		for x in range(w):
+			var c := sample.get_pixel(x, y)
+			lumas[y * w + x] = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+			var bi := clampi(int(c.r * 3.99), 0, 3) * 16 + clampi(int(c.g * 3.99), 0, 3) * 4 + clampi(int(c.b * 3.99), 0, 3)
+			bins[bi] += 1
+
+	var edge_px := 0
+	var total_inner := (w - 1) * (h - 1)
+	for y in range(h - 1):
+		for x in range(w - 1):
+			var l := lumas[y * w + x]
+			var grad := absf(lumas[y * w + (x + 1)] - l) + absf(lumas[(y + 1) * w + x] - l)
+			if grad > 0.14:
+				edge_px += 1
+
+	var edge_ratio := float(edge_px) / maxf(1.0, float(total_inner))
+	var min_bin_px := int(float(w * h) * 0.006)
+	var rich_bins := 0
+	for b in bins:
+		if b >= min_bin_px:
+			rich_bins += 1
+
+	var score := edge_ratio * 2.2 + (float(rich_bins) / 30.0) * 0.45
+	if score < 0.42:
+		return 0 # Breeze
+	if score >= 0.72:
+		return 2 # Masterpiece
+	return 1 # Relaxing
+
+
 func _show_photo_prep_modal(preview_path: String) -> void:
 	_close_photo_modal()
 	var tex := _load_texture(preview_path)
@@ -4013,11 +4060,12 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	vb.add_child(title_edit)
 
 	var presets := [
-		{"name": "Breeze", "colors": 10, "regions": 95},
-		{"name": "Relaxing", "colors": 14, "regions": 145},
-		{"name": "Masterpiece", "colors": 18, "regions": 195},
+		{"name": "Breeze", "colors": 12, "regions": 95},
+		{"name": "Relaxing", "colors": 16, "regions": 185},
+		{"name": "Masterpiece", "colors": 22, "regions": 270},
 	]
-	var selected_preset := {"idx": 1}
+	var recommended_idx := _analyze_photo_complexity(tex.get_image())
+	var selected_preset := {"idx": recommended_idx}
 	var preset_buttons: Array[Button] = []
 	var preset_row := HBoxContainer.new()
 	preset_row.alignment = BoxContainer.ALIGNMENT_CENTER

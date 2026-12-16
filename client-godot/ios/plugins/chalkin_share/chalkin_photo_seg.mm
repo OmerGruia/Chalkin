@@ -151,11 +151,11 @@ static bool save_rgb_jpeg(const std::vector<uint8_t> &rgba, int w, int h, NSStri
     return jpg != nil && [jpg writeToFile:path atomically:YES];
 }
 
-// Fast edge-preserving separable bilateral smooth on RGB (radius 4)
+// Fast edge-preserving separable bilateral smooth on RGB (radius 3 — preserves fine detail)
 static void bilateral_smooth_rgb(const std::vector<uint8_t> &srcRGBA, int w, int h, std::vector<uint8_t> &dstRGB) {
-    const int R = 4;
-    const float inv2SigmaR2 = 1.0f / (2.0f * 28.0f * 28.0f);
-    static const float spW[9] = {0.20f, 0.45f, 0.72f, 0.92f, 1.0f, 0.92f, 0.72f, 0.45f, 0.20f};
+    const int R = 3;
+    const float inv2SigmaR2 = 1.0f / (2.0f * 22.0f * 22.0f);
+    static const float spW[7] = {0.32f, 0.65f, 0.90f, 1.0f, 0.90f, 0.65f, 0.32f};
     std::vector<uint8_t> tmp((size_t)w * (size_t)h * 3);
     dstRGB.resize((size_t)w * (size_t)h * 3);
 
@@ -258,18 +258,9 @@ extern "C" BOOL chalkin_build_custom_canvas(
             save_rgb_jpeg(thumbRGBA, 512, 682, [outDir stringByAppendingPathComponent:@"thumb.jpg"], 0.88);
         }
 
-        // 2. Two-pass edge-preserving bilateral smooth for clean paintable shapes
-        std::vector<uint8_t> smooth1;
-        bilateral_smooth_rgb(origRGBA, W, H, smooth1);
-        // Convert smooth1 to RGBA buffer for 2nd pass
-        std::vector<uint8_t> smooth1RGBA(N * 4, 255);
-        for (size_t i = 0; i < N; i++) {
-            smooth1RGBA[i * 4 + 0] = smooth1[i * 3 + 0];
-            smooth1RGBA[i * 4 + 1] = smooth1[i * 3 + 1];
-            smooth1RGBA[i * 4 + 2] = smooth1[i * 3 + 2];
-        }
+        // 2. Single detail-preserving bilateral smooth pass for crisp paintable shapes
         std::vector<uint8_t> smoothRGB;
-        bilateral_smooth_rgb(smooth1RGBA, W, H, smoothRGB);
+        bilateral_smooth_rgb(origRGBA, W, H, smoothRGB);
 
         // 3. Downsample 2x (450x600) for super-fast K-means++ in CIELAB
         const int SW = W / 2;
@@ -283,7 +274,7 @@ extern "C" BOOL chalkin_build_custom_canvas(
             }
         }
 
-        int K = std::max(6, std::min(22, targetColors));
+        int K = std::max(8, std::min(24, targetColors));
         std::vector<Lab3> centers;
         centers.reserve(K);
         // Deterministic K-means++ seeding (subsampled stride 19)
@@ -330,9 +321,10 @@ extern "C" BOOL chalkin_build_custom_canvas(
             }
         }
 
-        // Merge perceptually similar centers (Delta E < 13.0)
+        // Merge perceptually near-duplicate centers (tighter threshold for Masterpiece to keep rich detail)
         std::vector<bool> activeC(K, true);
-        const float mergeThresh2 = 13.0f * 13.0f;
+        const float mergeDelta = (maxRegions > 200) ? 7.5f : ((maxRegions > 100) ? 9.0f : 10.5f);
+        const float mergeThresh2 = mergeDelta * mergeDelta;
         for (int i = 0; i < K; i++) {
             if (!activeC[i]) continue;
             for (int j = i + 1; j < K; j++) {
@@ -365,11 +357,11 @@ extern "C" BOOL chalkin_build_custom_canvas(
             }
             qMap[i] = (uint8_t)bestK;
         }
-        for (int pass = 0; pass < 2; pass++) {
+        for (int pass = 0; pass < 1; pass++) {
             std::vector<uint8_t> nextQ = qMap;
             for (int y = 1; y < SH - 1; y++) {
                 for (int x = 1; x < SW - 1; x++) {
-                    int counts[24] = {0};
+                    int counts[28] = {0};
                     int bestLabel = qMap[(size_t)y * SW + x];
                     int bestCnt = 0;
                     for (int dy = -1; dy <= 1; dy++) {
@@ -425,8 +417,9 @@ extern "C" BOOL chalkin_build_custom_canvas(
             ccArea.push_back(area);
         }
 
-        // 5. Build adjacency & iteratively absorb smallest regions until <= maxRegions and area >= minArea
-        const int minAreaSmall = std::max(85, (int)(SN / (maxRegions * 3)));
+        // 5. Build adjacency & iteratively absorb smallest regions while respecting [minRegions..maxRegions]
+        const int minRegions = (maxRegions > 200) ? 215 : ((maxRegions > 100) ? 110 : 55);
+        const int minAreaSmall = (maxRegions > 200) ? 38 : ((maxRegions > 100) ? 52 : 70);
         std::vector<int32_t> parent(numCC + 1);
         for (int32_t i = 0; i <= numCC; i++) parent[i] = i;
         auto findRoot = [&](int32_t a) {
@@ -461,12 +454,12 @@ extern "C" BOOL chalkin_build_custom_canvas(
         for (int32_t i = 1; i <= numCC; i++) pq.push({ccArea[i], i});
         int aliveCount = numCC;
 
-        while (!pq.empty() && (aliveCount > maxRegions || pq.top().area < minAreaSmall)) {
+        while (!pq.empty() && (aliveCount > maxRegions || (pq.top().area < minAreaSmall && aliveCount > minRegions))) {
             QItem top = pq.top();
             pq.pop();
             int32_t r = findRoot(top.id);
             if (r != top.id || ccArea[r] != top.area) continue;
-            if (aliveCount <= 12) break;
+            if (aliveCount <= minRegions) break;
 
             // Find best neighbor by lowest color distance weighted by shared border
             int32_t bestNb = -1;
@@ -511,6 +504,58 @@ extern "C" BOOL chalkin_build_custom_canvas(
             } else {
                 ccMap[i] = it->second;
             }
+        }
+
+        // If a low-contrast photo produced fewer than minRegions, subdivide largest regions cleanly
+        while (R < (uint16_t)minRegions && R < 400) {
+            std::vector<int> rCnt(R + 1, 0);
+            std::vector<int> minX(R + 1, SW), maxX(R + 1, 0), minY(R + 1, SH), maxY(R + 1, 0);
+            for (int y = 0; y < SH; y++) {
+                for (int x = 0; x < SW; x++) {
+                    uint16_t rid = (uint16_t)ccMap[(size_t)y * SW + x];
+                    rCnt[rid]++;
+                    if (x < minX[rid]) minX[rid] = x;
+                    if (x > maxX[rid]) maxX[rid] = x;
+                    if (y < minY[rid]) minY[rid] = y;
+                    if (y > maxY[rid]) maxY[rid] = y;
+                }
+            }
+            uint16_t bigId = 0;
+            int bigArea = 0;
+            for (uint16_t rid = 1; rid <= R; rid++) {
+                if (rCnt[rid] > bigArea) {
+                    bigArea = rCnt[rid];
+                    bigId = rid;
+                }
+            }
+            if (bigId == 0 || bigArea < minAreaSmall * 3) break;
+
+            int spanX = maxX[bigId] - minX[bigId];
+            int spanY = maxY[bigId] - minY[bigId];
+            int midX = (minX[bigId] + maxX[bigId]) / 2;
+            int midY = (minY[bigId] + maxY[bigId]) / 2;
+            bool splitVertical = (spanX >= spanY);
+
+            uint16_t newId = R + 1;
+            int moved = 0;
+            for (int y = minY[bigId]; y <= maxY[bigId]; y++) {
+                for (int x = minX[bigId]; x <= maxX[bigId]; x++) {
+                    size_t idx = (size_t)y * SW + x;
+                    if (ccMap[idx] == bigId) {
+                        if ((splitVertical && x > midX) || (!splitVertical && y > midY)) {
+                            ccMap[idx] = newId;
+                            moved++;
+                        }
+                    }
+                }
+            }
+            if (moved < minAreaSmall || (bigArea - moved) < minAreaSmall) {
+                for (size_t i = 0; i < SN; i++) {
+                    if (ccMap[i] == newId) ccMap[i] = bigId;
+                }
+                break;
+            }
+            R = newId;
         }
 
         // Upsample id_map to 900x1200 (2x nearest + 1 majority smoothing pass for crisp curves)
