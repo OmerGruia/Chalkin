@@ -26,6 +26,7 @@ uniform int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
 uniform float living_breath : hint_range(0.0, 1.0) = 0.0;
 uniform float lineart_opacity : hint_range(0.0, 1.0) = 1.0;
+uniform float reveal_progress : hint_range(0.0, 1.0) = 0.0;
 
 varying float v_layer_alpha;
 
@@ -33,7 +34,7 @@ void vertex() {
 	v_layer_alpha = COLOR.a;
 }
 
-vec3 resolve_painted_rgb(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
+vec3 resolve_reveal_rgb(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
 	if (!has_art_color) {
 		return flat_rgb;
 	}
@@ -115,7 +116,7 @@ void fragment() {
 		int prev_a = int(round(committed.a * 255.0));
 		vec3 prev_rgb = (prev_a == 0)
 			? (paper_base_rgb * paper_grain_mod)
-			: shade_ink(resolve_painted_rgb(committed.rgb, art_rgb, canonical_luma), prev_a - 1, UV);
+			: shade_ink(committed.rgb, prev_a - 1, UV);
 
 		vec3 fill_rgb = prev_rgb;
 		float bloom_cov = 0.0;
@@ -125,8 +126,7 @@ void fragment() {
 				float elapsed = max(0.0, current_time - bloom_origins[i].z);
 				float t = clamp(elapsed / max(bloom_duration, 0.001), 0.0, 1.0);
 				int target_tex_id = clamp(int(round(bloom_colors[i].a * 255.0)) - 1, 0, 3);
-				vec3 resolved_target = resolve_painted_rgb(bloom_colors[i].rgb, art_rgb, canonical_luma);
-				vec3 target_rgb = shade_ink(resolved_target, target_tex_id, UV);
+				vec3 target_rgb = shade_ink(bloom_colors[i].rgb, target_tex_id, UV);
 
 				if (reduced_motion) {
 					bloom_cov = t;
@@ -186,8 +186,28 @@ void fragment() {
 			fill_rgb = clamp(mix(fill_rgb, vec3(1.0, 0.96, 0.84), 0.32 * swatch_flash_intensity), vec3(0.0), vec3(1.0));
 		}
 
-		float filled_amt = (prev_a > 0) ? 1.0 : bloom_cov;
-		float line_suppress = has_art_color ? (1.0 - filled_amt) : 1.0;
+		// Bottom-up original artwork magic reveal (only after painting is finished)
+		float reveal_mask = 0.0;
+		if (has_art_color && reveal_progress > 0.001 && prev_a > 0) {
+			if (reveal_progress >= 0.999) {
+				reveal_mask = 1.0;
+			} else {
+				float wave_y = 1.08 - reveal_progress * 1.16;
+				float warped_y = UV.y + (paper_grain - 0.5) * 0.035;
+				reveal_mask = smoothstep(wave_y - 0.045, wave_y + 0.035, warped_y);
+				float band_d = (warped_y - wave_y) / 0.028;
+				float shimmer = exp(-(band_d * band_d)) * 0.36;
+				fill_rgb = clamp(mix(fill_rgb, vec3(1.0, 0.95, 0.80), shimmer), vec3(0.0), vec3(1.0));
+			}
+			vec3 reveal_target = resolve_reveal_rgb(committed.rgb, art_rgb, canonical_luma);
+			if (!use_art_color_direct) {
+				reveal_target = shade_ink(reveal_target, prev_a - 1, UV);
+			}
+			fill_rgb = mix(fill_rgb, reveal_target, reveal_mask);
+		}
+
+		// Suppress synthetic region outlines once transformed into the authentic original artwork
+		float line_suppress = (has_art_color && use_art_color_direct) ? (1.0 - reveal_mask) : (1.0 - reveal_mask * 0.85);
 		vec3 out_rgb = mix(fill_rgb, ink.rgb, eff_ink_a * line_suppress);
 		COLOR = vec4(out_rgb, 1.0 * layer_alpha);
 	}

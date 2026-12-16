@@ -141,6 +141,8 @@ var _share_video_btn: Button
 var _soften_lines_btn: Button = null
 var _soften_lines: bool = false
 var _soften_lines_tween: Tween = null
+var _reveal_tween: Tween = null
+var _art_reveal_progress: float = 0.0
 var _swatch_scroll_tween: Tween = null
 var _wax_seal_stamped: bool = false
 
@@ -890,6 +892,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 			_shader_mat.set_shader_parameter("art_color_tex", art_tex)
 			_has_art_color = true
 	_shader_mat.set_shader_parameter("has_art_color", _has_art_color)
+	_set_art_reveal(0.0)
 	_sync_art_color_direct_shader()
 	if _zoom_pill != null:
 		_zoom_pill.visible = false
@@ -915,6 +918,10 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_rebuild_palette_buttons()
 	_sync_selected_palette_shader()
 	_sync_label_overlay()
+	if _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size():
+		_set_art_reveal(1.0)
+	else:
+		_set_art_reveal(0.0)
 
 	_ftue_active = (bool(_meta.get("is_ftue", false)) or _canvas_id == "hero_camellia_teacup") and not GameState.ftue_completed
 	_completed_this_session = false
@@ -1355,7 +1362,10 @@ func _handle_canvas_completed() -> void:
 	_camera.reset_zoom()
 	var defer_banner := (not _region_state.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
 	_pending_celebration_reveal = defer_banner
-	_play_bottom_up_reveal()
+	if defer_banner:
+		_play_bottom_up_reveal()
+	else:
+		_set_art_reveal(1.0)
 	_set_celebration_hud_dimmed(true)
 
 	var canvas_title := str(_meta.get("title", _canvas_id))
@@ -1534,6 +1544,7 @@ func _on_undo_pressed() -> void:
 		if filled_count < _regions_list.size():
 			_stop_living_breath()
 			_reset_soften_lines()
+			_set_art_reveal(0.0)
 			if _completed_this_session or _celebration_banner.visible:
 				_completed_this_session = false
 				_wax_seal_stamped = false
@@ -1603,6 +1614,7 @@ func _on_clear_pressed() -> void:
 	_wax_seal_stamped = false
 	_stop_living_breath()
 	_reset_soften_lines()
+	_set_art_reveal(0.0)
 	_celebration_banner.visible = false
 	_set_celebration_hud_dimmed(false)
 	var thumb_path := "user://thumbs/%s.png" % _canvas_id
@@ -2088,6 +2100,26 @@ func _build_bottom_up_events() -> Array[Dictionary]:
 	return entries
 
 
+func _set_art_reveal(val: float) -> void:
+	if _reveal_tween != null and _reveal_tween.is_valid():
+		_reveal_tween.kill()
+		_reveal_tween = null
+	_art_reveal_progress = clampf(val, 0.0, 1.0)
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("reveal_progress", _art_reveal_progress)
+
+
+func _reveal_celebration_banner() -> void:
+	if not _pending_celebration_reveal:
+		return
+	_pending_celebration_reveal = false
+	_celebration_banner.modulate.a = 0.0
+	_celebration_banner.visible = true
+	call_deferred("_fit_celebration_banner_size")
+	var tw := _celebration_banner.create_tween()
+	tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+
 func _play_bottom_up_reveal() -> void:
 	if _timelapse_active:
 		return
@@ -2097,11 +2129,12 @@ func _play_bottom_up_reveal() -> void:
 	if _celebration_banner != null and _celebration_banner.visible:
 		_pending_celebration_reveal = true
 		_celebration_banner.visible = false
+	_set_art_reveal(0.0)
 	_timelapse_active = true
 	_timelapse_events = ordered
 	_timelapse_idx = 0
 	_timelapse_elapsed = 0.0
-	var total_dur := 2.2
+	var total_dur := 1.5
 	_timelapse_step_sec = total_dur / maxf(1.0, float(_timelapse_events.size()))
 
 	for i in range(BLOOM_SLOTS):
@@ -2157,13 +2190,25 @@ func _finish_timelapse() -> void:
 	_restore_lut_from_region_state()
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
-	if _pending_celebration_reveal:
-		_pending_celebration_reveal = false
-		_celebration_banner.modulate.a = 0.0
-		_celebration_banner.visible = true
-		call_deferred("_fit_celebration_banner_size")
-		var tw := _celebration_banner.create_tween()
-		tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	var is_complete := _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size()
+	if is_complete and _has_art_color:
+		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+			_set_art_reveal(1.0)
+			_reveal_celebration_banner()
+		else:
+			if _reveal_tween != null and _reveal_tween.is_valid():
+				_reveal_tween.kill()
+			_art_reveal_progress = 0.0
+			_shader_mat.set_shader_parameter("reveal_progress", 0.0)
+			_reveal_tween = create_tween()
+			_reveal_tween.tween_method(func(v: float) -> void:
+				_art_reveal_progress = v
+				if _shader_mat != null:
+					_shader_mat.set_shader_parameter("reveal_progress", v)
+			, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_reveal_tween.tween_callback(_reveal_celebration_banner)
+	else:
+		_reveal_celebration_banner()
 
 
 func _on_zoom_reset_pressed() -> void:
@@ -2206,7 +2251,9 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 		art_small = _art_color_img.duplicate() as Image
 		art_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
 
-	var use_direct := _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
+	var is_fully_painted := _regions_list.size() > 0 and fill_colors.size() >= _regions_list.size()
+	var use_direct := is_fully_painted and _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
+	var use_shaded_art := is_fully_painted and _has_art_color and not use_direct
 	var paper_col := Color("#FCFAF7")
 	var out_img := Image.create(out_w, out_h, false, Image.FORMAT_RGB8)
 	for y in range(out_h):
@@ -2217,7 +2264,7 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 			if fill_colors.has(rid):
 				if use_direct and art_small != null:
 					base_col = art_small.get_pixel(x, y)
-				elif art_small != null:
+				elif use_shaded_art and art_small != null:
 					var art_px := art_small.get_pixel(x, y)
 					var art_luma := 0.299 * art_px.r + 0.587 * art_px.g + 0.114 * art_px.b
 					var r_info: Dictionary = _regions_by_id.get(rid, {})
