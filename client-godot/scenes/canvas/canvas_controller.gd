@@ -930,10 +930,9 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_rebuild_palette_buttons()
 	_sync_selected_palette_shader()
 	_sync_label_overlay()
-	if _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size():
-		_set_art_reveal(1.0)
-	else:
-		_set_art_reveal(0.0)
+	# Always show the sectioned colored painting when reopening a canvas;
+	# original artwork reveal only plays during the completion animation.
+	_set_art_reveal(0.0)
 
 	_ftue_active = (bool(_meta.get("is_ftue", false)) or _canvas_id == "hero_camellia_teacup") and not GameState.ftue_completed
 	_completed_this_session = false
