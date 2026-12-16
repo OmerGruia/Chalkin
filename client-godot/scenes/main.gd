@@ -551,7 +551,6 @@ func _ensure_studio_tab_bar() -> void:
 	_studio_tab_bar.offset_top = -72.0
 	_studio_tab_bar.offset_bottom = -18.0
 	add_child(_studio_tab_bar)
-	_studio_tab_bar.reset_size()
 	if _my_art_btn != null:
 		_my_art_btn.visible = false
 	if _drawer_scrim != null:
@@ -591,6 +590,17 @@ func _ensure_studio_tab_bar() -> void:
 		hbox.add_child(btn)
 		_studio_tab_buttons[mode] = {"btn": btn, "icon": str(t["icon"])}
 	_update_studio_tab_bar_theme()
+	call_deferred("_center_studio_tab_bar")
+
+
+func _center_studio_tab_bar() -> void:
+	if _studio_tab_bar == null or not is_instance_valid(_studio_tab_bar):
+		return
+	var min_sz := _studio_tab_bar.get_combined_minimum_size()
+	_studio_tab_bar.offset_left = -min_sz.x * 0.5
+	_studio_tab_bar.offset_right = min_sz.x * 0.5
+	_studio_tab_bar.offset_bottom = -18.0
+	_studio_tab_bar.offset_top = -18.0 - min_sz.y
 
 
 func _on_studio_tab_pressed(target_mode: String) -> void:
@@ -3536,6 +3546,7 @@ func _apply_theme() -> void:
 	_update_category_bar_theme()
 	_update_my_studio_bar_theme()
 	_update_studio_tab_bar_theme()
+	call_deferred("_center_studio_tab_bar")
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	_subtitle_label.add_theme_color_override("font_color", tokens["text_muted"])
 	_status_chip.add_theme_color_override("font_color", tokens["accent"])
