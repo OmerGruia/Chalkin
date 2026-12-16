@@ -816,8 +816,14 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	await process_frame
 	var tab_bar: Node = s2_main_inst.get_node_or_null("StudioTabBar")
 	_assert(tab_bar is PanelContainer, "Main creates StudioTabBar")
+	_assert((s2_main_inst as Control).layout_direction == Control.LAYOUT_DIRECTION_LTR, "Main.layout_direction is locked to LTR")
 	var tab_btns := s2_main_inst.get("_studio_tab_buttons") as Dictionary
-	_assert(tab_btns.has("worlds") and tab_btns.has("daily") and tab_btns.has("my_art"), "StudioTabBar has Library, Daily, and My Studio tabs")
+	_assert(tab_btns.has("worlds") and tab_btns.has("daily") and tab_btns.has("create") and tab_btns.has("shop") and tab_btns.has("my_art"), "StudioTabBar has all 5 tabs (worlds, daily, create, shop, my_art)")
+	var s2_coin_pill := s2_main_inst.get("_coin_pill") as Button
+	var s2_settings_btn := s2_main_inst.get("_settings_btn") as Button
+	var s2_shop_btn := s2_main_inst.get_node_or_null("Margin/VBox/Header/ShopButton") as Control
+	_assert(s2_coin_pill != null and s2_settings_btn != null and is_equal_approx(s2_coin_pill.custom_minimum_size.y, 42.0) and is_equal_approx(s2_settings_btn.custom_minimum_size.y, 42.0), "Header CoinPill and SettingsButton have identical 42px height")
+	_assert(s2_shop_btn != null and not s2_shop_btn.visible, "ShopButton is hidden in header")
 	s2_main_inst.call("_on_studio_tab_pressed", "daily")
 	await process_frame
 	_assert(str(s2_main_inst.get("_view_mode")) == "daily", "Main switches cleanly to 'daily' view mode")
@@ -1023,7 +1029,13 @@ func _test_custom_photo_flow(gs: Node, ac: Node) -> void:
 	root.add_child(main_inst)
 	await process_frame
 	var header_btn: Node = main_inst.find_child("CreatePhotoHeaderButton", true, false)
-	_assert(header_btn is Button, "Main has CreatePhotoHeaderButton in header")
+	_assert(header_btn == null or not (header_btn as Control).visible, "CreatePhotoHeaderButton is removed or hidden from header")
+	main_inst.call("_on_studio_tab_pressed", "create")
+	await process_frame
+	_assert(str(main_inst.get("_view_mode")) == "create", "Main switches cleanly to 'create' view mode")
+	var create_container: Node = main_inst.find_child("CreateStudioContainer", true, false)
+	var create_hero: Node = main_inst.find_child("CreatePhotoHeroCard", true, false)
+	_assert(create_container is VBoxContainer and create_hero is PanelContainer, "Create Studio renders CreateStudioContainer and CreatePhotoHeroCard")
 	main_inst.call("_on_my_art_pressed")
 	await process_frame
 	var studio_card: Node = main_inst.find_child("CreatePhotoStudioCard", true, false)

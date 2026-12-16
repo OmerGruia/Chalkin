@@ -233,6 +233,7 @@ class SwatchRingButton extends Button:
 
 
 func _ready() -> void:
+	layout_direction = Control.LAYOUT_DIRECTION_LTR
 	if GameState.active_daily_mode or party_mode:
 		_mode = "free_expression"
 	if party_mode and party_modifiers.has("mystery_ink"):
