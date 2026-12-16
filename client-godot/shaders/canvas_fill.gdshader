@@ -186,7 +186,9 @@ void fragment() {
 			fill_rgb = clamp(mix(fill_rgb, vec3(1.0, 0.96, 0.84), 0.32 * swatch_flash_intensity), vec3(0.0), vec3(1.0));
 		}
 
-		vec3 out_rgb = mix(fill_rgb, ink.rgb, eff_ink_a);
+		float filled_amt = (prev_a > 0) ? 1.0 : bloom_cov;
+		float line_suppress = has_art_color ? (1.0 - filled_amt) : 1.0;
+		vec3 out_rgb = mix(fill_rgb, ink.rgb, eff_ink_a * line_suppress);
 		COLOR = vec4(out_rgb, 1.0 * layer_alpha);
 	}
 }

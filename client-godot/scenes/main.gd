@@ -1948,7 +1948,8 @@ func _build_daily_calendar() -> void:
 		feat_hbox.add_child(preview_frame)
 
 		var art_path := str(today_item.get("dir", "")) + "/art_color.webp"
-		var preview_path := art_path if FileAccess.file_exists(art_path) else str(today_item.get("thumb_path", str(today_item.get("dir", "")) + "/thumb.webp"))
+		var has_art := (art_path.begins_with("res://") and ResourceLoader.exists(art_path)) or FileAccess.file_exists(art_path)
+		var preview_path := art_path if has_art else str(today_item.get("thumb_path", str(today_item.get("dir", "")) + "/thumb.webp"))
 		var preview_tex := _load_texture(preview_path)
 		var preview_rect := TextureRect.new()
 		preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2210,7 +2211,7 @@ func _build_my_art() -> void:
 			var cid := str(item["id"])
 			var prog := float(item.get("_progress", 0.0))
 			var fallback_thumb := str(item.get("dir", "")) + "/art_color.webp"
-			if not FileAccess.file_exists(fallback_thumb):
+			if not ((fallback_thumb.begins_with("res://") and ResourceLoader.exists(fallback_thumb)) or FileAccess.file_exists(fallback_thumb)):
 				fallback_thumb = str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
 			var user_thumb := "user://thumbs/%s.png" % cid
 			var tex: Texture2D = _load_texture(user_thumb) if FileAccess.file_exists(user_thumb) else null

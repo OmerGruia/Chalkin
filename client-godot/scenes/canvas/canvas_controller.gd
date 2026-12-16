@@ -880,7 +880,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_has_art_color = false
 	_art_color_img = null
 	var art_path := canvas_dir + "/art_color.webp"
-	if FileAccess.file_exists(art_path):
+	if (art_path.begins_with("res://") and ResourceLoader.exists(art_path)) or FileAccess.file_exists(art_path):
 		var art_img := _load_image_any(art_path)
 		if art_img != null and not art_img.is_empty():
 			_art_color_img = art_img
@@ -2228,7 +2228,7 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 				else:
 					base_col = fill_colors[rid]
 			var ink_px := line_small.get_pixel(x, y)
-			var line_alpha := 0.14 if _soften_lines else 1.0
+			var line_alpha := (0.0 if (use_direct and art_small != null and fill_colors.has(rid)) else (0.14 if _soften_lines else 1.0))
 			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a * line_alpha)
 			out_img.set_pixel(x, y, final_col)
 	return out_img

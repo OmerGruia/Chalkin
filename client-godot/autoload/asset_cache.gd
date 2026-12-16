@@ -208,13 +208,13 @@ func verify_file_sha256(file_path: String, expected_hex: String) -> bool:
 
 func _resolve_thumb_path(pack_id: String, canvas_dir: String, thumb_rel: String) -> String:
 	var direct := canvas_dir + "/thumb.webp"
-	if FileAccess.file_exists(direct):
+	if (direct.begins_with("res://") and ResourceLoader.exists(direct)) or FileAccess.file_exists(direct):
 		return direct
 	var user_rel := "%s%s/%s" % [USER_PACKS_DIR, pack_id, thumb_rel]
 	if FileAccess.file_exists(user_rel):
 		return user_rel
 	var res_rel := "%s%s/%s" % [RES_PACKS_DIR, pack_id, thumb_rel]
-	if FileAccess.file_exists(res_rel):
+	if ResourceLoader.exists(res_rel) or FileAccess.file_exists(res_rel):
 		return res_rel
 	return direct
 
