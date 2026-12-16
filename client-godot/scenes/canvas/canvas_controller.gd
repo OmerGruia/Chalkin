@@ -3197,7 +3197,7 @@ func _setup_loupe() -> void:
 func _update_loupe(screen_pos: Vector2, active: bool) -> void:
 	if _loupe_ctrl == null:
 		return
-	if not active or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+	if not active or not GameState.magnifying_loupe_enabled or GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		_loupe_ctrl.visible = false
 		return
 	var vp_size := get_viewport_rect().size

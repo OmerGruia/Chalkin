@@ -142,6 +142,13 @@ var haptics_enabled: bool = true:
 			settings_changed.emit()
 			save_settings()
 
+var magnifying_loupe_enabled: bool = false:
+	set(v):
+		if magnifying_loupe_enabled != v:
+			magnifying_loupe_enabled = v
+			settings_changed.emit()
+			save_settings()
+
 var ftue_completed: bool = false:
 	set(v):
 		if ftue_completed != v:
@@ -686,6 +693,7 @@ func save_settings() -> void:
 		"muted": muted,
 		"ambient_enabled": ambient_enabled,
 		"haptics_enabled": haptics_enabled,
+		"magnifying_loupe_enabled": magnifying_loupe_enabled,
 		"ftue_completed": ftue_completed,
 		"ftue_seen": ftue_seen,
 		"unlock_early": unlock_early,
@@ -733,6 +741,7 @@ func load_settings() -> void:
 	muted = bool(parsed.get("muted", false))
 	ambient_enabled = bool(parsed.get("ambient_enabled", true))
 	haptics_enabled = bool(parsed.get("haptics_enabled", true))
+	magnifying_loupe_enabled = bool(parsed.get("magnifying_loupe_enabled", false))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	ftue_seen = bool(parsed.get("ftue_seen", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
