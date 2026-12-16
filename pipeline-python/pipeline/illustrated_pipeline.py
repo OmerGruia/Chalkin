@@ -498,17 +498,14 @@ def process_illustrated_canvas(
         out_dir / "id_map.png", format="PNG"
     )
 
-    # 3. art_color.webp (full-color ink-inpainted shaded master artwork)
-    Image.fromarray(art_color, mode="RGB").save(
-        out_dir / "art_color.webp", format="WEBP", quality=90
+    # 3. art_color.webp (pristine full-color original master artwork with authentic artist ink & contrast)
+    Image.fromarray(rgb, mode="RGB").save(
+        out_dir / "art_color.webp", format="WEBP", quality=92
     )
 
-    # 4. thumb.webp (GORGEOUS full-color 3:4 portrait thumbnail: art_color + crisp lineart!)
-    thumb_base = Image.fromarray(art_color, mode="RGB").convert("RGBA")
-    thumb_ink = Image.fromarray(lineart_rgba, mode="RGBA")
-    thumb_comp = Image.alpha_composite(thumb_base, thumb_ink).convert("RGB")
-    thumb_resized = thumb_comp.resize((512, 682), Image.Resampling.LANCZOS)
-    thumb_resized.save(out_dir / "thumb.webp", format="WEBP", quality=88)
+    # 4. thumb.webp (pristine full-color 3:4 portrait gallery thumbnail)
+    thumb_resized = Image.fromarray(rgb, mode="RGB").resize((512, 682), Image.Resampling.LANCZOS)
+    thumb_resized.save(out_dir / "thumb.webp", format="WEBP", quality=90)
 
     # 5. meta.json + seeds.json
     meta: dict[str, Any] = {
