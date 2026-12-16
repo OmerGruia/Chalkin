@@ -7,9 +7,10 @@ const MIN_ZOOM_FLOOR := 0.20
 const MAX_ZOOM := 6.0
 const WHEEL_STEP := 1.12
 const HINT_DURATION := 0.32
-const DOUBLE_TAP_MS := 300
-const DOUBLE_TAP_DIST := 24.0
+const DOUBLE_TAP_MS := 220
+const DOUBLE_TAP_DIST := 8.0
 const DOUBLE_TAP_ZOOM := 2.4
+const PAN_DEADZONE_PX := 20.0
 
 var _touches: Dictionary = {}
 var _prev_pinch_dist: float = 0.0
@@ -25,6 +26,8 @@ var _last_tap_time_ms: int = 0
 var _last_tap_pos: Vector2 = Vector2.ZERO
 var _pan_velocity: Vector2 = Vector2.ZERO
 var _last_drag_time_ms: int = 0
+var _single_touch_start_pos: Vector2 = Vector2.ZERO
+var _pan_locked: bool = false
 
 
 func _process(delta: float) -> void:
@@ -32,11 +35,11 @@ func _process(delta: float) -> void:
 		_pan_velocity = Vector2.ZERO
 		return
 	if _touches.is_empty():
-		if _pan_velocity.length() > 8.0:
+		if _pan_velocity.length() > 28.0:
 			position += _pan_velocity * delta
 			_clamp_position()
 			camera_moved.emit()
-			_pan_velocity = _pan_velocity.lerp(Vector2.ZERO, 1.0 - exp(-10.0 * delta))
+			_pan_velocity = _pan_velocity.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
 		else:
 			_pan_velocity = Vector2.ZERO
 
@@ -137,6 +140,8 @@ func handle_input_event(event: InputEvent) -> bool:
 			_pan_velocity = Vector2.ZERO
 			_touches[te.index] = te.position
 			if _touches.size() == 1:
+				_single_touch_start_pos = te.position
+				_pan_locked = false
 				var now_ms := Time.get_ticks_msec()
 				if _last_tap_time_ms > 0 and (now_ms - _last_tap_time_ms) <= DOUBLE_TAP_MS and te.position.distance_to(_last_tap_pos) <= DOUBLE_TAP_DIST:
 					_last_tap_time_ms = 0
@@ -146,14 +151,17 @@ func handle_input_event(event: InputEvent) -> bool:
 				_last_tap_pos = te.position
 			elif _touches.size() == 2:
 				_last_tap_time_ms = 0
+				_pan_locked = false
 				var pts := _touches.values()
 				_prev_pinch_dist = pts[0].distance_to(pts[1])
 				_prev_pinch_center = (pts[0] + pts[1]) * 0.5
 		else:
 			_touches.erase(te.index)
 			_prev_pinch_dist = 0.0
-			if _touches.is_empty() and (Time.get_ticks_msec() - _last_drag_time_ms) > 120:
-				_pan_velocity = Vector2.ZERO
+			if _touches.is_empty():
+				_pan_locked = false
+				if (Time.get_ticks_msec() - _last_drag_time_ms) > 65:
+					_pan_velocity = Vector2.ZERO
 		return _touches.size() >= 2
 
 	if event is InputEventScreenDrag:
@@ -165,9 +173,14 @@ func handle_input_event(event: InputEvent) -> bool:
 			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
 				_last_tap_time_ms = 0
 			if zoom.x > _home_zoom * 1.04:
+				if not _pan_locked:
+					if de.position.distance_to(_single_touch_start_pos) < PAN_DEADZONE_PX:
+						return false
+					_pan_locked = true
 				_kill_tween()
 				var dt := maxf(get_process_delta_time(), 0.008)
-				_pan_velocity = ((-de.relative / zoom.x) / dt).limit_length(2400.0)
+				var inst_vel := ((-de.relative / zoom.x) / dt).limit_length(950.0)
+				_pan_velocity = _pan_velocity.lerp(inst_vel, 0.45)
 				_last_drag_time_ms = Time.get_ticks_msec()
 				position -= de.relative / zoom.x
 				_clamp_position()
