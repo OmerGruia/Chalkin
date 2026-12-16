@@ -1,9 +1,9 @@
 extends Node2D
 
 const LABEL_INK := Color("#241F1A")
-const LABEL_INK_SELECTED := Color("#1C1714", 1.0)
-const LABEL_INK_OTHER := Color("#241F1A", 0.36)
-const MIN_SCREEN_RADIUS_SELECTED := 5.5
+const LABEL_INK_SELECTED := Color("#14110E", 1.0)
+const LABEL_INK_OTHER := Color("#241F1A", 0.32)
+const MIN_SCREEN_RADIUS_SELECTED := 2.5
 const MIN_SCREEN_RADIUS_OTHER := 9.0
 
 var regions: Array[Dictionary] = []
@@ -99,7 +99,7 @@ func _draw() -> void:
 		var pos := Vector2(float(uv[0]) * canvas_size.x, float(uv[1]) * canvas_size.y)
 		var text := str(palette_idx)
 
-		var font_size := clampi(int(round(inscribed_r * current_zoom * 0.95)), 11, 20)
+		var font_size := clampi(int(round(inscribed_r * current_zoom * (1.05 if is_selected else 0.92))), 12 if is_selected else 11, 22 if is_selected else 20)
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		var text_pos := Vector2(-text_size.x * 0.5, text_size.y * 0.32)
 
@@ -112,6 +112,8 @@ func _draw() -> void:
 			label_col = label_col.lerp(Color("#C46B50"), 0.75 * wave)
 
 		draw_set_transform(pos, 0.0, Vector2(inv_z * pulse_scale, inv_z * pulse_scale))
+		if is_selected:
+			draw_string_outline(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(1.0, 1.0, 1.0, 0.92))
 		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 
 		if show_symbols:

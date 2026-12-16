@@ -151,15 +151,17 @@ void fragment() {
 			}
 		}
 
-		// Clear live highlight on unfilled regions matching the currently selected swatch (fades out cleanly as bloom fills)
+		// High-contrast diagonal hatch highlight on unfilled regions matching the currently selected swatch
 		int target_palette_idx = int(round(meta_px.r * 255.0));
 		float unfilled_vis = 1.0 - bloom_cov;
 		if (selected_palette_idx >= 1 && target_palette_idx == selected_palette_idx && prev_a == 0 && unfilled_vis > 0.001) {
-			float diag_a = abs(fract((FRAGCOORD.x + FRAGCOORD.y) / 18.0) - 0.5);
-			float hatch_line = 1.0 - smoothstep(0.08, 0.16, diag_a);
-			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 2.6));
-			vec3 target_gray = mix(vec3(0.84, 0.83, 0.81), vec3(0.73, 0.72, 0.70), hatch_line);
-			fill_rgb = mix(fill_rgb, target_gray, (0.68 + 0.10 * sel_pulse) * unfilled_vis);
+			float diag_a = abs(fract((FRAGCOORD.x + FRAGCOORD.y) / 14.0) - 0.5);
+			float hatch_line = 1.0 - smoothstep(0.10, 0.18, diag_a);
+			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 3.0));
+			vec3 target_base = mix(vec3(0.68, 0.71, 0.76), vec3(0.60, 0.64, 0.71), sel_pulse);
+			vec3 target_stripe = mix(vec3(0.47, 0.51, 0.58), vec3(0.39, 0.44, 0.52), sel_pulse);
+			vec3 target_fill = mix(target_base, target_stripe, hatch_line);
+			fill_rgb = mix(fill_rgb, target_fill, (0.86 + 0.08 * sel_pulse) * unfilled_vis);
 		}
 
 		// Hint pulse on unfilled regions matching the highlighted palette swatch
