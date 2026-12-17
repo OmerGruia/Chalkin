@@ -1807,16 +1807,15 @@ func _setup_zoom_pill() -> void:
 		if _camera != null:
 			_camera.zoom_by_factor(1.0 / 1.35)
 	)
-	_zoom_out_btn.visible = false
 	hbox.add_child(_zoom_out_btn)
 
 	_zoom_fit_btn = Button.new()
 	_zoom_fit_btn.name = "ZoomFitButton"
-	_zoom_fit_btn.text = "1×"
-	_zoom_fit_btn.custom_minimum_size = Vector2(52, 44)
+	_zoom_fit_btn.text = "Fit"
+	_zoom_fit_btn.custom_minimum_size = Vector2(54, 44)
 	_zoom_fit_btn.focus_mode = Control.FOCUS_NONE
-	_zoom_fit_btn.visible = true
-	_zoom_fit_btn.tooltip_text = "Reset Zoom (1×)"
+	_zoom_fit_btn.visible = false
+	_zoom_fit_btn.tooltip_text = "Fit Canvas"
 	UITheme.attach_button_feedback(_zoom_fit_btn)
 	_zoom_fit_btn.pressed.connect(func() -> void:
 		if _camera != null:
@@ -1829,7 +1828,6 @@ func _setup_zoom_pill() -> void:
 	_zoom_in_btn.text = "+"
 	_zoom_in_btn.custom_minimum_size = Vector2(44, 44)
 	_zoom_in_btn.focus_mode = Control.FOCUS_NONE
-	_zoom_in_btn.visible = false
 	_zoom_in_btn.tooltip_text = "Zoom In"
 	UITheme.attach_button_feedback(_zoom_in_btn)
 	_zoom_in_btn.pressed.connect(func() -> void:
@@ -1894,32 +1892,41 @@ func _show_calm_toast(msg: String) -> void:
 
 
 func _update_zoom_pill_state() -> void:
-	if _camera == null or _zoom_pill == null or _zoom_out_btn == null or _zoom_fit_btn == null or _zoom_in_btn == null:
+	if _camera == null or _zoom_out_btn == null or _zoom_fit_btn == null or _zoom_in_btn == null:
 		return
-	var zoomed := _camera.is_zoomed_in()
 	_zoom_out_btn.disabled = _camera.zoom.x <= _camera._min_zoom + 0.01
-	_zoom_fit_btn.visible = true
+	_zoom_fit_btn.visible = _camera.is_zoomed_in()
 	_zoom_in_btn.disabled = _camera.zoom.x >= _camera.MAX_ZOOM - 0.01
-	_zoom_pill.visible = zoomed and not _timelapse_active and not _completed_this_session
-	if _zoom_pill.visible:
-		_position_zoom_pill()
 
 
 func _position_zoom_pill() -> void:
 	if _zoom_pill == null:
 		return
 	var insets := UITheme.get_safe_insets(self)
-	var right_pad := float(insets.get("right", 0.0)) + 18.0
+	var left_pad := float(insets.get("left", 0.0)) + 16.0
+	var right_pad := float(insets.get("right", 0.0)) + 16.0
+	var bottom_pad := float(insets.get("bottom", 0.0)) + (120.0 if _is_compact_layout else 18.0)
 	_zoom_pill.reset_size()
 	var pill_size := _zoom_pill.get_combined_minimum_size()
-	_zoom_pill.anchor_left = 1.0
-	_zoom_pill.anchor_right = 1.0
-	_zoom_pill.anchor_top = 0.5
-	_zoom_pill.anchor_bottom = 0.5
-	_zoom_pill.offset_right = -right_pad
-	_zoom_pill.offset_left = -right_pad - pill_size.x
-	_zoom_pill.offset_top = -pill_size.y * 0.5
-	_zoom_pill.offset_bottom = pill_size.y * 0.5
+	var place_left := _is_compact_layout or GameState.palette_on_right
+	if place_left:
+		_zoom_pill.anchor_left = 0.0
+		_zoom_pill.anchor_right = 0.0
+		_zoom_pill.anchor_top = 1.0
+		_zoom_pill.anchor_bottom = 1.0
+		_zoom_pill.offset_left = left_pad
+		_zoom_pill.offset_right = left_pad + pill_size.x
+		_zoom_pill.offset_top = -bottom_pad - pill_size.y
+		_zoom_pill.offset_bottom = -bottom_pad
+	else:
+		_zoom_pill.anchor_left = 1.0
+		_zoom_pill.anchor_right = 1.0
+		_zoom_pill.anchor_top = 1.0
+		_zoom_pill.anchor_bottom = 1.0
+		_zoom_pill.offset_left = -right_pad - pill_size.x
+		_zoom_pill.offset_right = -right_pad
+		_zoom_pill.offset_top = -bottom_pad - pill_size.y
+		_zoom_pill.offset_bottom = -bottom_pad
 
 
 func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
