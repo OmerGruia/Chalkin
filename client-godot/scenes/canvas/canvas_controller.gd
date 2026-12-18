@@ -1344,6 +1344,7 @@ func _handle_canvas_completed() -> void:
 	if _completed_this_session:
 		return
 	_completed_this_session = true
+	_update_zoom_pill_state()
 	GameState.set_canvas_completion(_canvas_id, 1.0)
 	GameState.newly_completed_canvas_id = _canvas_id
 	if not GameState.active_daily_calendar_date.is_empty():
@@ -1896,7 +1897,7 @@ func _show_calm_toast(msg: String) -> void:
 func _update_zoom_pill_state() -> void:
 	if _camera == null or _zoom_pill == null or _zoom_out_btn == null or _zoom_fit_btn == null or _zoom_in_btn == null:
 		return
-	var zoomed := _camera.is_zoomed_in()
+	var zoomed: bool = _camera.is_zoomed_in()
 	_zoom_out_btn.disabled = _camera.zoom.x <= _camera._min_zoom + 0.01
 	_zoom_fit_btn.visible = true
 	_zoom_in_btn.disabled = _camera.zoom.x >= _camera.MAX_ZOOM - 0.01
@@ -2139,6 +2140,7 @@ func _play_bottom_up_reveal() -> void:
 		_celebration_banner.visible = false
 	_set_art_reveal(0.0)
 	_timelapse_active = true
+	_update_zoom_pill_state()
 	_timelapse_events = ordered
 	_timelapse_idx = 0
 	_timelapse_elapsed = 0.0
@@ -2169,6 +2171,7 @@ func _on_timelapse_pressed() -> void:
 	if _history.is_empty():
 		return
 	_timelapse_active = true
+	_update_zoom_pill_state()
 	_timelapse_events = _history.duplicate(true)
 	_timelapse_idx = 0
 	_timelapse_elapsed = 0.0
