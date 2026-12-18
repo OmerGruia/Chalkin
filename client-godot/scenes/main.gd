@@ -3951,6 +3951,12 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vb.add_child(title_lbl)
 
+	var title_edit := LineEdit.new()
+	title_edit.placeholder_text = "Name your painting..."
+	title_edit.text = "My Photo"
+	title_edit.custom_minimum_size = Vector2(0, 42)
+	vb.add_child(title_edit)
+
 	const FRAME_W := 270.0
 	const FRAME_H := 360.0
 	var crop_frame := Panel.new()
@@ -4060,12 +4066,6 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 		update_crop.call()
 	)
 	zoom_row.add_child(zoom_in_btn)
-
-	var title_edit := LineEdit.new()
-	title_edit.placeholder_text = "Name your painting..."
-	title_edit.text = "My Photo"
-	title_edit.custom_minimum_size = Vector2(0, 42)
-	vb.add_child(title_edit)
 
 	var presets := [
 		{"name": "Breeze", "colors": 12, "regions": 95},
