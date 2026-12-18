@@ -10,6 +10,9 @@ const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "m
 const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const INK_PRICES := {2: 60, 3: 80}
 const FREE_AD_PACK_LIMIT := 2
+## v1.0 ships without ads/IAP: paid (ad or real-money) actions are grayed out as "Coming Soon".
+const MONETIZATION_ENABLED := false
+const COMING_SOON_TEXT := "Coming Soon"
 const FREE_CUSTOM_PHOTO_LIMIT := 1
 const STORE_PAINTING_PACKS: Array[Dictionary] = [
 	{

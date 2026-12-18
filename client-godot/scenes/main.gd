@@ -1426,6 +1426,10 @@ func _build_shop() -> void:
 			else:
 				action_btn.text = "Owned · Art Arriving Soon"
 				action_btn.disabled = true
+		elif not GameState.MONETIZATION_ENABLED:
+			action_btn.text = GameState.COMING_SOON_TEXT
+			UITheme.apply_pill_button(action_btn, tokens, false, 18)
+			action_btn.disabled = true
 		elif GameState.can_unlock_pack_with_ad(pid):
 			action_btn.text = "Watch Ad · Unlock Free"
 			UITheme.apply_pill_button(action_btn, tokens, true, 18)
@@ -1789,6 +1793,10 @@ func _build_shop() -> void:
 			GameState.coins += 25
 		)
 	)
+	if not GameState.MONETIZATION_ENABLED:
+		ad_btn.text = GameState.COMING_SOON_TEXT
+		UITheme.apply_pill_button(ad_btn, tokens, false, 20)
+		ad_btn.disabled = true
 	bh.add_child(ad_btn)
 	_animate_cards_stagger()
 
@@ -4131,6 +4139,10 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	_photo_prep_build_btn.text = "Create Painting · Free" if GameState.is_next_custom_photo_free() else "Watch Ad · Create Painting"
 	UITheme.apply_pill_button(_photo_prep_build_btn, tokens, true, 20)
 	UITheme.attach_button_feedback(_photo_prep_build_btn)
+	if not GameState.MONETIZATION_ENABLED and not GameState.is_next_custom_photo_free():
+		_photo_prep_build_btn.text = "Create Painting · " + GameState.COMING_SOON_TEXT
+		UITheme.apply_pill_button(_photo_prep_build_btn, tokens, false, 20)
+		_photo_prep_build_btn.disabled = true
 	action_row.add_child(_photo_prep_build_btn)
 
 	_photo_prep_controls = [zoom_out_btn, zoom_reset_btn, zoom_in_btn, title_edit, cancel_btn, _photo_prep_build_btn]

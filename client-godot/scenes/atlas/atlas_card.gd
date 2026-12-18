@@ -208,6 +208,9 @@ func setup(
 		ad_btn.pressed.connect(func() -> void:
 			unlock_ad_requested.emit(_canvas_id)
 		)
+		if not GameState.MONETIZATION_ENABLED:
+			ad_btn.text = GameState.COMING_SOON_TEXT
+			ad_btn.disabled = true
 		_unlock_row.add_child(ad_btn)
 	elif tier >= 2 and not tier2_unlocked and not GameState.all_worlds_unlocked_for_preview:
 		var lock_row := HBoxContainer.new()
