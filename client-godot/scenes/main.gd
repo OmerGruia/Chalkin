@@ -131,6 +131,8 @@ class BotanicalSwayOverlay extends Control:
 @onready var _display_name_edit: LineEdit = $ProfileDrawer/DrawerMargin/DrawerVBox/DisplayNameRow/DisplayNameEdit
 @onready var _stamps_label: Label = $ProfileDrawer/DrawerMargin/DrawerVBox/StampsLabel
 @onready var _apple_signin_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/AppleSignInButton
+@onready var _reset_progress_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/ResetProgressButton
+var _reset_armed := false
 @onready var _night_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/NightCheck
 @onready var _reduced_motion_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ReducedMotionCheck
 @onready var _colorblind_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ColorblindCheck
@@ -221,6 +223,7 @@ func _ready() -> void:
 	_display_name_edit.text_submitted.connect(_on_display_name_submitted)
 	_display_name_edit.focus_exited.connect(_on_display_name_focus_exited)
 	_apple_signin_btn.pressed.connect(_on_apple_signin_pressed)
+	_reset_progress_btn.pressed.connect(_on_reset_progress_pressed)
 
 	if not GameState.last_home_pack_id.is_empty() and PACK_META.has(GameState.last_home_pack_id):
 		_active_pack_id = GameState.last_home_pack_id
@@ -3446,6 +3449,23 @@ func _on_magnifying_glass_toggled(pressed: bool) -> void:
 		GameState.magnifying_loupe_enabled = pressed
 
 
+## Two-tap confirm: first tap arms for 4s, second tap erases everything and restarts fresh.
+func _on_reset_progress_pressed() -> void:
+	AudioManager.play_button_tap()
+	if not _reset_armed:
+		_reset_armed = true
+		_reset_progress_btn.text = "Tap again to erase everything"
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			if is_instance_valid(_reset_progress_btn) and _reset_armed:
+				_reset_armed = false
+				_reset_progress_btn.text = "Reset All Progress"
+		)
+		return
+	_reset_armed = false
+	GameState.reset_all_progress()
+	get_tree().call_deferred("reload_current_scene")
+
+
 func _on_handedness_pressed() -> void:
 	GameState.palette_on_right = not GameState.palette_on_right
 	_sync_profile_drawer()
@@ -3623,6 +3643,7 @@ func _apply_theme() -> void:
 	UITheme.set_button_icon(_close_drawer_btn, "close", tokens, false, true)
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
+	UITheme.apply_pill_button(_reset_progress_btn, tokens, false, 16)
 
 	for chk in [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]:
 		chk.add_theme_color_override("font_color", tokens["text"])

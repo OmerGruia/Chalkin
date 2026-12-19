@@ -24,6 +24,15 @@ func _ready() -> void:
 	_load_mock_state()
 
 
+func reset_local_session() -> void:
+	access_token = ""
+	refresh_token = ""
+	expires_at_unix = 0
+	user_id = "local_botanist"
+	is_anonymous = true
+	_mock_state = {}
+
+
 func is_offline_mock() -> bool:
 	return supabase_url.strip_edges().is_empty()
 

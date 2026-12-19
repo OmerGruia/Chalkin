@@ -282,6 +282,15 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Touch Vibration"
 
+[node name="ResetSep" type="HSeparator" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+layout_mode = 2
+
+[node name="ResetProgressButton" type="Button" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+focus_mode = 0
+text = "Reset All Progress"
+
 [node name="NavPill" type="PanelContainer" parent="."]
 layout_mode = 1
 anchors_preset = 7

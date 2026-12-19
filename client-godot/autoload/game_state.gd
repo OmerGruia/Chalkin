@@ -223,6 +223,49 @@ func _ready() -> void:
 	load_settings()
 
 
+## Erases all local progress (saves, custom photos, thumbnails, coins, unlocks, settings)
+## and returns every GameState variable to its default, as on a fresh install.
+## Bundled/downloaded art packs are kept so nothing needs re-downloading.
+func reset_all_progress() -> void:
+	_wipe_user_dir("user://", ["packs", "logs", "shader_cache", "vulkan"])
+	var scr: Script = get_script()
+	var fresh: Object = scr.new()
+	for p in scr.get_script_property_list():
+		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
+			continue
+		var n: String = str(p["name"])
+		var d: Variant = fresh.get(n)
+		if d == null and typeof(get(n)) != TYPE_NIL and typeof(get(n)) != TYPE_OBJECT:
+			continue
+		if d is Array or d is Dictionary:
+			d = d.duplicate(true)
+		set(n, d)
+	if fresh is Node:
+		(fresh as Node).free()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://custom_canvases/"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports/"))
+	save_settings()
+	var net := get_node_or_null("/root/NetworkClient")
+	if net != null and net.has_method("reset_local_session"):
+		net.reset_local_session()
+	settings_changed.emit()
+
+
+func _wipe_user_dir(path: String, keep_top_level: Array) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	for sub in dir.get_directories():
+		if path == "user://" and keep_top_level.has(sub):
+			continue
+		var sub_path := path.path_join(sub)
+		_wipe_user_dir(sub_path, keep_top_level)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sub_path))
+	for f in dir.get_files():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path.path_join(f)))
+
+
 func get_tokens() -> Dictionary:
 	return NIGHT_TOKENS if night_mode else LIGHT_TOKENS
 

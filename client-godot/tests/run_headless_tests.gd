@@ -31,11 +31,33 @@ func _run_all() -> void:
 	await _test_pass10_moods_living_breath_todays_picture(game_state)
 	await _test_store_painting_packages(game_state)
 	await _test_custom_photo_flow(game_state, asset_cache)
+	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
 	print("========================================")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_reset_all_progress(gs: Node, nc: Node) -> void:
+	gs.coins = 777
+	gs.ftue_completed = true
+	gs.magnifying_loupe_enabled = true
+	gs.set_canvas_completion("reset_probe_canvas", 1.0)
+	gs.save_submission_state("reset_probe_canvas", {"filled": [1]})
+	var probe_path: String = gs.get_save_path("reset_probe_canvas")
+	nc.access_token = "tok"
+	var fresh: Node = gs.get_script().new()
+	var default_coins: int = fresh.coins
+	fresh.free()
+	gs.reset_all_progress()
+	_assert(gs.coins == default_coins, "Reset restores default coins", str(gs.coins))
+	_assert(not gs.ftue_completed, "Reset clears FTUE completion")
+	_assert(not gs.magnifying_loupe_enabled, "Reset restores default settings")
+	_assert(gs.get_canvas_completion("reset_probe_canvas") < 0.001, "Reset clears canvas completion")
+	_assert(not FileAccess.file_exists(probe_path), "Reset deletes canvas save files")
+	_assert(DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(gs.SAVES_DIR)), "Reset recreates saves dir")
+	_assert(nc.access_token == "", "Reset clears network session")
 
 
 func _assert(cond: bool, label: String, detail: String = "") -> void:
