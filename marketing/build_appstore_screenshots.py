@@ -6,8 +6,7 @@ Usage:
        02_coloring.png
        03_create_photo.png
        04_reveal.png
-       05_shop_packs.png
-       06_daily.png
+       05_daily.png
   2. Run:
        pipeline-python/.venv/bin/python marketing/build_appstore_screenshots.py
   3. Upload the resulting 2752x2064 opaque PNGs from `marketing/appstore_screenshots/`
@@ -56,7 +55,7 @@ SLIDES: list[SlideSpec] = [
         filename="02_coloring.png",
         eyebrow="ORGANIC PIGMENT BLEED",
         headline="Watch Every Color Bloom",
-        subheadline="Cotton-paper fills, tactile friction & magnifying loupe",
+        subheadline="Cotton-paper fills, clear targets & calm, steady canvas",
         theme="light",
         accent_hex="#B85D43",
     ),
@@ -77,15 +76,7 @@ SLIDES: list[SlideSpec] = [
         accent_hex="#D4A657",
     ),
     SlideSpec(
-        filename="05_shop_packs.png",
-        eyebrow="CURATED PACKS & FINISHES",
-        headline="Themed Worlds & Studio Inks",
-        subheadline="Paws & Mischief, Deep Blue Sanctuary, Metallic Foil & more",
-        theme="light",
-        accent_hex="#2D7A8C",
-    ),
-    SlideSpec(
-        filename="06_daily.png",
+        filename="05_daily.png",
         eyebrow="QUIET DAILY RITUAL",
         headline="A Calm Moment Every Day",
         subheadline="Monthly calendar, gilded frames & soothing night mode",
