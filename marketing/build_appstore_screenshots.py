@@ -2,11 +2,8 @@
 
 Usage:
   1. Drop raw iPad screenshots into `marketing/raw_screenshots/`:
-       01_library.png
-       02_coloring.png
-       03_create_photo.png
-       04_reveal.png
-       05_daily.png
+       01_reveal2.png, 02_reveal.png, 03_coloring.png,
+       04_create_photo.png, 05_library.png, 06_daily.png
   2. Run:
        pipeline-python/.venv/bin/python marketing/build_appstore_screenshots.py
   3. Upload the resulting 2752x2064 opaque PNGs from `marketing/appstore_screenshots/`
@@ -44,42 +41,50 @@ class SlideSpec:
 
 SLIDES: list[SlideSpec] = [
     SlideSpec(
-        filename="01_library.png",
+        filename="01_reveal2.png",
         eyebrow="CHALKIN  ·  WATERCOLOR STUDIO",
-        headline="Unwind in Watercolor",
-        subheadline="Tactile color-by-number crafted for iPad",
-        theme="light",
-        accent_hex="#3E5C8A",
-    ),
-    SlideSpec(
-        filename="02_coloring.png",
-        eyebrow="ORGANIC PIGMENT BLEED",
-        headline="Watch Every Color Bloom",
-        subheadline="Cotton-paper fills, clear targets & calm, steady canvas",
-        theme="light",
-        accent_hex="#B85D43",
-    ),
-    SlideSpec(
-        filename="03_create_photo.png",
-        eyebrow="100% PRIVATE & OFFLINE",
-        headline="Paint Your Own Photos",
-        subheadline="Turn any camera or library photo into a canvas in seconds",
-        theme="light",
-        accent_hex="#5B8A78",
-    ),
-    SlideSpec(
-        filename="04_reveal.png",
-        eyebrow="TWO-BEAT COMPLETION REVEAL",
-        headline="Reveal Every Masterpiece",
-        subheadline="Bottom-up watercolor sweep, wax seal & timelapse export",
+        headline="Paint Your Way to Calm",
+        subheadline="Relaxing color-by-number, crafted for iPad",
         theme="dark",
         accent_hex="#D4A657",
     ),
     SlideSpec(
-        filename="05_daily.png",
+        filename="02_reveal.png",
+        eyebrow="THE MOMENT IT ALL COMES TOGETHER",
+        headline="Reveal Every Masterpiece",
+        subheadline="Finish the last color and watch the full artwork appear",
+        theme="light",
+        accent_hex="#3E5C8A",
+    ),
+    SlideSpec(
+        filename="03_coloring.png",
+        eyebrow="TAP · FILL · BREATHE",
+        headline="Watch Every Color Bloom",
+        subheadline="Clear numbered regions and a steady, calm canvas",
+        theme="light",
+        accent_hex="#B85D43",
+    ),
+    SlideSpec(
+        filename="04_create_photo.png",
+        eyebrow="100% PRIVATE & OFFLINE",
+        headline="Paint Your Own Photos",
+        subheadline="Turn your pet, family or favorite place into a canvas",
+        theme="light",
+        accent_hex="#5B8A78",
+    ),
+    SlideSpec(
+        filename="05_library.png",
+        eyebrow="HANDCRAFTED ILLUSTRATIONS",
+        headline="A Gallery of Cozy Art",
+        subheadline="Botanical, portraits, cozy spaces & celestial scenes",
+        theme="light",
+        accent_hex="#2D7A8C",
+    ),
+    SlideSpec(
+        filename="06_daily.png",
         eyebrow="QUIET DAILY RITUAL",
         headline="A Calm Moment Every Day",
-        subheadline="Monthly calendar, gilded frames & soothing night mode",
+        subheadline="A fresh painting each day & a soothing night mode",
         theme="dark",
         accent_hex="#C89B4B",
     ),
