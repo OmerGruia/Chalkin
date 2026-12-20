@@ -1387,26 +1387,13 @@ func _test_loading_screen(gs: Node) -> void:
 	anim.queue_free()
 	await process_frame
 
-	# 4. TransitionManager rotating tips never repeat consecutively
+	# 4. TransitionManager uses _loading_anim (LoadingCanvasAnim) and has no tips or _loading_dots
 	var tm := root.get_node_or_null("TransitionManager")
 	_assert(tm != null, "TransitionManager node exists")
-	var prev := ""
-	var all_valid := true
-	var no_repeat := true
-	for i in range(16):
-		var tip := str(tm.call("pick_next_tip"))
-		if tip.is_empty():
-			all_valid = false
-		if tip == prev:
-			no_repeat = false
-		prev = tip
-	_assert(all_valid, "pick_next_tip returns non-empty tips (16 calls)")
-	_assert(no_repeat, "pick_next_tip never repeats consecutively (16 calls)")
-
-	# 5. TransitionManager uses _loading_anim (LoadingCanvasAnim) and has no _loading_dots
 	var tm_anim: Variant = tm.get("_loading_anim")
 	_assert(tm_anim is LoadingCanvasAnim, "TransitionManager._loading_anim is LoadingCanvasAnim")
 	_assert(tm.get("_loading_dots") == null, "TransitionManager has no _loading_dots field")
+	_assert(tm.get("_loading_sub_lbl") == null, "TransitionManager has no _loading_sub_lbl tips label")
 
 
 func _test_tab_switch_caching(gs: Node, ac: Node) -> void:

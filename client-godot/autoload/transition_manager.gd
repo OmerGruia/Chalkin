@@ -1,15 +1,5 @@
 extends Node
 
-const STUDIO_TIPS: Array[String] = [
-	"Pinch to zoom in for tiny details.",
-	"Use Hint when you're hunting for one last shape.",
-	"Enable the Magnifying Loupe in Settings for extra precision.",
-	"Toggle Night Mode in Settings for cozy evening painting.",
-	"Switch Palette Side in Settings for left- or right-handed comfort.",
-	"Turn on Colorblind Symbols in Settings to mark each swatch.",
-	"Try the Painted / Final view once you finish a piece.",
-	"Hide Completed Paintings in Settings to keep your shelf tidy.",
-]
 const MIN_DISPLAY_SEC := 1.05
 
 var _layer: CanvasLayer
@@ -17,9 +7,7 @@ var _curtain: ColorRect
 var _mat: ShaderMaterial
 var _loading_overlay: MarginContainer
 var _loading_title_lbl: Label
-var _loading_sub_lbl: Label
 var _loading_anim: LoadingCanvasAnim = null
-var _last_tip_idx: int = -1
 var _is_transitioning: bool = false
 
 
@@ -80,27 +68,6 @@ func _build_loading_overlay() -> void:
 	_loading_anim.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_loading_anim)
 
-	_loading_sub_lbl = Label.new()
-	_loading_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_loading_sub_lbl.text = STUDIO_TIPS[0]
-	_loading_sub_lbl.add_theme_font_size_override("font_size", 17)
-	vbox.add_child(_loading_sub_lbl)
-
-
-func pick_next_tip() -> String:
-	if STUDIO_TIPS.is_empty():
-		return ""
-	if STUDIO_TIPS.size() == 1:
-		_last_tip_idx = 0
-		return STUDIO_TIPS[0]
-	var idx := randi() % STUDIO_TIPS.size()
-	if idx == _last_tip_idx:
-		idx = (idx + 1 + (randi() % (STUDIO_TIPS.size() - 1))) % STUDIO_TIPS.size()
-	_last_tip_idx = idx
-	return STUDIO_TIPS[idx]
-
 
 func transition_to_scene(scene_path: String, loading_title: String = "") -> void:
 	if scene_path.is_empty() or _is_transitioning:
@@ -116,7 +83,6 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 	var bg: Color = tokens.get("bg", Color("#F5F0E6"))
 	var border: Color = tokens.get("border", Color("#D9CEBE"))
 	var text_col: Color = tokens.get("text", Color("#241F1A"))
-	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
 	_mat.set_shader_parameter("wash_rgb", Vector3(bg.r, bg.g, bg.b))
 	_mat.set_shader_parameter("rim_rgb", Vector3(border.r * 0.72, border.g * 0.68, border.b * 0.62))
 	_mat.set_shader_parameter("progress", 0.0)
@@ -137,9 +103,6 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 		UITheme.apply_serif_title(_loading_title_lbl, 38 if vp_size.x >= 600.0 else 30)
 		_loading_title_lbl.text = loading_title
 		_loading_title_lbl.add_theme_color_override("font_color", text_col)
-		_loading_sub_lbl.text = pick_next_tip()
-		_loading_sub_lbl.add_theme_color_override("font_color", muted_col)
-		_loading_sub_lbl.add_theme_font_size_override("font_size", 17 if vp_size.x >= 600.0 else 15)
 		_loading_anim.configure(tokens, GameState.reduced_motion, GameState.night_mode)
 		_loading_anim.start()
 		_loading_overlay.modulate.a = 0.0
