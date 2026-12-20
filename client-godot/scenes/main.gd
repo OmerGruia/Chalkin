@@ -6,7 +6,7 @@ const WORLD_ORDER := [
 	"paid_lantern_archipelago",
 ]
 
-const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial"]
+const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
 
 const PACK_META := {
 	"starter_conservatory": {
@@ -168,6 +168,8 @@ var _shop_toast: PanelContainer = null
 var _shop_toast_label: Label = null
 var _shop_toast_tween: Tween = null
 var _iap_modal_layer: CanvasLayer = null
+var _pack_preview_modal_layer: CanvasLayer = null
+var _pack_preview_pack: Dictionary = {}
 var _studio_tab_bar: PanelContainer = null
 var _studio_tab_buttons: Dictionary = {}
 var _my_studio_bar: HBoxContainer = null
@@ -280,6 +282,7 @@ func _exit_tree() -> void:
 		IOSBridge.photo_picked.disconnect(_on_ios_photo_picked)
 	if IOSBridge.photo_built.is_connected(_on_ios_photo_built):
 		IOSBridge.photo_built.disconnect(_on_ios_photo_built)
+	_close_store_pack_preview()
 
 
 func _get_time_of_day_palette(is_night: bool) -> Dictionary:
@@ -1267,10 +1270,11 @@ func _build_shop() -> void:
 		var p_price := str(pack.get("price_usd", "$0.99"))
 		var p_count := int(pack.get("expected_count", 5))
 		var pack_canvases := AssetCache.list_store_pack_canvases(pid)
-		var p_owned := GameState.has_store_pack(pid)
+		var display_count := pack_canvases.size() if pack_canvases.size() > 0 else p_count
 
 		var p_card := PanelContainer.new()
 		p_card.mouse_filter = Control.MOUSE_FILTER_PASS
+		p_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		p_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 		packs_grid.add_child(p_card)
@@ -1320,6 +1324,35 @@ func _build_shop() -> void:
 				slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				triptych.add_child(slot)
+
+			var preview_cue_margin := MarginContainer.new()
+			preview_cue_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			preview_cue_margin.add_theme_constant_override("margin_left", 10)
+			preview_cue_margin.add_theme_constant_override("margin_right", 10)
+			preview_cue_margin.add_theme_constant_override("margin_top", 10)
+			preview_cue_margin.add_theme_constant_override("margin_bottom", 10)
+			banner_clip.add_child(preview_cue_margin)
+
+			var preview_pill := PanelContainer.new()
+			preview_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			preview_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
+			preview_pill.size_flags_vertical = Control.SIZE_SHRINK_END
+			var pp_sb := StyleBoxFlat.new()
+			pp_sb.bg_color = Color(0.1, 0.08, 0.07, 0.56)
+			pp_sb.set_corner_radius_all(12)
+			pp_sb.content_margin_left = 10
+			pp_sb.content_margin_right = 10
+			pp_sb.content_margin_top = 4
+			pp_sb.content_margin_bottom = 4
+			preview_pill.add_theme_stylebox_override("panel", pp_sb)
+			preview_cue_margin.add_child(preview_pill)
+
+			var preview_lbl := Label.new()
+			preview_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			preview_lbl.text = "%d paintings · Tap to preview" % display_count
+			preview_lbl.add_theme_font_size_override("font_size", 11)
+			preview_lbl.add_theme_color_override("font_color", Color("#FAF7F2"))
+			preview_pill.add_child(preview_lbl)
 		else:
 			var grad := Gradient.new()
 			grad.colors = PackedColorArray([
@@ -1411,48 +1444,44 @@ func _build_shop() -> void:
 		pv.add_child(p_sub_lbl)
 
 		var action_btn := Button.new()
-		action_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		action_btn.custom_minimum_size = Vector2(0, 44)
 		action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UITheme.attach_button_feedback(action_btn)
-		if p_owned:
-			UITheme.set_button_icon(action_btn, "check", tokens, false, false)
-			UITheme.apply_pill_button(action_btn, tokens, false, 18)
-			if pack_canvases.size() > 0:
-				action_btn.text = "Owned · Open in Library"
-				var target_cat := p_cat
-				action_btn.pressed.connect(func() -> void:
-					_view_mode = "worlds"
-					_active_category = target_cat
-					_build_current_view()
-				)
-			else:
-				action_btn.text = "Owned · Art Arriving Soon"
-				action_btn.disabled = true
-		elif not GameState.MONETIZATION_ENABLED:
-			action_btn.text = GameState.COMING_SOON_TEXT
-			UITheme.apply_pill_button(action_btn, tokens, false, 18)
-			action_btn.disabled = true
-		elif GameState.can_unlock_pack_with_ad(pid):
-			action_btn.text = "Watch Ad · Unlock Free"
-			UITheme.apply_pill_button(action_btn, tokens, true, 18)
-			var pack_id_copy := pid
-			var title_copy := p_title
-			var count_copy := p_count
-			action_btn.pressed.connect(func() -> void:
-				AdManager.show_rewarded_ad("Unlock %s (%d paintings)" % [title_copy, count_copy], func() -> void:
-					# AdManager already plays wax seal & unlock_store_pack_with_ad emits settings_changed -> _build_current_view()
-					GameState.unlock_store_pack_with_ad(pack_id_copy)
-				)
-			)
-		else:
-			action_btn.text = "Unlock · %s" % p_price
-			UITheme.apply_pill_button(action_btn, tokens, true, 18)
-			var pack_copy := pack.duplicate(true)
-			action_btn.pressed.connect(func() -> void:
-				_show_iap_pack_confirm(pack_copy)
-			)
+		_configure_pack_action_button(action_btn, pack, pack_canvases, tokens, false)
 		pv.add_child(action_btn)
+
+		var pack_copy_for_preview := pack.duplicate(true)
+		var press_state := {"pos": Vector2(-1, -1)}
+		p_card.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventScreenTouch:
+				var te := ev as InputEventScreenTouch
+				var global_pos := p_card.get_global_transform() * te.position
+				if action_btn.get_global_rect().has_point(global_pos):
+					press_state["pos"] = Vector2(-1, -1)
+					return
+				if te.pressed:
+					press_state["pos"] = global_pos
+				elif press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
+					press_state["pos"] = Vector2(-1, -1)
+					AudioManager.play_button_tap()
+					_show_store_pack_preview(pack_copy_for_preview, true)
+				else:
+					press_state["pos"] = Vector2(-1, -1)
+			elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
+				var mb := ev as InputEventMouseButton
+				if mb.button_index == MOUSE_BUTTON_LEFT:
+					var global_pos := p_card.get_global_transform() * mb.position
+					if action_btn.get_global_rect().has_point(global_pos):
+						press_state["pos"] = Vector2(-1, -1)
+						return
+					if mb.pressed:
+						press_state["pos"] = global_pos
+					elif press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
+						press_state["pos"] = Vector2(-1, -1)
+						AudioManager.play_button_tap()
+						_show_store_pack_preview(pack_copy_for_preview, true)
+					else:
+						press_state["pos"] = Vector2(-1, -1)
+		)
 
 	# Section 1: Lighting Moods
 	var mood_header := Label.new()
@@ -1802,6 +1831,420 @@ func _build_shop() -> void:
 		ad_btn.disabled = true
 	bh.add_child(ad_btn)
 	_animate_cards_stagger()
+
+
+func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_canvases: Array, tokens: Dictionary, close_preview_on_open: bool = false) -> void:
+	action_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	UITheme.attach_button_feedback(action_btn)
+	var pid := str(pack.get("id", ""))
+	var p_title := str(pack.get("title", pid))
+	var p_cat := str(pack.get("category", ""))
+	var p_price := str(pack.get("price_usd", "$0.99"))
+	var display_count := pack_canvases.size() if pack_canvases.size() > 0 else int(pack.get("expected_count", 0))
+	var p_owned := GameState.has_store_pack(pid)
+	if p_owned:
+		UITheme.set_button_icon(action_btn, "check", tokens, false, false)
+		UITheme.apply_pill_button(action_btn, tokens, false, 18)
+		if pack_canvases.size() > 0:
+			action_btn.text = "Owned · Open in Library"
+			var target_cat := p_cat
+			action_btn.pressed.connect(func() -> void:
+				if close_preview_on_open:
+					_close_store_pack_preview()
+				_view_mode = "worlds"
+				_active_category = target_cat
+				_build_current_view()
+			)
+		else:
+			action_btn.text = "Owned · Art Arriving Soon"
+			action_btn.disabled = true
+	elif not GameState.MONETIZATION_ENABLED:
+		action_btn.text = GameState.COMING_SOON_TEXT
+		UITheme.apply_pill_button(action_btn, tokens, false, 18)
+		action_btn.disabled = true
+	elif GameState.can_unlock_pack_with_ad(pid):
+		action_btn.text = "Watch Ad · Unlock Free"
+		UITheme.apply_pill_button(action_btn, tokens, true, 18)
+		var pack_id_copy := pid
+		var title_copy := p_title
+		var count_copy := display_count
+		action_btn.pressed.connect(func() -> void:
+			AdManager.show_rewarded_ad("Unlock %s (%d paintings)" % [title_copy, count_copy], func() -> void:
+				# AdManager already plays wax seal & unlock_store_pack_with_ad emits settings_changed -> _build_current_view()
+				GameState.unlock_store_pack_with_ad(pack_id_copy)
+			)
+		)
+	else:
+		action_btn.text = "Unlock · %s" % p_price
+		UITheme.apply_pill_button(action_btn, tokens, true, 18)
+		var pack_copy := pack.duplicate(true)
+		action_btn.pressed.connect(func() -> void:
+			_show_iap_pack_confirm(pack_copy)
+		)
+
+
+func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
+	_close_store_pack_preview()
+	_pack_preview_pack = pack.duplicate(true)
+
+	var tokens := GameState.get_tokens()
+	var pid := str(pack.get("id", ""))
+	var p_title := str(pack.get("title", pid))
+	var p_sub := str(pack.get("subtitle", ""))
+	var p_style := str(pack.get("style_tag", ""))
+	var p_accent := Color.html(str(pack.get("accent_hex", "#5B8A78")))
+	var p_count := int(pack.get("expected_count", 0))
+	var pack_canvases := AssetCache.list_store_pack_canvases(pid)
+	var display_count := pack_canvases.size() if pack_canvases.size() > 0 else p_count
+
+	var layer := CanvasLayer.new()
+	layer.name = "StorePackPreviewModal"
+	layer.layer = 104
+	_pack_preview_modal_layer = layer
+	add_child(layer)
+
+	var scrim := ColorRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.08, 0.06, 0.05, 0.72)
+	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(scrim)
+
+	var insets := UITheme.get_safe_insets(self)
+	var m_left := maxi(16, int(insets.get("left", 0)) + 16)
+	var m_right := maxi(16, int(insets.get("right", 0)) + 16)
+	var m_top := maxi(20, int(insets.get("top", 0)) + 16)
+	var m_bottom := maxi(20, int(insets.get("bottom", 0)) + 16)
+
+	var margin_wrap := MarginContainer.new()
+	margin_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin_wrap.add_theme_constant_override("margin_left", m_left)
+	margin_wrap.add_theme_constant_override("margin_right", m_right)
+	margin_wrap.add_theme_constant_override("margin_top", m_top)
+	margin_wrap.add_theme_constant_override("margin_bottom", m_bottom)
+	scrim.add_child(margin_wrap)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin_wrap.add_child(center)
+
+	var vp_size := size if size.x > 0.0 else get_viewport_rect().size
+	var avail_w := maxf(280.0, vp_size.x - float(m_left + m_right))
+	var avail_h := maxf(320.0, vp_size.y - float(m_top + m_bottom))
+	var modal_w := minf(avail_w, 760.0)
+	var modal_h := clampf(avail_h * 0.88, minf(avail_h, 360.0), 780.0)
+	var cols := 2 if modal_w < 520.0 else 3
+
+	var card := PanelContainer.new()
+	card.name = "PackPreviewCard"
+	card.custom_minimum_size = Vector2(modal_w, modal_h)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	center.add_child(card)
+
+	var scrim_press := {"pos": Vector2(-1, -1)}
+	scrim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventScreenTouch:
+			var te := ev as InputEventScreenTouch
+			var global_pos := scrim.get_global_transform() * te.position
+			if card.get_global_rect().has_point(global_pos):
+				scrim_press["pos"] = Vector2(-1, -1)
+				return
+			if te.pressed:
+				scrim_press["pos"] = te.position
+			elif scrim_press["pos"].x >= 0.0 and te.position.distance_to(scrim_press["pos"]) <= 18.0:
+				scrim_press["pos"] = Vector2(-1, -1)
+				_close_store_pack_preview()
+			else:
+				scrim_press["pos"] = Vector2(-1, -1)
+		elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
+			var mb := ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				var global_pos := scrim.get_global_transform() * mb.position
+				if card.get_global_rect().has_point(global_pos):
+					scrim_press["pos"] = Vector2(-1, -1)
+					return
+				if mb.pressed:
+					scrim_press["pos"] = mb.position
+				elif scrim_press["pos"].x >= 0.0 and mb.position.distance_to(scrim_press["pos"]) <= 18.0:
+					scrim_press["pos"] = Vector2(-1, -1)
+					_close_store_pack_preview()
+				else:
+					scrim_press["pos"] = Vector2(-1, -1)
+	)
+
+	var inner_margin := MarginContainer.new()
+	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner_margin.add_theme_constant_override("margin_left", 20)
+	inner_margin.add_theme_constant_override("margin_right", 20)
+	inner_margin.add_theme_constant_override("margin_top", 20)
+	inner_margin.add_theme_constant_override("margin_bottom", 20)
+	card.add_child(inner_margin)
+
+	var body := VBoxContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_constant_override("separation", 14)
+	inner_margin.add_child(body)
+
+	# 1. Header
+	var header := HBoxContainer.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_constant_override("separation", 12)
+	body.add_child(header)
+
+	var header_text := VBoxContainer.new()
+	header_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_text.add_theme_constant_override("separation", 4)
+	header.add_child(header_text)
+
+	var title_lbl := Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = p_title
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_serif_title(title_lbl, 22)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	header_text.add_child(title_lbl)
+
+	var meta_lbl := Label.new()
+	meta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meta_lbl.text = ("%s · %d paintings" % [p_style, display_count]) if not p_style.is_empty() else ("%d paintings" % display_count)
+	meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta_lbl.add_theme_font_size_override("font_size", 12)
+	meta_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	header_text.add_child(meta_lbl)
+
+	if not p_sub.is_empty():
+		var sub_lbl := Label.new()
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub_lbl.text = p_sub
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub_lbl.add_theme_font_size_override("font_size", 13)
+		sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		header_text.add_child(sub_lbl)
+
+	var close_btn := Button.new()
+	close_btn.name = "PackPreviewCloseButton"
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(40, 40)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	UITheme.apply_pill_button(close_btn, tokens, false, 20)
+	UITheme.attach_button_feedback(close_btn)
+	close_btn.pressed.connect(_close_store_pack_preview)
+	header.add_child(close_btn)
+
+	# 2. Scrollable Grid
+	var scroll := ScrollContainer.new()
+	scroll.name = "PackPreviewScroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	body.add_child(scroll)
+
+	var scroll_content := VBoxContainer.new()
+	scroll_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_content.add_theme_constant_override("separation", 12)
+	scroll.add_child(scroll_content)
+
+	var grid := GridContainer.new()
+	grid.name = "PackPreviewGrid"
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.columns = cols
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	scroll_content.add_child(grid)
+
+	var deferred_items: Array[Dictionary] = []
+	var is_headless := DisplayServer.get_name() == "headless"
+
+	if pack_canvases.is_empty():
+		var empty_state := PanelContainer.new()
+		empty_state.name = "PackPreviewEmptyState"
+		empty_state.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		empty_state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty_state.custom_minimum_size = Vector2(0, 200)
+		var empty_sb := StyleBoxFlat.new()
+		empty_sb.bg_color = p_accent.lerp(tokens["surface"], 0.85)
+		empty_sb.border_color = p_accent.lerp(tokens.get("border", Color("#D9CEBE")), 0.5)
+		empty_sb.set_border_width_all(1)
+		empty_sb.set_corner_radius_all(16)
+		empty_state.add_theme_stylebox_override("panel", empty_sb)
+		scroll_content.add_child(empty_state)
+
+		var empty_center := CenterContainer.new()
+		empty_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		empty_state.add_child(empty_center)
+
+		var empty_vbox := VBoxContainer.new()
+		empty_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		empty_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		empty_vbox.add_theme_constant_override("separation", 6)
+		empty_center.add_child(empty_vbox)
+
+		if not p_style.is_empty():
+			var style_lbl := Label.new()
+			style_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			style_lbl.text = p_style
+			style_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UITheme.apply_serif_title(style_lbl, 20)
+			style_lbl.add_theme_color_override("font_color", tokens["text"])
+			empty_vbox.add_child(style_lbl)
+
+		var soon_lbl := Label.new()
+		soon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		soon_lbl.text = "%d themed paintings coming soon" % p_count
+		soon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		soon_lbl.add_theme_font_size_override("font_size", 14)
+		soon_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		empty_vbox.add_child(soon_lbl)
+	else:
+		var tile_img_h := 165.0 if cols == 2 else 185.0
+		for idx in range(pack_canvases.size()):
+			var c_entry: Dictionary = pack_canvases[idx]
+			var cid := str(c_entry.get("id", "canvas_%d" % idx))
+			var c_dir := str(c_entry.get("dir", ""))
+			var c_title := str(c_entry.get("title", cid))
+			var c_diff := str(c_entry.get("difficulty", c_entry.get("badge", ""))).capitalize()
+			var thumb_path := str(c_entry.get("thumb_path", c_dir + "/thumb.webp"))
+			var fallback_path := c_dir + "/art_color.webp"
+
+			var tile := PanelContainer.new()
+			tile.name = "PreviewTile_" + cid
+			tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var tile_sb := StyleBoxFlat.new()
+			tile_sb.bg_color = tokens["surface"]
+			tile_sb.border_color = tokens.get("border", Color("#D9CEBE"))
+			tile_sb.set_border_width_all(1)
+			tile_sb.set_corner_radius_all(12)
+			tile.add_theme_stylebox_override("panel", tile_sb)
+			grid.add_child(tile)
+
+			var tile_v := VBoxContainer.new()
+			tile_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tile_v.add_theme_constant_override("separation", 0)
+			tile.add_child(tile_v)
+
+			var art_clip := PanelContainer.new()
+			art_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			art_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+			art_clip.custom_minimum_size = Vector2(0, tile_img_h)
+			art_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var art_sb := StyleBoxFlat.new()
+			art_sb.bg_color = p_accent.lerp(tokens["surface"], 0.78)
+			art_sb.corner_radius_top_left = 11
+			art_sb.corner_radius_top_right = 11
+			art_sb.corner_radius_bottom_left = 0
+			art_sb.corner_radius_bottom_right = 0
+			art_clip.add_theme_stylebox_override("panel", art_sb)
+			tile_v.add_child(art_clip)
+
+			var slot := TextureRect.new()
+			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			art_clip.add_child(slot)
+
+			if idx < 12 or is_headless:
+				var tex: Texture2D = _load_texture(thumb_path)
+				if tex == null:
+					tex = _load_texture(fallback_path)
+				slot.texture = tex
+			else:
+				deferred_items.append({
+					"slot": slot,
+					"thumb_path": thumb_path,
+					"fallback_path": fallback_path,
+				})
+
+			var cap_m := MarginContainer.new()
+			cap_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cap_m.add_theme_constant_override("margin_left", 8)
+			cap_m.add_theme_constant_override("margin_right", 8)
+			cap_m.add_theme_constant_override("margin_top", 8)
+			cap_m.add_theme_constant_override("margin_bottom", 8)
+			tile_v.add_child(cap_m)
+
+			var cap_v := VBoxContainer.new()
+			cap_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cap_v.add_theme_constant_override("separation", 2)
+			cap_m.add_child(cap_v)
+
+			var cap_title := Label.new()
+			cap_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cap_title.text = c_title
+			cap_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cap_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			cap_title.add_theme_font_size_override("font_size", 13)
+			cap_title.add_theme_color_override("font_color", tokens["text"])
+			cap_v.add_child(cap_title)
+
+			if not c_diff.is_empty():
+				var cap_diff := Label.new()
+				cap_diff.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cap_diff.text = c_diff
+				cap_diff.add_theme_font_size_override("font_size", 11)
+				cap_diff.add_theme_color_override("font_color", tokens["text_muted"])
+				cap_v.add_child(cap_diff)
+
+	# 3. Footer
+	var footer_btn := Button.new()
+	footer_btn.name = "PackPreviewActionButton"
+	footer_btn.custom_minimum_size = Vector2(0, 44)
+	footer_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_configure_pack_action_button(footer_btn, pack, pack_canvases, tokens, true)
+	body.add_child(footer_btn)
+
+	if animate and not GameState.reduced_motion:
+		scrim.modulate.a = 0.0
+		var tw := layer.create_tween()
+		tw.set_ease(Tween.EASE_OUT)
+		tw.set_trans(Tween.TRANS_SINE)
+		tw.tween_property(scrim, "modulate:a", 1.0, 0.18)
+
+	if not deferred_items.is_empty():
+		_load_preview_textures_async(layer, deferred_items)
+
+
+func _load_preview_textures_async(layer: CanvasLayer, deferred_items: Array[Dictionary]) -> void:
+	for i in range(0, deferred_items.size(), 6):
+		if not is_inside_tree() or not is_instance_valid(layer) or layer.is_queued_for_deletion():
+			return
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(layer) or layer.is_queued_for_deletion():
+			return
+		var end_idx := mini(i + 6, deferred_items.size())
+		for j in range(i, end_idx):
+			if not is_inside_tree() or not is_instance_valid(layer) or layer.is_queued_for_deletion():
+				return
+			var item: Dictionary = deferred_items[j]
+			var slot: TextureRect = item.get("slot")
+			if not is_instance_valid(slot):
+				continue
+			var tex: Texture2D = _load_texture(str(item.get("thumb_path", "")))
+			if tex == null:
+				tex = _load_texture(str(item.get("fallback_path", "")))
+			if is_instance_valid(slot):
+				slot.texture = tex
+
+
+func _close_store_pack_preview() -> void:
+	if is_instance_valid(_pack_preview_modal_layer):
+		var old_layer := _pack_preview_modal_layer
+		_pack_preview_modal_layer = null
+		if old_layer.get_parent() != null:
+			old_layer.get_parent().remove_child(old_layer)
+		old_layer.queue_free()
+	else:
+		_pack_preview_modal_layer = null
+	_pack_preview_pack = {}
 
 
 func _show_iap_pack_confirm(pack: Dictionary) -> void:
@@ -3289,6 +3732,8 @@ func _on_viewport_resized() -> void:
 		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
 		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
 	_update_grid_columns()
+	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
+		_show_store_pack_preview(_pack_preview_pack, false)
 
 
 func _load_texture(res_path: String) -> Texture2D:
@@ -3493,6 +3938,8 @@ func _on_card_unlock_early() -> void:
 func _on_theme_changed(_is_night: bool) -> void:
 	_apply_theme()
 	_build_current_view()
+	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
+		_show_store_pack_preview(_pack_preview_pack, false)
 
 
 func _on_settings_changed() -> void:
@@ -3500,6 +3947,8 @@ func _on_settings_changed() -> void:
 	_build_current_view()
 	_apply_atmosphere_uniforms()
 	_update_coin_pill()
+	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
+		_show_store_pack_preview(_pack_preview_pack, false)
 
 
 func _on_display_name_submitted(new_text: String) -> void:

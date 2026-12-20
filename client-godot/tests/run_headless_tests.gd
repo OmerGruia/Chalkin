@@ -29,7 +29,7 @@ func _run_all() -> void:
 	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
 	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
 	await _test_pass10_moods_living_breath_todays_picture(game_state)
-	await _test_store_painting_packages(game_state)
+	await _test_store_painting_packages(game_state, asset_cache)
 	await _test_custom_photo_flow(game_state, asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
@@ -549,7 +549,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 25, "Main displays 25 Hero Studio canvases on Home")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 69, "Main displays 69 Hero Studio canvases on Home")
 	main_inst.call("_on_category_selected", "Classic Books")
 	await process_frame
 	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
@@ -793,12 +793,12 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 25, "AssetCache.list_hero_canvases() returns 25 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 69, "AssetCache.list_hero_canvases() returns 69 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
 			all_hero_art = false
-	_assert(all_hero_art, "All 25 hero_studio canvases have has_art_color == true")
+	_assert(all_hero_art, "All 69 hero_studio canvases have has_art_color == true")
 
 	var orig_s1_dir: String = gs.selected_canvas_dir
 	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
@@ -940,7 +940,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.save_settings()
 
 
-func _test_store_painting_packages(gs: Node) -> void:
+func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var orig_owned: Array[String] = gs.owned_packs.duplicate()
 	var orig_ad_packs: Array[String] = gs.ad_unlocked_pack_ids.duplicate()
 
@@ -978,6 +978,41 @@ func _test_store_painting_packages(gs: Node) -> void:
 	await process_frame
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
 	_assert(packs_grid is GridContainer and packs_grid.get_child_count() >= 2, "Shop renders ShopPacksGrid with >= 2 pack cards")
+
+	var pets_pack: Dictionary = {}
+	for p in gs.get_store_painting_packs():
+		if str(p.get("id", "")) == "pack_pets":
+			pets_pack = p
+			break
+	var expected_canvases: Array = ac.list_store_pack_canvases("pack_pets")
+	_assert(expected_canvases.size() >= 5, "AssetCache.list_store_pack_canvases('pack_pets') returns >= 5 canvases")
+
+	main_inst.call("_show_store_pack_preview", pets_pack, false)
+	await process_frame
+	var preview_modal: Node = main_inst.find_child("StorePackPreviewModal", true, false)
+	_assert(preview_modal is CanvasLayer, "StorePackPreviewModal opens as CanvasLayer")
+	var preview_grid: Node = main_inst.find_child("PackPreviewGrid", true, false)
+	_assert(preview_grid is GridContainer and preview_grid.get_child_count() == expected_canvases.size(), "PackPreviewGrid renders all canvases in pack_pets")
+	var preview_action_btn: Node = main_inst.find_child("PackPreviewActionButton", true, false)
+	_assert(preview_action_btn is Button and (preview_action_btn as Button).text == "Owned · Open in Library", "PackPreviewActionButton shows Owned · Open in Library for owned pack_pets")
+
+	var close_btn: Node = main_inst.find_child("PackPreviewCloseButton", true, false)
+	_assert(close_btn is Button, "PackPreviewCloseButton exists inside preview modal")
+	if close_btn is Button:
+		(close_btn as Button).emit_signal("pressed")
+	await process_frame
+	_assert(main_inst.find_child("StorePackPreviewModal", true, false) == null, "PackPreviewCloseButton closes StorePackPreviewModal")
+
+	main_inst.call("_show_store_pack_preview", {"id": "__empty_test__", "title": "Future Pack", "expected_count": 12}, false)
+	await process_frame
+	_assert(main_inst.find_child("StorePackPreviewModal", true, false) is CanvasLayer, "Empty pack preview modal opens safely")
+	var empty_grid: Node = main_inst.find_child("PackPreviewGrid", true, false)
+	_assert(empty_grid is GridContainer and empty_grid.get_child_count() == 0, "Empty pack preview has 0 grid children")
+	_assert(main_inst.find_child("PackPreviewEmptyState", true, false) != null, "Empty pack preview shows PackPreviewEmptyState")
+	main_inst.call("_close_store_pack_preview")
+	await process_frame
+	_assert(main_inst.find_child("StorePackPreviewModal", true, false) == null, "_close_store_pack_preview closes empty pack modal")
+
 	main_inst.queue_free()
 	await process_frame
 

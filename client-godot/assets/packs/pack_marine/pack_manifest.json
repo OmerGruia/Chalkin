@@ -75,6 +75,34 @@
       "thumb_path": "canvases/pack_marine_sea_turtle/thumb.webp",
       "meta_path": "canvases/pack_marine_sea_turtle/meta.json",
       "meta_sha256": "46cb1c5f8c3217247ab01e229061ab4c0fb0a7794d9903f3094afc96bea9fa0d"
+    },
+    {
+      "canvas_id": "pack_marine_kelp_otter",
+      "title": "Sea Otter in Kelp",
+      "subtitle": "Golden kelp & gentle swells · Relaxing",
+      "category": "Marine",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 5,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_marine_kelp_otter/thumb.webp",
+      "meta_path": "canvases/pack_marine_kelp_otter/meta.json",
+      "meta_sha256": "9dd2982eca3253187c7b2975554335602a6b093f693d1e95ad601fa7d922c280"
+    },
+    {
+      "canvas_id": "pack_marine_coral_turtle",
+      "title": "Reef Turtle in Sunbeams",
+      "subtitle": "Turquoise light & vibrant corals · Relaxing",
+      "category": "Marine",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 6,
+      "region_count": 136,
+      "thumb_path": "canvases/pack_marine_coral_turtle/thumb.webp",
+      "meta_path": "canvases/pack_marine_coral_turtle/meta.json",
+      "meta_sha256": "a38dfd5ebb2562850d8eb10b647a5ba7b567472e33f52bceddae7230516fb33d"
     }
   ]
 }

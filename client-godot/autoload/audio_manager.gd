@@ -24,6 +24,10 @@ const BIOME_AMBIENCE_PATHS := {
 	"paid_lantern_archipelago": "res://assets/audio/ambience_archipelago.wav",
 	"pack_pets": "res://assets/audio/ambience_conservatory.wav",
 	"pack_marine": "res://assets/audio/ambience_archipelago.wav",
+	"pack_fantasy": "res://assets/audio/ambience_observatory.wav",
+	"pack_clockwork": "res://assets/audio/ambience_observatory.wav",
+	"pack_desert_modern": "res://assets/audio/ambience_conservatory.wav",
+	"pack_winter_wonder": "res://assets/audio/ambience_conservatory.wav",
 }
 
 const ZEN_PHRASE_PATHS := [

@@ -1,0 +1,80 @@
+{
+  "pack_id": "pack_fantasy",
+  "title": "Mythic Realms",
+  "biome_theme": "observatory",
+  "version": 1,
+  "is_free": false,
+  "cover_thumb": "canvases/pack_fantasy_kitsune_shrine/thumb.webp",
+  "canvases": [
+    {
+      "canvas_id": "pack_fantasy_kitsune_shrine",
+      "title": "Kitsune Torii Shrine",
+      "subtitle": "Nine-tailed fox & snowy lanterns · Masterpiece",
+      "category": "Fantasy",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 0,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_fantasy_kitsune_shrine/thumb.webp",
+      "meta_path": "canvases/pack_fantasy_kitsune_shrine/meta.json",
+      "meta_sha256": "5fe5adc98cb77401a93178eb5a6fe61a5a22d6f3e6429b8196c24bc052a031fe"
+    },
+    {
+      "canvas_id": "pack_fantasy_cloud_airship",
+      "title": "Cloud Harbor Airship",
+      "subtitle": "Striped sails & rose-gold spires · Masterpiece",
+      "category": "Fantasy",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 1,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_fantasy_cloud_airship/thumb.webp",
+      "meta_path": "canvases/pack_fantasy_cloud_airship/meta.json",
+      "meta_sha256": "efc502bfbd98dbb7174ce0706f97bb26262e78552f8d8ee3f912409c648cb2b4"
+    },
+    {
+      "canvas_id": "pack_fantasy_coral_library",
+      "title": "Abyssal Coral Library",
+      "subtitle": "Glowing jellyfish & sunken tomes · Masterpiece",
+      "category": "Fantasy",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 2,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_fantasy_coral_library/thumb.webp",
+      "meta_path": "canvases/pack_fantasy_coral_library/meta.json",
+      "meta_sha256": "44fafcc779c23ffb7444a678200b94d998e19d53e92c63fa3acc6de65394711e"
+    },
+    {
+      "canvas_id": "pack_fantasy_witch_balcony",
+      "title": "Twilight Familiar Balcony",
+      "subtitle": "Black cat & crystal astrolabe · Relaxing",
+      "category": "Fantasy",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 3,
+      "region_count": 172,
+      "thumb_path": "canvases/pack_fantasy_witch_balcony/thumb.webp",
+      "meta_path": "canvases/pack_fantasy_witch_balcony/meta.json",
+      "meta_sha256": "13412adf8747febd957c248b5a472f4d65b19981e871edaf06c35965390c4cf4"
+    },
+    {
+      "canvas_id": "pack_fantasy_orrery_hall",
+      "title": "Celestial Orrery Hall",
+      "subtitle": "Golden spheres & candlelit arches · Masterpiece",
+      "category": "Fantasy",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 4,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_fantasy_orrery_hall/thumb.webp",
+      "meta_path": "canvases/pack_fantasy_orrery_hall/meta.json",
+      "meta_sha256": "a62e206885056281ed7cfc8d8cf140b2aea027025b52b3380eabfbf3c0956a96"
+    }
+  ]
+}

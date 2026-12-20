@@ -1,0 +1,80 @@
+{
+  "pack_id": "pack_clockwork",
+  "title": "Brass & Clockwork",
+  "biome_theme": "observatory",
+  "version": 1,
+  "is_free": false,
+  "cover_thumb": "canvases/pack_clockwork_armillary_balcony/thumb.webp",
+  "canvases": [
+    {
+      "canvas_id": "pack_clockwork_armillary_balcony",
+      "title": "Moonlit Armillary Terrace",
+      "subtitle": "Brass sphere & luna moth · Relaxing",
+      "category": "Clockwork",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 0,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_clockwork_armillary_balcony/thumb.webp",
+      "meta_path": "canvases/pack_clockwork_armillary_balcony/meta.json",
+      "meta_sha256": "ea22407cfe0e23d5c038fc7d2860f9a2010d27d87fea409ae5f1482e0ff95367"
+    },
+    {
+      "canvas_id": "pack_clockwork_nautilus_study",
+      "title": "Nautilus Brass Study",
+      "subtitle": "Deep-sea portholes & samovar glow · Masterpiece",
+      "category": "Clockwork",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 1,
+      "region_count": 204,
+      "thumb_path": "canvases/pack_clockwork_nautilus_study/thumb.webp",
+      "meta_path": "canvases/pack_clockwork_nautilus_study/meta.json",
+      "meta_sha256": "be5a9a10dfcd88546bbb07ad67526a8980b313c821c280e0aa16ed9e61b7430c"
+    },
+    {
+      "canvas_id": "pack_clockwork_observatory_train",
+      "title": "Midnight Observatory Train",
+      "subtitle": "Glass dome & brass telescope · Masterpiece",
+      "category": "Clockwork",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 2,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_clockwork_observatory_train/thumb.webp",
+      "meta_path": "canvases/pack_clockwork_observatory_train/meta.json",
+      "meta_sha256": "21c124874bb9088e7002511270b17a69dbf47c02c017f76b365a58ba389bd5fb"
+    },
+    {
+      "canvas_id": "pack_clockwork_airship_conservatory",
+      "title": "Sky-Ship Conservatory",
+      "subtitle": "Cloud bridge & sleeping tabby · Masterpiece",
+      "category": "Clockwork",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 3,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_clockwork_airship_conservatory/thumb.webp",
+      "meta_path": "canvases/pack_clockwork_airship_conservatory/meta.json",
+      "meta_sha256": "20e0cbfe218bb0d1c48e13dca5aa3eaa6d92e8a2fe319ecf20e0c12ff4c16d18"
+    },
+    {
+      "canvas_id": "pack_clockwork_watchmaker_spire",
+      "title": "Watchmaker's Spire Studio",
+      "subtitle": "Tiny gears & sky-ship harbor · Masterpiece",
+      "category": "Clockwork",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 4,
+      "region_count": 210,
+      "thumb_path": "canvases/pack_clockwork_watchmaker_spire/thumb.webp",
+      "meta_path": "canvases/pack_clockwork_watchmaker_spire/meta.json",
+      "meta_sha256": "72c640e425ccaf59a39e7fe2581d9c898ba3ce2e48b96cf47780cfa887039b73"
+    }
+  ]
+}
