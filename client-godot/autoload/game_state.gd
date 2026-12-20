@@ -299,6 +299,7 @@ var ad_unlocked_pack_ids: Array[String] = []
 const REVIEW_PROMPT_MILESTONES: Array[int] = [2, 5]
 
 var studio_pass_owned: bool = false
+var store_prices: Dictionary = {}
 var custom_photos_created_count: int = 0
 var last_review_prompt_count: int = 0
 var active_swatch_tray: String = "conservatory"
@@ -339,6 +340,42 @@ func _ready() -> void:
 	UITheme.configure_device_viewport(get_tree())
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
 	load_settings()
+	call_deferred("_connect_ios_iap")
+
+
+func _connect_ios_iap() -> void:
+	var bridge := get_node_or_null("/root/IOSBridge")
+	if bridge == null:
+		return
+	if bridge.has_signal("iap_products_loaded") and not bridge.iap_products_loaded.is_connected(_on_iap_products_loaded):
+		bridge.iap_products_loaded.connect(_on_iap_products_loaded)
+	if bridge.has_signal("iap_entitlements_updated") and not bridge.iap_entitlements_updated.is_connected(_on_iap_entitlements_updated):
+		bridge.iap_entitlements_updated.connect(_on_iap_entitlements_updated)
+	if bridge.has_signal("iap_restore_result") and not bridge.iap_restore_result.is_connected(_on_iap_restore_result):
+		bridge.iap_restore_result.connect(_on_iap_restore_result)
+	if OS.get_name() == "iOS" and bridge.has_method("fetch_iap_products"):
+		bridge.fetch_iap_products(get_all_iap_skus())
+
+
+func _on_iap_products_loaded(prices: Dictionary) -> void:
+	var changed := false
+	for k in prices.keys():
+		var sku := str(k)
+		var val := str(prices[k])
+		if not sku.is_empty() and not val.is_empty() and str(store_prices.get(sku, "")) != val:
+			store_prices[sku] = val
+			changed = true
+	if changed:
+		settings_changed.emit()
+
+
+func _on_iap_entitlements_updated(owned_skus: Array) -> void:
+	apply_storekit_entitlements(owned_skus, true)
+
+
+func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
+	if status == "ok":
+		apply_storekit_entitlements(owned_skus, false)
 
 
 ## Erases all local progress (saves, custom photos, thumbnails, coins, unlocks, settings)
@@ -813,6 +850,56 @@ func get_store_painting_packs() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	out.assign(STORE_PAINTING_PACKS)
 	return out
+
+
+func get_all_iap_skus() -> Array[String]:
+	var skus: Array[String] = [STUDIO_PASS_SKU]
+	for pack in STORE_PAINTING_PACKS:
+		var sku := str(pack.get("iap_sku", ""))
+		if not sku.is_empty():
+			skus.append(sku)
+	return skus
+
+
+func get_display_price(sku: String, fallback: String) -> String:
+	var cached := str(store_prices.get(sku, ""))
+	return cached if not cached.is_empty() else fallback
+
+
+func apply_storekit_entitlements(owned_skus: Array, allow_revoke: bool = false) -> bool:
+	var owned_set := {}
+	for raw in owned_skus:
+		var s := str(raw).strip_edges()
+		if not s.is_empty():
+			owned_set[s] = true
+
+	var changed := false
+	var can_revoke := allow_revoke and OS.get_name() == "iOS" and not store_prices.is_empty()
+	var should_own_pass := owned_set.has(STUDIO_PASS_SKU)
+	if should_own_pass and not studio_pass_owned:
+		studio_pass_owned = true
+		changed = true
+	elif can_revoke and not should_own_pass and studio_pass_owned:
+		studio_pass_owned = false
+		changed = true
+
+	for pack in STORE_PAINTING_PACKS:
+		var pid := str(pack.get("id", ""))
+		var sku := str(pack.get("iap_sku", ""))
+		if pid.is_empty() or sku.is_empty():
+			continue
+		if owned_set.has(sku):
+			if not owned_packs.has(pid):
+				owned_packs.append(pid)
+				changed = true
+		elif can_revoke and owned_packs.has(pid):
+			owned_packs.erase(pid)
+			changed = true
+
+	if changed:
+		settings_changed.emit()
+		save_settings()
+	return changed
 
 
 func get_store_pack_meta(pack_id: String) -> Dictionary:

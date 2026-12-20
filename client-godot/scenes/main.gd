@@ -178,6 +178,9 @@ var _shop_toast_label: Label = null
 var _shop_toast_tween: Tween = null
 var _iap_modal_layer: CanvasLayer = null
 var _pack_preview_modal_layer: CanvasLayer = null
+var _pending_iap_callback: Callable = Callable()
+var _pending_iap_sku: String = ""
+var _iap_restore_pending: bool = false
 var _pack_preview_pack: Dictionary = {}
 var _studio_tab_bar: PanelContainer = null
 var _studio_tab_buttons: Dictionary = {}
@@ -268,6 +271,10 @@ func _ready() -> void:
 		IOSBridge.photo_picked.connect(_on_ios_photo_picked)
 	if not IOSBridge.photo_built.is_connected(_on_ios_photo_built):
 		IOSBridge.photo_built.connect(_on_ios_photo_built)
+	if not IOSBridge.iap_purchase_result.is_connected(_on_ios_iap_purchase_result):
+		IOSBridge.iap_purchase_result.connect(_on_ios_iap_purchase_result)
+	if not IOSBridge.iap_restore_result.is_connected(_on_ios_iap_restore_result):
+		IOSBridge.iap_restore_result.connect(_on_ios_iap_restore_result)
 	_on_viewport_resized()
 	_sync_profile_drawer()
 	if GameState.pending_open_shop:
@@ -1742,7 +1749,7 @@ func _build_shop() -> void:
 		UITheme.apply_pill_button(pass_btn, tokens, false, 20)
 		pass_btn.disabled = true
 	else:
-		pass_btn.text = "Unlock Forever · %s" % GameState.STUDIO_PASS_PRICE_USD
+		pass_btn.text = "Unlock Forever · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 		UITheme.apply_pill_button(pass_btn, tokens, true, 20)
 		pass_btn.pressed.connect(func() -> void:
 			AudioManager.play_button_tap()
@@ -1776,12 +1783,9 @@ func _build_shop() -> void:
 		restore_btn.add_theme_font_size_override("font_size", 12)
 	UITheme.attach_button_feedback(restore_btn)
 	restore_btn.pressed.connect(func() -> void:
-		var restored := GameState.restore_store_packs(GameState.ad_unlocked_pack_ids)
-		if restored > 0:
-			AudioManager.play_wax_seal()
-			_show_shop_toast("Restored %d painting package(s)" % restored)
-		else:
-			_show_shop_toast("All purchases are up to date")
+		AudioManager.play_button_tap()
+		_iap_restore_pending = true
+		IOSBridge.restore_iap()
 	)
 	packs_header_row.add_child(restore_btn)
 
@@ -1812,7 +1816,7 @@ func _build_shop() -> void:
 		var p_cat := str(pack.get("category", ""))
 		var p_style := str(pack.get("style_tag", ""))
 		var p_accent := Color.html(str(pack.get("accent_hex", "#5B8A78")))
-		var p_price := str(pack.get("price_usd", "$0.99"))
+		var p_price := GameState.get_display_price(str(pack.get("iap_sku", "")), str(pack.get("price_usd", "$0.99")))
 		var p_count := int(pack.get("expected_count", 5))
 		var pack_canvases := AssetCache.list_store_pack_canvases(pid)
 		var display_count := pack_canvases.size() if pack_canvases.size() > 0 else p_count
@@ -2255,10 +2259,8 @@ func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_ca
 	action_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.attach_button_feedback(action_btn)
 	var pid := str(pack.get("id", ""))
-	var p_title := str(pack.get("title", pid))
 	var p_cat := str(pack.get("category", ""))
-	var p_price := str(pack.get("price_usd", "$0.99"))
-	var display_count := pack_canvases.size() if pack_canvases.size() > 0 else int(pack.get("expected_count", 0))
+	var p_price := GameState.get_display_price(str(pack.get("iap_sku", "")), str(pack.get("price_usd", "$0.99")))
 	var p_owned := GameState.has_store_pack(pid)
 	if p_owned:
 		UITheme.set_button_icon(action_btn, "check", tokens, false, false)
@@ -2281,18 +2283,6 @@ func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_ca
 		action_btn.text = GameState.COMING_SOON_TEXT
 		UITheme.apply_pill_button(action_btn, tokens, false, 18)
 		action_btn.disabled = true
-	elif GameState.can_unlock_pack_with_ad(pid):
-		action_btn.text = "Watch Ad · Unlock Free"
-		UITheme.apply_pill_button(action_btn, tokens, true, 18)
-		var pack_id_copy := pid
-		var title_copy := p_title
-		var count_copy := display_count
-		action_btn.pressed.connect(func() -> void:
-			AdManager.show_rewarded_ad("Unlock %s (%d paintings)" % [title_copy, count_copy], func() -> void:
-				# AdManager already plays wax seal & unlock_store_pack_with_ad emits settings_changed -> _build_current_view()
-				GameState.unlock_store_pack_with_ad(pack_id_copy)
-			)
-		)
 	else:
 		action_btn.text = "Unlock · %s" % p_price
 		UITheme.apply_pill_button(action_btn, tokens, true, 18)
@@ -2723,9 +2713,10 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
 
+	var pass_price := GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "One-time %s purchase · Unlocks all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % GameState.STUDIO_PASS_PRICE_USD
+	desc_lbl.text = "One-time %s purchase · Unlocks all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % pass_price
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)
@@ -2755,7 +2746,7 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	btn_row.add_child(cancel_btn)
 
 	var confirm_btn := Button.new()
-	confirm_btn.text = "Confirm %s" % GameState.STUDIO_PASS_PRICE_USD
+	confirm_btn.text = "Confirm %s" % pass_price
 	confirm_btn.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(170, 44)
 	if is_phone:
 		confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2767,11 +2758,9 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 			layer.queue_free()
 		if _iap_modal_layer == layer:
 			_iap_modal_layer = null
-		if GameState.unlock_studio_pass():
-			AudioManager.play_wax_seal()
-			_show_shop_toast("Studio Pass unlocked — everything is yours!")
-		if on_unlocked.is_valid():
-			on_unlocked.call()
+		_pending_iap_sku = GameState.STUDIO_PASS_SKU
+		_pending_iap_callback = on_unlocked
+		IOSBridge.purchase_iap(GameState.STUDIO_PASS_SKU)
 	)
 	btn_row.add_child(confirm_btn)
 
@@ -2788,9 +2777,10 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 
 	var tokens := GameState.get_tokens()
 	var pid := str(pack.get("id", ""))
+	var p_sku := str(pack.get("iap_sku", pid))
 	var p_title := str(pack.get("title", pid))
 	var p_sub := str(pack.get("subtitle", ""))
-	var p_price := str(pack.get("price_usd", "$0.99"))
+	var p_price := GameState.get_display_price(p_sku, str(pack.get("price_usd", "$0.99")))
 	var p_count := int(pack.get("expected_count", 5))
 
 	var layer := CanvasLayer.new()
@@ -2885,8 +2875,9 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 			layer.queue_free()
 		if _iap_modal_layer == layer:
 			_iap_modal_layer = null
-		if GameState.unlock_store_pack_with_iap(pid):
-			AudioManager.play_wax_seal()
+		_pending_iap_sku = p_sku
+		_pending_iap_callback = Callable()
+		IOSBridge.purchase_iap(p_sku)
 	)
 	btn_row.add_child(confirm_btn)
 
@@ -2894,6 +2885,52 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 		scrim.modulate.a = 0.0
 		var tw := layer.create_tween()
 		tw.tween_property(scrim, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
+	var cb := _pending_iap_callback
+	_pending_iap_callback = Callable()
+	_pending_iap_sku = ""
+	if status == "ok":
+		if sku_or_error == GameState.STUDIO_PASS_SKU:
+			if GameState.unlock_studio_pass():
+				AudioManager.play_wax_seal()
+				_show_shop_toast("Studio Pass unlocked — everything is yours!")
+			if cb.is_valid():
+				cb.call()
+		else:
+			if GameState.unlock_store_pack_with_iap(sku_or_error):
+				AudioManager.play_wax_seal()
+				_show_shop_toast("Painting package unlocked!")
+			if cb.is_valid():
+				cb.call()
+	elif status == "pending":
+		_show_shop_toast("Purchase pending approval.")
+	elif status == "error":
+		_show_shop_toast(sku_or_error if not sku_or_error.is_empty() else "Purchase could not be completed.")
+
+
+func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
+	if not _iap_restore_pending:
+		return
+	_iap_restore_pending = false
+	if status != "ok":
+		_show_shop_toast("Could not restore purchases. Please try again.")
+		return
+	if OS.get_name() == "iOS":
+		var changed := GameState.apply_storekit_entitlements(owned_skus, false)
+		if changed:
+			AudioManager.play_wax_seal()
+			_show_shop_toast("Purchases restored!")
+		else:
+			_show_shop_toast("All purchases are up to date")
+	else:
+		var restored := GameState.restore_store_packs(GameState.ad_unlocked_pack_ids)
+		if restored > 0:
+			AudioManager.play_wax_seal()
+			_show_shop_toast("Restored %d painting package(s)" % restored)
+		else:
+			_show_shop_toast("All purchases are up to date")
 
 
 func _show_shop_toast(msg: String) -> void:
@@ -3263,7 +3300,7 @@ func _build_create_studio() -> void:
 	elif GameState.is_next_custom_photo_free():
 		status_lbl.text = "First photo free"
 	else:
-		status_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
+		status_lbl.text = "Unlimited with Studio Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 	status_lbl.add_theme_font_size_override("font_size", 13)
 	status_lbl.add_theme_color_override("font_color", tokens["accent"])
 	status_pill.add_child(status_lbl)
@@ -5265,7 +5302,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 			elif GameState.is_next_custom_photo_free():
 				badge_lbl.text = "First photo free"
 			else:
-				badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
+				badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 		return
 
 	_create_photo_studio_card = PanelContainer.new()
@@ -5326,7 +5363,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		elif GameState.is_next_custom_photo_free():
 			badge_lbl.text = "First free"
 		else:
-			badge_lbl.text = "Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
+			badge_lbl.text = "Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 		badge_lbl.add_theme_font_size_override("font_size", 11)
 		badge_lbl.add_theme_color_override("font_color", tokens["accent"])
 		badge_pill.add_child(badge_lbl)
@@ -5399,7 +5436,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		elif GameState.is_next_custom_photo_free():
 			badge_lbl.text = "First photo free"
 		else:
-			badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
+			badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 		badge_lbl.add_theme_font_size_override("font_size", 12)
 		badge_lbl.add_theme_color_override("font_color", tokens["accent"])
 		badge_pill.add_child(badge_lbl)
@@ -5840,7 +5877,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	elif GameState.is_next_custom_photo_free():
 		_photo_prep_build_btn.text = "Create Painting · Free"
 	else:
-		_photo_prep_build_btn.text = "Unlock Unlimited · %s" % GameState.STUDIO_PASS_PRICE_USD
+		_photo_prep_build_btn.text = "Unlock Unlimited · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 	UITheme.apply_pill_button(_photo_prep_build_btn, tokens, true, 20)
 	UITheme.attach_button_feedback(_photo_prep_build_btn)
 	action_row.add_child(_photo_prep_build_btn)

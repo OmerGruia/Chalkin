@@ -10,6 +10,17 @@
 #import <objc/runtime.h>
 #import "chalkin_photo_seg.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+void chalkin_sk_start(const char *exports_dir);
+void chalkin_sk_fetch_products(const char *skus_json, const char *exports_dir);
+void chalkin_sk_purchase(const char *sku, const char *exports_dir);
+void chalkin_sk_restore(const char *exports_dir);
+#ifdef __cplusplus
+}
+#endif
+
 static dispatch_source_t s_dir_watcher = nil;
 static int s_dir_fd = -1;
 static BOOL s_defer_bottom_edge = NO;
@@ -628,6 +639,39 @@ static void chalkin_check_share_request(NSString *exportsDir) {
         [fm removeItemAtPath:reviewReqPath error:nil];
         chalkin_request_review();
     }
+
+    // 8. Check StoreKit 2 product fetch request (JSON array of SKUs)
+    NSString *iapFetchReqPath = [exportsDir stringByAppendingPathComponent:@".iap_fetch_request"];
+    if ([fm fileExistsAtPath:iapFetchReqPath]) {
+        NSString *skusJson = [[NSString stringWithContentsOfFile:iapFetchReqPath
+                                                        encoding:NSUTF8StringEncoding
+                                                           error:nil]
+                              stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:iapFetchReqPath error:nil];
+        if (skusJson.length > 0) {
+            chalkin_sk_fetch_products(skusJson.UTF8String, exportsDir.UTF8String);
+        }
+    }
+
+    // 9. Check StoreKit 2 purchase request (SKU string)
+    NSString *iapPurchaseReqPath = [exportsDir stringByAppendingPathComponent:@".iap_purchase_request"];
+    if ([fm fileExistsAtPath:iapPurchaseReqPath]) {
+        NSString *sku = [[NSString stringWithContentsOfFile:iapPurchaseReqPath
+                                                   encoding:NSUTF8StringEncoding
+                                                      error:nil]
+                         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:iapPurchaseReqPath error:nil];
+        if (sku.length > 0) {
+            chalkin_sk_purchase(sku.UTF8String, exportsDir.UTF8String);
+        }
+    }
+
+    // 10. Check StoreKit 2 restore purchases request
+    NSString *iapRestoreReqPath = [exportsDir stringByAppendingPathComponent:@".iap_restore_request"];
+    if ([fm fileExistsAtPath:iapRestoreReqPath]) {
+        [fm removeItemAtPath:iapRestoreReqPath error:nil];
+        chalkin_sk_restore(exportsDir.UTF8String);
+    }
 }
 
 void chalkin_share_init(void) {
@@ -646,6 +690,7 @@ void chalkin_share_init(void) {
                               withIntermediateDirectories:YES
                                                attributes:nil
                                                     error:nil];
+    chalkin_sk_start(exportsDir.UTF8String);
     s_dir_fd = open(exportsDir.fileSystemRepresentation, O_EVTONLY);
     if (s_dir_fd < 0) {
         return;

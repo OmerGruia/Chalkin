@@ -1,0 +1,181 @@
+import Foundation
+import StoreKit
+
+@available(iOS 15.0, *)
+private enum ChalkinStoreKitBridge {
+    private static let lock = NSLock()
+    private static var updatesTask: Task<Void, Never>?
+
+    static func atomicWrite(path: String, content: String) {
+        let tmpPath = path + ".tmp"
+        let fm = FileManager.default
+        do {
+            try content.write(toFile: tmpPath, atomically: true, encoding: .utf8)
+            if fm.fileExists(atPath: path) {
+                try? fm.removeItem(atPath: path)
+            }
+            try fm.moveItem(atPath: tmpPath, toPath: path)
+        } catch {
+            try? fm.removeItem(atPath: tmpPath)
+        }
+    }
+
+    static func writeJSON(path: String, object: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: []),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        atomicWrite(path: path, content: json)
+    }
+
+    static func collectCurrentEntitlements() async -> [String] {
+        var owned: [String] = []
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let transaction) = result, transaction.revocationDate == nil {
+                if !owned.contains(transaction.productID) {
+                    owned.append(transaction.productID)
+                }
+            }
+        }
+        return owned
+    }
+
+    static func startListening(exportsDir: String) {
+        lock.lock()
+        let alreadyRunning = updatesTask != nil
+        if !alreadyRunning {
+            updatesTask = Task.detached(priority: .background) {
+                let updatePath = (exportsDir as NSString).appendingPathComponent(".iap_entitlements_update")
+                // Emit initial entitlements on launch so refunded/synced items reconcile.
+                let initial = await collectCurrentEntitlements()
+                writeJSON(path: updatePath, object: ["skus": initial])
+
+                for await result in Transaction.updates {
+                    if case .verified(let transaction) = result {
+                        await transaction.finish()
+                        let owned = await collectCurrentEntitlements()
+                        writeJSON(path: updatePath, object: ["skus": owned])
+                    }
+                }
+            }
+        }
+        lock.unlock()
+    }
+
+    static func fetchProducts(skusJSON: String, exportsDir: String) {
+        let readyPath = (exportsDir as NSString).appendingPathComponent(".iap_products_ready")
+        Task.detached(priority: .userInitiated) {
+            guard let data = skusJSON.data(using: .utf8),
+                  let skus = try? JSONSerialization.jsonObject(with: data) as? [String],
+                  !skus.isEmpty else {
+                writeJSON(path: readyPath, object: ["prices": [:], "error": "Invalid SKU list"])
+                return
+            }
+            do {
+                let products = try await Product.products(for: skus)
+                var prices: [String: String] = [:]
+                for product in products {
+                    prices[product.id] = product.displayPrice
+                }
+                writeJSON(path: readyPath, object: ["prices": prices])
+            } catch {
+                writeJSON(path: readyPath, object: ["prices": [:], "error": error.localizedDescription])
+            }
+        }
+    }
+
+    static func purchase(sku: String, exportsDir: String) {
+        let readyPath = (exportsDir as NSString).appendingPathComponent(".iap_purchase_ready")
+        Task.detached(priority: .userInitiated) {
+            let trimmed = sku.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                atomicWrite(path: readyPath, content: "ERR\nMissing product identifier.\n")
+                return
+            }
+            do {
+                let products = try await Product.products(for: [trimmed])
+                guard let product = products.first else {
+                    atomicWrite(path: readyPath, content: "ERR\nProduct not available in the App Store.\n")
+                    return
+                }
+                let result = try await product.purchase()
+                switch result {
+                case .success(let verification):
+                    switch verification {
+                    case .verified(let transaction):
+                        await transaction.finish()
+                        atomicWrite(path: readyPath, content: "OK\n\(transaction.productID)\n")
+                    case .unverified(_, let error):
+                        atomicWrite(path: readyPath, content: "ERR\nVerification failed: \(error.localizedDescription)\n")
+                    }
+                case .userCancelled:
+                    atomicWrite(path: readyPath, content: "CANCEL\n")
+                case .pending:
+                    atomicWrite(path: readyPath, content: "PENDING\n")
+                @unknown default:
+                    atomicWrite(path: readyPath, content: "ERR\nUnknown purchase state.\n")
+                }
+            } catch {
+                atomicWrite(path: readyPath, content: "ERR\n\(error.localizedDescription)\n")
+            }
+        }
+    }
+
+    static func restore(exportsDir: String) {
+        let readyPath = (exportsDir as NSString).appendingPathComponent(".iap_restore_ready")
+        Task.detached(priority: .userInitiated) {
+            do {
+                try await AppStore.sync()
+                let owned = await collectCurrentEntitlements()
+                writeJSON(path: readyPath, object: ["status": "ok", "skus": owned])
+            } catch {
+                writeJSON(path: readyPath, object: ["status": "error", "error": error.localizedDescription, "skus": []])
+            }
+        }
+    }
+}
+
+@_cdecl("chalkin_sk_start")
+public func chalkin_sk_start(_ exportsDirCStr: UnsafePointer<CChar>?) {
+    guard let exportsDirCStr = exportsDirCStr else { return }
+    let exportsDir = String(cString: exportsDirCStr)
+    if #available(iOS 15.0, *) {
+        ChalkinStoreKitBridge.startListening(exportsDir: exportsDir)
+    }
+}
+
+@_cdecl("chalkin_sk_fetch_products")
+public func chalkin_sk_fetch_products(
+    _ skusJsonCStr: UnsafePointer<CChar>?,
+    _ exportsDirCStr: UnsafePointer<CChar>?
+) {
+    guard let skusJsonCStr = skusJsonCStr, let exportsDirCStr = exportsDirCStr else { return }
+    let skusJSON = String(cString: skusJsonCStr)
+    let exportsDir = String(cString: exportsDirCStr)
+    if #available(iOS 15.0, *) {
+        ChalkinStoreKitBridge.fetchProducts(skusJSON: skusJSON, exportsDir: exportsDir)
+    }
+}
+
+@_cdecl("chalkin_sk_purchase")
+public func chalkin_sk_purchase(
+    _ skuCStr: UnsafePointer<CChar>?,
+    _ exportsDirCStr: UnsafePointer<CChar>?
+) {
+    guard let skuCStr = skuCStr, let exportsDirCStr = exportsDirCStr else { return }
+    let sku = String(cString: skuCStr)
+    let exportsDir = String(cString: exportsDirCStr)
+    if #available(iOS 15.0, *) {
+        ChalkinStoreKitBridge.purchase(sku: sku, exportsDir: exportsDir)
+    }
+}
+
+@_cdecl("chalkin_sk_restore")
+public func chalkin_sk_restore(_ exportsDirCStr: UnsafePointer<CChar>?) {
+    guard let exportsDirCStr = exportsDirCStr else { return }
+    let exportsDir = String(cString: exportsDirCStr)
+    if #available(iOS 15.0, *) {
+        ChalkinStoreKitBridge.restore(exportsDir: exportsDir)
+    }
+}

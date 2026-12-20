@@ -2,6 +2,10 @@ extends Node
 
 signal photo_picked(status: String, path_or_error: String)
 signal photo_built(status: String, out_dir_or_error: String)
+signal iap_products_loaded(prices: Dictionary)
+signal iap_purchase_result(status: String, sku_or_error: String)
+signal iap_restore_result(status: String, owned_skus: Array)
+signal iap_entitlements_updated(owned_skus: Array)
 
 const PHOTO_PICK_REQ_TMP := "user://exports/.photo_pick_request.tmp"
 const PHOTO_PICK_REQ_PATH := "user://exports/.photo_pick_request"
@@ -15,10 +19,23 @@ const EDGE_DEFER_REQ_TMP := "user://exports/.edge_defer_request.tmp"
 const EDGE_DEFER_REQ_PATH := "user://exports/.edge_defer_request"
 const REVIEW_REQ_TMP := "user://exports/.review_request.tmp"
 const REVIEW_REQ_PATH := "user://exports/.review_request"
+const IAP_FETCH_REQ_TMP := "user://exports/.iap_fetch_request.tmp"
+const IAP_FETCH_REQ_PATH := "user://exports/.iap_fetch_request"
+const IAP_PRODUCTS_READY_PATH := "user://exports/.iap_products_ready"
+const IAP_PURCHASE_REQ_TMP := "user://exports/.iap_purchase_request.tmp"
+const IAP_PURCHASE_REQ_PATH := "user://exports/.iap_purchase_request"
+const IAP_PURCHASE_READY_PATH := "user://exports/.iap_purchase_ready"
+const IAP_RESTORE_REQ_TMP := "user://exports/.iap_restore_request.tmp"
+const IAP_RESTORE_REQ_PATH := "user://exports/.iap_restore_request"
+const IAP_RESTORE_READY_PATH := "user://exports/.iap_restore_ready"
+const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
 
 var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
 var _waiting_for_photo_build: bool = false
+var _waiting_for_iap_products: bool = false
+var _waiting_for_iap_purchase: bool = false
+var _waiting_for_iap_restore: bool = false
 var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
 
@@ -54,6 +71,53 @@ func _process(_delta: float) -> void:
 			photo_built.emit("ok", payload)
 		else:
 			photo_built.emit("error", payload if not payload.is_empty() else "Could not create custom painting.")
+
+	if _waiting_for_iap_products and FileAccess.file_exists(IAP_PRODUCTS_READY_PATH):
+		var text: String = FileAccess.get_file_as_string(IAP_PRODUCTS_READY_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PRODUCTS_READY_PATH))
+		_waiting_for_iap_products = false
+		var parsed: Variant = JSON.parse_string(text)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var prices: Variant = (parsed as Dictionary).get("prices", {})
+			if typeof(prices) == TYPE_DICTIONARY:
+				iap_products_loaded.emit(prices)
+
+	if _waiting_for_iap_purchase and FileAccess.file_exists(IAP_PURCHASE_READY_PATH):
+		var text: String = FileAccess.get_file_as_string(IAP_PURCHASE_READY_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PURCHASE_READY_PATH))
+		_waiting_for_iap_purchase = false
+		var lines := text.split("\n")
+		var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"
+		var payload := lines[1].strip_edges() if lines.size() > 1 else ""
+		if code == "OK" and not payload.is_empty():
+			iap_purchase_result.emit("ok", payload)
+		elif code == "CANCEL":
+			iap_purchase_result.emit("cancel", "")
+		elif code == "PENDING":
+			iap_purchase_result.emit("pending", "")
+		else:
+			iap_purchase_result.emit("error", payload if not payload.is_empty() else "Purchase could not be completed.")
+
+	if _waiting_for_iap_restore and FileAccess.file_exists(IAP_RESTORE_READY_PATH):
+		var text: String = FileAccess.get_file_as_string(IAP_RESTORE_READY_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_RESTORE_READY_PATH))
+		_waiting_for_iap_restore = false
+		var parsed: Variant = JSON.parse_string(text)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var status := str((parsed as Dictionary).get("status", "error"))
+			var skus: Variant = (parsed as Dictionary).get("skus", [])
+			iap_restore_result.emit(status, skus if typeof(skus) == TYPE_ARRAY else [])
+		else:
+			iap_restore_result.emit("error", [])
+
+	if OS.get_name() == "iOS" and FileAccess.file_exists(IAP_ENTITLEMENTS_UPDATE_PATH):
+		var text: String = FileAccess.get_file_as_string(IAP_ENTITLEMENTS_UPDATE_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH))
+		var parsed: Variant = JSON.parse_string(text)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var skus: Variant = (parsed as Dictionary).get("skus", [])
+			if typeof(skus) == TYPE_ARRAY:
+				iap_entitlements_updated.emit(skus)
 
 
 func is_ios_plugin_available() -> bool:
@@ -98,6 +162,43 @@ func request_review() -> void:
 	if OS.get_name() != "iOS":
 		return
 	_write_ipc_request(REVIEW_REQ_TMP, REVIEW_REQ_PATH, "1")
+
+
+func fetch_iap_products(skus: Array[String]) -> void:
+	if OS.get_name() != "iOS" or skus.is_empty():
+		return
+	if FileAccess.file_exists(IAP_PRODUCTS_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PRODUCTS_READY_PATH))
+	_waiting_for_iap_products = true
+	if not _write_ipc_request(IAP_FETCH_REQ_TMP, IAP_FETCH_REQ_PATH, JSON.stringify(skus)):
+		_waiting_for_iap_products = false
+
+
+func purchase_iap(sku: String) -> void:
+	if sku.is_empty():
+		iap_purchase_result.emit("error", "Missing product identifier.")
+		return
+	if OS.get_name() != "iOS":
+		iap_purchase_result.emit("ok", sku)
+		return
+	if FileAccess.file_exists(IAP_PURCHASE_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PURCHASE_READY_PATH))
+	_waiting_for_iap_purchase = true
+	if not _write_ipc_request(IAP_PURCHASE_REQ_TMP, IAP_PURCHASE_REQ_PATH, sku):
+		_waiting_for_iap_purchase = false
+		iap_purchase_result.emit("error", "Failed to dispatch purchase request.")
+
+
+func restore_iap() -> void:
+	if OS.get_name() != "iOS":
+		iap_restore_result.emit("ok", [])
+		return
+	if FileAccess.file_exists(IAP_RESTORE_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_RESTORE_READY_PATH))
+	_waiting_for_iap_restore = true
+	if not _write_ipc_request(IAP_RESTORE_REQ_TMP, IAP_RESTORE_REQ_PATH, "1"):
+		_waiting_for_iap_restore = false
+		iap_restore_result.emit("error", [])
 
 
 func is_pencil_active() -> bool:

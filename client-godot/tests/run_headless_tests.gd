@@ -38,12 +38,76 @@ func _run_all() -> void:
 	await _test_maximized_home_fit()
 	await _test_iphone_portrait_layout(game_state)
 	await _test_atomic_json_and_about(game_state)
+	_test_storekit_config_and_bridge(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
 	print("========================================")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_storekit_config_and_bridge(gs: Node) -> void:
+	# 1. Chalkin.storekit parses as valid JSON with all 11 SKUs matching GameState.get_all_iap_skus()
+	var sk_path := "res://ios/Chalkin.storekit"
+	_assert(FileAccess.file_exists(sk_path), "Chalkin.storekit exists")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(sk_path))
+	_assert(typeof(parsed) == TYPE_DICTIONARY, "Chalkin.storekit parses as valid JSON")
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var d := parsed as Dictionary
+		var products: Array = d.get("products", [])
+		var expected_skus: Array[String] = gs.get_all_iap_skus()
+		_assert(expected_skus.size() == 11, "GameState.get_all_iap_skus() returns 11 SKUs", str(expected_skus.size()))
+		_assert(products.size() == 11, "Chalkin.storekit has 11 products", str(products.size()))
+		var found_ids := {}
+		for prod in products:
+			var pd := prod as Dictionary
+			var pid := str(pd.get("productID", ""))
+			found_ids[pid] = true
+			if pid == gs.STUDIO_PASS_SKU:
+				_assert(bool(pd.get("familyShareable", false)), "Studio Pass is familyShareable in Chalkin.storekit")
+		var all_matched := true
+		for sku in expected_skus:
+			if not found_ids.has(sku):
+				all_matched = false
+		_assert(all_matched, "Chalkin.storekit productIDs match all GameState SKUs")
+
+	# 2. get_display_price() fallback and override
+	gs.store_prices.clear()
+	_assert(gs.get_display_price(gs.STUDIO_PASS_SKU, "$4.99") == "$4.99", "get_display_price falls back when cache empty")
+	gs.store_prices[gs.STUDIO_PASS_SKU] = "€5.49"
+	_assert(gs.get_display_price(gs.STUDIO_PASS_SKU, "$4.99") == "€5.49", "get_display_price uses StoreKit override")
+	gs.store_prices.clear()
+
+	# 3. IOSBridge headless purchase_iap / restore_iap signals
+	var bridge := root.get_node_or_null("IOSBridge")
+	_assert(bridge != null, "IOSBridge autoload exists")
+	if bridge != null:
+		var purchase_res := {"status": "", "sku": ""}
+		var on_purchase := func(st: String, sk: String) -> void:
+			purchase_res["status"] = st
+			purchase_res["sku"] = sk
+		bridge.iap_purchase_result.connect(on_purchase, CONNECT_ONE_SHOT)
+		bridge.purchase_iap("com.omergruia.chalkin.pack.pets")
+		_assert(purchase_res["status"] == "ok" and purchase_res["sku"] == "com.omergruia.chalkin.pack.pets", "IOSBridge.purchase_iap emits ok immediately on headless")
+
+		var restore_res := {"status": "", "skus": []}
+		var on_restore := func(st: String, skus: Array) -> void:
+			restore_res["status"] = st
+			restore_res["skus"] = skus
+		bridge.iap_restore_result.connect(on_restore, CONNECT_ONE_SHOT)
+		bridge.restore_iap()
+		_assert(restore_res["status"] == "ok" and (restore_res["skus"] as Array).is_empty(), "IOSBridge.restore_iap emits ok immediately on headless")
+
+	# 4. apply_storekit_entitlements unlocks Studio Pass & packs
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	var changed: bool = gs.apply_storekit_entitlements([gs.STUDIO_PASS_SKU, "com.omergruia.chalkin.pack.pets"], false)
+	_assert(changed, "apply_storekit_entitlements returns true when unlocking")
+	_assert(gs.has_studio_pass(), "apply_storekit_entitlements unlocks Studio Pass")
+	_assert(gs.owned_packs.has("pack_pets"), "apply_storekit_entitlements unlocks pack_pets")
 
 
 func _test_atomic_json_and_about(gs: Node) -> void:

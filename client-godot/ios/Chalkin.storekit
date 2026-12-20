@@ -1,0 +1,237 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "en_US",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "C4A8E910-5B2F-4D7E-9A11-3F6B8C0D2E45",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : true,
+      "internalID" : "6700000001",
+      "localizations" : [
+        {
+          "description" : "Unlock all 10 painting packages, unlimited Create from Photo, and 6 daily free hints forever.",
+          "displayName" : "Chalkin Studio Pass",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.studio_pass",
+      "referenceName" : "Chalkin Studio Pass",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6700000002",
+      "localizations" : [
+        {
+          "description" : "12 botanical and conservatory paintings.",
+          "displayName" : "Secret Gardens",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.botanical_gardens",
+      "referenceName" : "Secret Gardens",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6700000003",
+      "localizations" : [
+        {
+          "description" : "13 sunlit rooms, cafés, and quiet hideaways.",
+          "displayName" : "Cozy Retreats",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.cozy_retreats",
+      "referenceName" : "Cozy Retreats",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6700000004",
+      "localizations" : [
+        {
+          "description" : "13 woodland wildlife and iconic travel scenes.",
+          "displayName" : "Wildlife & Wanderlust",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.wild_wander",
+      "referenceName" : "Wildlife & Wanderlust",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6700000005",
+      "localizations" : [
+        {
+          "description" : "11 celestial nights, portraits, and courtyards.",
+          "displayName" : "Starlight & Reverie",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.starlight_reverie",
+      "referenceName" : "Starlight & Reverie",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000006",
+      "localizations" : [
+        {
+          "description" : "5 playful storybook pet paintings.",
+          "displayName" : "Paws & Mischief",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.pets",
+      "referenceName" : "Paws & Mischief",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000007",
+      "localizations" : [
+        {
+          "description" : "7 sunlit underwater marine paintings.",
+          "displayName" : "Deep Blue Sanctuary",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.marine",
+      "referenceName" : "Deep Blue Sanctuary",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000008",
+      "localizations" : [
+        {
+          "description" : "5 gilded-frame fantasy and dreamscape paintings.",
+          "displayName" : "Mythic Realms",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.fantasy",
+      "referenceName" : "Mythic Realms",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000009",
+      "localizations" : [
+        {
+          "description" : "5 luminous steampunk observatory paintings.",
+          "displayName" : "Brass & Clockwork",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.clockwork",
+      "referenceName" : "Brass & Clockwork",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000010",
+      "localizations" : [
+        {
+          "description" : "5 sunlit mid-century desert paintings.",
+          "displayName" : "Desert Modern",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.desert_modern",
+      "referenceName" : "Desert Modern",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000011",
+      "localizations" : [
+        {
+          "description" : "6 cozy holiday and snowy wonder paintings.",
+          "displayName" : "Winter Hearth",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.winter_wonder",
+      "referenceName" : "Winter Hearth",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Load Products"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Purchase"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Verification"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Store Sync"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Transaction"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Manage Subscriptions"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Refund Request"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Offer Code Redeem"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}
