@@ -3834,14 +3834,21 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	UITheme.apply_pill_button(paint_again_btn, tokens, false, 22)
 	UITheme.attach_button_feedback(paint_again_btn)
 	paint_again_btn.pressed.connect(func() -> void:
-		GameState.save_canvas_state(cid, "paint_by_number", {
+		GameState.save_submission_state(cid, {
+			"canvas_id": cid,
+			"mode": "paint_by_number",
 			"region_state": {},
 			"history": [],
 			"updated_at_ms": int(Time.get_unix_time_from_system() * 1000.0),
-		})
+		}, "paint_by_number")
 		GameState.set_canvas_completion(cid, 0.0)
+		var thumb_path := "user://thumbs/%s.png" % cid
+		if FileAccess.file_exists(thumb_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
 		overlay.queue_free()
-		_open_canvas(str(item.get("dir", "")))
+		var target_dir := str(item.get("dir", ""))
+		if not target_dir.is_empty():
+			_open_canvas(target_dir)
 	)
 	btn_row.add_child(paint_again_btn)
 
