@@ -1,8 +1,8 @@
 class_name LoadingCanvasAnim
 extends Control
 
-const CYCLE_SEC := 2.4
-const STATIC_HERO_T := 0.58
+const CYCLE_SEC := 1.8
+const STATIC_HERO_T := 0.72
 
 var _tokens: Dictionary = {}
 var _is_night: bool = false
@@ -10,17 +10,24 @@ var _reduced_motion: bool = false
 var _playing: bool = false
 var _elapsed: float = 0.0
 
+var _strokes: Array[Dictionary] = []
+var _washes: Array[Dictionary] = []
+var _total_length: float = 0.0
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if custom_minimum_size == Vector2.ZERO:
 		custom_minimum_size = Vector2(220, 128)
+	_build_botanical_geometry()
 
 
 func configure(tokens: Dictionary, reduced_motion: bool, is_night: bool = false) -> void:
 	_tokens = tokens
 	_reduced_motion = reduced_motion
 	_is_night = is_night
+	if _strokes.is_empty():
+		_build_botanical_geometry()
 	if _reduced_motion:
 		_elapsed = STATIC_HERO_T * CYCLE_SEC
 	queue_redraw()
@@ -51,69 +58,178 @@ func _process(delta: float) -> void:
 		advance(delta)
 
 
+func _cubic_bezier(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, steps: int = 18) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(steps + 1):
+		var u := float(i) / float(steps)
+		var inv := 1.0 - u
+		var pt := inv * inv * inv * p0 + 3.0 * inv * inv * u * p1 + 3.0 * inv * u * u * p2 + u * u * u * p3
+		pts.append(pt)
+	return pts
+
+
+func _polyline_length(pts: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in range(1, pts.size()):
+		total += pts[i - 1].distance_to(pts[i])
+	return total
+
+
+func _slice_polyline(pts: PackedVector2Array, max_len: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if pts.is_empty() or max_len <= 0.0:
+		return out
+	out.append(pts[0])
+	var accum := 0.0
+	for i in range(1, pts.size()):
+		var seg := pts[i - 1].distance_to(pts[i])
+		if accum + seg <= max_len:
+			out.append(pts[i])
+			accum += seg
+		else:
+			var remain := max_len - accum
+			if seg > 0.0001:
+				out.append(pts[i - 1].lerp(pts[i], remain / seg))
+			break
+	return out
+
+
+func _make_leaf(base: Vector2, tip: Vector2, bulge: float) -> Dictionary:
+	var axis := tip - base
+	var perp := Vector2(-axis.y, axis.x).normalized() * bulge
+	var side_a := _cubic_bezier(base, base + axis * 0.28 + perp, tip - axis * 0.28 + perp * 0.72, tip, 14)
+	var side_b := _cubic_bezier(tip, tip - axis * 0.26 - perp * 0.65, base + axis * 0.30 - perp * 0.88, base, 14)
+	var vein := _cubic_bezier(base, base + axis * 0.45 + perp * 0.08, tip - axis * 0.25, tip.lerp(base, 0.14), 10)
+	var poly := PackedVector2Array()
+	for p in side_a:
+		poly.append(p)
+	for i in range(1, side_b.size() - 1):
+		poly.append(side_b[i])
+	return {"outline_a": side_a, "outline_b": side_b, "vein": vein, "poly": poly, "center": base.lerp(tip, 0.52)}
+
+
+func _add_stroke(pts: PackedVector2Array, width: float) -> void:
+	var ln := _polyline_length(pts)
+	_strokes.append({"pts": pts, "len": ln, "width": width})
+	_total_length += ln
+
+
+func _build_botanical_geometry() -> void:
+	_strokes.clear()
+	_washes.clear()
+	_total_length = 0.0
+
+	# Normalized coordinates inside 220x128 (centered around 110, 64)
+	var stem := _cubic_bezier(
+		Vector2(48.0, 108.0),
+		Vector2(78.0, 82.0),
+		Vector2(118.0, 64.0),
+		Vector2(158.0, 38.0),
+		24
+	)
+	_add_stroke(stem, 2.2)
+
+	var leaves := [
+		{"base": Vector2(72.0, 90.0), "tip": Vector2(62.0, 50.0), "bulge": 12.5, "delay": 0.40},
+		{"base": Vector2(92.0, 77.0), "tip": Vector2(130.0, 96.0), "bulge": -12.0, "delay": 0.44},
+		{"base": Vector2(112.0, 64.0), "tip": Vector2(102.0, 26.0), "bulge": 11.5, "delay": 0.48},
+		{"base": Vector2(132.0, 52.0), "tip": Vector2(168.0, 69.0), "bulge": -10.5, "delay": 0.52},
+	]
+	for lf in leaves:
+		var geo := _make_leaf(lf["base"], lf["tip"], float(lf["bulge"]))
+		_add_stroke(geo["outline_a"], 1.75)
+		_add_stroke(geo["outline_b"], 1.75)
+		_add_stroke(geo["vein"], 1.0)
+		_washes.append({"poly": geo["poly"], "center": geo["center"], "kind": "leaf", "t0": float(lf["delay"])})
+
+	# Delicate 3-petal blossom bud at stem tip
+	var bud_base := Vector2(158.0, 38.0)
+	var petal_l := _make_leaf(bud_base, Vector2(162.0, 12.0), -8.5)
+	var petal_r := _make_leaf(bud_base, Vector2(182.0, 24.0), 8.5)
+	var petal_c := _make_leaf(bud_base, Vector2(178.0, 14.0), 7.5)
+	_add_stroke(petal_l["outline_a"], 1.7)
+	_add_stroke(petal_l["outline_b"], 1.7)
+	_add_stroke(petal_r["outline_a"], 1.7)
+	_add_stroke(petal_r["outline_b"], 1.7)
+	_add_stroke(petal_c["outline_a"], 1.6)
+	_add_stroke(petal_c["outline_b"], 1.6)
+	_washes.append({"poly": petal_l["poly"], "center": petal_l["center"], "kind": "petal", "t0": 0.54})
+	_washes.append({"poly": petal_r["poly"], "center": petal_r["center"], "kind": "petal", "t0": 0.57})
+	_washes.append({"poly": petal_c["poly"], "center": petal_c["center"], "kind": "core", "t0": 0.60})
+
+
+func _ease_out_cubic(x: float) -> float:
+	var c := clampf(x, 0.0, 1.0)
+	var inv := 1.0 - c
+	return 1.0 - inv * inv * inv
+
+
 func _draw() -> void:
-	var center := size * 0.5
-	var surface: Color = _tokens.get("surface", Color("#FFFDF8"))
-	var surface_alt: Color = _tokens.get("surface_alt", Color("#F3ECE1"))
-	var border: Color = _tokens.get("border", Color("#D9CEBE"))
+	if _strokes.is_empty():
+		_build_botanical_geometry()
+
+	var offset := (size - Vector2(220.0, 128.0)) * 0.5
+	var ink: Color = _tokens.get("text", Color("#2B241E"))
 	var accent: Color = _tokens.get("accent", Color("#3D5A80"))
+	var sage := Color("#88AD8E") if _is_night else Color("#6E9173")
+	var terracotta := Color("#E08A6C") if _is_night else Color("#C86B4E")
+	var ochre := Color("#ECC068") if _is_night else Color("#D8A24A")
 
 	var t: float = STATIC_HERO_T if _reduced_motion else (fmod(_elapsed, CYCLE_SEC) / CYCLE_SEC)
-	var phase := _elapsed * TAU / CYCLE_SEC if not _reduced_motion else STATIC_HERO_T * TAU
+	var fade := 1.0
+	if t >= 0.85:
+		fade = clampf(1.0 - (t - 0.85) / 0.15, 0.0, 1.0)
+	elif t < 0.04:
+		fade = clampf(t / 0.04, 0.0, 1.0)
 
-	# Outer soft watercolor halo pulsing behind the palette
-	var halo_r := 54.0 + sin(phase) * 5.0
-	draw_circle(center, halo_r + 10.0, Color(accent.r, accent.g, accent.b, 0.08 if not _is_night else 0.14))
-	draw_circle(center, halo_r, Color(accent.r, accent.g, accent.b, 0.13 if not _is_night else 0.20))
+	# 1. Soft watercolor wash blooms behind the ink lineart
+	for w in _washes:
+		var t0: float = float(w["t0"])
+		var wp := _ease_out_cubic(clampf((t - t0) / 0.22, 0.0, 1.0))
+		if wp <= 0.005:
+			continue
+		var kind := str(w["kind"])
+		var col: Color = sage if kind == "leaf" else (terracotta if kind == "petal" else ochre)
+		var base_alpha := 0.42 if kind == "leaf" else (0.50 if kind == "petal" else 0.56)
+		var ctr: Vector2 = w["center"]
+		var raw_poly: PackedVector2Array = w["poly"]
+		var scaled_poly := PackedVector2Array()
+		var s := lerpf(0.28, 1.04, wp)
+		for p in raw_poly:
+			# Subtle organic watercolor bleed offset slightly off-center
+			scaled_poly.append(offset + ctr + (p - ctr) * s + Vector2(1.2, 0.9))
+		draw_colored_polygon(scaled_poly, Color(col.r, col.g, col.b, base_alpha * wp * fade))
 
-	# Drop shadow beneath stylized palette ring
-	var palette_r := 49.0
-	draw_circle(center + Vector2(0.0, 5.0), palette_r, Color(0.0, 0.0, 0.0, 0.14 if not _is_night else 0.30))
+		var inner_poly := PackedVector2Array()
+		var s_in := lerpf(0.20, 0.72, wp)
+		for p in raw_poly:
+			inner_poly.append(offset + ctr + (p - ctr) * s_in - Vector2(0.8, 0.6))
+		draw_colored_polygon(inner_poly, Color(col.r, col.g, col.b, base_alpha * 0.55 * wp * fade))
 
-	# Stylized circular artist palette disc
-	draw_circle(center, palette_r, surface_alt)
-	draw_arc(center, palette_r, 0.0, TAU, 64, border, 2.2, true)
-	draw_arc(center, palette_r - 3.0, 0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.32 if not _is_night else 0.08), 1.4, true)
+	# 2. Progressive ink sketch-in with moving nib dot
+	var draw_progress := _ease_out_cubic(clampf(t / 0.50, 0.0, 1.0))
+	var budget := _total_length * draw_progress
+	var nib_pos := offset + Vector2(48.0, 108.0)
+	var ink_col := Color(ink.r, ink.g, ink.b, 0.84 * fade)
 
-	# Thumb hole (lower-left corner of palette)
-	var hole_pos := center + Vector2(-26.0, 22.0)
-	draw_circle(hole_pos, 7.5, surface)
-	draw_arc(hole_pos, 7.5, 0.0, TAU, 24, border, 1.5, true)
+	for st in _strokes:
+		if budget <= 0.0:
+			break
+		var pts: PackedVector2Array = st["pts"]
+		var ln: float = float(st["len"])
+		var w: float = float(st["width"])
+		var seg_pts: PackedVector2Array = pts if budget >= ln else _slice_polyline(pts, budget)
+		if seg_pts.size() >= 2:
+			var shifted := PackedVector2Array()
+			for p in seg_pts:
+				shifted.append(offset + p)
+			draw_polyline(shifted, ink_col, w, true)
+			nib_pos = shifted[shifted.size() - 1]
+		budget -= ln
 
-	# 4 vibrant Chalkin pigment drops blooming & gently orbiting like wet-on-wet watercolor
-	var terracotta := Color("#E0896C") if _is_night else Color("#C86245")
-	var ochre := Color("#ECC066") if _is_night else Color("#D89F3F")
-	var sage := Color("#7FB388") if _is_night else Color("#5E8B67")
-	var cobalt := (Color("#6CA0D6") if _is_night else Color("#3D6594")).lerp(accent, 0.35)
-	var pigments: Array[Color] = [terracotta, ochre, sage, cobalt]
-
-	var orbit_angle := phase * 0.65
-	var orbit_r := 22.5 + sin(phase * 2.0) * 3.5
-
-	# Draw soft overlapping outer watercolor blooms first so pigments visibly blend
-	for i in range(pigments.size()):
-		var col: Color = pigments[i]
-		var a := orbit_angle + float(i) * (TAU * 0.25) - 0.55
-		var pos := center + Vector2(cos(a), sin(a)) * orbit_r
-		var pulse := 0.85 + 0.35 * sin(phase * 2.0 + float(i) * 1.57)
-		var base_r := 13.5 * pulse
-		draw_circle(pos, base_r * 1.85, Color(col.r, col.g, col.b, 0.14))
-		draw_circle(pos, base_r * 1.38, Color(col.r, col.g, col.b, 0.30))
-
-	# Draw glossy paint wells & specular highlights on top
-	for i in range(pigments.size()):
-		var col: Color = pigments[i]
-		var a := orbit_angle + float(i) * (TAU * 0.25) - 0.55
-		var pos := center + Vector2(cos(a), sin(a)) * orbit_r
-		var pulse := 0.85 + 0.35 * sin(phase * 2.0 + float(i) * 1.57)
-		var base_r := 13.5 * pulse
-		draw_circle(pos, base_r, Color(col.r, col.g, col.b, 0.90))
-		draw_arc(pos, base_r, 0.0, TAU, 32, Color(col.r, col.g, col.b, 1.0).darkened(0.18), 1.2, true)
-		# Crisp wet-paint specular dot
-		draw_circle(pos + Vector2(-base_r * 0.32, -base_r * 0.30), maxf(2.2, base_r * 0.22), Color(1.0, 0.99, 0.96, 0.62))
-
-	# Warm golden center glow pulsing gently as blooms merge
-	var center_pulse := 0.5 + 0.5 * sin(t * TAU)
-	var glow_r := 7.0 + center_pulse * 4.5
-	draw_circle(center, glow_r * 1.6, Color(ochre.r, ochre.g, ochre.b, 0.18 + center_pulse * 0.12))
-	draw_circle(center, glow_r * 0.72, Color(1.0, 0.97, 0.88, 0.65 + center_pulse * 0.25))
+	# 3. Delicate brass/accent nib dot tracing the active stroke head
+	if t < 0.54:
+		var nib_alpha := fade * (1.0 - clampf((t - 0.48) / 0.06, 0.0, 1.0))
+		draw_circle(nib_pos, 5.6, Color(accent.r, accent.g, accent.b, 0.22 * nib_alpha))
+		draw_circle(nib_pos, 3.0, Color(ochre.r, ochre.g, ochre.b, 0.95 * nib_alpha))
+		draw_arc(nib_pos, 3.0, 0.0, TAU, 16, Color(ink.r, ink.g, ink.b, 0.70 * nib_alpha), 1.0, true)
