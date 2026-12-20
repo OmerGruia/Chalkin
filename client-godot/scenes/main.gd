@@ -253,14 +253,15 @@ func _ready() -> void:
 	AudioManager.set_world_biome(_active_pack_id)
 
 	_sync_feature_flag_visibility()
+	var is_phone := UITheme.is_phone_portrait(self)
 	var header := $Margin/VBox/Header as HBoxContainer
 	if header != null:
-		header.add_theme_constant_override("separation", 10)
+		header.add_theme_constant_override("separation", 8 if is_phone else 10)
 	_shop_btn.visible = false
 	_my_art_btn.visible = false
-	_coin_pill.custom_minimum_size = Vector2(96, 42)
+	_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 42)
 	_coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_settings_btn.custom_minimum_size = Vector2(118, 42)
+	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 42)
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_ensure_studio_tab_bar()
 	if not IOSBridge.photo_picked.is_connected(_on_ios_photo_picked):
@@ -491,36 +492,37 @@ func _ensure_category_bar() -> void:
 	var vbox := $Margin/VBox as VBoxContainer
 	if vbox == null:
 		return
+	var is_phone := UITheme.is_phone_portrait(self)
 	_category_bar_row = HBoxContainer.new()
 	_category_bar_row.name = "CategoryBarRow"
-	_category_bar_row.add_theme_constant_override("separation", 8)
+	_category_bar_row.add_theme_constant_override("separation", 6 if is_phone else 8)
 	_category_bar_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar_row.custom_minimum_size = Vector2(0, 42)
+	_category_bar_row.custom_minimum_size = Vector2(0, 44 if is_phone else 42)
 	vbox.add_child(_category_bar_row)
 	vbox.move_child(_category_bar_row, _cards_scroll.get_index())
 
 	_category_bar = ScrollContainer.new()
 	_category_bar.name = "CategoryBar"
 	_category_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar.custom_minimum_size = Vector2(0, 42)
+	_category_bar.custom_minimum_size = Vector2(0, 44 if is_phone else 42)
 	_category_bar.scroll_deadzone = 12
 	_category_bar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_category_bar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_category_bar_row.add_child(_category_bar)
 
 	_category_hbox = HBoxContainer.new()
-	_category_hbox.add_theme_constant_override("separation", 8)
+	_category_hbox.add_theme_constant_override("separation", 6 if is_phone else 8)
 	_category_bar.add_child(_category_hbox)
 
 	var utility_cluster := HBoxContainer.new()
 	utility_cluster.name = "CategoryUtilityCluster"
-	utility_cluster.add_theme_constant_override("separation", 6)
+	utility_cluster.add_theme_constant_override("separation", 8 if is_phone else 6)
 	utility_cluster.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_category_bar_row.add_child(utility_cluster)
 
 	_hide_completed_btn = Button.new()
 	_hide_completed_btn.name = "HideCompletedButton"
-	_hide_completed_btn.custom_minimum_size = Vector2(0, 38)
+	_hide_completed_btn.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
 	_hide_completed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hide_completed_btn.focus_mode = Control.FOCUS_NONE
 	_hide_completed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -530,15 +532,74 @@ func _ensure_category_bar() -> void:
 
 	_framed_counter_pill = Button.new()
 	_framed_counter_pill.name = "FramedCounterPill"
-	_framed_counter_pill.custom_minimum_size = Vector2(0, 38)
+	_framed_counter_pill.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
 	_framed_counter_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_framed_counter_pill.focus_mode = Control.FOCUS_NONE
 	_framed_counter_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_framed_counter_pill.add_theme_font_size_override("font_size", 13)
+	_framed_counter_pill.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 	UITheme.attach_button_feedback(_framed_counter_pill)
 	_framed_counter_pill.pressed.connect(_on_framed_pill_pressed)
 	utility_cluster.add_child(_framed_counter_pill)
+	_sync_category_bar_layout()
 	_refresh_category_bar()
+
+
+func _sync_category_bar_layout() -> void:
+	if _category_bar_row == null or _category_bar == null:
+		return
+	var is_phone := UITheme.is_phone_portrait(self)
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox == null:
+		return
+	var utility_cluster := _category_bar_row.get_node_or_null("CategoryUtilityCluster") as HBoxContainer
+	if utility_cluster == null:
+		utility_cluster = vbox.get_node_or_null("CategoryUtilityRow") as HBoxContainer
+	if is_phone:
+		_category_bar_row.custom_minimum_size = Vector2(0, 44)
+		_category_bar.custom_minimum_size = Vector2(0, 44)
+		_category_hbox.add_theme_constant_override("separation", 6)
+		if utility_cluster != null:
+			if utility_cluster.get_parent() == _category_bar_row:
+				_category_bar_row.remove_child(utility_cluster)
+				utility_cluster.name = "CategoryUtilityRow"
+				utility_cluster.alignment = BoxContainer.ALIGNMENT_END
+				utility_cluster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				utility_cluster.custom_minimum_size = Vector2(0, 38)
+				utility_cluster.add_theme_constant_override("separation", 8)
+				vbox.add_child(utility_cluster)
+				vbox.move_child(utility_cluster, _category_bar_row.get_index() + 1)
+			utility_cluster.visible = _category_bar_row.visible
+		if _hide_completed_btn != null:
+			_hide_completed_btn.custom_minimum_size = Vector2(0, 36)
+			_hide_completed_btn.add_theme_font_size_override("font_size", 12)
+		if _framed_counter_pill != null:
+			_framed_counter_pill.custom_minimum_size = Vector2(0, 36)
+			_framed_counter_pill.add_theme_font_size_override("font_size", 12)
+		for btn in _category_buttons.values():
+			if is_instance_valid(btn):
+				(btn as Button).custom_minimum_size = Vector2(0, 40)
+				(btn as Button).add_theme_font_size_override("font_size", 13)
+	else:
+		_category_bar_row.custom_minimum_size = Vector2(0, 42)
+		_category_bar.custom_minimum_size = Vector2(0, 42)
+		_category_hbox.add_theme_constant_override("separation", 8)
+		if utility_cluster != null and utility_cluster.get_parent() == vbox:
+			vbox.remove_child(utility_cluster)
+			utility_cluster.name = "CategoryUtilityCluster"
+			utility_cluster.alignment = BoxContainer.ALIGNMENT_BEGIN
+			utility_cluster.size_flags_horizontal = Control.SIZE_SHRINK_END
+			utility_cluster.custom_minimum_size = Vector2.ZERO
+			utility_cluster.add_theme_constant_override("separation", 6)
+			utility_cluster.visible = true
+			_category_bar_row.add_child(utility_cluster)
+		if _hide_completed_btn != null:
+			_hide_completed_btn.custom_minimum_size = Vector2(0, 38)
+		if _framed_counter_pill != null:
+			_framed_counter_pill.custom_minimum_size = Vector2(0, 38)
+			_framed_counter_pill.add_theme_font_size_override("font_size", 13)
+		for btn in _category_buttons.values():
+			if is_instance_valid(btn):
+				(btn as Button).custom_minimum_size = Vector2(0, 38)
 
 
 func _refresh_category_bar() -> void:
@@ -666,11 +727,11 @@ func _ensure_studio_tab_bar() -> void:
 	margin.add_child(hbox)
 
 	var tabs := [
-		{"mode": "worlds", "label": "Library", "icon": "atlas"},
-		{"mode": "daily", "label": "Daily", "icon": "daily"},
-		{"mode": "create", "label": "+ Create", "icon": "mix"},
-		{"mode": "shop", "label": "Shop", "icon": "packs"},
-		{"mode": "my_art", "label": "My Studio", "icon": "ink"},
+		{"mode": "worlds", "label": "Library", "short_label": "Library", "icon": "atlas"},
+		{"mode": "daily", "label": "Daily", "short_label": "Daily", "icon": "daily"},
+		{"mode": "create", "label": "+ Create", "short_label": "Create", "icon": "mix"},
+		{"mode": "shop", "label": "Shop", "short_label": "Shop", "icon": "packs"},
+		{"mode": "my_art", "label": "My Studio", "short_label": "Studio", "icon": "ink"},
 	]
 	for t in tabs:
 		var mode: String = str(t["mode"])
@@ -685,7 +746,12 @@ func _ensure_studio_tab_bar() -> void:
 			_on_studio_tab_pressed(mode)
 		)
 		hbox.add_child(btn)
-		_studio_tab_buttons[mode] = {"btn": btn, "icon": str(t["icon"])}
+		_studio_tab_buttons[mode] = {
+			"btn": btn,
+			"icon": str(t["icon"]),
+			"label": str(t["label"]),
+			"short_label": str(t["short_label"]),
+		}
 	_update_studio_tab_bar_theme()
 	call_deferred("_center_studio_tab_bar")
 
@@ -693,11 +759,23 @@ func _ensure_studio_tab_bar() -> void:
 func _center_studio_tab_bar() -> void:
 	if _studio_tab_bar == null or not is_instance_valid(_studio_tab_bar):
 		return
-	var min_sz := _studio_tab_bar.get_combined_minimum_size()
-	_studio_tab_bar.offset_left = -min_sz.x * 0.5
-	_studio_tab_bar.offset_right = min_sz.x * 0.5
-	_studio_tab_bar.offset_bottom = -18.0
-	_studio_tab_bar.offset_top = -18.0 - min_sz.y
+	var is_phone := UITheme.is_phone_portrait(self)
+	var insets := UITheme.get_safe_insets(self)
+	var bottom_pad := float(insets.get("bottom", 0.0))
+	if is_phone:
+		var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
+		var bar_w := maxf(280.0, vp_w - 24.0)
+		var bar_h := 54.0
+		_studio_tab_bar.offset_left = -bar_w * 0.5
+		_studio_tab_bar.offset_right = bar_w * 0.5
+		_studio_tab_bar.offset_bottom = -(10.0 + bottom_pad)
+		_studio_tab_bar.offset_top = _studio_tab_bar.offset_bottom - bar_h
+	else:
+		var min_sz := _studio_tab_bar.get_combined_minimum_size()
+		_studio_tab_bar.offset_left = -min_sz.x * 0.5
+		_studio_tab_bar.offset_right = min_sz.x * 0.5
+		_studio_tab_bar.offset_bottom = -(18.0 + bottom_pad)
+		_studio_tab_bar.offset_top = _studio_tab_bar.offset_bottom - min_sz.y
 
 
 func _on_studio_tab_pressed(target_mode: String) -> void:
@@ -720,7 +798,17 @@ func _update_studio_tab_bar_theme() -> void:
 	if _studio_tab_bar == null:
 		return
 	var tokens := GameState.get_tokens()
+	var is_phone := UITheme.is_phone_portrait(self)
 	_studio_tab_bar.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
+	var bar_margin := _studio_tab_bar.get_child(0) as MarginContainer
+	if bar_margin != null:
+		bar_margin.add_theme_constant_override("margin_left", 6 if is_phone else 8)
+		bar_margin.add_theme_constant_override("margin_right", 6 if is_phone else 8)
+		bar_margin.add_theme_constant_override("margin_top", 5 if is_phone else 6)
+		bar_margin.add_theme_constant_override("margin_bottom", 5 if is_phone else 6)
+		var hbox := bar_margin.get_child(0) as HBoxContainer
+		if hbox != null:
+			hbox.add_theme_constant_override("separation", 4 if is_phone else 6)
 	for mode in _studio_tab_buttons.keys():
 		var entry: Dictionary = _studio_tab_buttons[mode]
 		var btn: Button = entry.get("btn") as Button
@@ -729,6 +817,31 @@ func _update_studio_tab_bar_theme() -> void:
 			var is_active: bool = (_view_mode == mode)
 			UITheme.apply_pill_button(btn, tokens, is_active, 21)
 			UITheme.set_button_icon(btn, icon_name, tokens, is_active, false)
+			if is_phone:
+				btn.text = ""
+				btn.custom_minimum_size = Vector2(0, 44)
+				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+				btn.add_theme_constant_override("icon_max_width", 22)
+				btn.add_theme_constant_override("h_separation", 0)
+				for st_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+					var sb := btn.get_theme_stylebox(st_name)
+					if sb is StyleBoxFlat:
+						var sb_copy := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+						sb_copy.content_margin_left = 4
+						sb_copy.content_margin_right = 4
+						sb_copy.content_margin_top = 4
+						sb_copy.content_margin_bottom = 4
+						sb_copy.set_corner_radius_all(22)
+						btn.add_theme_stylebox_override(st_name, sb_copy)
+			else:
+				btn.text = str(entry.get("label", ""))
+				btn.custom_minimum_size = Vector2(114, 42)
+				btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+				btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+				btn.add_theme_constant_override("icon_max_width", 20)
 
 
 func _ensure_my_studio_bar() -> void:
@@ -773,9 +886,12 @@ func _update_my_studio_bar_theme() -> void:
 	if _my_studio_buttons.is_empty():
 		return
 	var tokens := GameState.get_tokens()
+	var is_phone := UITheme.is_phone_portrait(self)
 	for filter_name in _my_studio_buttons.keys():
 		var btn: Button = _my_studio_buttons[filter_name] as Button
 		if btn != null:
+			btn.custom_minimum_size = Vector2(0, 44) if is_phone else Vector2(132, 38)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_BEGIN
 			UITheme.apply_pill_button(btn, tokens, filter_name == _my_studio_filter, 19)
 
 
@@ -898,24 +1014,25 @@ func _build_todays_picture_card() -> void:
 	card_style.border_width_bottom = 2
 	_todays_picture_card.add_theme_stylebox_override("panel", card_style)
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_left", 12 if is_phone else 16)
+	margin.add_theme_constant_override("margin_right", 12 if is_phone else 18)
 	margin.add_theme_constant_override("margin_top", 10)
 	margin.add_theme_constant_override("margin_bottom", 10)
 	_todays_picture_card.add_child(margin)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 16)
+	hbox.add_theme_constant_override("separation", 10 if is_phone else 16)
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	margin.add_child(hbox)
 
 	var thumb_clip := PanelContainer.new()
-	thumb_clip.custom_minimum_size = Vector2(68, 68)
+	thumb_clip.custom_minimum_size = Vector2(56, 56) if is_phone else Vector2(68, 68)
 	thumb_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	var thumb_style := StyleBoxFlat.new()
 	thumb_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
-	thumb_style.set_corner_radius_all(10)
+	thumb_style.set_corner_radius_all(8 if is_phone else 10)
 	thumb_clip.add_theme_stylebox_override("panel", thumb_style)
 	hbox.add_child(thumb_clip)
 
@@ -940,13 +1057,14 @@ func _build_todays_picture_card() -> void:
 
 	var eyebrow := Label.new()
 	eyebrow.text = "TODAY'S PICTURE"
-	eyebrow.add_theme_font_size_override("font_size", 11)
+	eyebrow.add_theme_font_size_override("font_size", 10 if is_phone else 11)
 	eyebrow.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6E655B")))
 	info_vbox.add_child(eyebrow)
 
 	var title_lbl := Label.new()
 	title_lbl.text = str(item.get("title", "Daily Miniature"))
-	UITheme.apply_serif_title(title_lbl, 20)
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UITheme.apply_serif_title(title_lbl, 16 if is_phone else 20)
 	title_lbl.add_theme_color_override("font_color", tokens.get("text", Color("#241F1A")))
 	info_vbox.add_child(title_lbl)
 
@@ -962,13 +1080,18 @@ func _build_todays_picture_card() -> void:
 	var status_lbl := Label.new()
 	var pct_int := clampi(int(round(prog * 100.0)), 1, 99)
 	status_lbl.text = "Finished today" if is_done else (("%d%% painted" % pct_int) if prog > 0.001 else "A calm 5-minute picture")
-	status_lbl.add_theme_font_size_override("font_size", 13)
+	status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status_lbl.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 	status_lbl.add_theme_color_override("font_color", Color("#9E342D") if is_done else tokens.get("text_muted", Color("#6E655B")))
 	status_row.add_child(status_lbl)
 
 	var action_btn := Button.new()
-	action_btn.text = "View Again" if is_done else ("Continue" if prog > 0.001 else "Color Now")
-	action_btn.custom_minimum_size = Vector2(132, 44)
+	if is_phone:
+		action_btn.text = "View" if is_done else ("Continue" if prog > 0.001 else "Color")
+		action_btn.custom_minimum_size = Vector2(92, 44)
+	else:
+		action_btn.text = "View Again" if is_done else ("Continue" if prog > 0.001 else "Color Now")
+		action_btn.custom_minimum_size = Vector2(132, 44)
 	action_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(action_btn, tokens, not is_done, 22)
 	UITheme.attach_button_feedback(action_btn)
@@ -1011,32 +1134,35 @@ func _play_todays_sheen(clip_ctrl: Control, sheen: ColorRect) -> void:
 
 func _update_header_for_view() -> void:
 	var tod := _get_time_of_day_palette(GameState.night_mode)
+	var is_phone := UITheme.is_phone_portrait(self)
 	_subtitle_label.text = str(tod["greeting"])
+	_subtitle_label.visible = not is_phone
+	_subtitle_label.add_theme_font_size_override("font_size", 12 if is_phone else 14)
 	if _view_mode == "gallery":
 		_back_to_books_btn.visible = true
 		var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
 		_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
-		UITheme.apply_serif_title(_title_label, 32)
+		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	elif _view_mode == "daily":
 		_back_to_books_btn.visible = false
 		_title_label.text = "Daily Studio"
-		UITheme.apply_serif_title(_title_label, 32)
+		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	elif _view_mode == "create":
 		_back_to_books_btn.visible = false
 		_title_label.text = "Create Studio"
-		UITheme.apply_serif_title(_title_label, 32)
+		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	elif _view_mode == "my_art":
 		_back_to_books_btn.visible = false
 		_title_label.text = "My Studio"
-		UITheme.apply_serif_title(_title_label, 32)
+		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	elif _view_mode == "shop":
 		_back_to_books_btn.visible = false
 		_title_label.text = "Studio Shop"
-		UITheme.apply_serif_title(_title_label, 32)
+		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	else:
 		_back_to_books_btn.visible = false
 		_title_label.text = "Chalkin"
-		UITheme.apply_serif_title(_title_label, 34)
+		UITheme.apply_serif_title(_title_label, 26 if is_phone else 34)
 	if _status_chip != null:
 		_status_chip.visible = not _status_chip.text.strip_edges().is_empty()
 	if _shop_btn != null:
@@ -1162,17 +1288,20 @@ func _load_world_book_textures_async(build_gen: int, deferred_items: Array[Dicti
 
 
 func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
+	var is_phone := UITheme.is_phone_portrait(self)
 	var card := PanelContainer.new()
 	card.name = "FramedEmptyState"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0, 260)
+	card.custom_minimum_size = Vector2(0, 220 if is_phone else 260)
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 32)
-	margin.add_theme_constant_override("margin_right", 32)
-	margin.add_theme_constant_override("margin_top", 40)
-	margin.add_theme_constant_override("margin_bottom", 40)
+	var m_h := 20 if is_phone else 32
+	var m_v := 24 if is_phone else 40
+	margin.add_theme_constant_override("margin_left", m_h)
+	margin.add_theme_constant_override("margin_right", m_h)
+	margin.add_theme_constant_override("margin_top", m_v)
+	margin.add_theme_constant_override("margin_bottom", m_v)
 	card.add_child(margin)
 
 	var v := VBoxContainer.new()
@@ -1183,7 +1312,7 @@ func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
 	var title := Label.new()
 	title.text = "No Framed Paintings Yet"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(title, 26)
+	UITheme.apply_serif_title(title, 22 if is_phone else 26)
 	title.add_theme_color_override("font_color", tokens["text"])
 	v.add_child(title)
 
@@ -1191,6 +1320,7 @@ func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
 	body.text = "Finish any painting in the library and it will be framed and displayed here."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 14 if is_phone else 16)
 	body.add_theme_color_override("font_color", tokens["text_muted"])
 	v.add_child(body)
 
@@ -1201,7 +1331,7 @@ func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 	var browse_btn := Button.new()
 	browse_btn.text = "Browse Library"
-	browse_btn.custom_minimum_size = Vector2(160, 42)
+	browse_btn.custom_minimum_size = Vector2(160, 46 if is_phone else 42)
 	browse_btn.focus_mode = Control.FOCUS_NONE
 	browse_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	UITheme.apply_pill_button(browse_btn, tokens, true, 21)
@@ -1219,17 +1349,20 @@ func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 
 func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
+	var is_phone := UITheme.is_phone_portrait(self)
 	var card := PanelContainer.new()
 	card.name = "AllCompletedEmptyState"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0, 260)
+	card.custom_minimum_size = Vector2(0, 220 if is_phone else 260)
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 32)
-	margin.add_theme_constant_override("margin_right", 32)
-	margin.add_theme_constant_override("margin_top", 40)
-	margin.add_theme_constant_override("margin_bottom", 40)
+	var m_h := 20 if is_phone else 32
+	var m_v := 24 if is_phone else 40
+	margin.add_theme_constant_override("margin_left", m_h)
+	margin.add_theme_constant_override("margin_right", m_h)
+	margin.add_theme_constant_override("margin_top", m_v)
+	margin.add_theme_constant_override("margin_bottom", m_v)
 	card.add_child(margin)
 
 	var v := VBoxContainer.new()
@@ -1240,7 +1373,7 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 	var title := Label.new()
 	title.text = "All Caught Up!" if _active_category == "All" else ("All %s Paintings Framed!" % _active_category)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(title, 26)
+	UITheme.apply_serif_title(title, 22 if is_phone else 26)
 	title.add_theme_color_override("font_color", tokens["text"])
 	v.add_child(title)
 
@@ -1248,17 +1381,20 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 	body.text = "You've framed every painting here. Completed canvases are currently hidden."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 14 if is_phone else 16)
 	body.add_theme_color_override("font_color", tokens["text_muted"])
 	v.add_child(body)
 
-	var btn_row := HBoxContainer.new()
+	var btn_row: BoxContainer = VBoxContainer.new() if is_phone else HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 10)
 	v.add_child(btn_row)
 
 	var view_framed_btn := Button.new()
 	view_framed_btn.text = "View Framed"
-	view_framed_btn.custom_minimum_size = Vector2(150, 42)
+	view_framed_btn.custom_minimum_size = Vector2(0 if is_phone else 150, 46 if is_phone else 42)
+	if is_phone:
+		view_framed_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	view_framed_btn.focus_mode = Control.FOCUS_NONE
 	view_framed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	UITheme.apply_pill_button(view_framed_btn, tokens, true, 21)
@@ -1274,7 +1410,9 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 	var show_btn := Button.new()
 	show_btn.text = "Show Completed"
-	show_btn.custom_minimum_size = Vector2(160, 42)
+	show_btn.custom_minimum_size = Vector2(0 if is_phone else 160, 46 if is_phone else 42)
+	if is_phone:
+		show_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	show_btn.focus_mode = Control.FOCUS_NONE
 	show_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	UITheme.apply_pill_button(show_btn, tokens, false, 21)
@@ -1302,11 +1440,12 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	if done_count > 0 and not canvases.is_empty():
 		subtitle_text = "%d of %d Done" % [done_count, canvases.size()]
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var card := PanelContainer.new()
 	card.name = "WorldBook_%s" % pack_id
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(280, 410)
+	card.custom_minimum_size = Vector2(0, 340) if is_phone else Vector2(280, 410)
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
@@ -1324,15 +1463,16 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 20)
-	margin.add_theme_constant_override("margin_bottom", 20)
+	var book_pad := 16 if is_phone else 20
+	margin.add_theme_constant_override("margin_left", book_pad)
+	margin.add_theme_constant_override("margin_right", book_pad)
+	margin.add_theme_constant_override("margin_top", book_pad)
+	margin.add_theme_constant_override("margin_bottom", book_pad)
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 10 if is_phone else 12)
 	margin.add_child(vbox)
 
 	# Artwork folio preview
@@ -1340,7 +1480,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mat_frame.clip_contents = true
 	mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mat_frame.custom_minimum_size = Vector2(210, 220)
+	mat_frame.custom_minimum_size = Vector2(0, 180) if is_phone else Vector2(210, 220)
 	var mat_style := StyleBoxFlat.new()
 	var surface_alt: Color = tokens.get("surface_alt", Color("#EFE8DA"))
 	mat_style.bg_color = Color(surface_alt.r, surface_alt.g, surface_alt.b, 0.45)
@@ -1371,22 +1511,22 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_lbl.text = book_title
 	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title_lbl.custom_minimum_size = Vector2(0, 72)
+	title_lbl.custom_minimum_size = Vector2(0, 0 if is_phone else 72)
 	title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	UITheme.apply_serif_title(title_lbl, 26)
+	UITheme.apply_serif_title(title_lbl, 22 if is_phone else 26)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
 
 	var sub_lbl := Label.new()
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_lbl.text = subtitle_text
-	sub_lbl.add_theme_font_size_override("font_size", 16)
+	sub_lbl.add_theme_font_size_override("font_size", 14 if is_phone else 16)
 	sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 	vbox.add_child(sub_lbl)
 
 	var open_btn := Button.new()
 	open_btn.text = "Open Book"
-	open_btn.custom_minimum_size = Vector2(0, 48)
+	open_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 48)
 	UITheme.apply_pill_button(open_btn, tokens, true, 22)
 	open_btn.pressed.connect(func(): _open_world_book(pack_id))
 	vbox.add_child(open_btn)
@@ -1543,17 +1683,20 @@ func _build_shop() -> void:
 	pass_card.add_theme_stylebox_override("panel", pass_sb)
 	root_vbox.add_child(pass_card)
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var pass_margin := MarginContainer.new()
 	pass_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pass_margin.add_theme_constant_override("margin_left", 24)
-	pass_margin.add_theme_constant_override("margin_right", 24)
-	pass_margin.add_theme_constant_override("margin_top", 22)
-	pass_margin.add_theme_constant_override("margin_bottom", 22)
+	var pass_pad_h := 16 if is_phone else 24
+	var pass_pad_v := 16 if is_phone else 22
+	pass_margin.add_theme_constant_override("margin_left", pass_pad_h)
+	pass_margin.add_theme_constant_override("margin_right", pass_pad_h)
+	pass_margin.add_theme_constant_override("margin_top", pass_pad_v)
+	pass_margin.add_theme_constant_override("margin_bottom", pass_pad_v)
 	pass_card.add_child(pass_margin)
 
 	var pass_layout: BoxContainer = VBoxContainer.new() if size.x < 640.0 else HBoxContainer.new()
 	pass_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pass_layout.add_theme_constant_override("separation", 16 if size.x < 640.0 else 20)
+	pass_layout.add_theme_constant_override("separation", 14 if is_phone else (16 if size.x < 640.0 else 20))
 	pass_margin.add_child(pass_layout)
 
 	var pass_vb := VBoxContainer.new()
@@ -1565,14 +1708,14 @@ func _build_shop() -> void:
 	var pass_eyebrow := Label.new()
 	pass_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pass_eyebrow.text = "ACTIVE · LIFETIME MEMBER" if pass_owned else "LIFETIME PASS · ONE-TIME PURCHASE"
-	pass_eyebrow.add_theme_font_size_override("font_size", 12)
+	pass_eyebrow.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 	pass_eyebrow.add_theme_color_override("font_color", Color("#9E7428") if not GameState.night_mode else Color("#E4BC6B"))
 	pass_vb.add_child(pass_eyebrow)
 
 	var pass_title := Label.new()
 	pass_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pass_title.text = "Chalkin Studio Pass"
-	UITheme.apply_serif_title(pass_title, 26)
+	UITheme.apply_serif_title(pass_title, 22 if is_phone else 26)
 	pass_title.add_theme_color_override("font_color", tokens["text"])
 	pass_vb.add_child(pass_title)
 
@@ -1580,7 +1723,7 @@ func _build_shop() -> void:
 	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pass_desc.text = "Unlock all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints — forever. No subscription, 100% ad-free."
 	pass_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pass_desc.add_theme_font_size_override("font_size", 14)
+	pass_desc.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 	pass_desc.add_theme_color_override("font_color", tokens["text_muted"])
 	pass_vb.add_child(pass_desc)
 
@@ -1618,17 +1761,19 @@ func _build_shop() -> void:
 	packs_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	packs_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	packs_header.text = "Painting Packages"
-	UITheme.apply_serif_title(packs_header, 24)
+	UITheme.apply_serif_title(packs_header, 20 if is_phone else 24)
 	packs_header.add_theme_color_override("font_color", tokens["text"])
 	packs_header_row.add_child(packs_header)
 
 	var restore_btn := Button.new()
 	restore_btn.name = "RestorePurchasesButton"
-	restore_btn.text = "Restore Purchases"
+	restore_btn.text = "Restore" if is_phone else "Restore Purchases"
 	restore_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-	restore_btn.custom_minimum_size = Vector2(0, 36)
+	restore_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 36)
 	restore_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(restore_btn, tokens, false, 16)
+	if is_phone:
+		restore_btn.add_theme_font_size_override("font_size", 12)
 	UITheme.attach_button_feedback(restore_btn)
 	restore_btn.pressed.connect(func() -> void:
 		var restored := GameState.restore_store_packs(GameState.ad_unlocked_pack_ids)
@@ -1681,21 +1826,21 @@ func _build_shop() -> void:
 
 		var pm := MarginContainer.new()
 		pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pm.add_theme_constant_override("margin_left", 20)
-		pm.add_theme_constant_override("margin_right", 20)
-		pm.add_theme_constant_override("margin_top", 18)
-		pm.add_theme_constant_override("margin_bottom", 18)
+		pm.add_theme_constant_override("margin_left", 14 if is_phone else 20)
+		pm.add_theme_constant_override("margin_right", 14 if is_phone else 20)
+		pm.add_theme_constant_override("margin_top", 14 if is_phone else 18)
+		pm.add_theme_constant_override("margin_bottom", 14 if is_phone else 18)
 		p_card.add_child(pm)
 
 		var pv := VBoxContainer.new()
 		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pv.add_theme_constant_override("separation", 12)
+		pv.add_theme_constant_override("separation", 10 if is_phone else 12)
 		pm.add_child(pv)
 
 		var banner_clip := PanelContainer.new()
 		banner_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		banner_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		banner_clip.custom_minimum_size = Vector2(0, 130)
+		banner_clip.custom_minimum_size = Vector2(0, 116 if is_phone else 130)
 		banner_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var b_style := StyleBoxFlat.new()
 		b_style.bg_color = p_accent.lerp(tokens["surface"], 0.25)
@@ -1823,7 +1968,8 @@ func _build_shop() -> void:
 		p_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_title_lbl.text = p_title
-		UITheme.apply_serif_title(p_title_lbl, 22)
+		p_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UITheme.apply_serif_title(p_title_lbl, 19 if is_phone else 22)
 		p_title_lbl.add_theme_color_override("font_color", tokens["text"])
 		p_title_row.add_child(p_title_lbl)
 
@@ -1831,7 +1977,7 @@ func _build_shop() -> void:
 		style_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		style_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		style_badge.text = p_style
-		style_badge.add_theme_font_size_override("font_size", 12)
+		style_badge.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		style_badge.add_theme_color_override("font_color", tokens["text_muted"])
 		p_title_row.add_child(style_badge)
 
@@ -1839,12 +1985,12 @@ func _build_shop() -> void:
 		p_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p_sub_lbl.text = p_sub
 		p_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		p_sub_lbl.add_theme_font_size_override("font_size", 14)
+		p_sub_lbl.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 		p_sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 		pv.add_child(p_sub_lbl)
 
 		var action_btn := Button.new()
-		action_btn.custom_minimum_size = Vector2(0, 44)
+		action_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 44)
 		action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_configure_pack_action_button(action_btn, pack, pack_canvases, tokens, false)
 		pv.add_child(action_btn)
@@ -1918,32 +2064,41 @@ func _build_shop() -> void:
 		hints_grid.add_child(h_card)
 
 		var h_margin := MarginContainer.new()
-		h_margin.add_theme_constant_override("margin_left", 18)
-		h_margin.add_theme_constant_override("margin_right", 18)
-		h_margin.add_theme_constant_override("margin_top", 18)
-		h_margin.add_theme_constant_override("margin_bottom", 18)
+		var hm := 14 if is_phone else 18
+		h_margin.add_theme_constant_override("margin_left", hm)
+		h_margin.add_theme_constant_override("margin_right", hm)
+		h_margin.add_theme_constant_override("margin_top", hm)
+		h_margin.add_theme_constant_override("margin_bottom", hm)
 		h_card.add_child(h_margin)
 
-		var h_vbox := VBoxContainer.new()
-		h_vbox.add_theme_constant_override("separation", 8)
-		h_margin.add_child(h_vbox)
+		var h_layout: BoxContainer = HBoxContainer.new() if is_phone else VBoxContainer.new()
+		h_layout.add_theme_constant_override("separation", 12 if is_phone else 8)
+		h_margin.add_child(h_layout)
+
+		var h_info := VBoxContainer.new()
+		h_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h_info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h_info.add_theme_constant_override("separation", 2 if is_phone else 8)
+		h_layout.add_child(h_info)
 
 		var h_title := Label.new()
 		h_title.text = str(bundle.get("title", ""))
-		UITheme.apply_serif_title(h_title, 20)
+		UITheme.apply_serif_title(h_title, 17 if is_phone else 20)
 		h_title.add_theme_color_override("font_color", tokens["text"])
-		h_vbox.add_child(h_title)
+		h_info.add_child(h_title)
 
 		var h_tag := Label.new()
 		h_tag.text = str(bundle.get("tagline", ""))
-		h_tag.add_theme_font_size_override("font_size", 13)
+		h_tag.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 		h_tag.add_theme_color_override("font_color", tokens["text_muted"])
-		h_vbox.add_child(h_tag)
+		h_info.add_child(h_tag)
 
 		var buy_btn := Button.new()
 		buy_btn.name = "BuyHintBtn_%s" % bid
 		buy_btn.text = "Buy · %d" % price
-		buy_btn.custom_minimum_size = Vector2(0, 40)
+		buy_btn.custom_minimum_size = Vector2(108, 44) if is_phone else Vector2(0, 40)
+		if is_phone:
+			buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy_btn.disabled = GameState.coins < price
 		UITheme.apply_pill_button(buy_btn, tokens, true, 18)
 		UITheme.attach_button_feedback(buy_btn)
@@ -1952,7 +2107,7 @@ func _build_shop() -> void:
 				AudioManager.play_wax_seal()
 				_show_shop_toast("Added +%d %s!" % [cnt, "hint" if cnt == 1 else "hints"])
 		)
-		h_vbox.add_child(buy_btn)
+		h_layout.add_child(buy_btn)
 
 	# Section 1: Lighting Moods
 	var mood_header := Label.new()
@@ -1998,22 +2153,22 @@ func _build_shop() -> void:
 
 		var cm := MarginContainer.new()
 		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cm.add_theme_constant_override("margin_left", 20)
-		cm.add_theme_constant_override("margin_right", 20)
-		cm.add_theme_constant_override("margin_top", 18)
-		cm.add_theme_constant_override("margin_bottom", 18)
+		cm.add_theme_constant_override("margin_left", 14 if is_phone else 20)
+		cm.add_theme_constant_override("margin_right", 14 if is_phone else 20)
+		cm.add_theme_constant_override("margin_top", 14 if is_phone else 18)
+		cm.add_theme_constant_override("margin_bottom", 14 if is_phone else 18)
 		card.add_child(cm)
 
 		var cv := VBoxContainer.new()
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_theme_constant_override("separation", 12)
+		cv.add_theme_constant_override("separation", 10 if is_phone else 12)
 		cm.add_child(cv)
 
 		# Live miniature artwork preview tinted with mood's paper_tint & swatch blend
 		var preview_clip := PanelContainer.new()
 		preview_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		preview_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		preview_clip.custom_minimum_size = Vector2(0, 130)
+		preview_clip.custom_minimum_size = Vector2(0, 110 if is_phone else 130)
 		preview_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var clip_style := StyleBoxFlat.new()
 		var paper_tint: Color = m_info.get("paper_tint", Color.WHITE)
@@ -2048,7 +2203,7 @@ func _build_shop() -> void:
 		m_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		m_title.text = str(m_info.get("label", mood_id.capitalize()))
-		UITheme.apply_serif_title(m_title, 22)
+		UITheme.apply_serif_title(m_title, 19 if is_phone else 22)
 		m_title.add_theme_color_override("font_color", tokens["text"])
 		title_row.add_child(m_title)
 
@@ -2194,11 +2349,12 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin_wrap.add_child(center)
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var vp_size := size if size.x > 0.0 else get_viewport_rect().size
 	var avail_w := maxf(280.0, vp_size.x - float(m_left + m_right))
 	var avail_h := maxf(320.0, vp_size.y - float(m_top + m_bottom))
 	var modal_w := minf(avail_w, 760.0)
-	var modal_h := clampf(avail_h * 0.88, minf(avail_h, 360.0), 780.0)
+	var modal_h := clampf(avail_h * (0.92 if is_phone else 0.88), minf(avail_h, 360.0), 780.0)
 	var cols := 2 if modal_w < 520.0 else 3
 
 	var card := PanelContainer.new()
@@ -2241,10 +2397,11 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 
 	var inner_margin := MarginContainer.new()
 	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner_margin.add_theme_constant_override("margin_left", 20)
-	inner_margin.add_theme_constant_override("margin_right", 20)
-	inner_margin.add_theme_constant_override("margin_top", 20)
-	inner_margin.add_theme_constant_override("margin_bottom", 20)
+	var im_pad := 14 if is_phone else 20
+	inner_margin.add_theme_constant_override("margin_left", im_pad)
+	inner_margin.add_theme_constant_override("margin_right", im_pad)
+	inner_margin.add_theme_constant_override("margin_top", im_pad)
+	inner_margin.add_theme_constant_override("margin_bottom", im_pad)
 	card.add_child(inner_margin)
 
 	var body := VBoxContainer.new()
@@ -2292,7 +2449,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 	var close_btn := Button.new()
 	close_btn.name = "PackPreviewCloseButton"
 	close_btn.text = "✕"
-	close_btn.custom_minimum_size = Vector2(40, 40)
+	close_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	UITheme.apply_pill_button(close_btn, tokens, false, 20)
 	UITheme.attach_button_feedback(close_btn)
@@ -2461,7 +2618,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 	# 3. Footer
 	var footer_btn := Button.new()
 	footer_btn.name = "PackPreviewActionButton"
-	footer_btn.custom_minimum_size = Vector2(0, 44)
+	footer_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 44)
 	footer_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_configure_pack_action_button(footer_btn, pack, pack_canvases, tokens, true)
 	body.add_child(footer_btn)
@@ -2535,18 +2692,22 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scrim.add_child(center)
 
+	var is_phone := UITheme.is_phone_portrait(self)
+	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(440, 0)
+	card.custom_minimum_size = Vector2(minf(vp_w - 32.0, 440.0), 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 28)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_bottom", 24)
+	var pad_h := 20 if is_phone else 28
+	var pad_v := 20 if is_phone else 24
+	margin.add_theme_constant_override("margin_left", pad_h)
+	margin.add_theme_constant_override("margin_right", pad_h)
+	margin.add_theme_constant_override("margin_top", pad_v)
+	margin.add_theme_constant_override("margin_bottom", pad_v)
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
@@ -2558,7 +2719,7 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_lbl.text = "Chalkin Studio Pass"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(title_lbl, 24)
+	UITheme.apply_serif_title(title_lbl, 21 if is_phone else 24)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
 
@@ -2573,13 +2734,15 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 
 	var btn_row := HBoxContainer.new()
 	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.add_theme_constant_override("separation", 10 if is_phone else 12)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(btn_row)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
-	cancel_btn.custom_minimum_size = Vector2(130, 44)
+	cancel_btn.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(130, 44)
+	if is_phone:
+		cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cancel_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
 	UITheme.attach_button_feedback(cancel_btn)
@@ -2593,7 +2756,9 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 
 	var confirm_btn := Button.new()
 	confirm_btn.text = "Confirm %s" % GameState.STUDIO_PASS_PRICE_USD
-	confirm_btn.custom_minimum_size = Vector2(170, 44)
+	confirm_btn.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(170, 44)
+	if is_phone:
+		confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	confirm_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.apply_pill_button(confirm_btn, tokens, true, 18)
 	UITheme.attach_button_feedback(confirm_btn)
@@ -2645,18 +2810,22 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scrim.add_child(center)
 
+	var is_phone := UITheme.is_phone_portrait(self)
+	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(420, 0)
+	card.custom_minimum_size = Vector2(minf(vp_w - 32.0, 440.0), 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 28)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_bottom", 24)
+	var pad_h := 20 if is_phone else 28
+	var pad_v := 20 if is_phone else 24
+	margin.add_theme_constant_override("margin_left", pad_h)
+	margin.add_theme_constant_override("margin_right", pad_h)
+	margin.add_theme_constant_override("margin_top", pad_v)
+	margin.add_theme_constant_override("margin_bottom", pad_v)
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
@@ -2668,7 +2837,7 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_lbl.text = "Unlock %s" % p_title
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(title_lbl, 24)
+	UITheme.apply_serif_title(title_lbl, 21 if is_phone else 24)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
 
@@ -2683,13 +2852,15 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 
 	var btn_row := HBoxContainer.new()
 	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.add_theme_constant_override("separation", 10 if is_phone else 12)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(btn_row)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
-	cancel_btn.custom_minimum_size = Vector2(130, 44)
+	cancel_btn.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(130, 44)
+	if is_phone:
+		cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cancel_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
 	UITheme.attach_button_feedback(cancel_btn)
@@ -2703,7 +2874,9 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 
 	var confirm_btn := Button.new()
 	confirm_btn.text = "Confirm %s" % p_price
-	confirm_btn.custom_minimum_size = Vector2(170, 44)
+	confirm_btn.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(170, 44)
+	if is_phone:
+		confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	confirm_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.apply_pill_button(confirm_btn, tokens, true, 18)
 	UITheme.attach_button_feedback(confirm_btn)
@@ -2789,6 +2962,7 @@ func _build_daily_calendar() -> void:
 	root_vbox.add_theme_constant_override("separation", 20)
 	_cards_grid.add_child(root_vbox)
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	# 1. Today's Featured Painting Card
 	var daily_heroes := AssetCache.list_hero_canvases()
 	var today_item := _get_daily_canvas_for_date(year, month, today_day, daily_heroes)
@@ -2807,20 +2981,25 @@ func _build_daily_calendar() -> void:
 
 		var feat_margin := MarginContainer.new()
 		feat_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		feat_margin.add_theme_constant_override("margin_left", 22)
-		feat_margin.add_theme_constant_override("margin_right", 22)
-		feat_margin.add_theme_constant_override("margin_top", 20)
-		feat_margin.add_theme_constant_override("margin_bottom", 20)
+		feat_margin.add_theme_constant_override("margin_left", 14 if is_phone else 22)
+		feat_margin.add_theme_constant_override("margin_right", 14 if is_phone else 22)
+		feat_margin.add_theme_constant_override("margin_top", 14 if is_phone else 20)
+		feat_margin.add_theme_constant_override("margin_bottom", 14 if is_phone else 20)
 		feat_card.add_child(feat_margin)
+
+		var feat_outer := VBoxContainer.new()
+		feat_outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		feat_outer.add_theme_constant_override("separation", 12)
+		feat_margin.add_child(feat_outer)
 
 		var feat_hbox := HBoxContainer.new()
 		feat_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		feat_hbox.add_theme_constant_override("separation", 22)
-		feat_margin.add_child(feat_hbox)
+		feat_hbox.add_theme_constant_override("separation", 14 if is_phone else 22)
+		feat_outer.add_child(feat_hbox)
 
 		var preview_frame := PanelContainer.new()
 		preview_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		preview_frame.custom_minimum_size = Vector2(168, 224)
+		preview_frame.custom_minimum_size = Vector2(104, 138) if is_phone else Vector2(168, 224)
 		preview_frame.clip_contents = true
 		var pf_style := StyleBoxFlat.new()
 		pf_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
@@ -2847,19 +3026,19 @@ func _build_daily_calendar() -> void:
 		info_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		info_vbox.add_theme_constant_override("separation", 8)
+		info_vbox.add_theme_constant_override("separation", 6 if is_phone else 8)
 		feat_hbox.add_child(info_vbox)
 
 		var eyebrow := Label.new()
 		eyebrow.text = "TODAY'S PAINTING  •  %s %d" % [month_label.to_upper(), today_day]
-		eyebrow.add_theme_font_size_override("font_size", 12)
+		eyebrow.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		eyebrow.add_theme_color_override("font_color", Color("#7A9E7E") if not today_done else Color("#C8A252"))
 		info_vbox.add_child(eyebrow)
 
 		var ftitle := Label.new()
 		ftitle.text = str(today_item.get("title", "Daily Painting"))
 		ftitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		UITheme.apply_serif_title(ftitle, 28)
+		UITheme.apply_serif_title(ftitle, 20 if is_phone else 28)
 		ftitle.add_theme_color_override("font_color", tokens["text"])
 		info_vbox.add_child(ftitle)
 
@@ -2868,15 +3047,15 @@ func _build_daily_calendar() -> void:
 		var today_pct := clampi(int(round(today_prog * 100.0)), 1, 99)
 		var today_status := "Completed ✓" if today_done else (("%d%% painted" % today_pct) if today_prog > 0.001 else "Ready to color")
 		fsub.text = "%d regions  •  %s" % [rcount, today_status]
-		fsub.add_theme_font_size_override("font_size", 15)
+		fsub.add_theme_font_size_override("font_size", 13 if is_phone else 15)
 		fsub.add_theme_color_override("font_color", tokens["text_muted"])
 		info_vbox.add_child(fsub)
 
 		var cta := Button.new()
 		cta.mouse_filter = Control.MOUSE_FILTER_PASS
 		cta.text = "Completed ✓" if today_done else ("Continue Painting" if today_prog > 0.001 else "Color Today's Art")
-		cta.custom_minimum_size = Vector2(196, 48)
-		cta.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		cta.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(196, 48)
+		cta.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_BEGIN
 		UITheme.apply_pill_button(cta, tokens, not today_done, 22)
 		UITheme.attach_button_feedback(cta)
 		cta.pressed.connect(func() -> void:
@@ -2884,7 +3063,10 @@ func _build_daily_calendar() -> void:
 			GameState.active_daily_calendar_date = today_key
 			_open_canvas(str(today_item.get("dir", "")))
 		)
-		info_vbox.add_child(cta)
+		if is_phone:
+			feat_outer.add_child(cta)
+		else:
+			info_vbox.add_child(cta)
 
 	# 2. Monthly Visual Calendar Card
 	var cal_card := PanelContainer.new()
@@ -2896,15 +3078,15 @@ func _build_daily_calendar() -> void:
 
 	var cal_margin := MarginContainer.new()
 	cal_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cal_margin.add_theme_constant_override("margin_left", 22)
-	cal_margin.add_theme_constant_override("margin_right", 22)
-	cal_margin.add_theme_constant_override("margin_top", 20)
-	cal_margin.add_theme_constant_override("margin_bottom", 22)
+	cal_margin.add_theme_constant_override("margin_left", 12 if is_phone else 22)
+	cal_margin.add_theme_constant_override("margin_right", 12 if is_phone else 22)
+	cal_margin.add_theme_constant_override("margin_top", 14 if is_phone else 20)
+	cal_margin.add_theme_constant_override("margin_bottom", 14 if is_phone else 22)
 	cal_card.add_child(cal_margin)
 
 	var cal_vbox := VBoxContainer.new()
 	cal_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cal_vbox.add_theme_constant_override("separation", 14)
+	cal_vbox.add_theme_constant_override("separation", 10 if is_phone else 14)
 	cal_margin.add_child(cal_vbox)
 
 	var days_in_month := 31
@@ -2921,29 +3103,31 @@ func _build_daily_calendar() -> void:
 	var cal_title := Label.new()
 	cal_title.text = "%s %d" % [month_label, year]
 	cal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UITheme.apply_serif_title(cal_title, 24)
+	UITheme.apply_serif_title(cal_title, 20 if is_phone else 24)
 	cal_title.add_theme_color_override("font_color", tokens["text"])
 	cal_header.add_child(cal_title)
 
 	var cal_count := Label.new()
-	cal_count.add_theme_font_size_override("font_size", 14)
+	cal_count.add_theme_font_size_override("font_size", 12 if is_phone else 14)
 	cal_count.add_theme_color_override("font_color", tokens["text_muted"])
 	cal_header.add_child(cal_count)
 
 	var cal_grid := GridContainer.new()
+	cal_grid.name = "DailyCalendarGrid"
 	cal_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cal_grid.columns = 7
 	cal_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cal_grid.add_theme_constant_override("h_separation", 8)
-	cal_grid.add_theme_constant_override("v_separation", 8)
+	cal_grid.add_theme_constant_override("h_separation", 4 if is_phone else 8)
+	cal_grid.add_theme_constant_override("v_separation", 6 if is_phone else 8)
 	cal_vbox.add_child(cal_grid)
 
-	for wd in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]:
+	var weekdays := ["S", "M", "T", "W", "T", "F", "S"] if is_phone else ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+	for wd in weekdays:
 		var wd_lbl := Label.new()
 		wd_lbl.text = wd
 		wd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		wd_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wd_lbl.add_theme_font_size_override("font_size", 13)
+		wd_lbl.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 		wd_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 		cal_grid.add_child(wd_lbl)
 
@@ -2977,9 +3161,14 @@ func _build_daily_calendar() -> void:
 		var cell := Button.new()
 		cell.name = "DayCell_%02d" % day_num
 		cell.mouse_filter = Control.MOUSE_FILTER_PASS
-		cell.text = "%d ✓" % day_num if is_completed else str(day_num)
+		if is_phone:
+			cell.text = "%d✓" % day_num if is_completed else str(day_num)
+			cell.custom_minimum_size = Vector2(0, 44)
+			cell.add_theme_font_size_override("font_size", 13)
+		else:
+			cell.text = "%d ✓" % day_num if is_completed else str(day_num)
+			cell.custom_minimum_size = Vector2(44, 48)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.custom_minimum_size = Vector2(44, 48)
 		cell.focus_mode = Control.FOCUS_NONE
 		cell.disabled = is_future or day_item.is_empty()
 
@@ -3042,11 +3231,13 @@ func _build_create_studio() -> void:
 	hero_card.add_theme_stylebox_override("panel", hero_sb)
 	root_vbox.add_child(hero_card)
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var hero_margin := MarginContainer.new()
-	hero_margin.add_theme_constant_override("margin_left", 28)
-	hero_margin.add_theme_constant_override("margin_right", 28)
-	hero_margin.add_theme_constant_override("margin_top", 26)
-	hero_margin.add_theme_constant_override("margin_bottom", 26)
+	var hm_pad := 18 if is_phone else 28
+	hero_margin.add_theme_constant_override("margin_left", hm_pad)
+	hero_margin.add_theme_constant_override("margin_right", hm_pad)
+	hero_margin.add_theme_constant_override("margin_top", hm_pad)
+	hero_margin.add_theme_constant_override("margin_bottom", hm_pad)
 	hero_card.add_child(hero_margin)
 
 	var hero_vb := VBoxContainer.new()
@@ -3081,27 +3272,28 @@ func _build_create_studio() -> void:
 	hero_title.text = "Turn Your Photos into Paintings"
 	hero_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hero_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UITheme.apply_serif_title(hero_title, 26)
+	UITheme.apply_serif_title(hero_title, 22 if is_phone else 26)
 	hero_title.add_theme_color_override("font_color", tokens["text"])
 	hero_vb.add_child(hero_title)
 
 	var hero_sub := Label.new()
-	hero_sub.text = "Choose any photo from your library or take a new one — processed 100% privately on your iPad."
+	hero_sub.text = "Choose any photo from your library or take a new one — processed 100% privately on your device."
 	hero_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hero_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hero_sub.add_theme_font_size_override("font_size", 15)
+	hero_sub.add_theme_font_size_override("font_size", 14 if is_phone else 15)
 	hero_sub.add_theme_color_override("font_color", tokens["text_muted"])
 	hero_vb.add_child(hero_sub)
 
-	var action_row := HBoxContainer.new()
+	var action_row: BoxContainer = VBoxContainer.new() if is_phone else HBoxContainer.new()
 	action_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	action_row.add_theme_constant_override("separation", 14)
+	action_row.add_theme_constant_override("separation", 10 if is_phone else 14)
 	hero_vb.add_child(action_row)
 
 	var lib_btn := Button.new()
 	lib_btn.name = "ChooseFromPhotosButton"
 	lib_btn.text = "Choose from Photos"
-	lib_btn.custom_minimum_size = Vector2(220, 52)
+	lib_btn.custom_minimum_size = Vector2(0, 48) if is_phone else Vector2(220, 52)
+	lib_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_CENTER
 	lib_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lib_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(lib_btn, tokens, true, 24)
@@ -3115,7 +3307,8 @@ func _build_create_studio() -> void:
 	var cam_btn := Button.new()
 	cam_btn.name = "TakePhotoButton"
 	cam_btn.text = "Take a Photo"
-	cam_btn.custom_minimum_size = Vector2(220, 52)
+	cam_btn.custom_minimum_size = Vector2(0, 48) if is_phone else Vector2(220, 52)
+	cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_CENTER
 	cam_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cam_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(cam_btn, tokens, false, 24)
@@ -3143,7 +3336,7 @@ func _build_create_studio() -> void:
 	else:
 		var custom_grid := GridContainer.new()
 		custom_grid.name = "CustomPhotosGrid"
-		custom_grid.columns = 2
+		custom_grid.columns = 1 if is_phone else 2
 		custom_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		custom_grid.add_theme_constant_override("h_separation", 18)
 		custom_grid.add_theme_constant_override("v_separation", 18)
@@ -3172,7 +3365,7 @@ func _build_create_studio() -> void:
 			var card := PanelContainer.new()
 			card.name = "CustomPhotoCard_%s" % cid
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.custom_minimum_size = Vector2(260, 360)
+			card.custom_minimum_size = Vector2(0, 310) if is_phone else Vector2(260, 360)
 			card.mouse_filter = Control.MOUSE_FILTER_PASS
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			var card_sb := UITheme.make_paper_card(tokens, 14)
@@ -3184,10 +3377,11 @@ func _build_create_studio() -> void:
 
 			var margin := MarginContainer.new()
 			margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			margin.add_theme_constant_override("margin_left", 16)
-			margin.add_theme_constant_override("margin_right", 16)
-			margin.add_theme_constant_override("margin_top", 16)
-			margin.add_theme_constant_override("margin_bottom", 16)
+			var cp_pad := 14 if is_phone else 16
+			margin.add_theme_constant_override("margin_left", cp_pad)
+			margin.add_theme_constant_override("margin_right", cp_pad)
+			margin.add_theme_constant_override("margin_top", cp_pad)
+			margin.add_theme_constant_override("margin_bottom", cp_pad)
 			card.add_child(margin)
 
 			var vbox := VBoxContainer.new()
@@ -3251,7 +3445,7 @@ func _build_create_studio() -> void:
 			var del_btn := Button.new()
 			del_btn.name = "DeleteCustomPhoto_%s" % cid
 			del_btn.text = "Delete"
-			del_btn.custom_minimum_size = Vector2(76, 36)
+			del_btn.custom_minimum_size = Vector2(76, 44 if is_phone else 36)
 			del_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			del_btn.focus_mode = Control.FOCUS_NONE
 			UITheme.apply_pill_button(del_btn, tokens, false, 18)
@@ -3325,20 +3519,22 @@ func _build_my_art() -> void:
 		_my_studio_filter = "Completed" if not finished_items.is_empty() else "In Progress"
 	_update_my_studio_bar_theme()
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	if _my_studio_filter == "In Progress":
 		if in_progress_items.is_empty():
 			var empty_ip := PanelContainer.new()
 			empty_ip.name = "MyStudioInProgressEmpty"
 			empty_ip.mouse_filter = Control.MOUSE_FILTER_PASS
 			empty_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			empty_ip.custom_minimum_size = Vector2(360, 260)
+			empty_ip.custom_minimum_size = Vector2(0, 220) if is_phone else Vector2(360, 260)
 			empty_ip.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 			var m_ip := MarginContainer.new()
 			m_ip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			m_ip.add_theme_constant_override("margin_left", 28)
-			m_ip.add_theme_constant_override("margin_right", 28)
-			m_ip.add_theme_constant_override("margin_top", 28)
-			m_ip.add_theme_constant_override("margin_bottom", 28)
+			var eip_pad := 20 if is_phone else 28
+			m_ip.add_theme_constant_override("margin_left", eip_pad)
+			m_ip.add_theme_constant_override("margin_right", eip_pad)
+			m_ip.add_theme_constant_override("margin_top", eip_pad)
+			m_ip.add_theme_constant_override("margin_bottom", eip_pad)
 			empty_ip.add_child(m_ip)
 			var vb_ip := VBoxContainer.new()
 			vb_ip.add_theme_constant_override("separation", 14)
@@ -3347,19 +3543,19 @@ func _build_my_art() -> void:
 			var t_ip := Label.new()
 			t_ip.text = "No Paintings in Progress"
 			t_ip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			UITheme.apply_serif_title(t_ip, 26)
+			UITheme.apply_serif_title(t_ip, 22 if is_phone else 26)
 			t_ip.add_theme_color_override("font_color", tokens["text"])
 			vb_ip.add_child(t_ip)
 			var b_ip := Label.new()
 			b_ip.text = "Start coloring any painting and your progress will be saved here."
 			b_ip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b_ip.add_theme_font_size_override("font_size", 16)
+			b_ip.add_theme_font_size_override("font_size", 14 if is_phone else 16)
 			b_ip.add_theme_color_override("font_color", tokens["text_muted"])
 			vb_ip.add_child(b_ip)
 			var pick_ip := Button.new()
 			pick_ip.text = "Browse Library"
-			pick_ip.custom_minimum_size = Vector2(220, 52)
+			pick_ip.custom_minimum_size = Vector2(200 if is_phone else 220, 46 if is_phone else 52)
 			pick_ip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			UITheme.apply_pill_button(pick_ip, tokens, true, 24)
 			pick_ip.pressed.connect(_on_back_to_books_pressed)
@@ -3389,15 +3585,16 @@ func _build_my_art() -> void:
 			card.name = "InProgress_%s" % cid
 			card.mouse_filter = Control.MOUSE_FILTER_PASS
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.custom_minimum_size = Vector2(280, 380)
+			card.custom_minimum_size = Vector2(0, 310) if is_phone else Vector2(280, 380)
 			card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
 
 			var margin := MarginContainer.new()
 			margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			margin.add_theme_constant_override("margin_left", 18)
-			margin.add_theme_constant_override("margin_right", 18)
-			margin.add_theme_constant_override("margin_top", 18)
-			margin.add_theme_constant_override("margin_bottom", 18)
+			var ip_pad := 14 if is_phone else 18
+			margin.add_theme_constant_override("margin_left", ip_pad)
+			margin.add_theme_constant_override("margin_right", ip_pad)
+			margin.add_theme_constant_override("margin_top", ip_pad)
+			margin.add_theme_constant_override("margin_bottom", ip_pad)
 			card.add_child(margin)
 
 			var vbox := VBoxContainer.new()
@@ -3409,7 +3606,7 @@ func _build_my_art() -> void:
 			mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mat_frame.clip_contents = true
 			mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			mat_frame.custom_minimum_size = Vector2(210, 210)
+			mat_frame.custom_minimum_size = Vector2(0, 185) if is_phone else Vector2(210, 210)
 			var mat_style := StyleBoxFlat.new()
 			mat_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
 			mat_style.border_color = tokens.get("border", Color("#D9CEBE"))
@@ -3476,31 +3673,6 @@ func _build_my_art() -> void:
 				)
 				action_row.add_child(del_btn)
 
-			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			var press_state := {"pos": Vector2(-1, -1)}
-			card.gui_input.connect(func(ev: InputEvent) -> void:
-				if ev is InputEventScreenTouch:
-					var te := ev as InputEventScreenTouch
-					if te.pressed:
-						press_state["pos"] = te.position
-					elif press_state["pos"].x >= 0.0 and te.position.distance_to(press_state["pos"]) <= 18.0:
-						press_state["pos"] = Vector2(-1, -1)
-						AudioManager.play_button_tap()
-						_open_canvas(target_dir)
-					else:
-						press_state["pos"] = Vector2(-1, -1)
-				elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
-					var mb := ev as InputEventMouseButton
-					if mb.button_index == MOUSE_BUTTON_LEFT:
-						if mb.pressed:
-							press_state["pos"] = mb.position
-						elif press_state["pos"].x >= 0.0 and mb.position.distance_to(press_state["pos"]) <= 18.0:
-							press_state["pos"] = Vector2(-1, -1)
-							AudioManager.play_button_tap()
-							_open_canvas(target_dir)
-						else:
-							press_state["pos"] = Vector2(-1, -1)
-			)
 			_cards_grid.add_child(card)
 		_animate_cards_stagger()
 		return
@@ -3510,14 +3682,15 @@ func _build_my_art() -> void:
 		empty_card.name = "MyArtEmptyCard"
 		empty_card.mouse_filter = Control.MOUSE_FILTER_PASS
 		empty_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		empty_card.custom_minimum_size = Vector2(360, 260)
+		empty_card.custom_minimum_size = Vector2(0, 220) if is_phone else Vector2(360, 260)
 		empty_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 		var margin := MarginContainer.new()
 		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		margin.add_theme_constant_override("margin_left", 28)
-		margin.add_theme_constant_override("margin_right", 28)
-		margin.add_theme_constant_override("margin_top", 28)
-		margin.add_theme_constant_override("margin_bottom", 28)
+		var ec_pad := 20 if is_phone else 28
+		margin.add_theme_constant_override("margin_left", ec_pad)
+		margin.add_theme_constant_override("margin_right", ec_pad)
+		margin.add_theme_constant_override("margin_top", ec_pad)
+		margin.add_theme_constant_override("margin_bottom", ec_pad)
 		empty_card.add_child(margin)
 		var vbox := VBoxContainer.new()
 		vbox.add_theme_constant_override("separation", 14)
@@ -3527,7 +3700,7 @@ func _build_my_art() -> void:
 		var title_lbl := Label.new()
 		title_lbl.text = "Your Finished Pictures"
 		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UITheme.apply_serif_title(title_lbl, 26)
+		UITheme.apply_serif_title(title_lbl, 22 if is_phone else 26)
 		title_lbl.add_theme_color_override("font_color", tokens["text"])
 		vbox.add_child(title_lbl)
 
@@ -3535,13 +3708,13 @@ func _build_my_art() -> void:
 		body_lbl.text = "When you finish a picture, it will be framed and kept here."
 		body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body_lbl.add_theme_font_size_override("font_size", 16)
+		body_lbl.add_theme_font_size_override("font_size", 14 if is_phone else 16)
 		body_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 		vbox.add_child(body_lbl)
 
 		var pick_btn := Button.new()
 		pick_btn.text = "Pick a Picture"
-		pick_btn.custom_minimum_size = Vector2(220, 52)
+		pick_btn.custom_minimum_size = Vector2(200 if is_phone else 220, 46 if is_phone else 52)
 		pick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		UITheme.apply_pill_button(pick_btn, tokens, true, 24)
 		pick_btn.pressed.connect(_on_back_to_books_pressed)
@@ -3562,27 +3735,28 @@ func _build_my_art() -> void:
 		card.name = "MyArt_%s" % cid
 		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(280, 390)
+		card.custom_minimum_size = Vector2(0, 310) if is_phone else Vector2(280, 390)
 		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
 
 		var margin := MarginContainer.new()
 		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		margin.add_theme_constant_override("margin_left", 18)
-		margin.add_theme_constant_override("margin_right", 18)
-		margin.add_theme_constant_override("margin_top", 18)
-		margin.add_theme_constant_override("margin_bottom", 18)
+		var ma_pad := 14 if is_phone else 18
+		margin.add_theme_constant_override("margin_left", ma_pad)
+		margin.add_theme_constant_override("margin_right", ma_pad)
+		margin.add_theme_constant_override("margin_top", ma_pad)
+		margin.add_theme_constant_override("margin_bottom", ma_pad)
 		card.add_child(margin)
 
 		var vbox := VBoxContainer.new()
 		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vbox.add_theme_constant_override("separation", 12)
+		vbox.add_theme_constant_override("separation", 10 if is_phone else 12)
 		margin.add_child(vbox)
 
 		var mat_frame := PanelContainer.new()
 		mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mat_frame.clip_contents = true
 		mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		mat_frame.custom_minimum_size = Vector2(210, 210)
+		mat_frame.custom_minimum_size = Vector2(0, 185) if is_phone else Vector2(210, 210)
 		var mat_style := StyleBoxFlat.new()
 		mat_style.bg_color = tokens.get("surface_alt", Color("#EFE8DA"))
 		mat_style.border_color = tokens.get("border", Color("#D9CEBE"))
@@ -3624,28 +3798,29 @@ func _build_my_art() -> void:
 		var view_btn := Button.new()
 		view_btn.text = "View"
 		view_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		view_btn.custom_minimum_size = Vector2(0, 48)
+		view_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 48)
 		UITheme.apply_pill_button(view_btn, tokens, false, 20)
 		view_btn.pressed.connect(func() -> void:
 			_open_my_art_lightbox(item, tex)
 		)
 		btn_row.add_child(view_btn)
 
+		var is_custom_fin := bool(item.get("is_custom_photo", false))
 		var save_btn := Button.new()
-		save_btn.text = "Save Picture"
+		save_btn.text = "Save" if (is_phone and is_custom_fin) else "Save Picture"
 		save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		save_btn.custom_minimum_size = Vector2(0, 48)
+		save_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 48)
 		UITheme.apply_pill_button(save_btn, tokens, true, 20)
 		save_btn.pressed.connect(func() -> void:
 			_on_save_picture_pressed(cid, fallback_thumb, save_btn)
 		)
 		btn_row.add_child(save_btn)
 
-		if bool(item.get("is_custom_photo", false)):
+		if is_custom_fin:
 			var del_fin_btn := Button.new()
 			del_fin_btn.name = "DeleteCustomPhoto_%s" % cid
 			del_fin_btn.text = "Delete"
-			del_fin_btn.custom_minimum_size = Vector2(82, 48)
+			del_fin_btn.custom_minimum_size = Vector2(76 if is_phone else 82, 46 if is_phone else 48)
 			UITheme.apply_pill_button(del_fin_btn, tokens, false, 18)
 			var item_title_fin := str(item.get("title", cid))
 			del_fin_btn.pressed.connect(func() -> void:
@@ -3767,8 +3942,16 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
 
+	var is_phone := UITheme.is_phone_portrait(self)
+	var insets := UITheme.get_safe_insets(self)
+	var top_inset := float(insets.get("top", 0.0))
+	var bottom_inset := float(insets.get("bottom", 0.0))
+	var vp := size if size.x > 0.0 else get_viewport_rect().size
+	var avail_w := maxf(240.0, vp.x - (28.0 if is_phone else 48.0))
+	var avail_h := maxf(280.0, vp.y - top_inset - bottom_inset - (28.0 if is_phone else 64.0))
+
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(minf(size.x - 48.0, 560.0), minf(size.y - 64.0, 620.0))
+	frame.custom_minimum_size = Vector2(minf(avail_w, 560.0), minf(avail_h, 620.0))
 	frame.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
 	center.add_child(frame)
 
@@ -3792,20 +3975,21 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 			ltw.tween_property(frame, "scale", Vector2.ONE, dur)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_bottom", 24)
+	var lb_pad := 16 if is_phone else 24
+	margin.add_theme_constant_override("margin_left", lb_pad)
+	margin.add_theme_constant_override("margin_right", lb_pad)
+	margin.add_theme_constant_override("margin_top", lb_pad)
+	margin.add_theme_constant_override("margin_bottom", lb_pad)
 	frame.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12 if is_phone else 14)
 	margin.add_child(vbox)
 
 	var title_lbl := Label.new()
 	title_lbl.text = str(item.get("title", cid))
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(title_lbl, 26)
+	UITheme.apply_serif_title(title_lbl, 22 if is_phone else 26)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
 
@@ -3893,23 +4077,28 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	var btn_row := HBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 12)
+	var lb_phone := UITheme.is_phone_portrait(self)
+	btn_row.add_theme_constant_override("separation", 8 if lb_phone else 12)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(btn_row)
 
 	var close_btn := Button.new()
 	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(120, 50)
-	UITheme.apply_pill_button(close_btn, tokens, false, 22)
+	close_btn.custom_minimum_size = Vector2(0 if lb_phone else 120, 46 if lb_phone else 50)
+	if lb_phone:
+		close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_pill_button(close_btn, tokens, false, 18 if lb_phone else 22)
 	close_btn.pressed.connect(func() -> void:
 		overlay.queue_free()
 	)
 	btn_row.add_child(close_btn)
 
 	var paint_again_btn := Button.new()
-	paint_again_btn.text = "Paint Again"
-	paint_again_btn.custom_minimum_size = Vector2(150, 50)
-	UITheme.apply_pill_button(paint_again_btn, tokens, false, 22)
+	paint_again_btn.text = "Restart" if lb_phone else "Paint Again"
+	paint_again_btn.custom_minimum_size = Vector2(0 if lb_phone else 150, 46 if lb_phone else 50)
+	if lb_phone:
+		paint_again_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_pill_button(paint_again_btn, tokens, false, 18 if lb_phone else 22)
 	UITheme.attach_button_feedback(paint_again_btn)
 	paint_again_btn.pressed.connect(func() -> void:
 		AudioManager.play_button_tap()
@@ -3957,10 +4146,10 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 
 		var cm := MarginContainer.new()
 		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cm.add_theme_constant_override("margin_left", 28)
-		cm.add_theme_constant_override("margin_right", 28)
-		cm.add_theme_constant_override("margin_top", 24)
-		cm.add_theme_constant_override("margin_bottom", 24)
+		cm.add_theme_constant_override("margin_left", 20 if lb_phone else 28)
+		cm.add_theme_constant_override("margin_right", 20 if lb_phone else 28)
+		cm.add_theme_constant_override("margin_top", 20 if lb_phone else 24)
+		cm.add_theme_constant_override("margin_bottom", 20 if lb_phone else 24)
 		confirm_card.add_child(cm)
 
 		var cv := VBoxContainer.new()
@@ -3993,7 +4182,9 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 
 		var cancel_btn := Button.new()
 		cancel_btn.text = "Cancel"
-		cancel_btn.custom_minimum_size = Vector2(130, 44)
+		cancel_btn.custom_minimum_size = Vector2(0 if lb_phone else 130, 44)
+		if lb_phone:
+			cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
 		UITheme.attach_button_feedback(cancel_btn)
 		cancel_btn.pressed.connect(func() -> void:
@@ -4005,7 +4196,9 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 		var reset_btn := Button.new()
 		reset_btn.name = "ConfirmPaintAgainButton"
 		reset_btn.text = "Reset & Paint"
-		reset_btn.custom_minimum_size = Vector2(148, 44)
+		reset_btn.custom_minimum_size = Vector2(0 if lb_phone else 148, 44)
+		if lb_phone:
+			reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.apply_pill_button(reset_btn, tokens, true, 18)
 		UITheme.attach_button_feedback(reset_btn)
 		reset_btn.pressed.connect(func() -> void:
@@ -4031,9 +4224,11 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	btn_row.add_child(paint_again_btn)
 
 	var save_btn := Button.new()
-	save_btn.text = "Save Picture"
-	save_btn.custom_minimum_size = Vector2(160, 50)
-	UITheme.apply_pill_button(save_btn, tokens, true, 22)
+	save_btn.text = "Save" if lb_phone else "Save Picture"
+	save_btn.custom_minimum_size = Vector2(0 if lb_phone else 160, 46 if lb_phone else 50)
+	if lb_phone:
+		save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_pill_button(save_btn, tokens, true, 18 if lb_phone else 22)
 	save_btn.pressed.connect(func() -> void:
 		_on_save_picture_pressed(cid, fallback_thumb, save_btn)
 	)
@@ -4233,16 +4428,56 @@ func _update_grid_columns() -> void:
 
 
 func _on_viewport_resized() -> void:
+	var is_phone := UITheme.is_phone_portrait(self)
 	var insets := UITheme.get_safe_insets(self)
 	var bottom_bar_visible := _nav_pill.visible or (_studio_tab_bar != null and _studio_tab_bar.visible)
-	var bottom_margin := 80 if bottom_bar_visible else 24
-	UITheme.apply_safe_margin(_margin, insets, 36, 16, 36, bottom_margin)
+	var bottom_margin := (78 if is_phone else 80) if bottom_bar_visible else 24
+	if is_phone:
+		UITheme.apply_safe_margin(_margin, insets, 14, 6, 14, bottom_margin)
+	else:
+		UITheme.apply_safe_margin(_margin, insets, 36, 16, 36, bottom_margin)
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox != null:
+		vbox.add_theme_constant_override("separation", 8 if is_phone else 12)
+	var header := $Margin/VBox/Header as HBoxContainer
+	if header != null:
+		header.add_theme_constant_override("separation", 8 if is_phone else 10)
+	var cards_margin := $Margin/VBox/CardsScroll/CardsMargin as MarginContainer
+	if cards_margin != null:
+		if is_phone:
+			cards_margin.add_theme_constant_override("margin_left", 2)
+			cards_margin.add_theme_constant_override("margin_right", 2)
+			cards_margin.add_theme_constant_override("margin_top", 4)
+			cards_margin.add_theme_constant_override("margin_bottom", 12)
+		else:
+			cards_margin.add_theme_constant_override("margin_left", 16)
+			cards_margin.add_theme_constant_override("margin_right", 16)
+			cards_margin.add_theme_constant_override("margin_top", 12)
+			cards_margin.add_theme_constant_override("margin_bottom", 18)
+	if _cards_grid != null:
+		_cards_grid.add_theme_constant_override("h_separation", 12 if is_phone else 18)
+		_cards_grid.add_theme_constant_override("v_separation", 12 if is_phone else 18)
 	var bottom_pad := float(insets.get("bottom", 0.0))
 	_nav_pill.offset_top = -72.0 - bottom_pad
 	_nav_pill.offset_bottom = -18.0 - bottom_pad
-	if _studio_tab_bar != null:
-		_studio_tab_bar.offset_top = -72.0 - bottom_pad
-		_studio_tab_bar.offset_bottom = -18.0 - bottom_pad
+	_sync_category_bar_layout()
+	_update_header_for_view()
+	_update_studio_tab_bar_theme()
+	_center_studio_tab_bar()
+	_update_my_studio_bar_theme()
+	_sync_profile_drawer()
+	if _coin_pill != null:
+		_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 42)
+	if _settings_btn != null:
+		var tokens := GameState.get_tokens()
+		_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 42)
+		UITheme.set_button_icon(_settings_btn, "profile", tokens, false, is_phone)
+		_settings_btn.text = "" if is_phone else "Settings"
+	if _back_to_books_btn != null:
+		var tokens := GameState.get_tokens()
+		_back_to_books_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 42)
+		UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, is_phone)
+		_back_to_books_btn.text = "" if is_phone else "Books"
 	if _dust_motes != null:
 		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
 		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
@@ -4577,16 +4812,48 @@ func _sync_profile_drawer() -> void:
 	_haptics_check.button_pressed = GameState.haptics_enabled
 	_syncing_drawer = false
 
-	# Keep Settings modal sheet centered and clamped to viewport height
+	# Keep Settings modal sheet centered and clamped to viewport safe area
+	var is_phone := UITheme.is_phone_portrait(self)
+	var insets := UITheme.get_safe_insets(self)
+	var top_inset := float(insets.get("top", 0.0))
+	var bottom_inset := float(insets.get("bottom", 0.0))
+	var vp_size := size if size.x > 0.0 else get_viewport_rect().size
+	var sheet_w := minf(vp_size.x - 28.0, 440.0) if is_phone else 440.0
+	var drawer_margin := _profile_drawer.get_node_or_null("DrawerMargin") as MarginContainer
+	if drawer_margin != null:
+		var dm_pad := 18 if is_phone else 28
+		drawer_margin.add_theme_constant_override("margin_left", dm_pad)
+		drawer_margin.add_theme_constant_override("margin_right", dm_pad)
+		drawer_margin.add_theme_constant_override("margin_top", dm_pad)
+		drawer_margin.add_theme_constant_override("margin_bottom", dm_pad)
+		var existing_scroll := drawer_margin.get_node_or_null("DrawerScroll") as ScrollContainer
+		var raw_vbox := drawer_margin.get_node_or_null("DrawerVBox") as VBoxContainer
+		if existing_scroll == null and raw_vbox != null:
+			var sc := ScrollContainer.new()
+			sc.name = "DrawerScroll"
+			sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			drawer_margin.remove_child(raw_vbox)
+			raw_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			drawer_margin.add_child(sc)
+			sc.add_child(raw_vbox)
+	if _close_drawer_btn != null:
+		_close_drawer_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
+
 	_profile_drawer.reset_size()
-	var vp_h := get_viewport_rect().size.y
-	var max_h := maxf(240.0, vp_h - 48.0)
-	var min_h := minf(_profile_drawer.get_combined_minimum_size().y, max_h)
+	var max_h := maxf(240.0, vp_size.y - top_inset - bottom_inset - (32.0 if is_phone else 48.0))
+	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as Control
+	var desired_h := (content_vbox.get_combined_minimum_size().y + (36.0 if is_phone else 56.0)) if content_vbox != null else _profile_drawer.get_combined_minimum_size().y
+	var min_h := minf(desired_h, max_h)
+	var safe_center_y := top_inset + (vp_size.y - top_inset - bottom_inset) * 0.5
+	var offset_y := safe_center_y - vp_size.y * 0.5
 	if min_h > 0.0:
-		_profile_drawer.offset_left = -220.0
-		_profile_drawer.offset_right = 220.0
-		_profile_drawer.offset_top = -min_h * 0.5
-		_profile_drawer.offset_bottom = min_h * 0.5
+		_profile_drawer.offset_left = -sheet_w * 0.5
+		_profile_drawer.offset_right = sheet_w * 0.5
+		_profile_drawer.offset_top = offset_y - min_h * 0.5
+		_profile_drawer.offset_bottom = offset_y + min_h * 0.5
 
 
 func _apply_atmosphere_uniforms() -> void:
@@ -4636,7 +4903,7 @@ func _apply_theme() -> void:
 	var sep_style := StyleBoxLine.new()
 	sep_style.color = Color(border_col.r, border_col.g, border_col.b, 0.12)
 	sep_style.thickness = 1
-	var drawer_vbox := _profile_drawer.get_node_or_null("DrawerMargin/DrawerVBox")
+	var drawer_vbox := _profile_drawer.find_child("DrawerVBox", true, false)
 	if drawer_vbox != null:
 		for child in drawer_vbox.get_children():
 			if child is HSeparator:
@@ -4644,12 +4911,14 @@ func _apply_theme() -> void:
 			elif child is Label and child.name.ends_with("SectionLabel"):
 				(child as Label).add_theme_color_override("font_color", tokens["text_muted"])
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
-	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, false)
-	_back_to_books_btn.text = "Books"
+	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, is_phone)
+	_back_to_books_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 42)
+	_back_to_books_btn.text = "" if is_phone else "Books"
 	if _create_photo_header_btn != null:
 		_create_photo_header_btn.visible = false
-	_coin_pill.custom_minimum_size = Vector2(96, 42)
+	_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 42)
 	_coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(_coin_pill, tokens, false, 21)
 	_coin_pill.add_theme_color_override("icon_normal_color", Color.WHITE)
@@ -4658,11 +4927,11 @@ func _apply_theme() -> void:
 	_update_coin_pill()
 	_shop_btn.visible = false
 	_my_art_btn.visible = false
-	_settings_btn.custom_minimum_size = Vector2(118, 42)
+	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 42)
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(_settings_btn, tokens, false, 21)
-	UITheme.set_button_icon(_settings_btn, "profile", tokens, false, false)
-	_settings_btn.text = "Settings"
+	UITheme.set_button_icon(_settings_btn, "profile", tokens, false, is_phone)
+	_settings_btn.text = "" if is_phone else "Settings"
 
 	UITheme.apply_pill_button(_atlas_btn, tokens, true, 20)
 	UITheme.set_button_icon(_atlas_btn, "atlas", tokens, true, false)
@@ -4740,78 +5009,142 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 	card_sb.set_border_width_all(1)
 	_create_photo_studio_card.add_theme_stylebox_override("panel", card_sb)
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var m := MarginContainer.new()
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_theme_constant_override("margin_left", 18)
-	m.add_theme_constant_override("margin_right", 18)
+	var cm_pad := 14 if is_phone else 18
+	m.add_theme_constant_override("margin_left", cm_pad)
+	m.add_theme_constant_override("margin_right", cm_pad)
 	m.add_theme_constant_override("margin_top", 14)
 	m.add_theme_constant_override("margin_bottom", 14)
 	_create_photo_studio_card.add_child(m)
 
-	var hbox := HBoxContainer.new()
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_theme_constant_override("separation", 14)
-	m.add_child(hbox)
+	if is_phone:
+		var outer_vb := VBoxContainer.new()
+		outer_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		outer_vb.add_theme_constant_override("separation", 10)
+		m.add_child(outer_vb)
 
-	var text_vb := VBoxContainer.new()
-	text_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text_vb.add_theme_constant_override("separation", 4)
-	hbox.add_child(text_vb)
+		var top_row := HBoxContainer.new()
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_theme_constant_override("separation", 8)
+		outer_vb.add_child(top_row)
 
-	var title_lbl := Label.new()
-	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_lbl.text = "+ Create from Photo"
-	UITheme.apply_serif_title(title_lbl, 22)
-	title_lbl.add_theme_color_override("font_color", tokens["text"])
-	text_vb.add_child(title_lbl)
+		var title_lbl := Label.new()
+		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_lbl.text = "+ Create from Photo"
+		UITheme.apply_serif_title(title_lbl, 19)
+		title_lbl.add_theme_color_override("font_color", tokens["text"])
+		top_row.add_child(title_lbl)
 
-	var sub_lbl := Label.new()
-	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub_lbl.text = "Turn any photo into a Chalkin painting"
-	sub_lbl.add_theme_font_size_override("font_size", 14)
-	sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
-	text_vb.add_child(sub_lbl)
+		var badge_pill := PanelContainer.new()
+		badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var bp_sb := StyleBoxFlat.new()
+		bp_sb.bg_color = Color(0.84, 0.72, 0.50, 0.22)
+		bp_sb.set_corner_radius_all(10)
+		bp_sb.set_content_margin_all(5)
+		badge_pill.add_theme_stylebox_override("panel", bp_sb)
+		top_row.add_child(badge_pill)
 
-	var right_vb := VBoxContainer.new()
-	right_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	right_vb.add_theme_constant_override("separation", 6)
-	hbox.add_child(right_vb)
+		var badge_lbl := Label.new()
+		badge_lbl.name = "CreatePhotoBadgeLabel"
+		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if GameState.has_studio_pass():
+			badge_lbl.text = "Unlimited"
+		elif GameState.is_next_custom_photo_free():
+			badge_lbl.text = "First free"
+		else:
+			badge_lbl.text = "Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
+		badge_lbl.add_theme_font_size_override("font_size", 11)
+		badge_lbl.add_theme_color_override("font_color", tokens["accent"])
+		badge_pill.add_child(badge_lbl)
 
-	var badge_pill := PanelContainer.new()
-	badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bp_sb := StyleBoxFlat.new()
-	bp_sb.bg_color = Color(0.84, 0.72, 0.50, 0.22)
-	bp_sb.set_corner_radius_all(10)
-	bp_sb.set_content_margin_all(6)
-	badge_pill.add_theme_stylebox_override("panel", bp_sb)
-	right_vb.add_child(badge_pill)
+		var sub_lbl := Label.new()
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub_lbl.text = "Turn any photo into a Chalkin painting"
+		sub_lbl.add_theme_font_size_override("font_size", 13)
+		sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		outer_vb.add_child(sub_lbl)
 
-	var badge_lbl := Label.new()
-	badge_lbl.name = "CreatePhotoBadgeLabel"
-	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if GameState.has_studio_pass():
-		badge_lbl.text = "Unlimited · Studio Pass"
-	elif GameState.is_next_custom_photo_free():
-		badge_lbl.text = "First photo free"
+		var go_btn := Button.new()
+		go_btn.text = "Create"
+		go_btn.custom_minimum_size = Vector2(0, 44)
+		go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		go_btn.focus_mode = Control.FOCUS_NONE
+		UITheme.apply_pill_button(go_btn, tokens, true, 18)
+		UITheme.attach_button_feedback(go_btn)
+		go_btn.pressed.connect(func() -> void:
+			AudioManager.play_button_tap()
+			_on_studio_tab_pressed("create")
+		)
+		outer_vb.add_child(go_btn)
 	else:
-		badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
-	badge_lbl.add_theme_font_size_override("font_size", 12)
-	badge_lbl.add_theme_color_override("font_color", tokens["accent"])
-	badge_pill.add_child(badge_lbl)
+		var hbox := HBoxContainer.new()
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_theme_constant_override("separation", 14)
+		m.add_child(hbox)
 
-	var go_btn := Button.new()
-	go_btn.text = "Create"
-	go_btn.custom_minimum_size = Vector2(110, 40)
-	go_btn.focus_mode = Control.FOCUS_NONE
-	UITheme.apply_pill_button(go_btn, tokens, true, 18)
-	UITheme.attach_button_feedback(go_btn)
-	go_btn.pressed.connect(func() -> void:
-		AudioManager.play_button_tap()
-		_on_studio_tab_pressed("create")
-	)
-	right_vb.add_child(go_btn)
+		var text_vb := VBoxContainer.new()
+		text_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_vb.add_theme_constant_override("separation", 4)
+		hbox.add_child(text_vb)
+
+		var title_lbl := Label.new()
+		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_lbl.text = "+ Create from Photo"
+		UITheme.apply_serif_title(title_lbl, 22)
+		title_lbl.add_theme_color_override("font_color", tokens["text"])
+		text_vb.add_child(title_lbl)
+
+		var sub_lbl := Label.new()
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub_lbl.text = "Turn any photo into a Chalkin painting"
+		sub_lbl.add_theme_font_size_override("font_size", 14)
+		sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		text_vb.add_child(sub_lbl)
+
+		var right_vb := VBoxContainer.new()
+		right_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		right_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		right_vb.add_theme_constant_override("separation", 6)
+		hbox.add_child(right_vb)
+
+		var badge_pill := PanelContainer.new()
+		badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bp_sb := StyleBoxFlat.new()
+		bp_sb.bg_color = Color(0.84, 0.72, 0.50, 0.22)
+		bp_sb.set_corner_radius_all(10)
+		bp_sb.set_content_margin_all(6)
+		badge_pill.add_theme_stylebox_override("panel", bp_sb)
+		right_vb.add_child(badge_pill)
+
+		var badge_lbl := Label.new()
+		badge_lbl.name = "CreatePhotoBadgeLabel"
+		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if GameState.has_studio_pass():
+			badge_lbl.text = "Unlimited · Studio Pass"
+		elif GameState.is_next_custom_photo_free():
+			badge_lbl.text = "First photo free"
+		else:
+			badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
+		badge_lbl.add_theme_font_size_override("font_size", 12)
+		badge_lbl.add_theme_color_override("font_color", tokens["accent"])
+		badge_pill.add_child(badge_lbl)
+
+		var go_btn := Button.new()
+		go_btn.text = "Create"
+		go_btn.custom_minimum_size = Vector2(110, 40)
+		go_btn.focus_mode = Control.FOCUS_NONE
+		UITheme.apply_pill_button(go_btn, tokens, true, 18)
+		UITheme.attach_button_feedback(go_btn)
+		go_btn.pressed.connect(func() -> void:
+			AudioManager.play_button_tap()
+			_on_studio_tab_pressed("create")
+		)
+		right_vb.add_child(go_btn)
 
 	_create_photo_studio_card.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
@@ -4858,8 +5191,9 @@ func _open_create_photo_flow() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_photo_modal_layer.add_child(center)
 
+	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(420, 0)
+	card.custom_minimum_size = Vector2(minf(vp_w - 32.0, 420.0), 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)
@@ -4883,7 +5217,7 @@ func _open_create_photo_flow() -> void:
 	vb.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Processed 100% privately on your iPad."
+	sub.text = "Processed 100% privately on your device."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.add_theme_font_size_override("font_size", 14)
@@ -5000,33 +5334,55 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	scrim.color = Color(0.06, 0.05, 0.04, 0.58)
 	_photo_modal_layer.add_child(scrim)
 
+	var is_phone := UITheme.is_phone_portrait(self)
+	var insets := UITheme.get_safe_insets(self)
+	var vp := size if size.x > 0.0 else get_viewport_rect().size
+	var m_left := int(float(insets.get("left", 0.0))) + (14 if is_phone else 24)
+	var m_right := int(float(insets.get("right", 0.0))) + (14 if is_phone else 24)
+	var m_top := int(float(insets.get("top", 0.0))) + (14 if is_phone else 24)
+	var m_bottom := int(float(insets.get("bottom", 0.0))) + (14 if is_phone else 24)
+	var avail_w := maxf(260.0, vp.x - float(m_left + m_right))
+	var avail_h := maxf(360.0, vp.y - float(m_top + m_bottom))
+
+	var safe_wrap := MarginContainer.new()
+	safe_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	safe_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_wrap.add_theme_constant_override("margin_left", m_left)
+	safe_wrap.add_theme_constant_override("margin_right", m_right)
+	safe_wrap.add_theme_constant_override("margin_top", m_top)
+	safe_wrap.add_theme_constant_override("margin_bottom", m_bottom)
+	_photo_modal_layer.add_child(safe_wrap)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photo_modal_layer.add_child(center)
+	safe_wrap.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(480, 0)
+	card.custom_minimum_size = Vector2(minf(avail_w, 480.0), 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	UITheme.apply_global_theme(card, tokens)
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)
 
 	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 24)
-	m.add_theme_constant_override("margin_right", 24)
-	m.add_theme_constant_override("margin_top", 22)
-	m.add_theme_constant_override("margin_bottom", 22)
+	var pp_pad_h := 16 if is_phone else 24
+	var pp_pad_v := 16 if is_phone else 22
+	m.add_theme_constant_override("margin_left", pp_pad_h)
+	m.add_theme_constant_override("margin_right", pp_pad_h)
+	m.add_theme_constant_override("margin_top", pp_pad_v)
+	m.add_theme_constant_override("margin_bottom", pp_pad_v)
 	card.add_child(m)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10 if is_phone else 12)
 	m.add_child(vb)
 
 	var title_lbl := Label.new()
 	title_lbl.text = "Frame Your Painting"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(title_lbl, 24)
+	UITheme.apply_serif_title(title_lbl, 22 if is_phone else 24)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vb.add_child(title_lbl)
 
@@ -5036,10 +5392,10 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	title_edit.custom_minimum_size = Vector2(0, 42)
 	vb.add_child(title_edit)
 
-	const FRAME_W := 270.0
-	const FRAME_H := 360.0
+	var frame_h := clampf(avail_h * 0.42, 180.0, 300.0) if is_phone else 360.0
+	var frame_w := (frame_h * 0.75) if is_phone else 270.0
 	var crop_frame := Panel.new()
-	crop_frame.custom_minimum_size = Vector2(FRAME_W, FRAME_H)
+	crop_frame.custom_minimum_size = Vector2(frame_w, frame_h)
 	crop_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	crop_frame.clip_contents = true
 	crop_frame.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -5060,7 +5416,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var img_w := maxf(1.0, float(tex.get_width()))
 	var img_h := maxf(1.0, float(tex.get_height()))
-	var base_scale := maxf(FRAME_W / img_w, FRAME_H / img_h)
+	var base_scale := maxf(frame_w / img_w, frame_h / img_h)
 	var crop_state := {
 		"zoom": 1.0,
 		"pan": Vector2.ZERO,
@@ -5075,21 +5431,21 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 		var z := float(crop_state["zoom"])
 		var disp_w := img_w * base_scale * z
 		var disp_h := img_h * base_scale * z
-		var max_pan_x := maxf(0.0, (disp_w - FRAME_W) * 0.5)
-		var max_pan_y := maxf(0.0, (disp_h - FRAME_H) * 0.5)
+		var max_pan_x := maxf(0.0, (disp_w - frame_w) * 0.5)
+		var max_pan_y := maxf(0.0, (disp_h - frame_h) * 0.5)
 		var pan: Vector2 = crop_state["pan"]
 		pan.x = clampf(pan.x, -max_pan_x, max_pan_x)
 		pan.y = clampf(pan.y, -max_pan_y, max_pan_y)
 		crop_state["pan"] = pan
-		var img_pos := Vector2((FRAME_W - disp_w) * 0.5, (FRAME_H - disp_h) * 0.5) + pan
+		var img_pos := Vector2((frame_w - disp_w) * 0.5, (frame_h - disp_h) * 0.5) + pan
 		preview_rect.position = img_pos
 		preview_rect.size = Vector2(disp_w, disp_h)
 		var cx := clampf(-img_pos.x / disp_w, 0.0, 1.0)
 		var cy := clampf(-img_pos.y / disp_h, 0.0, 1.0)
 		crop_state["crop_x"] = cx
 		crop_state["crop_y"] = cy
-		crop_state["crop_w"] = clampf(FRAME_W / disp_w, 0.0, 1.0 - cx)
-		crop_state["crop_h"] = clampf(FRAME_H / disp_h, 0.0, 1.0 - cy)
+		crop_state["crop_w"] = clampf(frame_w / disp_w, 0.0, 1.0 - cx)
+		crop_state["crop_h"] = clampf(frame_h / disp_h, 0.0, 1.0 - cy)
 	update_crop.call()
 
 	crop_frame.gui_input.connect(func(ev: InputEvent) -> void:
@@ -5114,7 +5470,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var zoom_out_btn := Button.new()
 	zoom_out_btn.text = "−"
-	zoom_out_btn.custom_minimum_size = Vector2(44, 36)
+	zoom_out_btn.custom_minimum_size = Vector2(44, 40 if is_phone else 36)
 	zoom_out_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(zoom_out_btn, tokens, false, 16)
 	zoom_out_btn.pressed.connect(func() -> void:
@@ -5125,7 +5481,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var zoom_reset_btn := Button.new()
 	zoom_reset_btn.text = "Reset"
-	zoom_reset_btn.custom_minimum_size = Vector2(76, 36)
+	zoom_reset_btn.custom_minimum_size = Vector2(76, 40 if is_phone else 36)
 	zoom_reset_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(zoom_reset_btn, tokens, false, 16)
 	zoom_reset_btn.pressed.connect(func() -> void:
@@ -5137,7 +5493,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var zoom_in_btn := Button.new()
 	zoom_in_btn.text = "+"
-	zoom_in_btn.custom_minimum_size = Vector2(44, 36)
+	zoom_in_btn.custom_minimum_size = Vector2(44, 40 if is_phone else 36)
 	zoom_in_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(zoom_in_btn, tokens, false, 16)
 	zoom_in_btn.pressed.connect(func() -> void:
@@ -5168,8 +5524,10 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 		var pbtn := Button.new()
 		pbtn.text = str(p["name"])
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pbtn.custom_minimum_size = Vector2(0, 40)
+		pbtn.custom_minimum_size = Vector2(0, 42 if is_phone else 40)
 		pbtn.focus_mode = Control.FOCUS_NONE
+		if is_phone:
+			pbtn.add_theme_font_size_override("font_size", 13)
 		var idx := i
 		pbtn.pressed.connect(func() -> void:
 			AudioManager.play_button_tap()
@@ -5194,7 +5552,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
-	cancel_btn.custom_minimum_size = Vector2(110, 48)
+	cancel_btn.custom_minimum_size = Vector2(92, 46) if is_phone else Vector2(110, 48)
 	cancel_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
 	cancel_btn.pressed.connect(func() -> void:
@@ -5205,7 +5563,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	_photo_prep_build_btn = Button.new()
 	_photo_prep_build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_photo_prep_build_btn.custom_minimum_size = Vector2(0, 48)
+	_photo_prep_build_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 48)
 	_photo_prep_build_btn.focus_mode = Control.FOCUS_NONE
 	if GameState.has_studio_pass():
 		_photo_prep_build_btn.text = "Create Painting"

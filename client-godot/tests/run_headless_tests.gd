@@ -36,6 +36,7 @@ func _run_all() -> void:
 	await _test_loading_screen(game_state)
 	await _test_tab_switch_caching(game_state, asset_cache)
 	await _test_maximized_home_fit()
+	await _test_iphone_portrait_layout(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -1543,7 +1544,184 @@ func _test_maximized_home_fit() -> void:
 	var phone_right := Rect2(190.0, 67.0, 188.0, 56.0)
 	var rect4: Rect2 = view.call("_compute_home_fit_rect", ipad_canvas, phone_vp, phone_insets, 726.0, 123.0, phone_left, phone_right, false)
 	_assert(rect4.position.y >= 123.0 + 8.0, "portrait phone falls back below TopRow", str(rect4.position.y))
-	_assert(rect4.end.y <= 718.0, "portrait phone clears palette rail", str(rect4.end.y))
+	_assert(rect4.end.y <= 722.0, "portrait phone clears palette rail", str(rect4.end.y))
 
 	view.queue_free()
+	await process_frame
+
+
+func _test_iphone_portrait_layout(_game_state: Node) -> void:
+	var orig_size := root.size
+	var orig_scale_size := root.content_scale_size
+	var ui_theme := load("res://autoload/ui_theme.gd")
+
+	# Simulate real iPhone 14 Pro viewport (content_scale_size matches configure_device_viewport on iOS)
+	root.size = Vector2i(393, 852)
+	root.content_scale_size = Vector2i(393, 852)
+	await process_frame
+	await process_frame
+
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	_assert(main_scene != null, "main.tscn loads for iPhone portrait test")
+	if main_scene == null:
+		root.size = orig_size
+		return
+
+	_game_state.pending_open_shop = false
+	var main_inst := main_scene.instantiate() as Control
+	root.add_child(main_inst)
+	main_inst.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	main_inst.size = Vector2(393, 852)
+	main_inst.set("_view_mode", "worlds")
+	main_inst.call("_build_current_view")
+	main_inst.call("_on_viewport_resized")
+	await process_frame
+	await process_frame
+
+	# 1. Breakpoint helper
+	_assert(ui_theme.is_phone_portrait(main_inst), "is_phone_portrait returns true at 393x852")
+
+	# 2. Shell & Tab Bar bounds at 393x852
+	var tab_bar := main_inst.get("_studio_tab_bar") as Control
+	_assert(tab_bar != null, "StudioTabBar exists at 393x852")
+	if tab_bar != null:
+		var bar_w := tab_bar.offset_right - tab_bar.offset_left
+		_assert(bar_w <= 393.0, "StudioTabBar width fits 393pt", str(bar_w))
+		var tab_btns: Dictionary = main_inst.get("_studio_tab_buttons")
+		_assert(tab_btns.size() == 5, "StudioTabBar has 5 tab buttons", str(tab_btns.size()))
+		for mode in tab_btns.keys():
+			var btn := (tab_btns[mode] as Dictionary).get("btn") as Button
+			if btn != null:
+				_assert(btn.size.y >= 44.0 or btn.custom_minimum_size.y >= 44.0, "Tab button %s meets 44pt height" % mode, str(btn.size.y))
+				_assert(btn.get_global_rect().position.x >= -1.0 and btn.get_global_rect().end.x <= 394.0, "Tab button %s fits [0, 393]" % mode, str(btn.get_global_rect()))
+
+	var coin_pill := main_inst.get("_coin_pill") as Control
+	var settings_btn := main_inst.get("_settings_btn") as Control
+	if coin_pill != null and settings_btn != null:
+		_assert(coin_pill.get_global_rect().end.x <= 394.0 and settings_btn.get_global_rect().end.x <= 394.0, "Header pills fit inside 393pt", "coin=%s settings=%s" % [str(coin_pill.get_global_rect()), str(settings_btn.get_global_rect())])
+
+	# 3. Library 2-col cards
+	var cards_grid := main_inst.get("_cards_grid") as GridContainer
+	_assert(cards_grid != null and cards_grid.columns == 2, "Library _cards_grid has 2 columns at 393x852", str(cards_grid.columns if cards_grid != null else -1))
+	if cards_grid != null and cards_grid.get_child_count() > 0:
+		var first_card := cards_grid.get_child(0) as Control
+		if first_card != null:
+			_assert(first_card.get_combined_minimum_size().x <= 180.0, "AtlasCard min width <= 180 on phone", str(first_card.get_combined_minimum_size().x))
+
+	# 4. Daily, Shop & Modals bounds
+	main_inst.set("_view_mode", "daily")
+	main_inst.call("_build_current_view")
+	await process_frame
+	var cal_grid := main_inst.find_child("DailyCalendarGrid", true, false) as GridContainer
+	if cal_grid != null:
+		_assert(cal_grid.get_combined_minimum_size().x <= 365.0, "Daily calendar 7-col grid min width <= 365", str(cal_grid.get_combined_minimum_size().x))
+
+	# Profile drawer
+	main_inst.call("_sync_profile_drawer")
+	var drawer := main_inst.get("_profile_drawer") as Control
+	if drawer != null:
+		var dw := drawer.offset_right - drawer.offset_left
+		_assert(dw <= 393.0 - 24.0, "ProfileDrawer width <= 369 on phone", str(dw))
+
+	# StudioPassConfirmModal
+	main_inst.call("_show_studio_pass_confirm")
+	await process_frame
+	var pass_modal := main_inst.get("_iap_modal_layer") as CanvasLayer
+	if pass_modal != null:
+		var pass_card := pass_modal.find_child("PanelContainer", true, false) as Control
+		if pass_card == null:
+			for ch in pass_modal.get_children():
+				var found := ch.find_child("*", true, false)
+				if found is PanelContainer:
+					pass_card = found
+					break
+		if pass_card != null:
+			_assert(pass_card.custom_minimum_size.x <= 393.0 - 24.0, "StudioPassConfirmModal width <= 369", str(pass_card.custom_minimum_size.x))
+		pass_modal.queue_free()
+		main_inst.set("_iap_modal_layer", null)
+	await process_frame
+
+	# IapPackConfirmModal
+	main_inst.call("_show_iap_pack_confirm", {"id": "test_pack", "title": "Test Pack", "subtitle": "Test", "price_usd": "$1.99", "expected_count": 5})
+	await process_frame
+	var iap_modal := main_inst.get("_iap_modal_layer") as CanvasLayer
+	if iap_modal != null:
+		var iap_card: PanelContainer = null
+		for n in iap_modal.find_children("", "PanelContainer", true, false):
+			if n is PanelContainer:
+				iap_card = n as PanelContainer
+				break
+		if iap_card != null:
+			_assert(iap_card.custom_minimum_size.x <= 393.0 - 24.0, "IapPackConfirmModal width <= 369", str(iap_card.custom_minimum_size.x))
+		iap_modal.queue_free()
+		main_inst.set("_iap_modal_layer", null)
+	await process_frame
+
+	# SE width check (375x667)
+	root.size = Vector2i(375, 667)
+	root.content_scale_size = Vector2i(375, 667)
+	main_inst.size = Vector2(375, 667)
+	main_inst.call("_on_viewport_resized")
+	await process_frame
+	_assert(ui_theme.is_phone_portrait(main_inst), "is_phone_portrait returns true at 375x667 SE")
+
+	# 6. iPad regression check (1180x820)
+	root.size = Vector2i(1180, 820)
+	root.content_scale_size = Vector2i(1180, 820)
+	main_inst.size = Vector2(1180, 820)
+	main_inst.set("_view_mode", "worlds")
+	main_inst.call("_on_viewport_resized")
+	main_inst.call("_build_current_view")
+	await process_frame
+	await process_frame
+	_assert(not ui_theme.is_phone_portrait(main_inst), "is_phone_portrait returns false at 1180x820")
+	_assert(cards_grid != null and cards_grid.columns == 4, "Library _cards_grid reverts to 4 columns on iPad", str(cards_grid.columns if cards_grid != null else -1))
+	if tab_bar != null:
+		var ipad_bar_w := tab_bar.offset_right - tab_bar.offset_left
+		_assert(ipad_bar_w < 1100.0, "StudioTabBar reverts to centered iPad width", str(ipad_bar_w))
+
+	main_inst.queue_free()
+	await process_frame
+
+	# 5. Canvas HUD & Completion Banner bounds at 393x852
+	root.size = Vector2i(393, 852)
+	root.content_scale_size = Vector2i(393, 852)
+	await process_frame
+	var canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	_assert(canvas_scene != null, "canvas_view.tscn loads for iPhone portrait test")
+	if canvas_scene != null:
+		var cview := canvas_scene.instantiate() as Control
+		root.add_child(cview)
+		cview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cview.size = Vector2(393, 852)
+		cview.call("_on_viewport_resized")
+		await process_frame
+		await process_frame
+
+		var lp := cview.get("_left_pill") as Control
+		var rp := cview.get("_right_pill") as Control
+		if lp != null and rp != null:
+			_assert(lp.get_global_rect().end.x < rp.get_global_rect().position.x, "Canvas LeftPill and RightPill do not overlap on 393pt", "left_end=%f right_pos=%f" % [lp.get_global_rect().end.x, rp.get_global_rect().position.x])
+
+		var cc := cview.get("_clear_confirm") as Control
+		if cc != null:
+			var cc_w := cc.offset_right - cc.offset_left
+			_assert(cc_w <= 365.0, "ClearConfirm width <= 365 on phone", str(cc_w))
+
+		cview.call("_on_stamp_wax_seal_pressed")
+		cview.call("_fit_celebration_banner_size")
+		await process_frame
+		var banner := cview.get("_celebration_banner") as Control
+		if banner != null:
+			_assert(banner.size.x <= 393.0, "Stamped CelebrationBanner width <= 393 on phone", str(banner.size.x))
+
+		var fit_r: Rect2 = cview.call("_compute_home_fit_rect", Vector2(1200, 1600), Vector2(393, 852), {"top": 59.0, "bottom": 34.0}, 746.0, 115.0, Rect2(8, 63, 110, 52), Rect2(213, 63, 172, 52), false)
+		_assert(fit_r.size.x >= 380.0, "Portrait phone home fit width >= 380 with 4pt edge pad", str(fit_r.size.x))
+		_assert(fit_r.position.y >= 115.0 + 8.0 and fit_r.end.y <= 742.0, "Portrait phone home fit below TopRow and above PaletteRail", str(fit_r))
+
+		cview.queue_free()
+		await process_frame
+
+	root.size = orig_size
+	root.content_scale_size = orig_scale_size
 	await process_frame

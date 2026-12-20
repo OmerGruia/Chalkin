@@ -16,6 +16,7 @@ var _startup_content: Control = null
 var _startup_bg: ColorRect = null
 var _startup_logo: TextureRect = null
 var _startup_meta_vbox: VBoxContainer = null
+var _startup_title_lbl: Label = null
 var _startup_progress_bar: ProgressBar = null
 var _startup_status_lbl: Label = null
 var _startup_target_progress: float = 0.0
@@ -130,6 +131,7 @@ func _build_startup_overlay() -> void:
 	UITheme.apply_serif_title(title_lbl, 34)
 	title_lbl.add_theme_color_override("font_color", Color("#2B241E"))
 	_startup_meta_vbox.add_child(title_lbl)
+	_startup_title_lbl = title_lbl
 
 	var sub_lbl := Label.new()
 	sub_lbl.text = "WATERCOLOR STUDIO"
@@ -179,18 +181,27 @@ func _build_startup_overlay() -> void:
 func _layout_startup_content(vp_size: Vector2) -> void:
 	if _startup_content == null:
 		return
+	var is_phone := vp_size.x > 0.0 and vp_size.y > vp_size.x and vp_size.x < 600.0
 	_startup_content.position = Vector2.ZERO
 	_startup_content.size = vp_size
 	if _startup_bg != null:
 		_startup_bg.position = Vector2.ZERO
 		_startup_bg.size = vp_size
+	var logo_sz := 180.0 if is_phone else 256.0
+	var logo_top := (vp_size.y * 0.43 - logo_sz * 0.5) if is_phone else (vp_size.y - logo_sz) * 0.5
 	if _startup_logo != null:
-		_startup_logo.size = Vector2(256.0, 256.0)
-		_startup_logo.position = Vector2((vp_size.x - 256.0) * 0.5, (vp_size.y - 256.0) * 0.5)
+		_startup_logo.custom_minimum_size = Vector2(logo_sz, logo_sz)
+		_startup_logo.size = Vector2(logo_sz, logo_sz)
+		_startup_logo.position = Vector2((vp_size.x - logo_sz) * 0.5, logo_top)
+	if _startup_title_lbl != null:
+		UITheme.apply_serif_title(_startup_title_lbl, 28 if is_phone else 34)
+	if _startup_status_lbl != null:
+		_startup_status_lbl.add_theme_font_size_override("font_size", 13)
 	if _startup_meta_vbox != null:
-		var half_w := minf(170.0, maxf(130.0, vp_size.x * 0.42))
-		_startup_meta_vbox.position = Vector2(vp_size.x * 0.5 - half_w, vp_size.y * 0.5 + 112.0)
-		_startup_meta_vbox.size = Vector2(half_w * 2.0, 148.0)
+		var meta_w := minf(260.0, maxf(180.0, vp_size.x - 64.0)) if is_phone else minf(170.0, maxf(130.0, vp_size.x * 0.42)) * 2.0
+		var meta_y := (logo_top + logo_sz + 20.0) if is_phone else (vp_size.y * 0.5 + 112.0)
+		_startup_meta_vbox.position = Vector2((vp_size.x - meta_w) * 0.5, meta_y)
+		_startup_meta_vbox.size = Vector2(meta_w, 148.0)
 
 
 func set_launch_progress(fraction: float, status_text: String = "") -> void:
@@ -218,12 +229,26 @@ func _configure_overlay(title: String) -> Dictionary:
 	_mat.set_shader_parameter("rim_rgb", Vector3(border.r * 0.72, border.g * 0.68, border.b * 0.62))
 
 	var vp_size := get_viewport().get_visible_rect().size
-	var pad_x := int(clampf(vp_size.x * 0.08, 28.0, 72.0))
-	var pad_y := int(clampf(vp_size.y * 0.12, 40.0, 96.0))
-	_loading_overlay.add_theme_constant_override("margin_left", pad_x)
-	_loading_overlay.add_theme_constant_override("margin_right", pad_x)
-	_loading_overlay.add_theme_constant_override("margin_top", pad_y)
-	_loading_overlay.add_theme_constant_override("margin_bottom", pad_y)
+	var is_phone := vp_size.x > 0.0 and vp_size.y > vp_size.x and vp_size.x < 600.0
+	if is_phone:
+		var insets := UITheme.get_safe_insets(_loading_overlay)
+		_loading_overlay.add_theme_constant_override("margin_left", 24 + int(round(float(insets.get("left", 0.0)))))
+		_loading_overlay.add_theme_constant_override("margin_right", 24 + int(round(float(insets.get("right", 0.0)))))
+		_loading_overlay.add_theme_constant_override("margin_top", 32 + int(round(float(insets.get("top", 0.0)))))
+		_loading_overlay.add_theme_constant_override("margin_bottom", 32 + int(round(float(insets.get("bottom", 0.0)))))
+		if _loading_anim != null:
+			_loading_anim.custom_minimum_size = Vector2(220, 128)
+			_loading_anim.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		var pad_x := int(clampf(vp_size.x * 0.08, 28.0, 72.0))
+		var pad_y := int(clampf(vp_size.y * 0.12, 40.0, 96.0))
+		_loading_overlay.add_theme_constant_override("margin_left", pad_x)
+		_loading_overlay.add_theme_constant_override("margin_right", pad_x)
+		_loading_overlay.add_theme_constant_override("margin_top", pad_y)
+		_loading_overlay.add_theme_constant_override("margin_bottom", pad_y)
+		if _loading_anim != null:
+			_loading_anim.custom_minimum_size = Vector2(260, 152)
+			_loading_anim.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	_loading_title_lbl.visible = not title.is_empty()
 	if not title.is_empty():

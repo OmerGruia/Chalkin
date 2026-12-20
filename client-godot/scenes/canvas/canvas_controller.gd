@@ -203,28 +203,30 @@ class SwatchRingButton extends Button:
 
 	func _draw() -> void:
 		var center := size * 0.5
-		var s := 1.07 if is_selected else 1.0
+		var r_scale := minf(size.x, size.y) / 62.0
+		var s := (1.07 if is_selected else 1.0) * r_scale
 		if is_selected:
 			draw_circle(center, 25.0 * s, halo_color)
 
 		# 360-degree radial progress ring
-		draw_arc(center, 23.5 * s, 0.0, TAU, 44, ring_track_color, 3.0, true)
+		draw_arc(center, 23.5 * s, 0.0, TAU, 44, ring_track_color, 3.0 * r_scale, true)
 		if progress > 0.001:
 			var arc_col := swatch_color.darkened(0.12) if is_complete else ring_fill_color
-			draw_arc(center, 23.5 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 44, arc_col, 3.0, true)
+			draw_arc(center, 23.5 * s, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 44, arc_col, 3.0 * r_scale, true)
 
 		# Circular color well
 		var well_col := swatch_color.darkened(0.42) if is_locked else swatch_color
 		draw_circle(center, 20.0 * s, well_col)
 		var rim_col := Color.WHITE if is_selected else Color(0, 0, 0, 0.18)
-		draw_arc(center, 20.0 * s, 0.0, TAU, 40, rim_col, 2.0 if is_selected else 1.0, true)
+		draw_arc(center, 20.0 * s, 0.0, TAU, 40, rim_col, (2.0 if is_selected else 1.0) * r_scale, true)
 
 		# Crisp centered numeral / checkmark
 		var txt := "•" if is_locked else ("✓" if is_complete else (("%d%s" % [swatch_idx, symbol_glyph]) if show_symbol else str(swatch_idx)))
 		var ink_col := Color("#1C1714") if well_col.get_luminance() > 0.45 else Color("#FAF7F2")
 		var font := UITheme.get_sans_semibold_font()
 		if font != null:
-			var fsize := 13 if (show_symbol and not is_complete and not is_locked) else 15
+			var base_fsize := 13 if (show_symbol and not is_complete and not is_locked) else 15
+			var fsize := maxi(10, int(round(float(base_fsize) * r_scale)))
 			var tsz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
 			draw_string(font, center + Vector2(-tsz.x * 0.5, tsz.y * 0.34), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, ink_col)
 
@@ -251,6 +253,7 @@ func _ready() -> void:
 	_update_palette_rail_side()
 	_refresh_hud_labels()
 	_update_hint_button_badge()
+	call_deferred("_position_zoom_pill")
 	call_deferred("_sync_camera_bounds", true)
 
 
@@ -405,15 +408,110 @@ func _on_stamp_wax_seal_pressed() -> void:
 func _fit_celebration_banner_size() -> void:
 	if _celebration_banner == null or not is_instance_valid(_celebration_banner):
 		return
+	var is_phone := UITheme.is_phone_portrait(self)
+	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
+	var buttons_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as Container
+	if is_phone and buttons_row is HBoxContainer:
+		var banner_vbox := buttons_row.get_parent() as VBoxContainer
+		var flow := HFlowContainer.new()
+		flow.name = "ButtonsRow"
+		flow.alignment = FlowContainer.ALIGNMENT_CENTER
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		flow.add_theme_constant_override("h_separation", 6)
+		flow.add_theme_constant_override("v_separation", 6)
+		var children := buttons_row.get_children()
+		for ch in children:
+			buttons_row.remove_child(ch)
+			flow.add_child(ch)
+		var row_idx := buttons_row.get_index()
+		banner_vbox.remove_child(buttons_row)
+		buttons_row.queue_free()
+		banner_vbox.add_child(flow)
+		banner_vbox.move_child(flow, row_idx)
+		buttons_row = flow
+	elif (not is_phone) and buttons_row is HFlowContainer:
+		var banner_vbox := buttons_row.get_parent() as VBoxContainer
+		var hbox := HBoxContainer.new()
+		hbox.name = "ButtonsRow"
+		hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		hbox.add_theme_constant_override("separation", 8)
+		var children := buttons_row.get_children()
+		for ch in children:
+			buttons_row.remove_child(ch)
+			hbox.add_child(ch)
+		var row_idx := buttons_row.get_index()
+		banner_vbox.remove_child(buttons_row)
+		buttons_row.queue_free()
+		banner_vbox.add_child(hbox)
+		banner_vbox.move_child(hbox, row_idx)
+		buttons_row = hbox
+	var btn_h := 38.0 if is_phone else 40.0
+	for b_node in [_save_picture_btn, _share_video_btn, _soften_lines_btn, _replay_timelapse_btn, _next_canvas_btn, _return_atlas_btn]:
+		var b := b_node as Button
+		if b != null:
+			b.custom_minimum_size.y = btn_h
+			if is_phone:
+				b.add_theme_font_size_override("font_size", 13)
+				for st_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+					var sb: StyleBox = b.get_theme_stylebox(st_name)
+					if sb is StyleBoxFlat:
+						var sb_copy := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+						sb_copy.content_margin_left = 12
+						sb_copy.content_margin_right = 12
+						sb_copy.content_margin_top = 4
+						sb_copy.content_margin_bottom = 4
+						sb_copy.set_corner_radius_all(19)
+						b.add_theme_stylebox_override(st_name, sb_copy)
+	if is_phone and buttons_row != null:
+		for ch in buttons_row.get_children():
+			if ch is Control and ch.name == "WaxSealStamp":
+				(ch as Control).custom_minimum_size = Vector2(36, 36)
 	_celebration_banner.custom_minimum_size = Vector2.ZERO
 	_celebration_banner.reset_size()
 	var min_sz := _celebration_banner.get_combined_minimum_size()
-	var bottom_off := minf(_celebration_banner.offset_bottom, -22.0)
+	var max_w := minf(maxf(260.0, vp_w - 20.0), 580.0) if is_phone else min_sz.x
+	var target_w := minf(min_sz.x, max_w) if is_phone else min_sz.x
+	var target_h := min_sz.y
+	if is_phone and buttons_row is HFlowContainer:
+		var inner_w := maxf(180.0, max_w - 28.0)
+		var row_x := 0.0
+		var row_max_h := btn_h
+		var rows := 1
+		var flow_h := 0.0
+		var visible_btns := 0
+		for ch in buttons_row.get_children():
+			if ch is Control and (ch as Control).visible:
+				visible_btns += 1
+				var c_sz := (ch as Control).get_combined_minimum_size()
+				var bw := maxf(36.0, c_sz.x)
+				var bh := maxf(btn_h, c_sz.y)
+				if row_x > 0.0 and row_x + 6.0 + bw > inner_w:
+					flow_h += row_max_h + 6.0
+					rows += 1
+					row_x = bw
+					row_max_h = bh
+				else:
+					row_x = (row_x + 6.0 + bw) if row_x > 0.0 else bw
+					row_max_h = maxf(row_max_h, bh)
+		flow_h += row_max_h
+		var extra_v := 20.0
+		var banner_vbox := buttons_row.get_parent() as VBoxContainer
+		if banner_vbox != null:
+			var sep := float(banner_vbox.get_theme_constant("separation"))
+			for sibling in banner_vbox.get_children():
+				if sibling != buttons_row and sibling is Control and (sibling as Control).visible:
+					extra_v += (sibling as Control).get_combined_minimum_size().y + sep
+		if rows > 1 or visible_btns >= 4:
+			target_w = max_w
+		target_h = extra_v + flow_h
+	var insets := UITheme.get_safe_insets(self)
+	var bottom_pad := float(insets.get("bottom", 0.0))
+	var bottom_off := (-8.0 - bottom_pad) if is_phone else minf(_celebration_banner.offset_bottom, -22.0 - bottom_pad)
 	_celebration_banner.offset_bottom = bottom_off
-	_celebration_banner.offset_left = -min_sz.x * 0.5
-	_celebration_banner.offset_right = min_sz.x * 0.5
-	_celebration_banner.offset_top = bottom_off - min_sz.y
-	_celebration_banner.size = min_sz
+	_celebration_banner.offset_left = -target_w * 0.5
+	_celebration_banner.offset_right = target_w * 0.5
+	_celebration_banner.offset_top = bottom_off - target_h
+	_celebration_banner.size = Vector2(target_w, target_h)
 
 
 func _capture_gpu_canvas_image(out_w: int) -> Image:
@@ -783,13 +881,16 @@ func _update_hint_button_badge() -> void:
 	if _hint_btn == null:
 		return
 	var tokens := GameState.get_tokens()
+	var is_phone := UITheme.is_phone_portrait(self)
 	if _is_free_ftue_hints():
-		_hint_btn.text = "Hint"
+		_hint_btn.text = "" if is_phone else "Hint"
+		_hint_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 44)
 		_hint_btn.add_theme_color_override("font_color", tokens["text"])
 		_hint_btn.tooltip_text = "Hint"
 		return
 	var rem := GameState.get_total_hints_remaining()
-	_hint_btn.text = "Hint %d" % rem
+	_hint_btn.text = ("%d" % rem) if is_phone else ("Hint %d" % rem)
+	_hint_btn.custom_minimum_size = Vector2(64, 44) if is_phone else Vector2(0, 44)
 	if rem > 0:
 		_hint_btn.add_theme_color_override("font_color", tokens["text"])
 	else:
@@ -1924,18 +2025,32 @@ func _update_zoom_pill_state() -> void:
 func _position_zoom_pill() -> void:
 	if _zoom_pill == null:
 		return
+	var is_phone := UITheme.is_phone_portrait(self)
 	var insets := UITheme.get_safe_insets(self)
-	var right_pad := float(insets.get("right", 0.0)) + 18.0
+	var right_pad := float(insets.get("right", 0.0)) + (10.0 if is_phone else 18.0)
 	_zoom_pill.reset_size()
 	var pill_size := _zoom_pill.get_combined_minimum_size()
-	_zoom_pill.anchor_left = 1.0
-	_zoom_pill.anchor_right = 1.0
-	_zoom_pill.anchor_top = 0.5
-	_zoom_pill.anchor_bottom = 0.5
-	_zoom_pill.offset_right = -right_pad
-	_zoom_pill.offset_left = -right_pad - pill_size.x
-	_zoom_pill.offset_top = -pill_size.y * 0.5
-	_zoom_pill.offset_bottom = pill_size.y * 0.5
+	if is_phone:
+		var vp_h := size.y if size.y > 0.0 else get_viewport_rect().size.y
+		var rail_top := _palette_rail.get_global_rect().position.y if (_palette_rail != null and _palette_rail.visible and _palette_rail.get_global_rect().position.y > 0.0) else (vp_h - float(insets.get("bottom", 0.0)) - 80.0)
+		var bottom_y := rail_top - 10.0
+		_zoom_pill.anchor_left = 1.0
+		_zoom_pill.anchor_right = 1.0
+		_zoom_pill.anchor_top = 0.0
+		_zoom_pill.anchor_bottom = 0.0
+		_zoom_pill.offset_right = -right_pad
+		_zoom_pill.offset_left = -right_pad - pill_size.x
+		_zoom_pill.offset_bottom = bottom_y
+		_zoom_pill.offset_top = bottom_y - pill_size.y
+	else:
+		_zoom_pill.anchor_left = 1.0
+		_zoom_pill.anchor_right = 1.0
+		_zoom_pill.anchor_top = 0.5
+		_zoom_pill.anchor_bottom = 0.5
+		_zoom_pill.offset_right = -right_pad
+		_zoom_pill.offset_left = -right_pad - pill_size.x
+		_zoom_pill.offset_top = -pill_size.y * 0.5
+		_zoom_pill.offset_bottom = pill_size.y * 0.5
 
 
 func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
@@ -2239,7 +2354,7 @@ func _show_out_of_hints_modal() -> void:
 		shop_btn.name = "VisitShopBtn"
 		shop_btn.text = "Visit Shop"
 		shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		shop_btn.custom_minimum_size = Vector2(0, 40)
+		shop_btn.custom_minimum_size = Vector2(0, 44)
 		UITheme.apply_pill_button(shop_btn, tokens, false, 18)
 		UITheme.attach_button_feedback(shop_btn)
 		shop_btn.pressed.connect(func() -> void:
@@ -2253,7 +2368,7 @@ func _show_out_of_hints_modal() -> void:
 	dismiss_btn.name = "DismissHintsModalBtn"
 	dismiss_btn.text = "Not Now"
 	dismiss_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dismiss_btn.custom_minimum_size = Vector2(0, 40)
+	dismiss_btn.custom_minimum_size = Vector2(0, 44)
 	UITheme.apply_pill_button(dismiss_btn, tokens, false, 18)
 	UITheme.attach_button_feedback(dismiss_btn)
 	dismiss_btn.pressed.connect(_close_out_of_hints_modal)
@@ -2761,8 +2876,9 @@ func _rebuild_palette_buttons() -> void:
 		_palette_list.remove_child(child)
 		child.queue_free()
 
+	var is_phone := UITheme.is_phone_portrait(self)
 	var tokens := GameState.get_tokens()
-	var aux_size := Vector2(72, 34) if _is_compact_layout else Vector2(106, 34)
+	var aux_size := Vector2(64, 40) if is_phone else (Vector2(72, 34) if _is_compact_layout else Vector2(106, 34))
 
 	if _is_free_tray_mode():
 		var tray_info := _get_active_tray_info()
@@ -2797,6 +2913,7 @@ func _rebuild_palette_buttons() -> void:
 		var recipe: Variant = p.get("recipe", [1, 2])
 
 		var btn := SwatchRingButton.new()
+		btn.custom_minimum_size = Vector2(54, 54) if is_phone else Vector2(62, 62)
 		btn.swatch_idx = idx
 		btn.swatch_color = Color(hex)
 		btn.symbol_glyph = SYMBOL_GLYPHS[(idx - 1) % 8]
@@ -2939,14 +3056,19 @@ func _load_saved_state_for_mode(target_mode: String) -> void:
 func _on_viewport_resized() -> void:
 	_apply_safe_area_insets()
 	_update_responsive_layout()
+	call_deferred("_position_zoom_pill")
 	call_deferred("_sync_camera_bounds", false)
 	if _mixing_dish != null and _mixing_dish.visible:
 		call_deferred("_position_mixing_dish")
 
 
 func _apply_safe_area_insets() -> void:
+	var is_phone := UITheme.is_phone_portrait(self)
 	var insets := UITheme.get_safe_insets(self)
-	UITheme.apply_safe_margin(_hud_margin, insets, 12, 8, 12, 12)
+	if is_phone:
+		UITheme.apply_safe_margin(_hud_margin, insets, 8, 4, 8, 8)
+	else:
+		UITheme.apply_safe_margin(_hud_margin, insets, 12, 8, 12, 12)
 	var top_pad := float(insets.get("top", 0.0))
 	var right_pad := float(insets.get("right", 0.0))
 	var bottom_pad := float(insets.get("bottom", 0.0))
@@ -2964,15 +3086,28 @@ func _apply_safe_area_insets() -> void:
 func _resize_studio_menu() -> void:
 	if _studio_menu == null:
 		return
+	var is_phone := UITheme.is_phone_portrait(self)
 	var insets := UITheme.get_safe_insets(self)
 	var top_pad := float(insets.get("top", 0.0))
 	var right_pad := float(insets.get("right", 0.0))
+	var bottom_pad := float(insets.get("bottom", 0.0))
+	var vp := size if size.x > 0.0 else get_viewport_rect().size
 	_studio_menu.reset_size()
 	var menu_h := maxf(120.0, _studio_menu.get_combined_minimum_size().y)
-	_studio_menu.offset_top = 64.0 + top_pad
-	_studio_menu.offset_bottom = 64.0 + top_pad + menu_h
-	_studio_menu.offset_left = -280.0 - right_pad
-	_studio_menu.offset_right = -12.0 - right_pad
+	if is_phone:
+		var top_row_node := _left_pill.get_parent() as Control if _left_pill != null else null
+		var top_y := (top_row_node.get_global_rect().end.y + 6.0) if (top_row_node != null and top_row_node.get_global_rect().end.y > 0.0) else (60.0 + top_pad)
+		var max_h := maxf(160.0, vp.y - top_y - bottom_pad - 20.0)
+		var menu_w := minf(268.0, maxf(200.0, vp.x - 20.0))
+		_studio_menu.offset_top = top_y
+		_studio_menu.offset_bottom = top_y + minf(menu_h, max_h)
+		_studio_menu.offset_right = -10.0 - right_pad
+		_studio_menu.offset_left = _studio_menu.offset_right - menu_w
+	else:
+		_studio_menu.offset_top = 64.0 + top_pad
+		_studio_menu.offset_bottom = 64.0 + top_pad + menu_h
+		_studio_menu.offset_left = -280.0 - right_pad
+		_studio_menu.offset_right = -12.0 - right_pad
 
 
 const FIT_EDGE_PAD := 8.0
@@ -2997,10 +3132,11 @@ func _compute_home_fit_rect(
 	right_pill_rect: Rect2,
 	center_pill_visible: bool
 ) -> Rect2:
-	var safe_left := float(insets.get("left", 0.0)) + FIT_EDGE_PAD
-	var safe_right := viewport_size.x - float(insets.get("right", 0.0)) - FIT_EDGE_PAD
-	var safe_top := float(insets.get("top", 0.0)) + FIT_EDGE_PAD
-	var safe_bottom := minf(rail_top - FIT_EDGE_PAD, viewport_size.y - float(insets.get("bottom", 0.0)) - FIT_EDGE_PAD)
+	var edge_pad := 4.0 if viewport_size.x < 600.0 else FIT_EDGE_PAD
+	var safe_left := float(insets.get("left", 0.0)) + edge_pad
+	var safe_right := viewport_size.x - float(insets.get("right", 0.0)) - edge_pad
+	var safe_top := float(insets.get("top", 0.0)) + edge_pad
+	var safe_bottom := minf(rail_top - edge_pad, viewport_size.y - float(insets.get("bottom", 0.0)) - edge_pad)
 
 	# Candidate A: below TopRow
 	var top_a := maxf(safe_top, top_row_bottom + FIT_TOP_ROW_PAD)
@@ -3032,6 +3168,11 @@ func _get_canvas_home_fit_rect() -> Rect2:
 		return _get_canvas_visible_rect()
 	var top_row_node := _left_pill.get_parent() as Control if _left_pill != null else null
 	var top_row_bottom := top_row_node.get_global_rect().end.y if top_row_node != null and top_row_node.visible else 0.0
+	var hud_vbox := _hud_margin.get_node_or_null("HUDVBox") as VBoxContainer if _hud_margin != null else null
+	if hud_vbox != null:
+		var center_row := hud_vbox.get_node_or_null("CenterBannerRow") as Control
+		if center_row != null and center_row.visible:
+			top_row_bottom = maxf(top_row_bottom, center_row.get_global_rect().end.y)
 	var left_rect := _left_pill.get_global_rect() if _left_pill != null and _left_pill.visible else Rect2()
 	var right_rect := _right_pill.get_global_rect() if _right_pill != null and _right_pill.visible else Rect2()
 	var center_vis := _center_pill != null and _center_pill.visible
@@ -3056,16 +3197,103 @@ func _position_mixing_dish() -> void:
 
 
 func _update_responsive_layout() -> void:
+	var is_phone := UITheme.is_phone_portrait(self)
 	var compact := size.x < 720.0
 	if compact != _is_compact_layout:
 		_is_compact_layout = compact
 		_refresh_hud_labels()
-	_palette_rail.custom_minimum_size = Vector2(0, 84)
+	var hud_vbox := _hud_margin.get_node_or_null("HUD") as VBoxContainer if _hud_margin != null else null
+	var top_row := hud_vbox.get_node_or_null("TopRow") as HBoxContainer if hud_vbox != null else null
+	if top_row != null:
+		top_row.add_theme_constant_override("separation", 6 if is_phone else 10)
+	if _left_pill != null:
+		var lm := _left_pill.get_node_or_null("LeftMargin") as MarginContainer
+		if lm != null:
+			lm.add_theme_constant_override("margin_left", 6 if is_phone else 10)
+			lm.add_theme_constant_override("margin_top", 4 if is_phone else 6)
+			lm.add_theme_constant_override("margin_right", 6 if is_phone else 12)
+			lm.add_theme_constant_override("margin_bottom", 4 if is_phone else 6)
+			var lh := lm.get_node_or_null("LeftHBox") as HBoxContainer
+			if lh != null:
+				lh.add_theme_constant_override("separation", 6 if is_phone else 10)
+	if _right_pill != null:
+		var rm := _right_pill.get_node_or_null("RightMargin") as MarginContainer
+		if rm != null:
+			rm.add_theme_constant_override("margin_left", 6 if is_phone else 10)
+			rm.add_theme_constant_override("margin_top", 4 if is_phone else 6)
+			rm.add_theme_constant_override("margin_right", 6 if is_phone else 10)
+			rm.add_theme_constant_override("margin_bottom", 4 if is_phone else 6)
+			var rh := rm.get_node_or_null("RightHBox") as HBoxContainer
+			if rh != null:
+				rh.add_theme_constant_override("separation", 4 if is_phone else 6)
+	if _status_label != null:
+		_status_label.add_theme_font_size_override("font_size", 13 if is_phone else 15)
+	if _center_pill != null and hud_vbox != null and top_row != null:
+		var center_row := hud_vbox.get_node_or_null("CenterBannerRow") as CenterContainer
+		if is_phone:
+			if center_row == null:
+				center_row = CenterContainer.new()
+				center_row.name = "CenterBannerRow"
+				center_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				hud_vbox.add_child(center_row)
+				hud_vbox.move_child(center_row, top_row.get_index() + 1)
+			if _center_pill.get_parent() != center_row:
+				_center_pill.get_parent().remove_child(_center_pill)
+				center_row.add_child(_center_pill)
+			center_row.visible = _center_pill.visible
+		else:
+			if _center_pill.get_parent() != top_row:
+				_center_pill.get_parent().remove_child(_center_pill)
+				top_row.add_child(_center_pill)
+				var right_spacer := top_row.get_node_or_null("RightSpacer")
+				if right_spacer != null:
+					top_row.move_child(_center_pill, right_spacer.get_index())
+			if center_row != null:
+				center_row.visible = false
+	_update_hint_button_badge()
+	_palette_rail.custom_minimum_size = Vector2(0, 72 if is_phone else 84)
 	_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_END
+	var rail_margin := _palette_rail.get_node_or_null("RailMargin") as MarginContainer
+	if rail_margin != null:
+		rail_margin.add_theme_constant_override("margin_left", 10 if is_phone else 14)
+		rail_margin.add_theme_constant_override("margin_right", 10 if is_phone else 14)
+		rail_margin.add_theme_constant_override("margin_top", 6 if is_phone else 8)
+		rail_margin.add_theme_constant_override("margin_bottom", 6 if is_phone else 8)
+	if _palette_list != null:
+		_palette_list.add_theme_constant_override("separation", 8 if is_phone else 10)
+	for entry in _palette_buttons:
+		var sbtn := entry.get("btn") as Control
+		if sbtn != null:
+			sbtn.custom_minimum_size = Vector2(54, 54) if is_phone else Vector2(62, 62)
+			sbtn.queue_redraw()
+	if _clear_confirm != null:
+		var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
+		var cc_w := minf(360.0, maxf(240.0, vp_w - 32.0)) if is_phone else 380.0
+		_clear_confirm.offset_left = -cc_w * 0.5
+		_clear_confirm.offset_right = cc_w * 0.5
+		var cc_margin := _clear_confirm.get_node_or_null("ConfirmMargin") as MarginContainer
+		if cc_margin != null:
+			var cc_pad := 20 if is_phone else 28
+			cc_margin.add_theme_constant_override("margin_left", cc_pad)
+			cc_margin.add_theme_constant_override("margin_right", cc_pad)
+			cc_margin.add_theme_constant_override("margin_top", 20 if is_phone else 24)
+			cc_margin.add_theme_constant_override("margin_bottom", 20 if is_phone else 24)
+		for cb in [_cancel_clear_btn, _confirm_clear_btn]:
+			if cb != null:
+				cb.custom_minimum_size = Vector2(0, 44) if is_phone else Vector2(130, 44)
+				cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_CENTER
+	if _edge_cue_btn != null:
+		_edge_cue_btn.custom_minimum_size = Vector2(92, 44) if is_phone else Vector2(96, 38)
+	if _loupe_ctrl != null:
+		var lsz := Vector2(124, 124) if is_phone else Vector2(168, 168)
+		_loupe_ctrl.size = lsz
+		_loupe_ctrl.custom_minimum_size = lsz
 	_rail_vbox.vertical = false
 	_aux_box.vertical = false
 	_swap_rail_btn.visible = false
 	_update_palette_rail_side()
+	if _celebration_banner != null and _celebration_banner.visible:
+		call_deferred("_fit_celebration_banner_size")
 
 
 func _update_palette_rail_side() -> void:
@@ -3428,9 +3656,11 @@ func _update_loupe(screen_pos: Vector2, active: bool) -> void:
 	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
 		_loupe_ctrl.visible = false
 		return
+	var is_phone := UITheme.is_phone_portrait(self)
 	var loupe_sz := _loupe_ctrl.size
+	var lift := 96.0 if is_phone else 124.0
 	var pos_x := clampf(screen_pos.x - loupe_sz.x * 0.5, 8.0, maxf(8.0, vp_size.x - loupe_sz.x - 8.0))
-	var pos_y := clampf(screen_pos.y - 124.0 - loupe_sz.y * 0.5, 8.0, maxf(8.0, vp_size.y - loupe_sz.y - 8.0))
+	var pos_y := clampf(screen_pos.y - lift - loupe_sz.y * 0.5, 8.0, maxf(8.0, vp_size.y - loupe_sz.y - 8.0))
 	_loupe_ctrl.position = Vector2(pos_x, pos_y)
 	if _loupe_mat != null:
 		_loupe_mat.set_shader_parameter("focus_uv", screen_pos / vp_size)
@@ -3506,7 +3736,7 @@ func _update_edge_cue() -> void:
 		_edge_cue_btn.text = "↓ More" if delta.y >= 0.0 else "↑ More"
 	_edge_cue_btn.reset_size()
 	var btn_sz := _edge_cue_btn.get_combined_minimum_size()
-	var pad := 14.0
+	var pad := 10.0 if UITheme.is_phone_portrait(self) else 14.0
 	var pos := Vector2.ZERO
 	if nx >= ny:
 		if delta.x >= 0.0:

@@ -62,7 +62,8 @@ func setup(
 		return
 	_is_hero_card = false
 
-	custom_minimum_size = Vector2(300, 380)
+	var is_phone := UITheme.is_phone_portrait(self)
+	custom_minimum_size = Vector2(0, 320) if is_phone else Vector2(300, 380)
 
 	var card_style := UITheme.make_paper_card(tokens, 10)
 	card_style.shadow_color = Color(0.23, 0.18, 0.14, 0.13)
@@ -79,10 +80,11 @@ func setup(
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 18)
-	margin.add_theme_constant_override("margin_bottom", 18)
+	var pad := 14 if is_phone else 18
+	margin.add_theme_constant_override("margin_left", pad)
+	margin.add_theme_constant_override("margin_right", pad)
+	margin.add_theme_constant_override("margin_top", pad)
+	margin.add_theme_constant_override("margin_bottom", pad)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
@@ -123,7 +125,7 @@ func setup(
 	var mat_frame := PanelContainer.new()
 	mat_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mat_frame.custom_minimum_size = Vector2(220, 215)
+	mat_frame.custom_minimum_size = Vector2(0, 190) if is_phone else Vector2(220, 215)
 	var mat_style := StyleBoxFlat.new()
 	var surface_alt: Color = tokens.get("surface_alt", Color("#EFE8DA"))
 	var border_col: Color = tokens.get("border", Color("#D9CEBE"))
@@ -170,14 +172,14 @@ func setup(
 	_title_label = Label.new()
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
-	UITheme.apply_serif_title(_title_label, 24)
+	UITheme.apply_serif_title(_title_label, 20 if is_phone else 24)
 	_title_label.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(_title_label)
 
 	var sub := Label.new()
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub.text = str(item.get("subtitle", ""))
-	sub.add_theme_font_size_override("font_size", 15)
+	sub.add_theme_font_size_override("font_size", 13 if is_phone else 15)
 	sub.add_theme_color_override("font_color", tokens["text_muted"])
 	vbox.add_child(sub)
 
@@ -191,7 +193,7 @@ func setup(
 		coins_btn.name = "UnlockCoinsButton"
 		coins_btn.text = "Unlock · %d" % unlock_cost
 		coins_btn.icon = _make_coin_dot_icon()
-		coins_btn.custom_minimum_size = Vector2(0, 40)
+		coins_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
 		coins_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		coins_btn.add_theme_color_override("icon_normal_color", Color.WHITE)
 		coins_btn.add_theme_color_override("icon_hover_color", Color.WHITE)
@@ -206,7 +208,7 @@ func setup(
 		var ad_btn := Button.new()
 		ad_btn.name = "UnlockAdButton"
 		ad_btn.text = "Unlock · Pass" if GameState.has_studio_pass() else "Studio Pass"
-		ad_btn.custom_minimum_size = Vector2(0, 40)
+		ad_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
 		ad_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.apply_pill_button(ad_btn, tokens, false, 16)
 		UITheme.attach_button_feedback(ad_btn)
@@ -281,7 +283,8 @@ class _GildedFrameOverlay extends Control:
 
 
 func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
-	custom_minimum_size = Vector2(210, 256)
+	var is_phone := UITheme.is_phone_portrait(self)
+	custom_minimum_size = Vector2(140, 218) if is_phone else Vector2(210, 256)
 	_base_rotation_deg = 0.0
 	rotation_degrees = 0.0
 	clip_children = Control.CLIP_CHILDREN_DISABLED
@@ -345,17 +348,17 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	bottom_bar.anchor_right = 1.0
 	bottom_bar.anchor_top = 1.0
 	bottom_bar.anchor_bottom = 1.0
-	bottom_bar.offset_top = -66.0
+	bottom_bar.offset_top = -56.0 if is_phone else -66.0
 	bottom_bar.offset_bottom = 0.0
 	var bar_style := StyleBoxFlat.new()
 	bar_style.bg_color = Color(0.11, 0.09, 0.07, 0.84) if is_complete else Color(0.11, 0.09, 0.08, 0.78)
 	if is_complete:
 		bar_style.border_width_top = 1
 		bar_style.border_color = Color(0.90, 0.75, 0.41, 0.75)
-	bar_style.content_margin_left = 12
-	bar_style.content_margin_right = 12
-	bar_style.content_margin_top = 8
-	bar_style.content_margin_bottom = 10
+	bar_style.content_margin_left = 10 if is_phone else 12
+	bar_style.content_margin_right = 10 if is_phone else 12
+	bar_style.content_margin_top = 6 if is_phone else 8
+	bar_style.content_margin_bottom = 8 if is_phone else 10
 	bottom_bar.add_theme_stylebox_override("panel", bar_style)
 	root_ctrl.add_child(bottom_bar)
 
@@ -368,7 +371,7 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	UITheme.apply_serif_title(_title_label, 17)
+	UITheme.apply_serif_title(_title_label, 15 if is_phone else 17)
 	_title_label.add_theme_color_override("font_color", Color("#FAF7F2"))
 	bvbox.add_child(_title_label)
 
@@ -380,7 +383,7 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_badge_label = Label.new()
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge_label.text = str(item.get("difficulty", item.get("badge", "Relaxing")))
-	_badge_label.add_theme_font_size_override("font_size", 12)
+	_badge_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 	_badge_label.add_theme_color_override("font_color", Color("#E8DFD1"))
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meta_row.add_child(_badge_label)
@@ -390,7 +393,7 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		framed_lbl.name = "FramedBadge"
 		framed_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		framed_lbl.text = "★ Framed"
-		framed_lbl.add_theme_font_size_override("font_size", 12)
+		framed_lbl.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		framed_lbl.add_theme_color_override("font_color", Color("#F5DC9B"))
 		meta_row.add_child(framed_lbl)
 
@@ -400,17 +403,24 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		root_ctrl.add_child(filigree)
 
 		var wax_seal := _build_wax_seal()
-		wax_seal.offset_left = -46.0
-		wax_seal.offset_top = 14.0
-		wax_seal.offset_right = -14.0
-		wax_seal.offset_bottom = 46.0
+		if is_phone:
+			wax_seal.custom_minimum_size = Vector2(26, 26)
+			wax_seal.offset_left = -36.0
+			wax_seal.offset_top = 10.0
+			wax_seal.offset_right = -10.0
+			wax_seal.offset_bottom = 36.0
+		else:
+			wax_seal.offset_left = -46.0
+			wax_seal.offset_top = 14.0
+			wax_seal.offset_right = -14.0
+			wax_seal.offset_bottom = 46.0
 		root_ctrl.add_child(wax_seal)
 	elif progress > 0.001:
 		_progress_label = Label.new()
 		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
 		_progress_label.text = "%d%%" % pct if pct > 0 else "In progress"
-		_progress_label.add_theme_font_size_override("font_size", 12)
+		_progress_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		_progress_label.add_theme_color_override("font_color", Color("#F2CC8F"))
 		meta_row.add_child(_progress_label)
 
@@ -460,9 +470,11 @@ func _build_wax_seal() -> PanelContainer:
 func _on_card_resized() -> void:
 	pivot_offset = size * 0.5
 	if _is_hero_card and size.x > 40.0:
-		var target_h := clampf(round(size.x * 1.28), 260.0, 420.0)
-		if absf(custom_minimum_size.y - target_h) > 8.0:
-			set_deferred("custom_minimum_size", Vector2(custom_minimum_size.x, target_h))
+		var is_phone := UITheme.is_phone_portrait(self)
+		var min_w := 140.0 if is_phone else custom_minimum_size.x
+		var target_h := clampf(round(size.x * (1.25 if is_phone else 1.28)), 200.0 if is_phone else 260.0, 420.0)
+		if absf(custom_minimum_size.y - target_h) > 8.0 or absf(custom_minimum_size.x - min_w) > 1.0:
+			set_deferred("custom_minimum_size", Vector2(min_w, target_h))
 
 
 func animate_reveal(target_progress: float, animate_from_zero: bool, reduced_motion: bool) -> void:

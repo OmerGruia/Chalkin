@@ -327,6 +327,7 @@ var _paper_grain_texture: Texture2D = null
 
 
 func _ready() -> void:
+	UITheme.configure_device_viewport(get_tree())
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
 	load_settings()
 

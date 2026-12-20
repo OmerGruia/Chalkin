@@ -398,6 +398,43 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 	root.theme = theme
 
 
+static func is_phone_portrait(control: Control = null) -> bool:
+	var vp := Vector2.ZERO
+	if control != null and control.is_inside_tree():
+		vp = control.get_viewport_rect().size
+	else:
+		vp = Vector2(DisplayServer.window_get_size())
+	return vp.x > 0.0 and vp.y > vp.x and vp.x < 600.0
+
+
+static func is_compact(control: Control = null) -> bool:
+	var vp := Vector2.ZERO
+	if control != null and control.is_inside_tree():
+		vp = control.get_viewport_rect().size
+	else:
+		vp = Vector2(DisplayServer.window_get_size())
+	return vp.x > 0.0 and vp.x < 720.0
+
+
+static func configure_device_viewport(tree: SceneTree) -> void:
+	if OS.get_name() != "iOS" or tree == null or tree.root == null:
+		return
+	var screen_px := Vector2(DisplayServer.screen_get_size())
+	var dpi_scale := maxf(1.0, DisplayServer.screen_get_scale())
+	var short_pt := minf(screen_px.x, screen_px.y) / dpi_scale
+	var long_pt := maxf(screen_px.x, screen_px.y) / dpi_scale
+	if short_pt < 600.0:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
+		var target_w := maxi(375, int(round(short_pt)))
+		var target_h := maxi(667, int(round(long_pt)))
+		tree.root.content_scale_size = Vector2i(target_w, target_h)
+		tree.root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		tree.root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		tree.root.content_scale_factor = 1.0
+	else:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+
+
 static func get_safe_insets(control: Control) -> Dictionary:
 	var left := 0.0
 	var top := 0.0
@@ -418,8 +455,12 @@ static func get_safe_insets(control: Control) -> Dictionary:
 			bottom = maxf(0.0, (screen_size.y - (float(safe_rect.end.y) - screen_pos.y)) * scale_y)
 
 	if OS.get_name() == "iOS":
-		top = maxf(top, 18.0)
-		bottom = maxf(bottom, 16.0)
+		if is_phone_portrait(control):
+			top = maxf(top, 44.0)
+			bottom = maxf(bottom, 24.0)
+		else:
+			top = maxf(top, 18.0)
+			bottom = maxf(bottom, 16.0)
 
 	return {
 		"left": left,
