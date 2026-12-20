@@ -159,11 +159,15 @@ var _coin_roll_tween: Tween = null
 var _todays_sheen_played: bool = false
 var _unlock_in_flight: bool = false
 var _active_category: String = "All"
+var _showing_framed_only: bool = false
+var _world_books_empty: bool = false
+var _category_bar_row: HBoxContainer = null
 var _category_bar: ScrollContainer = null
 var _category_hbox: HBoxContainer = null
 var _category_buttons: Dictionary = {}
-var _framed_counter_pill: PanelContainer = null
-var _framed_counter_label: Label = null
+var _hide_completed_btn: Button = null
+var _hide_completed_check: CheckButton = null
+var _framed_counter_pill: Button = null
 var _shop_toast: PanelContainer = null
 var _shop_toast_label: Label = null
 var _shop_toast_tween: Tween = null
@@ -218,6 +222,7 @@ func _ready() -> void:
 	_reduced_motion_check.toggled.connect(_on_reduced_motion_toggled)
 	_colorblind_check.toggled.connect(_on_colorblind_toggled)
 	_magnifying_glass_check.toggled.connect(_on_magnifying_glass_toggled)
+	_ensure_hide_completed_check()
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
 	_ambient_check.toggled.connect(_on_ambient_toggled)
@@ -252,6 +257,9 @@ func _ready() -> void:
 		IOSBridge.photo_built.connect(_on_ios_photo_built)
 	_on_viewport_resized()
 	_sync_profile_drawer()
+	if GameState.pending_open_shop:
+		GameState.pending_open_shop = false
+		_view_mode = "shop"
 	_build_current_view()
 	_apply_theme()
 
@@ -401,8 +409,8 @@ func _build_current_view() -> void:
 	_refresh_category_bar()
 	_ensure_my_studio_bar()
 	_ensure_studio_tab_bar()
-	if _category_bar != null:
-		_category_bar.visible = (_view_mode == "worlds")
+	if _category_bar_row != null:
+		_category_bar_row.visible = (_view_mode == "worlds")
 	if _create_photo_studio_card != null:
 		_create_photo_studio_card.visible = (_view_mode == "my_art")
 	if _my_studio_bar != null:
@@ -431,11 +439,19 @@ func _build_current_view() -> void:
 
 
 func _ensure_category_bar() -> void:
-	if _category_bar != null:
+	if _category_bar_row != null:
 		return
 	var vbox := $Margin/VBox as VBoxContainer
 	if vbox == null:
 		return
+	_category_bar_row = HBoxContainer.new()
+	_category_bar_row.name = "CategoryBarRow"
+	_category_bar_row.add_theme_constant_override("separation", 8)
+	_category_bar_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_category_bar_row.custom_minimum_size = Vector2(0, 42)
+	vbox.add_child(_category_bar_row)
+	vbox.move_child(_category_bar_row, _cards_scroll.get_index())
+
 	_category_bar = ScrollContainer.new()
 	_category_bar.name = "CategoryBar"
 	_category_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -443,34 +459,38 @@ func _ensure_category_bar() -> void:
 	_category_bar.scroll_deadzone = 12
 	_category_bar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_category_bar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(_category_bar)
-	vbox.move_child(_category_bar, _cards_scroll.get_index())
+	_category_bar_row.add_child(_category_bar)
 
 	_category_hbox = HBoxContainer.new()
 	_category_hbox.add_theme_constant_override("separation", 8)
 	_category_bar.add_child(_category_hbox)
 
-	_framed_counter_pill = PanelContainer.new()
+	var utility_cluster := HBoxContainer.new()
+	utility_cluster.name = "CategoryUtilityCluster"
+	utility_cluster.add_theme_constant_override("separation", 6)
+	utility_cluster.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_category_bar_row.add_child(utility_cluster)
+
+	_hide_completed_btn = Button.new()
+	_hide_completed_btn.name = "HideCompletedButton"
+	_hide_completed_btn.custom_minimum_size = Vector2(0, 38)
+	_hide_completed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hide_completed_btn.focus_mode = Control.FOCUS_NONE
+	_hide_completed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.attach_button_feedback(_hide_completed_btn)
+	_hide_completed_btn.pressed.connect(_on_hide_completed_btn_pressed)
+	utility_cluster.add_child(_hide_completed_btn)
+
+	_framed_counter_pill = Button.new()
 	_framed_counter_pill.name = "FramedCounterPill"
-	_framed_counter_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_framed_counter_pill.custom_minimum_size = Vector2(0, 38)
 	_framed_counter_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var cp_sb := StyleBoxFlat.new()
-	cp_sb.bg_color = Color(0.84, 0.65, 0.28, 0.16)
-	cp_sb.border_color = Color(0.84, 0.65, 0.28, 0.65)
-	cp_sb.set_border_width_all(1)
-	cp_sb.set_corner_radius_all(19)
-	cp_sb.content_margin_left = 12
-	cp_sb.content_margin_right = 12
-	cp_sb.content_margin_top = 6
-	cp_sb.content_margin_bottom = 6
-	_framed_counter_pill.add_theme_stylebox_override("panel", cp_sb)
-	_framed_counter_label = Label.new()
-	_framed_counter_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_framed_counter_label.add_theme_font_size_override("font_size", 13)
-	_framed_counter_label.add_theme_color_override("font_color", Color("#B58425"))
-	_framed_counter_pill.add_child(_framed_counter_label)
-	_category_hbox.add_child(_framed_counter_pill)
+	_framed_counter_pill.focus_mode = Control.FOCUS_NONE
+	_framed_counter_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_framed_counter_pill.add_theme_font_size_override("font_size", 13)
+	UITheme.attach_button_feedback(_framed_counter_pill)
+	_framed_counter_pill.pressed.connect(_on_framed_pill_pressed)
+	utility_cluster.add_child(_framed_counter_pill)
 	_refresh_category_bar()
 
 
@@ -516,31 +536,53 @@ func _refresh_category_bar() -> void:
 			)
 			_category_hbox.add_child(btn)
 			_category_buttons[cat] = btn
-		if _framed_counter_pill != null and is_instance_valid(_framed_counter_pill):
-			_category_hbox.move_child(_framed_counter_pill, _category_hbox.get_child_count() - 1)
 	_update_framed_counter()
 	_update_category_bar_theme()
 
 
 func _update_framed_counter() -> void:
-	if _framed_counter_label == null:
+	if _framed_counter_pill == null:
 		return
 	var library_canvases := AssetCache.list_all_library_canvases()
 	var done := 0
 	for h in library_canvases:
 		if GameState.get_canvas_completion(str((h as Dictionary).get("id", ""))) >= 0.999:
 			done += 1
-	_framed_counter_label.text = "★ %d / %d Framed" % [done, library_canvases.size()]
+	_framed_counter_pill.text = "★ %d / %d Framed" % [done, library_canvases.size()]
 
 
 func _on_category_selected(cat: String) -> void:
-	if _active_category == cat:
+	if _active_category == cat and not _showing_framed_only:
 		return
+	_showing_framed_only = false
 	_active_category = cat
 	AudioManager.play_button_tap()
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
+
+
+func _on_framed_pill_pressed() -> void:
+	_showing_framed_only = not _showing_framed_only
+	AudioManager.play_button_tap()
+	_update_category_bar_theme()
+	_build_world_books()
+	_update_grid_columns()
+
+
+func _on_hide_completed_btn_pressed() -> void:
+	GameState.hide_completed_canvases = not GameState.hide_completed_canvases
+	AudioManager.play_button_tap()
+
+
+func _update_hide_completed_btn_text() -> void:
+	if _hide_completed_btn == null:
+		return
+	var compact := size.x < 720.0
+	if GameState.hide_completed_canvases:
+		_hide_completed_btn.text = "Hiding ✓" if compact else "Hiding Done"
+	else:
+		_hide_completed_btn.text = "Hide ✓" if compact else "Hide Done"
 
 
 func _ensure_studio_tab_bar() -> void:
@@ -687,13 +729,58 @@ func _update_my_studio_bar_theme() -> void:
 
 
 func _update_category_bar_theme() -> void:
-	if _category_buttons.is_empty():
-		return
 	var tokens := GameState.get_tokens()
 	for cat in _category_buttons.keys():
 		var btn: Button = _category_buttons[cat] as Button
 		if btn != null:
-			UITheme.apply_pill_button(btn, tokens, cat == _active_category, 19)
+			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 19)
+	if _hide_completed_btn != null:
+		UITheme.apply_pill_button(_hide_completed_btn, tokens, GameState.hide_completed_canvases, 19)
+		_update_hide_completed_btn_text()
+	if _framed_counter_pill != null:
+		var is_night := GameState.night_mode
+		var make_gold_sb := func(bg: Color, border: Color) -> StyleBoxFlat:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = bg
+			sb.border_color = border
+			sb.set_border_width_all(1)
+			sb.set_corner_radius_all(19)
+			sb.content_margin_left = 12
+			sb.content_margin_right = 12
+			sb.content_margin_top = 6
+			sb.content_margin_bottom = 6
+			return sb
+		var normal_sb: StyleBoxFlat
+		var hover_sb: StyleBoxFlat
+		var pressed_sb: StyleBoxFlat
+		var font_col: Color
+		if _showing_framed_only:
+			var fill := Color("#D4A543") if is_night else Color("#C4922E")
+			var border := Color("#B8892D") if is_night else Color("#9E721D")
+			normal_sb = make_gold_sb.call(fill, border)
+			hover_sb = make_gold_sb.call(fill.lightened(0.06), border)
+			pressed_sb = make_gold_sb.call(fill.darkened(0.10), border)
+			font_col = Color("#1E1810") if is_night else Color("#FFFDF7")
+		else:
+			if is_night:
+				normal_sb = make_gold_sb.call(Color(0.88, 0.70, 0.34, 0.18), Color(0.92, 0.75, 0.40, 0.60))
+				hover_sb = make_gold_sb.call(Color(0.88, 0.70, 0.34, 0.28), Color(0.92, 0.75, 0.40, 0.60))
+				pressed_sb = make_gold_sb.call(Color(0.88, 0.70, 0.34, 0.36), Color(0.92, 0.75, 0.40, 0.60))
+				font_col = Color("#E6C06E")
+			else:
+				normal_sb = make_gold_sb.call(Color(0.84, 0.65, 0.28, 0.16), Color(0.84, 0.65, 0.28, 0.65))
+				hover_sb = make_gold_sb.call(Color(0.84, 0.65, 0.28, 0.26), Color(0.84, 0.65, 0.28, 0.65))
+				pressed_sb = make_gold_sb.call(Color(0.84, 0.65, 0.28, 0.34), Color(0.84, 0.65, 0.28, 0.65))
+				font_col = Color("#9E6F1A")
+		_framed_counter_pill.add_theme_stylebox_override("normal", normal_sb)
+		_framed_counter_pill.add_theme_stylebox_override("hover", hover_sb)
+		_framed_counter_pill.add_theme_stylebox_override("pressed", pressed_sb)
+		_framed_counter_pill.add_theme_stylebox_override("focus", normal_sb)
+		_framed_counter_pill.add_theme_color_override("font_color", font_col)
+		_framed_counter_pill.add_theme_color_override("font_hover_color", font_col)
+		_framed_counter_pill.add_theme_color_override("font_pressed_color", font_col)
+		_framed_counter_pill.add_theme_color_override("font_focus_color", font_col)
+		_framed_counter_pill.add_theme_font_size_override("font_size", 13)
 
 
 func _get_daily_canvas_for_date(year: int, month: int, day: int) -> Dictionary:
@@ -731,13 +818,13 @@ func _build_todays_picture_card() -> void:
 		_todays_picture_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_todays_picture_card.custom_minimum_size = Vector2(0, 92)
 		vbox.add_child(_todays_picture_card)
-		var target_idx := _category_bar.get_index() if _category_bar != null else _cards_scroll.get_index()
+		var target_idx := _category_bar_row.get_index() if _category_bar_row != null else _cards_scroll.get_index()
 		vbox.move_child(_todays_picture_card, target_idx)
 
 	for child in _todays_picture_card.get_children():
 		child.queue_free()
 
-	if _active_category != "All":
+	if _active_category != "All" or _showing_framed_only:
 		_todays_picture_card.visible = false
 		return
 
@@ -914,8 +1001,12 @@ func _build_world_books() -> void:
 		_cards_grid.remove_child(child)
 		child.queue_free()
 
+	_world_books_empty = false
+	if _todays_picture_card != null and is_instance_valid(_todays_picture_card) and (_active_category != "All" or _showing_framed_only):
+		_todays_picture_card.visible = false
+
 	var tokens := GameState.get_tokens()
-	if _active_category == "Classic Books":
+	if _active_category == "Classic Books" and not _showing_framed_only:
 		for idx in range(WORLD_ORDER.size()):
 			var pack_id: String = WORLD_ORDER[idx]
 			var card := _make_world_book_card(pack_id, tokens, idx)
@@ -927,15 +1018,22 @@ func _build_world_books() -> void:
 	var newly_id := GameState.newly_completed_canvas_id
 	var card_idx := 0
 	for item in heroes:
-		if _active_category != "All" and str(item.get("category", "")) != _active_category:
-			continue
 		var cid := str(item.get("id", ""))
-		var thumb_path := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
 		var progress := GameState.get_canvas_completion(cid)
+		var is_completed := progress >= 0.999
+		if _showing_framed_only:
+			if not is_completed:
+				continue
+		else:
+			if _active_category != "All" and str(item.get("category", "")) != _active_category:
+				continue
+			if GameState.hide_completed_canvases and is_completed and cid != newly_id:
+				continue
+		var thumb_path := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
 		var user_thumb_path := "user://thumbs/%s.png" % cid
 		var tex: Texture2D = null
 		# Keep the vibrant full-color hero thumb.webp on Home cards unless completed
-		if progress >= 0.999 and FileAccess.file_exists(user_thumb_path):
+		if is_completed and FileAccess.file_exists(user_thumb_path):
 			tex = _load_texture(user_thumb_path)
 		if tex == null:
 			tex = _load_texture(thumb_path)
@@ -960,7 +1058,142 @@ func _build_world_books() -> void:
 		card_idx += 1
 	if not newly_id.is_empty():
 		GameState.newly_completed_canvas_id = ""
+	if card_idx == 0:
+		_world_books_empty = true
+		_cards_grid.columns = 1
+		if _showing_framed_only:
+			_cards_grid.add_child(_make_framed_empty_card(tokens))
+		elif GameState.hide_completed_canvases:
+			_cards_grid.add_child(_make_all_completed_empty_card(tokens))
+		else:
+			_world_books_empty = false
 	_animate_cards_stagger()
+
+
+func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "FramedEmptyState"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(0, 260)
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 32)
+	margin.add_theme_constant_override("margin_right", 32)
+	margin.add_theme_constant_override("margin_top", 40)
+	margin.add_theme_constant_override("margin_bottom", 40)
+	card.add_child(margin)
+
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	margin.add_child(v)
+
+	var title := Label.new()
+	title.text = "No Framed Paintings Yet"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title, 26)
+	title.add_theme_color_override("font_color", tokens["text"])
+	v.add_child(title)
+
+	var body := Label.new()
+	body.text = "Finish any painting in the library and it will be framed and displayed here."
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_color_override("font_color", tokens["text_muted"])
+	v.add_child(body)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 10)
+	v.add_child(btn_row)
+
+	var browse_btn := Button.new()
+	browse_btn.text = "Browse Library"
+	browse_btn.custom_minimum_size = Vector2(160, 42)
+	browse_btn.focus_mode = Control.FOCUS_NONE
+	browse_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.apply_pill_button(browse_btn, tokens, true, 21)
+	UITheme.attach_button_feedback(browse_btn)
+	browse_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_showing_framed_only = false
+		_active_category = "All"
+		_update_category_bar_theme()
+		_build_world_books()
+		_update_grid_columns()
+	)
+	btn_row.add_child(browse_btn)
+	return card
+
+
+func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "AllCompletedEmptyState"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(0, 260)
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 18))
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 32)
+	margin.add_theme_constant_override("margin_right", 32)
+	margin.add_theme_constant_override("margin_top", 40)
+	margin.add_theme_constant_override("margin_bottom", 40)
+	card.add_child(margin)
+
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	margin.add_child(v)
+
+	var title := Label.new()
+	title.text = "All Caught Up!" if _active_category == "All" else ("All %s Paintings Framed!" % _active_category)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title, 26)
+	title.add_theme_color_override("font_color", tokens["text"])
+	v.add_child(title)
+
+	var body := Label.new()
+	body.text = "You've framed every painting here. Completed canvases are currently hidden."
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_color_override("font_color", tokens["text_muted"])
+	v.add_child(body)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 10)
+	v.add_child(btn_row)
+
+	var view_framed_btn := Button.new()
+	view_framed_btn.text = "View Framed"
+	view_framed_btn.custom_minimum_size = Vector2(150, 42)
+	view_framed_btn.focus_mode = Control.FOCUS_NONE
+	view_framed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.apply_pill_button(view_framed_btn, tokens, true, 21)
+	UITheme.attach_button_feedback(view_framed_btn)
+	view_framed_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_showing_framed_only = true
+		_update_category_bar_theme()
+		_build_world_books()
+		_update_grid_columns()
+	)
+	btn_row.add_child(view_framed_btn)
+
+	var show_btn := Button.new()
+	show_btn.text = "Show Completed"
+	show_btn.custom_minimum_size = Vector2(160, 42)
+	show_btn.focus_mode = Control.FOCUS_NONE
+	show_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.apply_pill_button(show_btn, tokens, false, 21)
+	UITheme.attach_button_feedback(show_btn)
+	show_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		GameState.hide_completed_canvases = false
+	)
+	btn_row.add_child(show_btn)
+	return card
 
 
 func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int) -> PanelContainer:
@@ -1483,6 +1716,77 @@ func _build_shop() -> void:
 						press_state["pos"] = Vector2(-1, -1)
 		)
 
+	# Section 0.5: Hints
+	var hints_header := Label.new()
+	hints_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hints_header.text = "Hints"
+	UITheme.apply_serif_title(hints_header, 24)
+	hints_header.add_theme_color_override("font_color", tokens["text"])
+	root_vbox.add_child(hints_header)
+
+	var hints_sub := Label.new()
+	hints_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hints_sub.text = "%d left · %d free today · 3 free daily" % [GameState.get_total_hints_remaining(), GameState.get_free_hints_remaining()]
+	hints_sub.add_theme_font_size_override("font_size", 13)
+	hints_sub.add_theme_color_override("font_color", tokens["text_muted"])
+	root_vbox.add_child(hints_sub)
+
+	var hints_grid := GridContainer.new()
+	hints_grid.name = "ShopHintsGrid"
+	hints_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hints_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hints_grid.columns = 1 if size.x < 720.0 else 3
+	hints_grid.add_theme_constant_override("h_separation", 16)
+	hints_grid.add_theme_constant_override("v_separation", 16)
+	root_vbox.add_child(hints_grid)
+
+	for bundle in GameState.HINT_BUNDLES:
+		var bid := str(bundle.get("id", ""))
+		var cnt := int(bundle.get("count", 0))
+		var price := int(bundle.get("price", 0))
+		var h_card := PanelContainer.new()
+		h_card.name = "ShopHintCard_%s" % bid
+		h_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+		hints_grid.add_child(h_card)
+
+		var h_margin := MarginContainer.new()
+		h_margin.add_theme_constant_override("margin_left", 18)
+		h_margin.add_theme_constant_override("margin_right", 18)
+		h_margin.add_theme_constant_override("margin_top", 18)
+		h_margin.add_theme_constant_override("margin_bottom", 18)
+		h_card.add_child(h_margin)
+
+		var h_vbox := VBoxContainer.new()
+		h_vbox.add_theme_constant_override("separation", 8)
+		h_margin.add_child(h_vbox)
+
+		var h_title := Label.new()
+		h_title.text = str(bundle.get("title", ""))
+		UITheme.apply_serif_title(h_title, 20)
+		h_title.add_theme_color_override("font_color", tokens["text"])
+		h_vbox.add_child(h_title)
+
+		var h_tag := Label.new()
+		h_tag.text = str(bundle.get("tagline", ""))
+		h_tag.add_theme_font_size_override("font_size", 13)
+		h_tag.add_theme_color_override("font_color", tokens["text_muted"])
+		h_vbox.add_child(h_tag)
+
+		var buy_btn := Button.new()
+		buy_btn.name = "BuyHintBtn_%s" % bid
+		buy_btn.text = "Buy · %d" % price
+		buy_btn.custom_minimum_size = Vector2(0, 40)
+		buy_btn.disabled = GameState.coins < price
+		UITheme.apply_pill_button(buy_btn, tokens, true, 18)
+		UITheme.attach_button_feedback(buy_btn)
+		buy_btn.pressed.connect(func() -> void:
+			if GameState.buy_hint_bundle(bid):
+				AudioManager.play_wax_seal()
+				_show_shop_toast("Added +%d %s!" % [cnt, "hint" if cnt == 1 else "hints"])
+		)
+		h_vbox.add_child(buy_btn)
+
 	# Section 1: Lighting Moods
 	var mood_header := Label.new()
 	mood_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1852,6 +2156,7 @@ func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_ca
 				if close_preview_on_open:
 					_close_store_pack_preview()
 				_view_mode = "worlds"
+				_showing_framed_only = false
 				_active_category = target_cat
 				_build_current_view()
 			)
@@ -3699,7 +4004,10 @@ func _update_grid_columns() -> void:
 		_cards_grid.columns = 1
 		return
 	if _view_mode == "worlds":
-		if _active_category == "Classic Books":
+		if _world_books_empty:
+			_cards_grid.columns = 1
+			return
+		if _active_category == "Classic Books" and not _showing_framed_only:
 			_cards_grid.columns = 1 if w < 780.0 else 3
 		else:
 			if w < 720.0:
@@ -3732,6 +4040,7 @@ func _on_viewport_resized() -> void:
 		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
 		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
 	_update_grid_columns()
+	_update_hide_completed_btn_text()
 	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
 		_show_store_pack_preview(_pack_preview_pack, false)
 
@@ -3921,6 +4230,28 @@ func _on_unlock_early_toggled(pressed: bool) -> void:
 		GameState.unlock_early = pressed
 
 
+func _ensure_hide_completed_check() -> void:
+	if _hide_completed_check != null and is_instance_valid(_hide_completed_check):
+		return
+	var drawer_vbox := _profile_drawer.get_node_or_null("DrawerMargin/DrawerVBox")
+	if drawer_vbox == null:
+		return
+	_hide_completed_check = CheckButton.new()
+	_hide_completed_check.name = "HideCompletedCheck"
+	_hide_completed_check.text = "Hide Completed Paintings"
+	_hide_completed_check.custom_minimum_size = Vector2(0, 44)
+	_hide_completed_check.focus_mode = Control.FOCUS_NONE
+	drawer_vbox.add_child(_hide_completed_check)
+	if _magnifying_glass_check != null and _magnifying_glass_check.get_parent() == drawer_vbox:
+		drawer_vbox.move_child(_hide_completed_check, _magnifying_glass_check.get_index() + 1)
+	_hide_completed_check.toggled.connect(_on_hide_completed_check_toggled)
+
+
+func _on_hide_completed_check_toggled(pressed: bool) -> void:
+	if not _syncing_drawer:
+		GameState.hide_completed_canvases = pressed
+
+
 func _on_ambient_toggled(pressed: bool) -> void:
 	if not _syncing_drawer:
 		GameState.ambient_enabled = pressed
@@ -3984,6 +4315,8 @@ func _sync_profile_drawer() -> void:
 	_reduced_motion_check.button_pressed = GameState.reduced_motion
 	_colorblind_check.button_pressed = GameState.colorblind_symbols
 	_magnifying_glass_check.button_pressed = GameState.magnifying_loupe_enabled
+	if _hide_completed_check != null:
+		_hide_completed_check.button_pressed = GameState.hide_completed_canvases
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
 	_unlock_early_check.button_pressed = GameState.unlock_early
 	_ambient_check.button_pressed = GameState.ambient_enabled
@@ -4094,7 +4427,10 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_reset_progress_btn, tokens, false, 16)
 
-	for chk in [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]:
+	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]
+	if _hide_completed_check != null:
+		theme_checks.append(_hide_completed_check)
+	for chk in theme_checks:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])

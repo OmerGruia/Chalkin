@@ -31,6 +31,8 @@ func _run_all() -> void:
 	await _test_pass10_moods_living_breath_todays_picture(game_state)
 	await _test_store_painting_packages(game_state, asset_cache)
 	await _test_custom_photo_flow(game_state, asset_cache)
+	await _test_hints_economy_and_hud(game_state, asset_cache)
+	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -864,7 +866,14 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(soften_btn is Button, "CanvasView has _soften_lines_btn")
 	_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("lineart_opacity")), 1.0), "CanvasView initializes lineart_opacity shader parameter to 1.0")
 	s2_canvas_inst.call("_on_soften_lines_pressed")
-	_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("lineart_opacity")), 0.14), "CanvasView._on_soften_lines_pressed softens lineart_opacity to 0.14")
+	if bool(s2_canvas_inst.get("_has_art_color")):
+		_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("reveal_progress")), 0.0), "CanvasView._on_soften_lines_pressed toggles reveal_progress to 0.0 (divided painting)")
+		_assert((soften_btn as Button).text == "Final", "SoftenLinesButton shows 'Final' while viewing divided painting")
+		s2_canvas_inst.call("_on_soften_lines_pressed")
+		_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("reveal_progress")), 1.0), "CanvasView._on_soften_lines_pressed toggles reveal_progress back to 1.0 (final picture)")
+		_assert((soften_btn as Button).text == "Painted", "SoftenLinesButton shows 'Painted' while viewing final picture")
+	else:
+		_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("lineart_opacity")), 0.14), "CanvasView._on_soften_lines_pressed softens lineart_opacity to 0.14")
 	gs.selected_canvas_dir = orig_s1_dir
 	s2_canvas_inst.queue_free()
 	await process_frame
@@ -1103,5 +1112,259 @@ func _test_custom_photo_flow(gs: Node, ac: Node) -> void:
 	# Restore original count
 	gs._is_loading_settings = true
 	gs.custom_photos_created_count = orig_count
+	gs._is_loading_settings = false
+	gs.save_settings()
+
+
+func _test_hints_economy_and_hud(gs: Node, ac: Node) -> void:
+	var orig_coins: int = gs.coins
+	var orig_date: String = gs.daily_free_hints_date
+	var orig_used: int = gs.daily_free_hints_used
+	var orig_extra: int = gs.extra_hints
+	var orig_debug_date: String = gs._debug_date_override
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_pending_shop: bool = gs.pending_open_shop
+	var orig_selected_dir: String = gs.selected_canvas_dir
+
+	# 1. Daily free starts at 3 / 0 extra / 3 total; 3 consumes succeed -> 0; 4th returns false
+	gs._is_loading_settings = true
+	gs._debug_date_override = "2026-12-20"
+	gs.daily_free_hints_date = ""
+	gs.daily_free_hints_used = 0
+	gs.extra_hints = 0
+	gs.coins = 40
+	gs._is_loading_settings = false
+	_assert(gs.get_free_hints_remaining() == 3, "Hints: daily free starts at 3")
+	_assert(gs.extra_hints == 0 and gs.get_total_hints_remaining() == 3, "Hints: initial total is 3")
+	_assert(gs.consume_hint() and gs.consume_hint() and gs.consume_hint(), "Hints: 3 free consumes succeed")
+	_assert(gs.get_total_hints_remaining() == 0, "Hints: total is 0 after 3 free consumes")
+	_assert(not gs.consume_hint(), "Hints: 4th consume returns false at 0")
+
+	# 2. Bundle purchases
+	_assert(gs.buy_hint_bundle("hint_1"), "Hints: buy_hint_bundle(hint_1) succeeds")
+	_assert(gs.coins == 35 and gs.extra_hints == 1, "Hints: hint_1 deducts 5 coins and adds 1 extra")
+	_assert(gs.buy_hint_bundle("hint_5"), "Hints: buy_hint_bundle(hint_5) succeeds")
+	_assert(gs.coins == 15 and gs.extra_hints == 6, "Hints: hint_5 deducts 20 coins and adds 5 extra")
+	_assert(not gs.buy_hint_bundle("hint_15"), "Hints: hint_15 rejected when coins < 50")
+	gs.coins = 50
+	_assert(gs.buy_hint_bundle("hint_15"), "Hints: hint_15 succeeds when coins >= 50")
+	_assert(gs.coins == 0 and gs.extra_hints == 21, "Hints: hint_15 deducts 50 coins and adds 15 extra")
+
+	# 3. Daily rollover resets free to 3 (no stacking) and consumes free before extra
+	gs._debug_date_override = "2026-12-21"
+	_assert(gs.get_free_hints_remaining() == 3, "Hints: rollover resets free hints to 3")
+	_assert(gs.get_total_hints_remaining() == 24, "Hints: rollover preserves extra_hints without stacking free")
+	_assert(gs.consume_hint(), "Hints: consume after rollover succeeds")
+	_assert(gs.get_free_hints_remaining() == 2 and gs.extra_hints == 21, "Hints: consume uses free before extra")
+
+	# 4. Persistence across save_settings() / mutate / load_settings()
+	gs.save_settings()
+	gs._is_loading_settings = true
+	gs.daily_free_hints_date = "1999-01-01"
+	gs.daily_free_hints_used = 99
+	gs.extra_hints = 0
+	gs._is_loading_settings = false
+	gs.load_settings()
+	_assert(gs.daily_free_hints_date == "2026-12-21" and gs.daily_free_hints_used == 1 and gs.extra_hints == 21, "Hints: state persists across save/load")
+
+	# 5. Canvas HUD & EdgeCue
+	gs._is_loading_settings = true
+	gs.ftue_completed = true
+	gs.daily_free_hints_date = "2026-12-21"
+	gs.daily_free_hints_used = 2
+	gs.extra_hints = 0
+	gs.coins = 10
+	var hero_dir := "res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai"
+	if not DirAccess.dir_exists_absolute(hero_dir):
+		var heroes: Array = ac.list_hero_canvases()
+		if not heroes.is_empty():
+			hero_dir = str((heroes[0] as Dictionary).get("dir", ""))
+	gs.selected_canvas_dir = hero_dir
+	gs._is_loading_settings = false
+
+	var canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var canvas_inst := canvas_scene.instantiate()
+	root.add_child(canvas_inst)
+	await process_frame
+	await process_frame
+
+	var hint_btn := canvas_inst.find_child("HintButton", true, false) as Button
+	_assert(hint_btn != null and hint_btn.text == "Hint 1", "Hints HUD: HintButton shows Hint 1", hint_btn.text if hint_btn != null else "null")
+	canvas_inst.call("_on_hint_pressed")
+	await process_frame
+	_assert(gs.get_total_hints_remaining() == 0, "Hints HUD: _on_hint_pressed consumes last hint")
+	_assert(hint_btn != null and hint_btn.text == "Hint 0", "Hints HUD: HintButton updates to Hint 0", hint_btn.text if hint_btn != null else "null")
+
+	var cam := canvas_inst.get("_camera") as Camera2D
+	if cam != null:
+		cam.zoom = Vector2(3.0, 3.0)
+	canvas_inst.call("_update_edge_cue")
+	var edge_cue := canvas_inst.find_child("EdgeCueButton", true, false) as Button
+	_assert(edge_cue == null or not edge_cue.visible, "Hints HUD: EdgeCueButton hidden when 0 hints remain")
+
+	canvas_inst.call("_on_hint_pressed")
+	await process_frame
+	var modal := canvas_inst.find_child("OutOfHintsModalLayer", true, false)
+	_assert(modal != null, "Hints HUD: OutOfHintsModalLayer shown when pressing hint at 0")
+
+	canvas_inst.queue_free()
+	await process_frame
+
+	# 6. Shop UI
+	gs.pending_open_shop = true
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	await process_frame
+
+	var hints_grid := main_inst.find_child("ShopHintsGrid", true, false)
+	_assert(hints_grid != null, "Hints Shop: ShopHintsGrid exists when opening shop via pending_open_shop")
+	_assert(main_inst.find_child("ShopHintCard_hint_1", true, false) != null, "Hints Shop: ShopHintCard_hint_1 exists")
+	_assert(main_inst.find_child("ShopHintCard_hint_5", true, false) != null, "Hints Shop: ShopHintCard_hint_5 exists")
+	_assert(main_inst.find_child("ShopHintCard_hint_15", true, false) != null, "Hints Shop: ShopHintCard_hint_15 exists")
+	_assert(not gs.pending_open_shop, "Hints Shop: pending_open_shop cleared after opening")
+
+	main_inst.queue_free()
+	await process_frame
+
+	# 7. Restore GameState cleanly
+	gs._is_loading_settings = true
+	gs.coins = orig_coins
+	gs.daily_free_hints_date = orig_date
+	gs.daily_free_hints_used = orig_used
+	gs.extra_hints = orig_extra
+	gs._debug_date_override = orig_debug_date
+	gs.ftue_completed = orig_ftue
+	gs.pending_open_shop = orig_pending_shop
+	gs.selected_canvas_dir = orig_selected_dir
+	gs._is_loading_settings = false
+	gs.save_settings()
+
+
+func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_hide: bool = bool(gs.hide_completed_canvases)
+	var orig_newly: String = str(gs.newly_completed_canvas_id)
+
+	# 1. Persistence
+	gs.hide_completed_canvases = false
+	_assert(not gs.hide_completed_canvases, "hide_completed_canvases defaults to false")
+	gs.hide_completed_canvases = true
+	gs._is_loading_settings = true
+	gs.hide_completed_canvases = false
+	gs._is_loading_settings = false
+	gs.load_settings()
+	_assert(gs.hide_completed_canvases, "hide_completed_canvases persists across save/load")
+	gs.hide_completed_canvases = false
+
+	# Pick 2 canvases from distinct categories
+	var lib: Array = ac.list_all_library_canvases()
+	var c1 := {}
+	var c2 := {}
+	for entry in lib:
+		if c1.is_empty():
+			c1 = entry
+		elif str(entry.get("category", "")) != str(c1.get("category", "")):
+			c2 = entry
+			break
+	var cid1 := str(c1.get("id", ""))
+	var cid2 := str(c2.get("id", ""))
+	var cat1 := str(c1.get("category", "Botanical"))
+
+	gs.completed_canvases.clear()
+	gs.completed_canvases[cid1] = 1.0
+	gs.completed_canvases[cid2] = 1.0
+
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	main_inst.set("_view_mode", "worlds")
+	main_inst.call("_build_current_view")
+	await process_frame
+
+	# 2. Pinning & counter text
+	var util_cluster: Node = main_inst.find_child("CategoryUtilityCluster", true, false)
+	var cat_bar: Node = main_inst.find_child("CategoryBar", true, false)
+	var framed_btn: Node = main_inst.find_child("FramedCounterPill", true, false)
+	var hide_btn: Node = main_inst.find_child("HideCompletedButton", true, false)
+	var hide_chk: Node = main_inst.find_child("HideCompletedCheck", true, false)
+	_assert(framed_btn is Button, "FramedCounterPill is a Button")
+	_assert(util_cluster != null and framed_btn.get_parent() == util_cluster, "FramedCounterPill is pinned in CategoryUtilityCluster")
+	_assert(cat_bar != null and framed_btn.get_parent() != cat_bar, "FramedCounterPill is outside scrollable CategoryBar")
+	_assert((framed_btn as Button).text.begins_with("★ 2 /"), "FramedCounterPill shows '★ 2 / ...'")
+
+	var grid: GridContainer = main_inst.get_node("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
+	var total_count := grid.get_child_count()
+	_assert(total_count == lib.size(), "All view shows all library canvases initially (got %d vs %d, cat=%s)" % [total_count, lib.size(), str(main_inst.get("_active_category"))])
+
+	# 3. Hide completed filtering
+	(hide_btn as Button).emit_signal("pressed")
+	await process_frame
+	_assert(gs.hide_completed_canvases == true, "HideCompletedButton toggles hide_completed_canvases on")
+	_assert(hide_chk is CheckButton and (hide_chk as CheckButton).button_pressed == true, "HideCompletedCheck mirrors hide_completed_canvases")
+	_assert(grid.get_child_count() == total_count - 2, "Hide completed hides 2 completed canvases (got %d vs %d)" % [grid.get_child_count(), total_count - 2])
+
+	# 4. Newly completed single-render grace
+	gs.newly_completed_canvas_id = cid1
+	main_inst.call("_build_world_books")
+	await process_frame
+	_assert(grid.get_child_count() == total_count - 1, "newly_completed_canvas_id stays visible for 1 render")
+	_assert(gs.newly_completed_canvas_id == "", "newly_completed_canvas_id cleared after render")
+	main_inst.call("_build_world_books")
+	await process_frame
+	_assert(grid.get_child_count() == total_count - 2, "newly_completed_canvas_id hidden on subsequent render")
+
+	# 5. Framed pill overrides hide_completed & toggles back to previous category
+	main_inst.call("_on_category_selected", cat1)
+	await process_frame
+	(framed_btn as Button).emit_signal("pressed")
+	await process_frame
+	_assert(bool(main_inst.get("_showing_framed_only")) == true, "FramedCounterPill enables _showing_framed_only")
+	_assert(grid.get_child_count() == 2, "Framed view shows all 2 completed canvases ignoring hide_completed")
+	(framed_btn as Button).emit_signal("pressed")
+	await process_frame
+	_assert(bool(main_inst.get("_showing_framed_only")) == false, "FramedCounterPill toggles off")
+	_assert(str(main_inst.get("_active_category")) == cat1, "Toggling Framed off restores previous category")
+
+	# 6. Regular category tap exits Framed view (even same category)
+	(framed_btn as Button).emit_signal("pressed")
+	await process_frame
+	main_inst.call("_on_category_selected", cat1)
+	await process_frame
+	_assert(bool(main_inst.get("_showing_framed_only")) == false, "Category tap exits Framed view")
+
+	# 7. Classic Books -> Framed uses painting grid columns
+	main_inst.set("size", Vector2(1000, 800))
+	main_inst.call("_on_category_selected", "Classic Books")
+	await process_frame
+	(framed_btn as Button).emit_signal("pressed")
+	await process_frame
+	_assert(grid.columns == 3, "Framed view from Classic Books uses painting grid columns (got %d, size=%s, cat=%s)" % [grid.columns, str(main_inst.size), str(main_inst.get("_active_category"))])
+
+	# 8. Empty states
+	gs.completed_canvases.clear()
+	main_inst.call("_build_world_books")
+	await process_frame
+	_assert(main_inst.find_child("FramedEmptyState", true, false) != null and grid.columns == 1, "FramedEmptyState shown when 0 framed")
+
+	main_inst.call("_on_category_selected", cat1)
+	await process_frame
+	for entry in lib:
+		if str(entry.get("category", "")) == cat1:
+			gs.completed_canvases[str(entry.get("id", ""))] = 1.0
+	main_inst.call("_build_world_books")
+	await process_frame
+	_assert(main_inst.find_child("AllCompletedEmptyState", true, false) != null and grid.columns == 1, "AllCompletedEmptyState shown when category 100% framed with hide ON")
+
+	main_inst.queue_free()
+	await process_frame
+
+	# Restore GameState cleanly
+	gs._is_loading_settings = true
+	gs.completed_canvases = orig_completed
+	gs.hide_completed_canvases = orig_hide
+	gs.newly_completed_canvas_id = orig_newly
 	gs._is_loading_settings = false
 	gs.save_settings()

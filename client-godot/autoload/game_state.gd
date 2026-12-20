@@ -9,6 +9,12 @@ const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
 const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "moonlit"]
 const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const INK_PRICES := {2: 60, 3: 80}
+const DAILY_FREE_HINTS := 3
+const HINT_BUNDLES: Array[Dictionary] = [
+	{"id": "hint_1", "count": 1, "price": 5, "title": "1 Hint", "tagline": "Quick refill"},
+	{"id": "hint_5", "count": 5, "price": 20, "title": "5 Hints", "tagline": "Save 20%"},
+	{"id": "hint_15", "count": 15, "price": 50, "title": "15 Hints", "tagline": "Best value · Save 33%"},
+]
 const FREE_AD_PACK_LIMIT := 2
 ## v1.0 ships without ads/IAP: paid (ad or real-money) actions are grayed out as "Coming Soon".
 const MONETIZATION_ENABLED := false
@@ -196,6 +202,13 @@ var magnifying_loupe_enabled: bool = false:
 			settings_changed.emit()
 			save_settings()
 
+var hide_completed_canvases: bool = false:
+	set(v):
+		if hide_completed_canvases != v:
+			hide_completed_canvases = v
+			settings_changed.emit()
+			save_settings()
+
 var ftue_completed: bool = false:
 	set(v):
 		if ftue_completed != v:
@@ -247,6 +260,11 @@ var coins: int = 20:
 			coins = clamped
 			settings_changed.emit()
 			save_settings()
+var daily_free_hints_date: String = ""
+var daily_free_hints_used: int = 0
+var extra_hints: int = 0
+var pending_open_shop: bool = false
+var _debug_date_override: String = ""
 var unlocked_moods: Array[String] = ["original"]
 var unlocked_inks: Array[int] = [0, 1]
 var unlocked_canvases: Dictionary = {}
@@ -569,6 +587,64 @@ func buy_ink(ink_idx: int) -> bool:
 	return true
 
 
+func get_local_date_string() -> String:
+	if not _debug_date_override.is_empty():
+		return _debug_date_override
+	var d := Time.get_date_dict_from_system()
+	return "%04d-%02d-%02d" % [int(d.get("year", 1970)), int(d.get("month", 1)), int(d.get("day", 1))]
+
+
+func _ensure_daily_hints_current() -> void:
+	var today := get_local_date_string()
+	if daily_free_hints_date != today:
+		daily_free_hints_date = today
+		daily_free_hints_used = 0
+
+
+func get_free_hints_remaining() -> int:
+	_ensure_daily_hints_current()
+	return maxi(0, DAILY_FREE_HINTS - daily_free_hints_used)
+
+
+func get_total_hints_remaining() -> int:
+	return get_free_hints_remaining() + maxi(0, extra_hints)
+
+
+func get_hint_bundle(bundle_id: String) -> Dictionary:
+	for b in HINT_BUNDLES:
+		if str(b.get("id", "")) == bundle_id:
+			return b
+	return {}
+
+
+func consume_hint() -> bool:
+	_ensure_daily_hints_current()
+	if daily_free_hints_used < DAILY_FREE_HINTS:
+		daily_free_hints_used += 1
+		settings_changed.emit()
+		save_settings()
+		return true
+	if extra_hints > 0:
+		extra_hints -= 1
+		settings_changed.emit()
+		save_settings()
+		return true
+	return false
+
+
+func buy_hint_bundle(bundle_id: String) -> bool:
+	var bundle := get_hint_bundle(bundle_id)
+	if bundle.is_empty():
+		return false
+	var price := int(bundle.get("price", 0))
+	var count := int(bundle.get("count", 0))
+	if price <= 0 or count <= 0 or coins < price:
+		return false
+	extra_hints += count
+	coins -= price
+	return true
+
+
 func unlock_canvas_with_coins(canvas_id: String, region_count: int) -> bool:
 	if canvas_id.is_empty() or unlocked_canvases.has(canvas_id):
 		return false
@@ -784,6 +860,7 @@ func save_settings() -> void:
 		"ambient_enabled": ambient_enabled,
 		"haptics_enabled": haptics_enabled,
 		"magnifying_loupe_enabled": magnifying_loupe_enabled,
+		"hide_completed_canvases": hide_completed_canvases,
 		"ftue_completed": ftue_completed,
 		"ftue_seen": ftue_seen,
 		"unlock_early": unlock_early,
@@ -799,6 +876,9 @@ func save_settings() -> void:
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
+		"daily_free_hints_date": daily_free_hints_date,
+		"daily_free_hints_used": daily_free_hints_used,
+		"extra_hints": extra_hints,
 		"unlocked_moods": unlocked_moods,
 		"unlocked_inks": unlocked_inks,
 		"unlocked_canvases": unlocked_canvases,
@@ -832,6 +912,7 @@ func load_settings() -> void:
 	ambient_enabled = bool(parsed.get("ambient_enabled", true))
 	haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	magnifying_loupe_enabled = bool(parsed.get("magnifying_loupe_enabled", false))
+	hide_completed_canvases = bool(parsed.get("hide_completed_canvases", false))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	ftue_seen = bool(parsed.get("ftue_seen", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
@@ -869,6 +950,9 @@ func load_settings() -> void:
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))
+	daily_free_hints_date = str(parsed.get("daily_free_hints_date", ""))
+	daily_free_hints_used = maxi(0, int(parsed.get("daily_free_hints_used", 0)))
+	extra_hints = maxi(0, int(parsed.get("extra_hints", 0)))
 	var umoods: Variant = parsed.get("unlocked_moods", ["original"])
 	if typeof(umoods) == TYPE_ARRAY:
 		unlocked_moods = []

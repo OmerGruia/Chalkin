@@ -164,6 +164,7 @@ var _calm_toast_tween: Tween = null
 var _edge_cue_btn: Button = null
 var _edge_cue_target_wp: Vector2 = Vector2.ZERO
 var _edge_cue_breath_tween: Tween = null
+var _out_of_hints_modal_layer: CanvasLayer = null
 
 
 class _ChalkRingControl extends Control:
@@ -255,6 +256,7 @@ func _ready() -> void:
 	_update_responsive_layout()
 	_update_palette_rail_side()
 	_refresh_hud_labels()
+	_update_hint_button_badge()
 	call_deferred("_sync_camera_bounds", true)
 
 
@@ -318,9 +320,9 @@ func _setup_wax_seal_ritual() -> void:
 
 	_soften_lines_btn = Button.new()
 	_soften_lines_btn.name = "SoftenLinesButton"
-	_soften_lines_btn.text = "Lines"
-	_soften_lines_btn.tooltip_text = "Soften Lines"
-	_soften_lines_btn.custom_minimum_size = Vector2(78, 40)
+	_soften_lines_btn.text = "Painted"
+	_soften_lines_btn.tooltip_text = "Show colored regions"
+	_soften_lines_btn.custom_minimum_size = Vector2(86, 40)
 	_soften_lines_btn.visible = false
 	_soften_lines_btn.pressed.connect(_on_soften_lines_pressed)
 	buttons_row.add_child(_soften_lines_btn)
@@ -583,19 +585,43 @@ func _reset_soften_lines() -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
 	if _soften_lines_btn != null:
-		_soften_lines_btn.text = "Lines"
+		_soften_lines_btn.text = "Painted" if _has_art_color else "Lines"
+		_soften_lines_btn.tooltip_text = "Show colored regions" if _has_art_color else "Soften Lines"
 		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), false, 18)
 
 
 func _on_soften_lines_pressed() -> void:
 	_soften_lines = not _soften_lines
+	AudioManager.play_button_tap()
+	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
+		_soften_lines_tween.kill()
+	if _has_art_color:
+		var target_reveal := 0.0 if _soften_lines else 1.0
+		if _soften_lines_btn != null:
+			_soften_lines_btn.text = "Final" if _soften_lines else "Painted"
+			_soften_lines_btn.tooltip_text = "Show final picture" if _soften_lines else "Show colored regions"
+			UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 18)
+		if _shader_mat == null:
+			return
+		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
+		if _reveal_tween != null and _reveal_tween.is_valid():
+			_reveal_tween.kill()
+			_reveal_tween = null
+		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+			_set_art_reveal(target_reveal)
+		else:
+			var start_reveal := _art_reveal_progress
+			_soften_lines_tween = create_tween()
+			_soften_lines_tween.tween_method(func(val: float) -> void:
+				_art_reveal_progress = val
+				if _shader_mat != null:
+					_shader_mat.set_shader_parameter("reveal_progress", val)
+			, start_reveal, target_reveal, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		return
 	var target_alpha := 0.14 if _soften_lines else 1.0
 	if _soften_lines_btn != null:
 		_soften_lines_btn.text = "Soft" if _soften_lines else "Lines"
 		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 18)
-	AudioManager.play_button_tap()
-	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
-		_soften_lines_tween.kill()
 	if _shader_mat == null:
 		return
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
@@ -745,11 +771,42 @@ func _connect_ui() -> void:
 	_camera.camera_moved.connect(_update_edge_cue)
 	resized.connect(_on_viewport_resized)
 	GameState.theme_changed.connect(_on_theme_changed)
+	GameState.settings_changed.connect(_on_game_state_settings_changed)
 
 
 func _exit_tree() -> void:
+	_close_out_of_hints_modal()
 	if GameState.theme_changed.is_connected(_on_theme_changed):
 		GameState.theme_changed.disconnect(_on_theme_changed)
+	if GameState.settings_changed.is_connected(_on_game_state_settings_changed):
+		GameState.settings_changed.disconnect(_on_game_state_settings_changed)
+
+
+func _on_game_state_settings_changed() -> void:
+	_update_hint_button_badge()
+	_update_edge_cue()
+
+
+func _is_free_ftue_hints() -> bool:
+	return not GameState.ftue_completed and _canvas_id == "ftue_sunlit_fern"
+
+
+func _update_hint_button_badge() -> void:
+	if _hint_btn == null:
+		return
+	var tokens := GameState.get_tokens()
+	if _is_free_ftue_hints():
+		_hint_btn.text = "Hint"
+		_hint_btn.add_theme_color_override("font_color", tokens["text"])
+		_hint_btn.tooltip_text = "Hint"
+		return
+	var rem := GameState.get_total_hints_remaining()
+	_hint_btn.text = "Hint %d" % rem
+	if rem > 0:
+		_hint_btn.add_theme_color_override("font_color", tokens["text"])
+	else:
+		_hint_btn.add_theme_color_override("font_color", tokens["text_muted"])
+	_hint_btn.tooltip_text = "Hints (%d left · %d free today)" % [rem, GameState.get_free_hints_remaining()]
 
 
 func _on_camera_zoom_changed(z: float) -> void:
@@ -2031,8 +2088,10 @@ func _on_hint_pressed() -> void:
 	var best_region: Dictionary = {}
 	var best_dist := INF
 	var cam_pos := _camera.position
+	var switch_to_idx := -1
+	var mix_recipe: Array = []
 
-	# Prefer unfilled region matching active unlocked swatch; fallback to any unlocked unfilled region
+	# Case A: nearest unfilled region matching active unlocked swatch
 	if not _is_palette_locked(_active_palette_idx):
 		for r in _regions_list:
 			var rid := int(r["id"])
@@ -2046,42 +2105,201 @@ func _on_hint_pressed() -> void:
 					best_dist = d
 					best_region = r
 
+	# Case B: first unfilled region of any unlocked swatch (do not mutate _active_palette_idx yet)
 	if best_region.is_empty():
 		for r in _regions_list:
 			var rid := int(r["id"])
 			var tidx := int(r["target_palette_idx"])
 			if not _is_region_filled(rid) and not _is_palette_locked(tidx):
 				best_region = r
-				_active_palette_idx = tidx
-				_update_palette_buttons_in_place()
-				_sync_selected_palette_shader()
-				_scroll_swatch_idx_into_view(tidx)
+				switch_to_idx = tidx
 				break
 
+	# Case C: first locked Tier 2 mix recipe
 	if best_region.is_empty():
-		# Only locked Tier 2 mix regions remain: open MixingDish popover and hint first locked mix recipe
 		if GameState.mixing_enabled and _mixing_dish != null and _has_mix_swatches:
 			for p in _palette:
 				var idx := int(p["idx"])
 				if _is_palette_locked(idx):
 					var recipe: Variant = p.get("recipe", null)
 					if typeof(recipe) == TYPE_ARRAY and recipe.size() >= 2:
-						_mixing_dish.visible = true
-						_position_mixing_dish()
-						_mixing_dish.show_recipe_hint(recipe)
-					break
+						mix_recipe = recipe
+						break
+
+	if best_region.is_empty() and mix_recipe.is_empty():
 		return
 
-	_highlighted_palette_idx = int(best_region["target_palette_idx"])
-	_hint_timer = 2.4
-	if _shader_mat != null:
-		_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
-	_scroll_swatch_idx_into_view(_highlighted_palette_idx)
-	var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
-	var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
-	if _camera != null:
-		_camera.focus_on_world_point(hint_wp, maxf(_camera.zoom.x, 1.85))
+	if not _is_free_ftue_hints():
+		if GameState.get_total_hints_remaining() <= 0:
+			_show_out_of_hints_modal()
+			return
+		if not GameState.consume_hint():
+			return
+
+	if not best_region.is_empty():
+		if switch_to_idx >= 0:
+			_active_palette_idx = switch_to_idx
+			_update_palette_buttons_in_place()
+			_sync_selected_palette_shader()
+			_scroll_swatch_idx_into_view(switch_to_idx)
+		_highlighted_palette_idx = int(best_region["target_palette_idx"])
+		_hint_timer = 2.4
+		if _shader_mat != null:
+			_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
+		_scroll_swatch_idx_into_view(_highlighted_palette_idx)
+		var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
+		var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
+		if _camera != null:
+			_camera.focus_on_world_point(hint_wp, maxf(_camera.zoom.x, 1.85))
+	elif not mix_recipe.is_empty():
+		_mixing_dish.visible = true
+		_position_mixing_dish()
+		_mixing_dish.show_recipe_hint(mix_recipe)
+
+	_update_hint_button_badge()
 	_update_edge_cue()
+
+
+func _close_out_of_hints_modal() -> void:
+	if _out_of_hints_modal_layer != null and is_instance_valid(_out_of_hints_modal_layer):
+		_out_of_hints_modal_layer.queue_free()
+	_out_of_hints_modal_layer = null
+
+
+func _show_out_of_hints_modal() -> void:
+	_close_out_of_hints_modal()
+	var tokens := GameState.get_tokens()
+	var vp_w := maxf(320.0, size.x)
+
+	var layer := CanvasLayer.new()
+	layer.name = "OutOfHintsModalLayer"
+	layer.layer = 60
+	add_child(layer)
+	_out_of_hints_modal_layer = layer
+
+	var scrim := ColorRect.new()
+	scrim.name = "OutOfHintsScrim"
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.0, 0.0, 0.0, 0.45)
+	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	scrim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_out_of_hints_modal()
+	)
+	layer.add_child(scrim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(center)
+
+	var card := PanelContainer.new()
+	card.name = "OutOfHintsCard"
+	card.custom_minimum_size = Vector2(minf(340.0, vp_w - 32.0), 0)
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(card)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_top", 22)
+	margin.add_theme_constant_override("margin_bottom", 22)
+	card.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	margin.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Out of Hints"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title_lbl, 22)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	vbox.add_child(title_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "3 free hints refresh tomorrow · %d coins" % GameState.coins
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_lbl.add_theme_font_size_override("font_size", 13)
+	sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	vbox.add_child(sub_lbl)
+
+	var buy1_btn := Button.new()
+	buy1_btn.name = "QuickBuyHint1Btn"
+	buy1_btn.text = "1 Hint · 5 Coins"
+	buy1_btn.custom_minimum_size = Vector2(0, 44)
+	buy1_btn.disabled = GameState.coins < 5
+	UITheme.apply_pill_button(buy1_btn, tokens, true, 18)
+	UITheme.attach_button_feedback(buy1_btn)
+	buy1_btn.pressed.connect(func() -> void:
+		if GameState.buy_hint_bundle("hint_1"):
+			AudioManager.play_wax_seal()
+			_close_out_of_hints_modal()
+			_update_hint_button_badge()
+			_update_edge_cue()
+			_show_calm_toast("+1 Hint")
+			_on_hint_pressed()
+	)
+	vbox.add_child(buy1_btn)
+
+	var buy5_btn := Button.new()
+	buy5_btn.name = "QuickBuyHint5Btn"
+	buy5_btn.text = "5 Hints · 20 Coins"
+	buy5_btn.custom_minimum_size = Vector2(0, 44)
+	buy5_btn.disabled = GameState.coins < 20
+	UITheme.apply_pill_button(buy5_btn, tokens, false, 18)
+	UITheme.attach_button_feedback(buy5_btn)
+	buy5_btn.pressed.connect(func() -> void:
+		if GameState.buy_hint_bundle("hint_5"):
+			AudioManager.play_wax_seal()
+			_close_out_of_hints_modal()
+			_update_hint_button_badge()
+			_update_edge_cue()
+			_show_calm_toast("+5 Hints")
+			_on_hint_pressed()
+	)
+	vbox.add_child(buy5_btn)
+
+	if GameState.coins < 5:
+		var earn_lbl := Label.new()
+		earn_lbl.text = "Complete a painting to earn 15–40 coins."
+		earn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		earn_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		earn_lbl.add_theme_font_size_override("font_size", 12)
+		earn_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+		vbox.add_child(earn_lbl)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(footer)
+
+	if not party_mode:
+		var shop_btn := Button.new()
+		shop_btn.name = "VisitShopBtn"
+		shop_btn.text = "Visit Shop"
+		shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		shop_btn.custom_minimum_size = Vector2(0, 40)
+		UITheme.apply_pill_button(shop_btn, tokens, false, 18)
+		UITheme.attach_button_feedback(shop_btn)
+		shop_btn.pressed.connect(func() -> void:
+			GameState.pending_open_shop = true
+			_close_out_of_hints_modal()
+			_on_back_pressed()
+		)
+		footer.add_child(shop_btn)
+
+	var dismiss_btn := Button.new()
+	dismiss_btn.name = "DismissHintsModalBtn"
+	dismiss_btn.text = "Not Now"
+	dismiss_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dismiss_btn.custom_minimum_size = Vector2(0, 40)
+	UITheme.apply_pill_button(dismiss_btn, tokens, false, 18)
+	UITheme.attach_button_feedback(dismiss_btn)
+	dismiss_btn.pressed.connect(_close_out_of_hints_modal)
+	footer.add_child(dismiss_btn)
 
 
 func _build_bottom_up_events() -> Array[Dictionary]:
@@ -2196,13 +2414,14 @@ func _on_timelapse_pressed() -> void:
 func _finish_timelapse() -> void:
 	_timelapse_active = false
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
-	_shader_mat.set_shader_parameter("lineart_opacity", 0.14 if _soften_lines else 1.0)
+	_shader_mat.set_shader_parameter("lineart_opacity", 1.0 if _has_art_color else (0.14 if _soften_lines else 1.0))
 	_label_overlay.visible = true
 	_restore_lut_from_region_state()
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 	var is_complete := _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size()
 	if is_complete and _has_art_color:
+		_reset_soften_lines()
 		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 			_set_art_reveal(1.0)
 			_reveal_celebration_banner()
@@ -2263,8 +2482,9 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 		art_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
 
 	var is_fully_painted := _regions_list.size() > 0 and fill_colors.size() >= _regions_list.size()
-	var use_direct := is_fully_painted and _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
-	var use_shaded_art := is_fully_painted and _has_art_color and not use_direct
+	var show_final_art := not (_has_art_color and _soften_lines)
+	var use_direct := show_final_art and is_fully_painted and _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
+	var use_shaded_art := show_final_art and is_fully_painted and _has_art_color and not use_direct
 	var paper_col := Color("#FCFAF7")
 	var out_img := Image.create(out_w, out_h, false, Image.FORMAT_RGB8)
 	for y in range(out_h):
@@ -2286,7 +2506,7 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 				else:
 					base_col = fill_colors[rid]
 			var ink_px := line_small.get_pixel(x, y)
-			var line_alpha := (0.0 if (use_direct and art_small != null and fill_colors.has(rid)) else (0.14 if _soften_lines else 1.0))
+			var line_alpha := (0.0 if (use_direct and art_small != null and fill_colors.has(rid)) else (1.0 if (_has_art_color or not _soften_lines) else 0.14))
 			var final_col := base_col.lerp(Color(ink_px.r, ink_px.g, ink_px.b, 1.0), ink_px.a * line_alpha)
 			out_img.set_pixel(x, y, final_col)
 	return out_img
@@ -2990,7 +3210,7 @@ func _apply_theme() -> void:
 	UITheme.set_button_icon(_redo_btn, "redo", tokens, false, true)
 	_redo_btn.tooltip_text = "Redo"
 	UITheme.set_button_icon(_hint_btn, "hint", tokens, false, false)
-	_hint_btn.text = "Hint"
+	_update_hint_button_badge()
 	UITheme.set_button_icon(_ink_btn, "ink", tokens, false, false)
 	UITheme.set_button_icon(_menu_btn, "menu", tokens, false, true)
 	_menu_btn.tooltip_text = "Studio Menu"
@@ -3220,15 +3440,21 @@ func _hide_edge_cue() -> void:
 
 
 func _on_edge_cue_pressed() -> void:
-	if _camera != null and _edge_cue_target_wp != Vector2.ZERO:
-		_camera.focus_on_world_point(_edge_cue_target_wp, maxf(_camera.zoom.x, 1.85))
+	if _camera == null or _edge_cue_target_wp == Vector2.ZERO:
+		_hide_edge_cue()
+		return
+	if not _is_free_ftue_hints() and not GameState.consume_hint():
+		_hide_edge_cue()
+		return
+	_camera.focus_on_world_point(_edge_cue_target_wp, maxf(_camera.zoom.x, 1.85))
 	_hide_edge_cue()
+	_update_hint_button_badge()
 
 
 func _update_edge_cue() -> void:
 	if _edge_cue_btn == null:
 		return
-	if _mode != "paint_by_number" or _camera == null or _camera.is_gliding() or not _camera.is_zoomed_in() or _completed_this_session or _celebration_banner.visible or _timelapse_active or _is_palette_locked(_active_palette_idx):
+	if _mode != "paint_by_number" or _camera == null or _camera.is_gliding() or not _camera.is_zoomed_in() or _completed_this_session or _celebration_banner.visible or _timelapse_active or _is_palette_locked(_active_palette_idx) or (not _is_free_ftue_hints() and GameState.get_total_hints_remaining() <= 0):
 		_hide_edge_cue()
 		return
 	var vis_rect := _get_canvas_visible_rect()
