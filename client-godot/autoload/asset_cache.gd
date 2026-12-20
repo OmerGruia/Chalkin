@@ -64,6 +64,11 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CUSTOM_CANVASES_DIR))
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_MEMORY_WARNING:
+		_atlas_cache.clear()
+
+
 func get_pack_manifest(pack_id: String) -> Dictionary:
 	var user_manifest := "%s%s/pack_manifest.json" % [USER_PACKS_DIR, pack_id]
 	var parsed := _read_json_dict(user_manifest)

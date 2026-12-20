@@ -97,6 +97,31 @@ func _ready() -> void:
 	set_world_biome(_current_biome_id)
 
 
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_voices.clear()
+			if _player != null and is_instance_valid(_player) and _player.playing:
+				_player.stream_paused = true
+			if _ambience_player != null and is_instance_valid(_ambience_player):
+				_ambience_player.stream_paused = true
+			if _music_player != null and is_instance_valid(_music_player):
+				_music_player.stream_paused = true
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			if _player != null and is_instance_valid(_player):
+				_player.stream_paused = false
+				if not _player.playing:
+					_player.play()
+					_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
+			if _ambience_player != null and is_instance_valid(_ambience_player):
+				_ambience_player.stream_paused = false
+			if _music_player != null and is_instance_valid(_music_player):
+				_music_player.stream_paused = false
+			_sync_ambience_state()
+		NOTIFICATION_OS_MEMORY_WARNING:
+			_stream_cache.clear()
+
+
 func _exit_tree() -> void:
 	if GameState != null and GameState.has_signal("settings_changed") and GameState.settings_changed.is_connected(_sync_ambience_state):
 		GameState.settings_changed.disconnect(_sync_ambience_state)

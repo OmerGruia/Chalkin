@@ -73,8 +73,10 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		main_node._sync_profile_drawer()
 		var grid := main_node.find_child("AboutButtonsGrid", true, false) as GridContainer
 		var ver_lbl := main_node.find_child("AboutVersionLabel", true, false) as Label
+		var sfx_chk := main_node.find_child("SfxCheck", true, false) as CheckButton
 		_assert(grid != null and grid.get_child_count() == 4, "Settings About section has 4 buttons")
 		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
+		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound Effects toggle matches GameState.muted")
 		main_node._show_info_modal("Credits & Licenses", "Test body")
 		var modal := main_node.get_node_or_null("SettingsInfoModal")
 		_assert(modal != null, "Settings info modal opens")

@@ -231,6 +231,12 @@ class SwatchRingButton extends Button:
 			draw_string(font, center + Vector2(-tsz.x * 0.5, tsz.y * 0.34), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, ink_col)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if not _canvas_id.is_empty() and not party_mode:
+			_save_state()
+
+
 func _ready() -> void:
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
 	if GameState.active_daily_mode or party_mode:

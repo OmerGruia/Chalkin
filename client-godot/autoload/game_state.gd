@@ -326,6 +326,12 @@ var _is_loading_settings: bool = false
 var _paper_grain_texture: Texture2D = null
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if not _is_loading_settings:
+			save_settings()
+
+
 func _ready() -> void:
 	UITheme.configure_device_viewport(get_tree())
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))

@@ -4860,6 +4860,7 @@ func _sync_profile_drawer() -> void:
 	if _close_drawer_btn != null:
 		_close_drawer_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
 
+	_ensure_profile_sfx_toggle()
 	_ensure_profile_about_section()
 
 	_profile_drawer.reset_size()
@@ -4874,6 +4875,32 @@ func _sync_profile_drawer() -> void:
 		_profile_drawer.offset_right = sheet_w * 0.5
 		_profile_drawer.offset_top = offset_y - min_h * 0.5
 		_profile_drawer.offset_bottom = offset_y + min_h * 0.5
+
+
+func _ensure_profile_sfx_toggle() -> void:
+	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as VBoxContainer
+	if content_vbox == null:
+		return
+	var tokens := GameState.get_tokens()
+	var sfx_chk := content_vbox.get_node_or_null("SfxCheck") as CheckButton
+	if sfx_chk == null:
+		sfx_chk = CheckButton.new()
+		sfx_chk.name = "SfxCheck"
+		sfx_chk.text = "Sound Effects"
+		sfx_chk.toggled.connect(func(pressed: bool) -> void:
+			if not _syncing_drawer:
+				GameState.muted = not pressed
+		)
+		content_vbox.add_child(sfx_chk)
+		var amb_idx := _ambient_check.get_index() if _ambient_check != null and _ambient_check.get_parent() == content_vbox else -1
+		if amb_idx >= 0:
+			content_vbox.move_child(sfx_chk, amb_idx)
+	_syncing_drawer = true
+	sfx_chk.button_pressed = not GameState.muted
+	_syncing_drawer = false
+	sfx_chk.add_theme_color_override("font_color", tokens["text"])
+	sfx_chk.add_theme_color_override("font_hover_color", tokens["text"])
+	sfx_chk.add_theme_color_override("font_pressed_color", tokens["text"])
 
 
 func _ensure_profile_about_section() -> void:
@@ -4976,17 +5003,17 @@ func _on_about_privacy_pressed() -> void:
 		+ "• On-Device Photos: Create from Photo runs entirely on your iPhone or iPad. Your photos are never uploaded to any server.\n\n"
 		+ "• Local Storage: Painting progress, coins, hints, and preferences are stored locally on your device.\n\n"
 		+ "• In-App Purchases: Optional packs and the Lifetime Studio Pass are processed securely by Apple.\n\n"
-		+ "Questions? Contact omergruia122@gmail.com"
+		+ "Questions? Contact theinformationaction@gmail.com"
 	)
 	_show_info_modal("Privacy Policy", body)
 
 
 func _on_about_support_pressed() -> void:
 	var app_ver := str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
-	var mail_url := "mailto:omergruia122@gmail.com?subject=Chalkin%%20Support%%20(v%s)" % app_ver.uri_encode()
+	var mail_url := "mailto:theinformationaction@gmail.com?subject=Chalkin%%20Support%%20(v%s)" % app_ver.uri_encode()
 	var body := (
 		"Need help, found a bug, or have a painting idea?\n\n"
-		+ "Email: omergruia122@gmail.com\n\n"
+		+ "Email: theinformationaction@gmail.com\n\n"
 		+ "Please include your device model and Chalkin version (v%s) so we can help quickly." % app_ver
 	)
 	_show_info_modal("Support", body, "Email Support", func() -> void:
@@ -5190,6 +5217,7 @@ func _apply_theme() -> void:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])
+	_ensure_profile_sfx_toggle()
 	_ensure_profile_about_section()
 
 
