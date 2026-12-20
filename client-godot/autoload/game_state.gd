@@ -457,32 +457,60 @@ func get_save_path(canvas_id: String, mode: String = "paint_by_number") -> Strin
 	return "%s%s__%s.json" % [SAVES_DIR, safe_id, safe_mode]
 
 
+func _write_json_atomic(path: String, json_str: String) -> Error:
+	var tmp_path := path + ".tmp"
+	var bak_path := path + ".bak"
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(json_str)
+	file.flush()
+	var write_err := file.get_error()
+	file.close()
+	if write_err != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+		return write_err
+	var abs_path := ProjectSettings.globalize_path(path)
+	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
+	var abs_bak := ProjectSettings.globalize_path(bak_path)
+	if FileAccess.file_exists(path):
+		# Keep last known-good file as .bak before replacing
+		DirAccess.remove_absolute(abs_bak)
+		DirAccess.rename_absolute(abs_path, abs_bak)
+	var rename_err := DirAccess.rename_absolute(abs_tmp, abs_path)
+	if rename_err != OK:
+		# Best-effort restore if rename failed
+		if FileAccess.file_exists(bak_path) and not FileAccess.file_exists(path):
+			DirAccess.rename_absolute(abs_bak, abs_path)
+		return rename_err
+	return OK
+
+
+func _read_json_dict_with_backup(path: String) -> Dictionary:
+	for candidate in [path, path + ".bak"]:
+		if not FileAccess.file_exists(candidate):
+			continue
+		var file := FileAccess.open(candidate, FileAccess.READ)
+		if file == null:
+			continue
+		var text := file.get_as_text()
+		file.close()
+		var parsed: Variant = JSON.parse_string(text)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			return parsed
+	return {}
+
+
 func save_submission_state(canvas_id: String, state: Dictionary, mode: String = "") -> Error:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
 	var resolved_mode := mode if not mode.is_empty() else str(state.get("mode", "paint_by_number"))
 	var path := get_save_path(canvas_id, resolved_mode)
-	var json_str := JSON.stringify(state)
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(json_str)
-	file.close()
-	return OK
+	return _write_json_atomic(path, JSON.stringify(state))
 
 
 func load_submission_state(canvas_id: String, mode: String = "paint_by_number") -> Dictionary:
 	var path := get_save_path(canvas_id, mode)
-	if not FileAccess.file_exists(path):
-		return {}
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return {}
-	var text := file.get_as_text()
-	file.close()
-	var parsed: Variant = JSON.parse_string(text)
-	if typeof(parsed) == TYPE_DICTIONARY:
-		return parsed
-	return {}
+	return _read_json_dict_with_backup(path)
 
 
 func merge_remote_state(canvas_id: String, mode: String, remote_state: Dictionary) -> Dictionary:
@@ -927,21 +955,12 @@ func save_settings() -> void:
 		"last_canvas_dir": last_canvas_dir,
 		"last_canvas_title": last_canvas_title,
 	}
-	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(data))
-		file.close()
+	_write_json_atomic(SETTINGS_PATH, JSON.stringify(data))
 
 
 func load_settings() -> void:
-	if not FileAccess.file_exists(SETTINGS_PATH):
-		return
-	var file := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
+	var parsed := _read_json_dict_with_backup(SETTINGS_PATH)
+	if parsed.is_empty():
 		return
 	_is_loading_settings = true
 	night_mode = bool(parsed.get("night_mode", false))

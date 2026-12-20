@@ -4860,6 +4860,8 @@ func _sync_profile_drawer() -> void:
 	if _close_drawer_btn != null:
 		_close_drawer_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
 
+	_ensure_profile_about_section()
+
 	_profile_drawer.reset_size()
 	var max_h := maxf(240.0, vp_size.y - top_inset - bottom_inset - (32.0 if is_phone else 48.0))
 	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as Control
@@ -4872,6 +4874,219 @@ func _sync_profile_drawer() -> void:
 		_profile_drawer.offset_right = sheet_w * 0.5
 		_profile_drawer.offset_top = offset_y - min_h * 0.5
 		_profile_drawer.offset_bottom = offset_y + min_h * 0.5
+
+
+func _ensure_profile_about_section() -> void:
+	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as VBoxContainer
+	if content_vbox == null:
+		return
+	var tokens := GameState.get_tokens()
+	var is_phone := UITheme.is_phone_portrait(self)
+	var existing := content_vbox.get_node_or_null("AboutSep")
+	if existing == null:
+		var sep := HSeparator.new()
+		sep.name = "AboutSep"
+		content_vbox.add_child(sep)
+
+		var sec_lbl := Label.new()
+		sec_lbl.name = "AboutSectionLabel"
+		sec_lbl.text = "ABOUT & HELP"
+		sec_lbl.add_theme_font_size_override("font_size", 11)
+		content_vbox.add_child(sec_lbl)
+
+		var grid := GridContainer.new()
+		grid.name = "AboutButtonsGrid"
+		grid.columns = 2
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		content_vbox.add_child(grid)
+
+		var btn_defs := [
+			["AboutHowToPlayBtn", "How to Play", _on_about_how_to_play_pressed],
+			["AboutCreditsBtn", "Credits", _on_about_credits_pressed],
+			["AboutPrivacyBtn", "Privacy Policy", _on_about_privacy_pressed],
+			["AboutSupportBtn", "Support", _on_about_support_pressed],
+		]
+		for bd in btn_defs:
+			var b := Button.new()
+			b.name = bd[0]
+			b.text = bd[1]
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.custom_minimum_size = Vector2(0, 44 if is_phone else 38)
+			b.pressed.connect(bd[2])
+			grid.add_child(b)
+
+		var ver_lbl := Label.new()
+		ver_lbl.name = "AboutVersionLabel"
+		ver_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ver_lbl.add_theme_font_size_override("font_size", 12)
+		var app_ver := str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
+		ver_lbl.text = "Chalkin v%s" % app_ver
+		content_vbox.add_child(ver_lbl)
+
+	# Keep theme & touch sizes fresh on every sync / theme switch
+	var sec := content_vbox.get_node_or_null("AboutSectionLabel") as Label
+	if sec != null:
+		sec.add_theme_color_override("font_color", tokens["text_muted"])
+	var ver := content_vbox.get_node_or_null("AboutVersionLabel") as Label
+	if ver != null:
+		ver.add_theme_color_override("font_color", tokens["text_muted"])
+	var grid_node := content_vbox.get_node_or_null("AboutButtonsGrid") as GridContainer
+	if grid_node != null:
+		for child in grid_node.get_children():
+			var b := child as Button
+			if b != null:
+				b.custom_minimum_size = Vector2(0, 44 if is_phone else 38)
+				UITheme.apply_pill_button(b, tokens, false, 14)
+
+
+func _on_about_how_to_play_pressed() -> void:
+	var body := (
+		"1. Pick a color from the palette rail and tap matching numbered areas to paint with watercolor washes.\n\n"
+		+ "2. Pinch to zoom and drag with one finger (or two) to reach small details. Turn on Magnifying Glass in Settings for precision taps.\n\n"
+		+ "3. Stuck on a tiny spot? Tap the Hint button to glide straight to the next unpainted region of your selected color.\n\n"
+		+ "4. Turn your own photos into private, paintable pages in Create Studio — processed 100% on your device.\n\n"
+		+ "5. Use Night Mode for cozy late-night painting and Reduced Motion for gentler transitions."
+	)
+	_show_info_modal("How to Play", body)
+
+
+func _on_about_credits_pressed() -> void:
+	var app_ver := str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
+	var body := (
+		"Chalkin v%s\n" % app_ver
+		+ "Created by Omer Gruia\n\n"
+		+ "Audio & Accessibility\n"
+		+ "Procedural ambient soundscapes, CoreHaptics-ready feedback, Colorblind Symbols, and Night Mode.\n\n"
+		+ "Open-Source Licenses\n"
+		+ "Built with Godot Engine (MIT License).\n"
+		+ "Copyright (c) 2014-present Godot Engine contributors.\n"
+		+ "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.\n"
+		+ "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies.\n\n"
+		+ "Thank you for painting with Chalkin."
+	)
+	_show_info_modal("Credits & Licenses", body)
+
+
+func _on_about_privacy_pressed() -> void:
+	var body := (
+		"Chalkin is designed to be calm, private, and 100% ad-free.\n\n"
+		+ "• No Ads & No Tracking: We do not include ad networks, cross-app trackers, or third-party analytics.\n\n"
+		+ "• On-Device Photos: Create from Photo runs entirely on your iPhone or iPad. Your photos are never uploaded to any server.\n\n"
+		+ "• Local Storage: Painting progress, coins, hints, and preferences are stored locally on your device.\n\n"
+		+ "• In-App Purchases: Optional packs and the Lifetime Studio Pass are processed securely by Apple.\n\n"
+		+ "Questions? Contact omergruia122@gmail.com"
+	)
+	_show_info_modal("Privacy Policy", body)
+
+
+func _on_about_support_pressed() -> void:
+	var app_ver := str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
+	var mail_url := "mailto:omergruia122@gmail.com?subject=Chalkin%%20Support%%20(v%s)" % app_ver.uri_encode()
+	var body := (
+		"Need help, found a bug, or have a painting idea?\n\n"
+		+ "Email: omergruia122@gmail.com\n\n"
+		+ "Please include your device model and Chalkin version (v%s) so we can help quickly." % app_ver
+	)
+	_show_info_modal("Support", body, "Email Support", func() -> void:
+		OS.shell_open(mail_url)
+	)
+
+
+func _show_info_modal(title_text: String, body_text: String, action_label: String = "", action_cb: Callable = Callable()) -> void:
+	var existing := get_node_or_null("SettingsInfoModal")
+	if existing != null:
+		remove_child(existing)
+		existing.queue_free()
+	var tokens := GameState.get_tokens()
+	var is_phone := UITheme.is_phone_portrait(self)
+	var insets := UITheme.get_safe_insets(self)
+	var vp_size := size if size.x > 0.0 else get_viewport_rect().size
+	var modal_w := minf(vp_size.x - 32.0, 460.0)
+	var max_h := maxf(260.0, vp_size.y - float(insets.get("top", 0.0)) - float(insets.get("bottom", 0.0)) - 48.0)
+
+	var overlay := ColorRect.new()
+	overlay.name = "SettingsInfoModal"
+	overlay.color = Color(0.08, 0.07, 0.06, 0.56)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			overlay.queue_free()
+	)
+	add_child(overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(modal_w, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = tokens.get("surface", Color("#FBF8F1"))
+	sb.border_color = tokens.get("border", Color("#D8CFC0"))
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(20)
+	card.add_theme_stylebox_override("panel", sb)
+	center.add_child(card)
+
+	var margin := MarginContainer.new()
+	var pad := 20 if is_phone else 26
+	margin.add_theme_constant_override("margin_left", pad)
+	margin.add_theme_constant_override("margin_right", pad)
+	margin.add_theme_constant_override("margin_top", pad)
+	margin.add_theme_constant_override("margin_bottom", pad)
+	card.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = title_text
+	UITheme.apply_serif_title(title_lbl, 22 if is_phone else 24)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	vbox.add_child(title_lbl)
+
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.custom_minimum_size = Vector2(0, minf(320.0, max_h - 140.0))
+	vbox.add_child(sc)
+
+	var body_lbl := Label.new()
+	body_lbl.text = body_text
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_lbl.add_theme_font_size_override("font_size", 14)
+	body_lbl.add_theme_color_override("font_color", tokens["text"])
+	sc.add_child(body_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(btn_row)
+
+	if not action_label.is_empty() and action_cb.is_valid():
+		var act_btn := Button.new()
+		act_btn.text = action_label
+		act_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		act_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
+		UITheme.apply_pill_button(act_btn, tokens, false, 15)
+		act_btn.pressed.connect(action_cb)
+		btn_row.add_child(act_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
+	UITheme.apply_pill_button(close_btn, tokens, true, 16)
+	close_btn.pressed.connect(func() -> void:
+		overlay.queue_free()
+	)
+	btn_row.add_child(close_btn)
 
 
 func _apply_atmosphere_uniforms() -> void:
@@ -4975,6 +5190,7 @@ func _apply_theme() -> void:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])
+	_ensure_profile_about_section()
 
 
 func _ensure_create_photo_header_btn() -> void:

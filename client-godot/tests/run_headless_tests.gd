@@ -37,12 +37,51 @@ func _run_all() -> void:
 	await _test_tab_switch_caching(game_state, asset_cache)
 	await _test_maximized_home_fit()
 	await _test_iphone_portrait_layout(game_state)
+	await _test_atomic_json_and_about(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
 	print("========================================")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_atomic_json_and_about(gs: Node) -> void:
+	# 1. Atomic write + backup fallback recovery
+	var err: Error = gs.save_submission_state("atomic_probe_canvas", {"step": 1})
+	_assert(err == OK, "Atomic save writes first version")
+	err = gs.save_submission_state("atomic_probe_canvas", {"step": 2})
+	_assert(err == OK, "Atomic save writes second version")
+	var probe_path: String = gs.get_save_path("atomic_probe_canvas")
+	var loaded_ok: Dictionary = gs.load_submission_state("atomic_probe_canvas")
+	_assert(int(loaded_ok.get("step", -1)) == 2, "Atomic save reads latest version")
+	_assert(FileAccess.file_exists(probe_path + ".bak"), "Atomic save creates .bak backup")
+	# Corrupt primary file and verify .bak recovery
+	var corrupt := FileAccess.open(probe_path, FileAccess.WRITE)
+	if corrupt != null:
+		corrupt.store_string("{corrupted")
+		corrupt.close()
+	var recovered: Dictionary = gs.load_submission_state("atomic_probe_canvas")
+	_assert(int(recovered.get("step", -1)) == 1, "Atomic save recovers from .bak when primary corrupt")
+
+	# 2. Settings About & Help section builds cleanly
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	if main_scene != null:
+		var main_node := main_scene.instantiate()
+		root.add_child(main_node)
+		await process_frame
+		main_node._sync_profile_drawer()
+		var grid := main_node.find_child("AboutButtonsGrid", true, false) as GridContainer
+		var ver_lbl := main_node.find_child("AboutVersionLabel", true, false) as Label
+		_assert(grid != null and grid.get_child_count() == 4, "Settings About section has 4 buttons")
+		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
+		main_node._show_info_modal("Credits & Licenses", "Test body")
+		var modal := main_node.get_node_or_null("SettingsInfoModal")
+		_assert(modal != null, "Settings info modal opens")
+		if modal != null:
+			modal.queue_free()
+		main_node.queue_free()
+		await process_frame
 
 
 func _test_reset_all_progress(gs: Node, nc: Node) -> void:
