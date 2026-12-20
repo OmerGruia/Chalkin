@@ -1136,7 +1136,7 @@ func _update_header_for_view() -> void:
 	var tod := _get_time_of_day_palette(GameState.night_mode)
 	var is_phone := UITheme.is_phone_portrait(self)
 	_subtitle_label.text = str(tod["greeting"])
-	_subtitle_label.visible = not is_phone
+	_subtitle_label.visible = false
 	_subtitle_label.add_theme_font_size_override("font_size", 12 if is_phone else 14)
 	if _view_mode == "gallery":
 		_back_to_books_btn.visible = true
@@ -3441,6 +3441,24 @@ func _build_create_studio() -> void:
 			prog_lbl.add_theme_font_size_override("font_size", 13)
 			prog_lbl.add_theme_color_override("font_color", Color("#B58425") if is_done else tokens["text_muted"])
 			info_vb.add_child(prog_lbl)
+
+			var view_btn := Button.new()
+			view_btn.name = "ViewCustomPhoto_%s" % cid
+			view_btn.text = "View" if is_done else "Open"
+			view_btn.custom_minimum_size = Vector2(68, 44 if is_phone else 36)
+			view_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			view_btn.focus_mode = Control.FOCUS_NONE
+			UITheme.apply_pill_button(view_btn, tokens, true, 18)
+			UITheme.attach_button_feedback(view_btn)
+			var item_copy := item.duplicate(true)
+			view_btn.pressed.connect(func() -> void:
+				AudioManager.play_button_tap()
+				if is_done:
+					_open_my_art_lightbox(item_copy, tex)
+				else:
+					_open_canvas(target_dir)
+			)
+			footer_row.add_child(view_btn)
 
 			var del_btn := Button.new()
 			del_btn.name = "DeleteCustomPhoto_%s" % cid
