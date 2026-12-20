@@ -48,14 +48,14 @@ func is_gliding() -> bool:
 	return _tween != null and _tween.is_valid()
 
 
-func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true) -> void:
+func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true, fit_padding: float = 24.0) -> void:
 	_pan_velocity = Vector2.ZERO
 	_canvas_size = canvas_size
 	_visible_rect = visible_rect
 	var vp := get_viewport_rect().size
 	var avail_size := visible_rect.size if (visible_rect.size.x > 0.0 and visible_rect.size.y > 0.0) else Vector2(maxf(0.0, vp.x - 160.0), maxf(0.0, vp.y - 100.0))
 	if avail_size.x > 0.0 and avail_size.y > 0.0 and canvas_size.x > 0.0 and canvas_size.y > 0.0:
-		var fit := minf((avail_size.x - 24.0) / canvas_size.x, (avail_size.y - 24.0) / canvas_size.y)
+		var fit := minf(maxf(1.0, avail_size.x - fit_padding) / canvas_size.x, maxf(1.0, avail_size.y - fit_padding) / canvas_size.y)
 		_home_zoom = clampf(fit, MIN_ZOOM_FLOOR, 2.0)
 	else:
 		_home_zoom = 1.0

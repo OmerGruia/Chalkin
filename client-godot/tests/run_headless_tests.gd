@@ -35,6 +35,7 @@ func _run_all() -> void:
 	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
 	await _test_loading_screen(game_state)
 	await _test_tab_switch_caching(game_state, asset_cache)
+	await _test_maximized_home_fit()
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -1468,4 +1469,60 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	_assert(not d_item.is_empty(), "_get_daily_canvas_for_date works with preloaded heroes")
 
 	main_inst.queue_free()
+	await process_frame
+
+
+func _test_maximized_home_fit() -> void:
+	var scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	_assert(scene != null, "canvas_view.tscn loads for home fit test")
+	if scene == null:
+		return
+	var view := scene.instantiate()
+	root.add_child(view)
+	await process_frame
+
+	# 1. iPad Air 11" landscape (3:4 canvas, center pill hidden)
+	var ipad_vp := Vector2(1180.0, 820.0)
+	var ipad_insets := {"bottom": 20.0}
+	var ipad_canvas := Vector2(1200.0, 1600.0)
+	var ipad_left := Rect2(12.0, 8.0, 144.0, 56.0)
+	var ipad_right := Rect2(930.0, 8.0, 238.0, 56.0)
+	var rect1: Rect2 = view.call("_compute_home_fit_rect", ipad_canvas, ipad_vp, ipad_insets, 704.0, 64.0, ipad_left, ipad_right, false)
+	var fit1 := minf(rect1.size.x / ipad_canvas.x, rect1.size.y / ipad_canvas.y)
+	var rendered_w1 := ipad_canvas.x * fit1
+	var fit_a1 := minf((1180.0 - 16.0) / ipad_canvas.x, ((704.0 - 8.0) - (64.0 + 8.0)) / ipad_canvas.y)
+	_assert(is_equal_approx(rect1.size.y, 688.0), "iPad landscape home fit height is 688", str(rect1.size.y))
+	_assert(is_equal_approx(rendered_w1, 516.0), "iPad landscape rendered width is 516", str(rendered_w1))
+	_assert(absf(rect1.get_center().x - 590.0) < 0.5, "iPad landscape home fit rect is horizontally centered", str(rect1.get_center().x))
+	_assert(not rect1.intersects(ipad_left) and not rect1.intersects(ipad_right), "iPad landscape home fit avoids corner pills", str(rect1))
+	_assert(rect1.end.y <= 704.0 - 8.0, "iPad landscape home fit clears palette rail", str(rect1.end.y))
+	_assert(fit1 > fit_a1, "iPad landscape home fit strictly larger than Candidate A", "%f <= %f" % [fit1, fit_a1])
+
+	var cam: Camera2D = view.get("_camera") as Camera2D
+	_assert(cam != null, "canvas_view exposes _camera for home fit test")
+	if cam != null:
+		cam.call("configure_bounds", ipad_canvas, rect1, true, 0.0)
+		var home_zoom: float = float(cam.get("_home_zoom"))
+		_assert(is_equal_approx(home_zoom, 688.0 / 1600.0), "camera _home_zoom matches 688/1600 with zero fit_padding", str(home_zoom))
+
+	# 2. center_pill_visible == true (Daily/Party on iPad landscape)
+	var rect2: Rect2 = view.call("_compute_home_fit_rect", ipad_canvas, ipad_vp, ipad_insets, 704.0, 64.0, ipad_left, ipad_right, true)
+	_assert(rect2.position.y >= 64.0 + 8.0, "center_pill visible falls back below TopRow", str(rect2.position.y))
+
+	# 3. Wide 16:9 canvas on iPad landscape (center pill hidden)
+	var wide_canvas := Vector2(1600.0, 900.0)
+	var rect3: Rect2 = view.call("_compute_home_fit_rect", wide_canvas, ipad_vp, ipad_insets, 704.0, 64.0, ipad_left, ipad_right, false)
+	_assert(rect3.position.y >= 64.0 + 8.0, "wide 16:9 canvas falls back below TopRow", str(rect3.position.y))
+	_assert(is_equal_approx(rect3.size.x, 1180.0 - 16.0), "wide 16:9 canvas uses full inner width", str(rect3.size.x))
+
+	# 4. Portrait phone (390x844)
+	var phone_vp := Vector2(390.0, 844.0)
+	var phone_insets := {"top": 59.0, "bottom": 34.0}
+	var phone_left := Rect2(12.0, 67.0, 130.0, 56.0)
+	var phone_right := Rect2(190.0, 67.0, 188.0, 56.0)
+	var rect4: Rect2 = view.call("_compute_home_fit_rect", ipad_canvas, phone_vp, phone_insets, 726.0, 123.0, phone_left, phone_right, false)
+	_assert(rect4.position.y >= 123.0 + 8.0, "portrait phone falls back below TopRow", str(rect4.position.y))
+	_assert(rect4.end.y <= 718.0, "portrait phone clears palette rail", str(rect4.end.y))
+
+	view.queue_free()
 	await process_frame

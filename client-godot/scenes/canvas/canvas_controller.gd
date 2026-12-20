@@ -2975,6 +2975,11 @@ func _resize_studio_menu() -> void:
 	_studio_menu.offset_right = -12.0 - right_pad
 
 
+const FIT_EDGE_PAD := 8.0
+const FIT_TOP_ROW_PAD := 8.0
+const FIT_PILL_PAD := 12.0
+
+
 func _get_canvas_visible_rect() -> Rect2:
 	if _canvas_area_spacer != null and _canvas_area_spacer.size.x > 0.0 and _canvas_area_spacer.size.y > 0.0:
 		return _canvas_area_spacer.get_global_rect()
@@ -2982,10 +2987,61 @@ func _get_canvas_visible_rect() -> Rect2:
 	return Rect2(12.0, 64.0, maxf(100.0, vp.x - 24.0), maxf(100.0, vp.y - 168.0))
 
 
+func _compute_home_fit_rect(
+	canvas_size: Vector2,
+	viewport_size: Vector2,
+	insets: Dictionary,
+	rail_top: float,
+	top_row_bottom: float,
+	left_pill_rect: Rect2,
+	right_pill_rect: Rect2,
+	center_pill_visible: bool
+) -> Rect2:
+	var safe_left := float(insets.get("left", 0.0)) + FIT_EDGE_PAD
+	var safe_right := viewport_size.x - float(insets.get("right", 0.0)) - FIT_EDGE_PAD
+	var safe_top := float(insets.get("top", 0.0)) + FIT_EDGE_PAD
+	var safe_bottom := minf(rail_top - FIT_EDGE_PAD, viewport_size.y - float(insets.get("bottom", 0.0)) - FIT_EDGE_PAD)
+
+	# Candidate A: below TopRow
+	var top_a := maxf(safe_top, top_row_bottom + FIT_TOP_ROW_PAD)
+	var rect_a := Rect2(safe_left, top_a, maxf(1.0, safe_right - safe_left), maxf(1.0, safe_bottom - top_a))
+	var fit_a := minf(rect_a.size.x / maxf(1.0, canvas_size.x), rect_a.size.y / maxf(1.0, canvas_size.y))
+
+	# Candidate B: full-height symmetrically centered between corner pills
+	if not center_pill_visible and safe_bottom > safe_top:
+		var gap_left := (left_pill_rect.end.x + FIT_PILL_PAD) if left_pill_rect.size.x > 0.0 else safe_left
+		var gap_right := (right_pill_rect.position.x - FIT_PILL_PAD) if right_pill_rect.size.x > 0.0 else safe_right
+		var cx := viewport_size.x * 0.5
+		var sym_half_w := minf(cx - maxf(safe_left, gap_left), minf(safe_right, gap_right) - cx)
+		if sym_half_w > 0.0:
+			var rect_b := Rect2(cx - sym_half_w, safe_top, sym_half_w * 2.0, safe_bottom - safe_top)
+			var fit_b := minf(rect_b.size.x / maxf(1.0, canvas_size.x), rect_b.size.y / maxf(1.0, canvas_size.y))
+			if fit_b > fit_a:
+				return rect_b
+
+	return rect_a
+
+
+func _get_canvas_home_fit_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	if _canvas_area_spacer == null or vp.x <= 0.0 or vp.y <= 0.0:
+		return _get_canvas_visible_rect()
+	var insets := UITheme.get_safe_insets(self)
+	var rail_rect := _palette_rail.get_global_rect() if _palette_rail != null and _palette_rail.visible else Rect2(0.0, vp.y, vp.x, 0.0)
+	if rail_rect.position.y <= 0.0:
+		return _get_canvas_visible_rect()
+	var top_row_node := _left_pill.get_parent() as Control if _left_pill != null else null
+	var top_row_bottom := top_row_node.get_global_rect().end.y if top_row_node != null and top_row_node.visible else 0.0
+	var left_rect := _left_pill.get_global_rect() if _left_pill != null and _left_pill.visible else Rect2()
+	var right_rect := _right_pill.get_global_rect() if _right_pill != null and _right_pill.visible else Rect2()
+	var center_vis := _center_pill != null and _center_pill.visible
+	return _compute_home_fit_rect(_canvas_size, vp, insets, rail_rect.position.y, top_row_bottom, left_rect, right_rect, center_vis)
+
+
 func _sync_camera_bounds(reset_view: bool) -> void:
 	if _camera == null or _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
 		return
-	_camera.configure_bounds(_canvas_size, _get_canvas_visible_rect(), reset_view)
+	_camera.configure_bounds(_canvas_size, _get_canvas_home_fit_rect(), reset_view, 0.0)
 
 
 func _position_mixing_dish() -> void:
