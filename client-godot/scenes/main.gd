@@ -7,6 +7,7 @@ const WORLD_ORDER := [
 ]
 
 const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
+const TAB_ORDER := {"worlds": 0, "daily": 1, "create": 2, "shop": 3, "my_art": 4}
 
 const PACK_META := {
 	"starter_conservatory": {
@@ -151,6 +152,10 @@ var _syncing_drawer: bool = false
 var _active_pack_id: String = "starter_conservatory"
 var _view_mode: String = "worlds"
 var _transitioning_view: bool = false
+var _switch_gen: int = 0
+var _switch_tween: Tween = null
+var _suppress_card_stagger: bool = false
+var _cards_scroll_base_x: float = 0.0
 var _todays_picture_card: PanelContainer = null
 var _coin_dot_icon: ImageTexture = null
 var _displayed_coins: int = -1
@@ -270,7 +275,7 @@ func _ready() -> void:
 	TransitionManager.set_launch_progress(0.45, "Loading library...")
 	_build_current_view()
 	_apply_theme()
-	TransitionManager.set_launch_progress(0.82, "Preparing canvases...")
+	TransitionManager.set_launch_progress(0.70, "Preparing canvases...")
 
 	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and GameState.last_home_pack_id.is_empty():
 		var has_hero_progress := false
@@ -281,6 +286,38 @@ func _ready() -> void:
 				break
 		if not has_hero_progress:
 			call_deferred("_launch_first_time_welcome")
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		TransitionManager.set_launch_progress(1.0, "Ready")
+	else:
+		_run_staged_startup_warmup()
+
+
+func _run_staged_startup_warmup() -> void:
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	var paths: Array[String] = []
+	for pack in GameState.get_store_painting_packs():
+		var pid := str(pack.get("id", ""))
+		if pid.is_empty():
+			continue
+		var pack_canvases := AssetCache.list_store_pack_canvases(pid)
+		for ci in range(mini(3, pack_canvases.size())):
+			var c_entry: Dictionary = pack_canvases[ci]
+			var c_dir := str(c_entry.get("dir", ""))
+			var thumb_path := str(c_entry.get("thumb_path", c_dir + "/thumb.webp"))
+			if not thumb_path.is_empty():
+				paths.append(thumb_path)
+	var total := paths.size()
+	var batch_size := 6
+	for i in range(total):
+		_load_texture(paths[i])
+		if (i + 1) % batch_size == 0 or i == total - 1:
+			var ratio := float(i + 1) / float(maxi(1, total))
+			TransitionManager.set_launch_progress(lerpf(0.70, 0.96, ratio), "Preparing studio...")
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
 	TransitionManager.set_launch_progress(1.0, "Ready")
 
 
@@ -664,13 +701,17 @@ func _center_studio_tab_bar() -> void:
 
 
 func _on_studio_tab_pressed(target_mode: String) -> void:
-	if _transitioning_view or _view_mode == target_mode:
+	if _view_mode == target_mode:
 		return
 	_set_profile_drawer_open(false)
-	var slide := -1.0 if target_mode != "worlds" else 1.0
+	var old_idx := int(TAB_ORDER.get(_view_mode, 0))
+	var new_idx := int(TAB_ORDER.get(target_mode, 0))
+	var slide := -1.0 if new_idx >= old_idx else 1.0
 	if target_mode == "worlds":
 		GameState.last_home_pack_id = ""
 	_view_mode = target_mode
+	_update_studio_tab_bar_theme()
+	_update_header_for_view()
 	AudioManager.play_page_turn()
 	await _animate_view_switch(slide)
 
@@ -3894,33 +3935,48 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 
 
 func _animate_view_switch(slide_dir: float) -> void:
+	_switch_gen += 1
+	var my_gen := _switch_gen
+	if _switch_tween != null and _switch_tween.is_valid():
+		_switch_tween.kill()
+		_switch_tween = null
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_suppress_card_stagger = true
 		_build_current_view()
+		_suppress_card_stagger = false
 		_update_studio_tab_bar_theme()
 		_cards_scroll.scroll_vertical = 0
+		_transitioning_view = false
 		return
+	if not _transitioning_view:
+		_cards_scroll_base_x = _cards_scroll.position.x
 	_transitioning_view = true
-	var orig_x := _cards_scroll.position.x
+	var orig_x := _cards_scroll_base_x
 	var tw_out := create_tween()
+	_switch_tween = tw_out
 	tw_out.set_parallel(true)
-	tw_out.tween_property(_cards_scroll, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw_out.tween_property(_cards_scroll, "position:x", orig_x + slide_dir * 22.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw_out.tween_property(_cards_scroll, "modulate:a", 0.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_out.tween_property(_cards_scroll, "position:x", orig_x + slide_dir * 14.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw_out.finished
-	if not is_inside_tree():
+	if not is_inside_tree() or my_gen != _switch_gen:
 		return
 
+	_suppress_card_stagger = true
 	_build_current_view()
+	_suppress_card_stagger = false
 	_update_studio_tab_bar_theme()
 	_cards_scroll.scroll_vertical = 0
-	_cards_scroll.position.x = orig_x - slide_dir * 22.0
+	_cards_scroll.position.x = orig_x - slide_dir * 14.0
 
 	var tw_in := create_tween()
+	_switch_tween = tw_in
 	tw_in.set_parallel(true)
-	tw_in.tween_property(_cards_scroll, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_in.tween_property(_cards_scroll, "position:x", orig_x, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(_cards_scroll, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(_cards_scroll, "position:x", orig_x, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw_in.finished
-	if not is_inside_tree():
+	if not is_inside_tree() or my_gen != _switch_gen:
 		return
+	_switch_tween = null
 	_transitioning_view = false
 
 
@@ -4023,12 +4079,16 @@ func _build_cards() -> void:
 
 
 func _animate_cards_stagger() -> void:
-	if _cards_grid == null or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+	if _suppress_card_stagger or _cards_grid == null or GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		return
 	var i := 0
 	for child in _cards_grid.get_children():
 		if child is CanvasItem:
 			var ci := child as CanvasItem
+			if i >= 12:
+				ci.modulate.a = 1.0
+				i += 1
+				continue
 			ci.modulate.a = 0.0
 			var delay := minf(float(i) * 0.025, 0.22)
 			var tw := ci.create_tween()

@@ -2,7 +2,7 @@ extends Node
 
 const MIN_DISPLAY_SEC := 1.05
 const MIN_SCENE_DISPLAY_SEC := 0.65
-const LAUNCH_SPLASH_SEC := 1.25
+const LAUNCH_SPLASH_SEC := 0.80
 
 var _layer: CanvasLayer
 var _curtain: ColorRect
@@ -11,6 +11,8 @@ var _loading_overlay: MarginContainer
 var _loading_title_lbl: Label
 var _loading_anim: LoadingCanvasAnim = null
 var _startup_overlay: Control = null
+var _startup_group: CanvasGroup = null
+var _startup_content: Control = null
 var _startup_bg: ColorRect = null
 var _startup_logo: TextureRect = null
 var _startup_meta_vbox: VBoxContainer = null
@@ -18,6 +20,7 @@ var _startup_progress_bar: ProgressBar = null
 var _startup_status_lbl: Label = null
 var _startup_target_progress: float = 0.0
 var _startup_bar_tween: Tween = null
+var _startup_meta_visible: bool = false
 var _startup_active: bool = false
 var _is_transitioning: bool = false
 var _busy_active: bool = false
@@ -91,11 +94,18 @@ func _build_startup_overlay() -> void:
 	_startup_overlay.visible = false
 	_layer.add_child(_startup_overlay)
 
+	_startup_group = CanvasGroup.new()
+	_startup_group.name = "StartupCanvasGroup"
+	_startup_overlay.add_child(_startup_group)
+
+	_startup_content = Control.new()
+	_startup_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_group.add_child(_startup_content)
+
 	_startup_bg = ColorRect.new()
-	_startup_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_startup_bg.color = Color(0.960784, 0.941176, 0.901961, 1.0)
 	_startup_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_startup_overlay.add_child(_startup_bg)
+	_startup_content.add_child(_startup_bg)
 
 	_startup_logo = TextureRect.new()
 	_startup_logo.texture = load("res://assets/splash/launch_splash.png")
@@ -103,15 +113,7 @@ func _build_startup_overlay() -> void:
 	_startup_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_startup_logo.custom_minimum_size = Vector2(256, 256)
 	_startup_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_startup_logo.anchor_left = 0.5
-	_startup_logo.anchor_right = 0.5
-	_startup_logo.anchor_top = 0.5
-	_startup_logo.anchor_bottom = 0.5
-	_startup_logo.offset_left = -128.0
-	_startup_logo.offset_right = 128.0
-	_startup_logo.offset_top = -128.0
-	_startup_logo.offset_bottom = 128.0
-	_startup_overlay.add_child(_startup_logo)
+	_startup_content.add_child(_startup_logo)
 
 	_startup_meta_vbox = VBoxContainer.new()
 	_startup_meta_vbox.name = "StartupProgressStack"
@@ -119,15 +121,7 @@ func _build_startup_overlay() -> void:
 	_startup_meta_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_startup_meta_vbox.add_theme_constant_override("separation", 10)
 	_startup_meta_vbox.modulate.a = 0.0
-	_startup_meta_vbox.anchor_left = 0.5
-	_startup_meta_vbox.anchor_right = 0.5
-	_startup_meta_vbox.anchor_top = 0.5
-	_startup_meta_vbox.anchor_bottom = 0.5
-	_startup_meta_vbox.offset_left = -170.0
-	_startup_meta_vbox.offset_right = 170.0
-	_startup_meta_vbox.offset_top = 112.0
-	_startup_meta_vbox.offset_bottom = 260.0
-	_startup_overlay.add_child(_startup_meta_vbox)
+	_startup_content.add_child(_startup_meta_vbox)
 
 	var title_lbl := Label.new()
 	title_lbl.text = "Chalkin"
@@ -177,6 +171,26 @@ func _build_startup_overlay() -> void:
 	_startup_status_lbl.add_theme_font_size_override("font_size", 13)
 	_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
 	_startup_meta_vbox.add_child(_startup_status_lbl)
+
+	if get_viewport() != null:
+		_layout_startup_content(get_viewport().get_visible_rect().size)
+
+
+func _layout_startup_content(vp_size: Vector2) -> void:
+	if _startup_content == null:
+		return
+	_startup_content.position = Vector2.ZERO
+	_startup_content.size = vp_size
+	if _startup_bg != null:
+		_startup_bg.position = Vector2.ZERO
+		_startup_bg.size = vp_size
+	if _startup_logo != null:
+		_startup_logo.size = Vector2(256.0, 256.0)
+		_startup_logo.position = Vector2((vp_size.x - 256.0) * 0.5, (vp_size.y - 256.0) * 0.5)
+	if _startup_meta_vbox != null:
+		var half_w := minf(170.0, maxf(130.0, vp_size.x * 0.42))
+		_startup_meta_vbox.position = Vector2(vp_size.x * 0.5 - half_w, vp_size.y * 0.5 + 112.0)
+		_startup_meta_vbox.size = Vector2(half_w * 2.0, 148.0)
 
 
 func set_launch_progress(fraction: float, status_text: String = "") -> void:
@@ -230,30 +244,36 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 		return
 	_is_transitioning = true
 	_startup_active = true
+	_startup_meta_visible = false
 	var vp_size := get_viewport().get_visible_rect().size
-	var half_w := minf(170.0, maxf(130.0, vp_size.x * 0.42))
-	_startup_meta_vbox.offset_left = -half_w
-	_startup_meta_vbox.offset_right = half_w
+	_layout_startup_content(vp_size)
+	_startup_bg.color = Color(0.960784, 0.941176, 0.901961, 1.0)
 	_startup_meta_vbox.modulate.a = 0.0
+	_startup_group.self_modulate.a = 1.0
 	_startup_overlay.modulate.a = 1.0
 	_startup_overlay.visible = true
 
-	var tw_meta := create_tween()
-	tw_meta.tween_property(_startup_meta_vbox, "modulate:a", 1.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not _startup_meta_visible:
+		_startup_meta_visible = true
+		var tw_meta := create_tween()
+		tw_meta.tween_property(_startup_meta_vbox, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	var start_ms := Time.get_ticks_msec()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	while true:
 		var elapsed := float(Time.get_ticks_msec() - start_ms) / 1000.0
-		if (elapsed >= duration_sec and _startup_target_progress >= 0.999) or elapsed >= 3.0:
+		if (elapsed >= duration_sec and _startup_target_progress >= 0.999) or elapsed >= 2.5:
 			break
 		await get_tree().process_frame
 
-	await get_tree().create_timer(0.16).timeout
-
 	var tw_out := create_tween()
-	tw_out.tween_property(_startup_overlay, "modulate:a", 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw_out.set_parallel(true)
+	tw_out.tween_property(_startup_group, "self_modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if GameState.night_mode:
+		var night_bg: Color = GameState.get_tokens().get("bg", Color("#1E1B18"))
+		tw_out.tween_property(_startup_bg, "color", night_bg, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw_out.tween_property(_startup_logo, "modulate:a", 0.0, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw_out.finished
 
 	_startup_overlay.visible = false
