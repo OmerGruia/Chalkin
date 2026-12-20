@@ -196,6 +196,7 @@ var _view_build_gen: int = 0
 func _ready() -> void:
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
 	TransitionManager.show_launch_splash("Chalkin")
+	TransitionManager.set_launch_progress(0.15, "Opening studio...")
 	_paper_grain_tex = GameState.get_paper_grain_texture()
 	_reveal_shader = load("res://shaders/atlas_reveal.gdshader") as Shader
 
@@ -266,8 +267,10 @@ func _ready() -> void:
 	if GameState.pending_open_shop:
 		GameState.pending_open_shop = false
 		_view_mode = "shop"
+	TransitionManager.set_launch_progress(0.45, "Loading library...")
 	_build_current_view()
 	_apply_theme()
+	TransitionManager.set_launch_progress(0.82, "Preparing canvases...")
 
 	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and GameState.last_home_pack_id.is_empty():
 		var has_hero_progress := false
@@ -278,6 +281,7 @@ func _ready() -> void:
 				break
 		if not has_hero_progress:
 			call_deferred("_launch_first_time_welcome")
+	TransitionManager.set_launch_progress(1.0, "Ready")
 
 
 func _launch_first_time_welcome() -> void:

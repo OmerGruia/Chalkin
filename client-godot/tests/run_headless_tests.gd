@@ -1396,6 +1396,20 @@ func _test_loading_screen(gs: Node) -> void:
 	_assert(tm.get("_loading_sub_lbl") == null, "TransitionManager has no _loading_sub_lbl tips label")
 	_assert(tm.has_method("show_launch_splash") and tm.has_method("show_busy_overlay") and tm.has_method("hide_busy_overlay"), "TransitionManager exposes launch splash and busy overlay API")
 
+	# 5. StartupLoadingOverlay structure and progress bar API
+	var startup_ov := tm.find_child("StartupLoadingOverlay", true, false)
+	_assert(startup_ov != null, "TransitionManager has StartupLoadingOverlay")
+	var startup_bar := tm.find_child("StartupProgressBar", true, false) as ProgressBar
+	_assert(startup_bar != null, "StartupProgressBar is a ProgressBar")
+	var startup_lbl := tm.find_child("StartupStatusLabel", true, false) as Label
+	_assert(startup_lbl != null, "StartupStatusLabel is a Label")
+	tm.call("set_launch_progress", 0.5, "Loading library...")
+	_assert(startup_bar != null and is_equal_approx(startup_bar.value, 50.0), "set_launch_progress(0.5) sets bar value to 50.0")
+	_assert(startup_lbl != null and startup_lbl.text == "Loading library...", "set_launch_progress updates status label")
+	tm.call("set_launch_progress", 1.0, "Ready")
+	_assert(startup_bar != null and is_equal_approx(startup_bar.value, 100.0), "set_launch_progress(1.0) sets bar value to 100.0")
+	_assert(tm.get("_startup_active") == false, "_startup_active is false in headless mode")
+
 
 func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	# 1. AssetCache caches hero_studio and prevents caller mutation aliasing

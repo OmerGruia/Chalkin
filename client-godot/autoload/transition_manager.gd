@@ -2,7 +2,7 @@ extends Node
 
 const MIN_DISPLAY_SEC := 1.05
 const MIN_SCENE_DISPLAY_SEC := 0.65
-const LAUNCH_SPLASH_SEC := 1.35
+const LAUNCH_SPLASH_SEC := 1.25
 
 var _layer: CanvasLayer
 var _curtain: ColorRect
@@ -10,6 +10,15 @@ var _mat: ShaderMaterial
 var _loading_overlay: MarginContainer
 var _loading_title_lbl: Label
 var _loading_anim: LoadingCanvasAnim = null
+var _startup_overlay: Control = null
+var _startup_bg: ColorRect = null
+var _startup_logo: TextureRect = null
+var _startup_meta_vbox: VBoxContainer = null
+var _startup_progress_bar: ProgressBar = null
+var _startup_status_lbl: Label = null
+var _startup_target_progress: float = 0.0
+var _startup_bar_tween: Tween = null
+var _startup_active: bool = false
 var _is_transitioning: bool = false
 var _busy_active: bool = false
 var _launch_splash_shown: bool = false
@@ -36,6 +45,7 @@ func _ready() -> void:
 
 	_layer.add_child(_curtain)
 	_build_loading_overlay()
+	_build_startup_overlay()
 
 
 func _build_loading_overlay() -> void:
@@ -73,6 +83,118 @@ func _build_loading_overlay() -> void:
 	vbox.add_child(_loading_anim)
 
 
+func _build_startup_overlay() -> void:
+	_startup_overlay = Control.new()
+	_startup_overlay.name = "StartupLoadingOverlay"
+	_startup_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_startup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_startup_overlay.visible = false
+	_layer.add_child(_startup_overlay)
+
+	_startup_bg = ColorRect.new()
+	_startup_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_startup_bg.color = Color(0.960784, 0.941176, 0.901961, 1.0)
+	_startup_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_overlay.add_child(_startup_bg)
+
+	_startup_logo = TextureRect.new()
+	_startup_logo.texture = load("res://assets/splash/launch_splash.png")
+	_startup_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_startup_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_startup_logo.custom_minimum_size = Vector2(256, 256)
+	_startup_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_logo.anchor_left = 0.5
+	_startup_logo.anchor_right = 0.5
+	_startup_logo.anchor_top = 0.5
+	_startup_logo.anchor_bottom = 0.5
+	_startup_logo.offset_left = -128.0
+	_startup_logo.offset_right = 128.0
+	_startup_logo.offset_top = -128.0
+	_startup_logo.offset_bottom = 128.0
+	_startup_overlay.add_child(_startup_logo)
+
+	_startup_meta_vbox = VBoxContainer.new()
+	_startup_meta_vbox.name = "StartupProgressStack"
+	_startup_meta_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_meta_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_startup_meta_vbox.add_theme_constant_override("separation", 10)
+	_startup_meta_vbox.modulate.a = 0.0
+	_startup_meta_vbox.anchor_left = 0.5
+	_startup_meta_vbox.anchor_right = 0.5
+	_startup_meta_vbox.anchor_top = 0.5
+	_startup_meta_vbox.anchor_bottom = 0.5
+	_startup_meta_vbox.offset_left = -170.0
+	_startup_meta_vbox.offset_right = 170.0
+	_startup_meta_vbox.offset_top = 112.0
+	_startup_meta_vbox.offset_bottom = 260.0
+	_startup_overlay.add_child(_startup_meta_vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Chalkin"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_serif_title(title_lbl, 34)
+	title_lbl.add_theme_color_override("font_color", Color("#2B241E"))
+	_startup_meta_vbox.add_child(title_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "WATERCOLOR STUDIO"
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_lbl.add_theme_font_size_override("font_size", 11)
+	sub_lbl.add_theme_color_override("font_color", Color("#7D7266"))
+	_startup_meta_vbox.add_child(sub_lbl)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 6)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_meta_vbox.add_child(spacer)
+
+	_startup_progress_bar = ProgressBar.new()
+	_startup_progress_bar.name = "StartupProgressBar"
+	_startup_progress_bar.min_value = 0.0
+	_startup_progress_bar.max_value = 100.0
+	_startup_progress_bar.value = 0.0
+	_startup_progress_bar.show_percentage = false
+	_startup_progress_bar.custom_minimum_size = Vector2(0, 8)
+	_startup_progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_startup_progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = Color("#E5DDD0")
+	bg_sb.set_corner_radius_all(4)
+	var fill_sb := StyleBoxFlat.new()
+	fill_sb.bg_color = Color("#5B8A78")
+	fill_sb.set_corner_radius_all(4)
+	_startup_progress_bar.add_theme_stylebox_override("background", bg_sb)
+	_startup_progress_bar.add_theme_stylebox_override("fill", fill_sb)
+	_startup_meta_vbox.add_child(_startup_progress_bar)
+
+	_startup_status_lbl = Label.new()
+	_startup_status_lbl.name = "StartupStatusLabel"
+	_startup_status_lbl.text = "Opening studio..."
+	_startup_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_startup_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_status_lbl.add_theme_font_size_override("font_size", 13)
+	_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
+	_startup_meta_vbox.add_child(_startup_status_lbl)
+
+
+func set_launch_progress(fraction: float, status_text: String = "") -> void:
+	_startup_target_progress = clampf(fraction, 0.0, 1.0)
+	if _startup_status_lbl != null and not status_text.is_empty():
+		_startup_status_lbl.text = status_text
+	if _startup_progress_bar == null:
+		return
+	if _startup_bar_tween != null and _startup_bar_tween.is_valid():
+		_startup_bar_tween.kill()
+	var target_val := _startup_target_progress * 100.0
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		_startup_progress_bar.value = target_val
+	else:
+		_startup_bar_tween = create_tween()
+		_startup_bar_tween.tween_property(_startup_progress_bar, "value", target_val, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _configure_overlay(title: String) -> Dictionary:
 	var tokens := GameState.get_tokens()
 	var bg: Color = tokens.get("bg", Color("#F5F0E6"))
@@ -100,38 +222,42 @@ func _configure_overlay(title: String) -> Dictionary:
 	return tokens
 
 
-func show_launch_splash(title: String = "Chalkin", duration_sec: float = LAUNCH_SPLASH_SEC) -> void:
+func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH_SPLASH_SEC) -> void:
 	if _launch_splash_shown or _is_transitioning:
 		return
 	_launch_splash_shown = true
-	if GameState.reduced_motion or DisplayServer.get_name() == "headless" or _mat == null:
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless" or _startup_overlay == null:
 		return
 	_is_transitioning = true
-	_configure_overlay(title)
-	_set_progress(1.0)
-	_curtain.mouse_filter = Control.MOUSE_FILTER_STOP
-	_curtain.visible = true
-	_loading_overlay.modulate.a = 1.0
-	_loading_overlay.visible = true
+	_startup_active = true
+	var vp_size := get_viewport().get_visible_rect().size
+	var half_w := minf(170.0, maxf(130.0, vp_size.x * 0.42))
+	_startup_meta_vbox.offset_left = -half_w
+	_startup_meta_vbox.offset_right = half_w
+	_startup_meta_vbox.modulate.a = 0.0
+	_startup_overlay.modulate.a = 1.0
+	_startup_overlay.visible = true
+
+	var tw_meta := create_tween()
+	tw_meta.tween_property(_startup_meta_vbox, "modulate:a", 1.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	var start_ms := Time.get_ticks_msec()
-	# Let the initial scene finish populating behind the opaque paper wash
 	await get_tree().process_frame
 	await get_tree().process_frame
-	while float(Time.get_ticks_msec() - start_ms) / 1000.0 < duration_sec:
+	while true:
+		var elapsed := float(Time.get_ticks_msec() - start_ms) / 1000.0
+		if (elapsed >= duration_sec and _startup_target_progress >= 0.999) or elapsed >= 3.0:
+			break
 		await get_tree().process_frame
 
+	await get_tree().create_timer(0.16).timeout
+
 	var tw_out := create_tween()
-	tw_out.set_parallel(true)
-	tw_out.tween_method(_set_progress, 1.0, 0.0, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_out.tween_property(_loading_overlay, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw_out.tween_property(_startup_overlay, "modulate:a", 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await tw_out.finished
 
-	if _loading_anim != null:
-		_loading_anim.stop()
-	_loading_overlay.visible = false
-	_curtain.visible = false
-	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_startup_overlay.visible = false
+	_startup_active = false
 	_is_transitioning = false
 
 
