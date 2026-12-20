@@ -3834,21 +3834,120 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	UITheme.apply_pill_button(paint_again_btn, tokens, false, 22)
 	UITheme.attach_button_feedback(paint_again_btn)
 	paint_again_btn.pressed.connect(func() -> void:
-		GameState.save_submission_state(cid, {
-			"canvas_id": cid,
-			"mode": "paint_by_number",
-			"region_state": {},
-			"history": [],
-			"updated_at_ms": int(Time.get_unix_time_from_system() * 1000.0),
-		}, "paint_by_number")
-		GameState.set_canvas_completion(cid, 0.0)
-		var thumb_path := "user://thumbs/%s.png" % cid
-		if FileAccess.file_exists(thumb_path):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
-		overlay.queue_free()
-		var target_dir := str(item.get("dir", ""))
-		if not target_dir.is_empty():
-			_open_canvas(target_dir)
+		AudioManager.play_button_tap()
+		var existing_confirm: Node = overlay.get_node_or_null("PaintAgainConfirm")
+		if existing_confirm != null:
+			return
+		var confirm_scrim := ColorRect.new()
+		confirm_scrim.name = "PaintAgainConfirm"
+		confirm_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		confirm_scrim.color = Color(0.08, 0.06, 0.05, 0.62)
+		confirm_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+		overlay.add_child(confirm_scrim)
+
+		var confirm_center := CenterContainer.new()
+		confirm_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		confirm_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		confirm_scrim.add_child(confirm_center)
+
+		var confirm_card := PanelContainer.new()
+		confirm_card.custom_minimum_size = Vector2(minf(380.0, maxf(280.0, size.x - 48.0)), 0)
+		confirm_card.mouse_filter = Control.MOUSE_FILTER_STOP
+		var confirm_style := UITheme.make_paper_card(tokens, 20)
+		confirm_style.shadow_size = 18
+		confirm_style.shadow_color = Color(0.0, 0.0, 0.0, 0.18)
+		confirm_style.shadow_offset = Vector2(0, 8)
+		confirm_card.add_theme_stylebox_override("panel", confirm_style)
+		confirm_center.add_child(confirm_card)
+
+		confirm_scrim.gui_input.connect(func(ev: InputEvent) -> void:
+			var tapped := false
+			var ev_pos := Vector2.ZERO
+			if ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
+				var mb := ev as InputEventMouseButton
+				if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+					tapped = true
+					ev_pos = mb.position
+			elif ev is InputEventScreenTouch:
+				var te := ev as InputEventScreenTouch
+				if te.pressed:
+					tapped = true
+					ev_pos = te.position
+			if tapped and not confirm_card.get_global_rect().has_point(confirm_scrim.get_global_transform() * ev_pos):
+				confirm_scrim.queue_free()
+		)
+
+		var cm := MarginContainer.new()
+		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cm.add_theme_constant_override("margin_left", 28)
+		cm.add_theme_constant_override("margin_right", 28)
+		cm.add_theme_constant_override("margin_top", 24)
+		cm.add_theme_constant_override("margin_bottom", 24)
+		confirm_card.add_child(cm)
+
+		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_theme_constant_override("separation", 14)
+		cm.add_child(cv)
+
+		var c_title := Label.new()
+		c_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c_title.text = "Start Fresh?"
+		c_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UITheme.apply_serif_title(c_title, 24)
+		c_title.add_theme_color_override("font_color", tokens["text"])
+		cv.add_child(c_title)
+
+		var c_body := Label.new()
+		c_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c_body.text = "This will delete your saved progress and reset this painting to start over."
+		c_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		c_body.add_theme_font_size_override("font_size", 15)
+		c_body.add_theme_color_override("font_color", tokens["text_muted"])
+		cv.add_child(c_body)
+
+		var c_btns := HBoxContainer.new()
+		c_btns.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+		c_btns.add_theme_constant_override("separation", 12)
+		cv.add_child(c_btns)
+
+		var cancel_btn := Button.new()
+		cancel_btn.text = "Cancel"
+		cancel_btn.custom_minimum_size = Vector2(130, 44)
+		UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
+		UITheme.attach_button_feedback(cancel_btn)
+		cancel_btn.pressed.connect(func() -> void:
+			AudioManager.play_button_tap()
+			confirm_scrim.queue_free()
+		)
+		c_btns.add_child(cancel_btn)
+
+		var reset_btn := Button.new()
+		reset_btn.name = "ConfirmPaintAgainButton"
+		reset_btn.text = "Reset & Paint"
+		reset_btn.custom_minimum_size = Vector2(148, 44)
+		UITheme.apply_pill_button(reset_btn, tokens, true, 18)
+		UITheme.attach_button_feedback(reset_btn)
+		reset_btn.pressed.connect(func() -> void:
+			GameState.save_submission_state(cid, {
+				"canvas_id": cid,
+				"mode": "paint_by_number",
+				"region_state": {},
+				"history": [],
+				"updated_at_ms": int(Time.get_unix_time_from_system() * 1000.0),
+			}, "paint_by_number")
+			GameState.set_canvas_completion(cid, 0.0)
+			var thumb_path := "user://thumbs/%s.png" % cid
+			if FileAccess.file_exists(thumb_path):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
+			overlay.queue_free()
+			var target_dir := str(item.get("dir", ""))
+			if not target_dir.is_empty():
+				_open_canvas(target_dir)
+		)
+		c_btns.add_child(reset_btn)
 	)
 	btn_row.add_child(paint_again_btn)
 
