@@ -4934,6 +4934,7 @@ func _ensure_profile_about_section() -> void:
 			["AboutCreditsBtn", "Credits", _on_about_credits_pressed],
 			["AboutPrivacyBtn", "Privacy Policy", _on_about_privacy_pressed],
 			["AboutSupportBtn", "Support", _on_about_support_pressed],
+			["AboutRateBtn", "Rate Chalkin", _on_about_rate_pressed],
 		]
 		for bd in btn_defs:
 			var b := Button.new()
@@ -5019,6 +5020,13 @@ func _on_about_support_pressed() -> void:
 	_show_info_modal("Support", body, "Email Support", func() -> void:
 		OS.shell_open(mail_url)
 	)
+
+
+func _on_about_rate_pressed() -> void:
+	IOSBridge.request_review()
+	_show_shop_toast("Thanks for supporting Chalkin!")
+	if _shop_toast != null and is_instance_valid(_shop_toast):
+		_shop_toast.move_to_front()
 
 
 func _show_info_modal(title_text: String, body_text: String, action_label: String = "", action_cb: Callable = Callable()) -> void:

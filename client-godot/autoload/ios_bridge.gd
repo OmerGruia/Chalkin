@@ -9,10 +9,17 @@ const PHOTO_PICK_READY_PATH := "user://exports/.photo_pick_ready"
 const PHOTO_BUILD_REQ_TMP := "user://exports/.photo_build_request.tmp"
 const PHOTO_BUILD_REQ_PATH := "user://exports/.photo_build_request"
 const PHOTO_BUILD_READY_PATH := "user://exports/.photo_build_ready"
+const HAPTIC_REQ_TMP := "user://exports/.haptic_request.tmp"
+const HAPTIC_REQ_PATH := "user://exports/.haptic_request"
+const EDGE_DEFER_REQ_TMP := "user://exports/.edge_defer_request.tmp"
+const EDGE_DEFER_REQ_PATH := "user://exports/.edge_defer_request"
+const REVIEW_REQ_TMP := "user://exports/.review_request.tmp"
+const REVIEW_REQ_PATH := "user://exports/.review_request"
 
 var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
 var _waiting_for_photo_build: bool = false
+var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
 
 
@@ -53,11 +60,44 @@ func is_ios_plugin_available() -> bool:
 	return _plugin != null
 
 
+func _write_ipc_request(tmp_path: String, dst_path: String, payload: String) -> bool:
+	if not _exports_dir_ready:
+		var exports_dir := ProjectSettings.globalize_path("user://exports")
+		DirAccess.make_dir_recursive_absolute(exports_dir)
+		_exports_dir_ready = true
+	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if req == null:
+		return false
+	req.store_string(payload)
+	req.close()
+	var err := DirAccess.rename_absolute(
+		ProjectSettings.globalize_path(tmp_path),
+		ProjectSettings.globalize_path(dst_path)
+	)
+	return err == OK
+
+
 func trigger_haptic(kind: String) -> void:
 	if not GameState.haptics_enabled:
 		return
 	if _plugin != null and _plugin.has_method("triggerHaptic"):
 		_plugin.call("triggerHaptic", kind)
+		return
+	if OS.get_name() != "iOS":
+		return
+	_write_ipc_request(HAPTIC_REQ_TMP, HAPTIC_REQ_PATH, kind)
+
+
+func set_edge_defer(enabled: bool) -> void:
+	if OS.get_name() != "iOS":
+		return
+	_write_ipc_request(EDGE_DEFER_REQ_TMP, EDGE_DEFER_REQ_PATH, "1" if enabled else "0")
+
+
+func request_review() -> void:
+	if OS.get_name() != "iOS":
+		return
+	_write_ipc_request(REVIEW_REQ_TMP, REVIEW_REQ_PATH, "1")
 
 
 func is_pencil_active() -> bool:

@@ -74,7 +74,9 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		var grid := main_node.find_child("AboutButtonsGrid", true, false) as GridContainer
 		var ver_lbl := main_node.find_child("AboutVersionLabel", true, false) as Label
 		var sfx_chk := main_node.find_child("SfxCheck", true, false) as CheckButton
-		_assert(grid != null and grid.get_child_count() == 4, "Settings About section has 4 buttons")
+		var rate_btn := main_node.find_child("AboutRateBtn", true, false) as Button
+		_assert(grid != null and grid.get_child_count() == 5, "Settings About section has 5 buttons")
+		_assert(rate_btn != null, "AboutRateBtn exists in ProfileDrawer")
 		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
 		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound Effects toggle matches GameState.muted")
 		main_node._show_info_modal("Credits & Licenses", "Test body")
@@ -84,6 +86,36 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 			modal.queue_free()
 		main_node.queue_free()
 		await process_frame
+
+	# 3. Review prompt milestones & persistence
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate()
+	var orig_prompted: int = gs.last_review_prompt_count
+	gs.completed_canvases = {}
+	gs.last_review_prompt_count = 0
+	_assert(not gs.should_prompt_review(), "Review prompt false at 0 completed")
+	gs.completed_canvases = {"c1": 1.0}
+	_assert(not gs.should_prompt_review(), "Review prompt false at 1 completed")
+	gs.completed_canvases = {"c1": 1.0, "c2": 1.0}
+	_assert(gs.should_prompt_review(), "Review prompt true at 2 completed")
+	gs.mark_review_prompted()
+	_assert(not gs.should_prompt_review(), "Review prompt false after marking at 2")
+	gs.load_settings()
+	_assert(gs.last_review_prompt_count == 2, "last_review_prompt_count persists across save/load", str(gs.last_review_prompt_count))
+	gs.completed_canvases = {"c1": 1.0, "c2": 1.0, "c3": 1.0, "c4": 1.0, "c5": 1.0}
+	_assert(gs.should_prompt_review(), "Review prompt true at 5 completed")
+	gs.mark_review_prompted()
+	_assert(not gs.should_prompt_review(), "Review prompt false after marking at 5")
+	gs.completed_canvases = orig_completed
+	gs.last_review_prompt_count = orig_prompted
+	gs.save_settings()
+
+	# 4. IOSBridge headless no-ops
+	var ios_bridge := root.get_node("IOSBridge")
+	ios_bridge.set_edge_defer(true)
+	ios_bridge.set_edge_defer(false)
+	ios_bridge.request_review()
+	ios_bridge.trigger_haptic("wax_seal")
+	_assert(true, "IOSBridge edge defer, review, and haptic are safe headless no-ops")
 
 
 func _test_reset_all_progress(gs: Node, nc: Node) -> void:

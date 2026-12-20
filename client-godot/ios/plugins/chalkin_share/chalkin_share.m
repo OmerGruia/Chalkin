@@ -5,11 +5,21 @@
 #import <CoreVideo/CoreVideo.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <CoreHaptics/CoreHaptics.h>
+#import <StoreKit/StoreKit.h>
+#import <objc/runtime.h>
 #import "chalkin_photo_seg.h"
 
 static dispatch_source_t s_dir_watcher = nil;
 static int s_dir_fd = -1;
+static BOOL s_defer_bottom_edge = NO;
+static UIRectEdge (*s_orig_preferred_edges)(id, SEL) = NULL;
+static Class s_swizzled_vc_class = Nil;
+static CHHapticEngine *s_haptic_engine = nil;
+static BOOL s_haptic_engine_checked = NO;
+static BOOL s_supports_core_haptics = NO;
 static UIViewController *chalkin_top_view_controller(void);
+static UIViewController *chalkin_root_view_controller(void);
 
 static void chalkin_atomic_write_string(NSString *path, NSString *content) {
     NSString *tmpPath = [path stringByAppendingString:@".tmp"];
@@ -133,13 +143,27 @@ static void chalkin_present_photo_picker(NSString *source, NSString *exportsDir)
     });
 }
 
-static UIViewController *chalkin_top_view_controller(void) {
+static UIWindowScene *chalkin_active_window_scene(void) {
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (scene.activationState == UISceneActivationStateForegroundActive &&
+            [scene isKindOfClass:[UIWindowScene class]]) {
+            return (UIWindowScene *)scene;
+        }
+    }
+    return nil;
+}
+
+static UIViewController *chalkin_root_view_controller(void) {
     UIWindow *keyWindow = nil;
+    UIWindow *fallbackWindow = nil;
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
         if (scene.activationState == UISceneActivationStateForegroundActive &&
             [scene isKindOfClass:[UIWindowScene class]]) {
             UIWindowScene *windowScene = (UIWindowScene *)scene;
             for (UIWindow *w in windowScene.windows) {
+                if (fallbackWindow == nil && w.rootViewController != nil) {
+                    fallbackWindow = w;
+                }
                 if (w.isKeyWindow) {
                     keyWindow = w;
                     break;
@@ -148,11 +172,205 @@ static UIViewController *chalkin_top_view_controller(void) {
             if (keyWindow != nil) break;
         }
     }
-    UIViewController *vc = keyWindow.rootViewController;
+    return (keyWindow != nil ? keyWindow : fallbackWindow).rootViewController;
+}
+
+static UIViewController *chalkin_top_view_controller(void) {
+    UIViewController *vc = chalkin_root_view_controller();
     while (vc.presentedViewController != nil) {
         vc = vc.presentedViewController;
     }
     return vc;
+}
+
+static UIRectEdge chalkin_swizzled_preferred_edges(id self, SEL _cmd) {
+    if (s_defer_bottom_edge) {
+        return UIRectEdgeBottom;
+    }
+    if (s_orig_preferred_edges != NULL) {
+        return s_orig_preferred_edges(self, _cmd);
+    }
+    return UIRectEdgeNone;
+}
+
+static void chalkin_ensure_edge_swizzle(void) {
+    if (s_swizzled_vc_class != Nil) {
+        return;
+    }
+    UIViewController *rootVC = chalkin_root_view_controller();
+    if (rootVC == nil) {
+        return;
+    }
+    Class cls = [rootVC class];
+    SEL sel = @selector(preferredScreenEdgesDeferringSystemGestures);
+    Method method = class_getInstanceMethod(cls, sel);
+    if (method == NULL) {
+        return;
+    }
+    s_orig_preferred_edges = (UIRectEdge (*)(id, SEL))method_getImplementation(method);
+    if (!class_addMethod(cls, sel, (IMP)chalkin_swizzled_preferred_edges, method_getTypeEncoding(method))) {
+        method_setImplementation(method, (IMP)chalkin_swizzled_preferred_edges);
+    }
+    s_swizzled_vc_class = cls;
+}
+
+static void chalkin_set_edge_defer(BOOL enabled) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        s_defer_bottom_edge = enabled;
+        chalkin_ensure_edge_swizzle();
+        UIViewController *rootVC = chalkin_root_view_controller();
+        if (rootVC != nil) {
+            [rootVC setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
+        }
+        UIViewController *topVC = chalkin_top_view_controller();
+        if (topVC != nil && topVC != rootVC) {
+            [topVC setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
+        }
+    });
+}
+
+static void chalkin_request_review(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindowScene *windowScene = chalkin_active_window_scene();
+        if (windowScene == nil) {
+            return;
+        }
+        if (@available(iOS 14.0, *)) {
+            [SKStoreReviewController requestReviewInScene:windowScene];
+        }
+    });
+}
+
+static CHHapticEngine *chalkin_ensure_haptic_engine(void) {
+    if (!s_haptic_engine_checked) {
+        s_haptic_engine_checked = YES;
+        if (@available(iOS 13.0, *)) {
+            s_supports_core_haptics = [CHHapticEngine capabilitiesForHardware].supportsHaptics;
+        }
+    }
+    if (!s_supports_core_haptics) {
+        return nil;
+    }
+    if (@available(iOS 13.0, *)) {
+        if (s_haptic_engine == nil) {
+            NSError *err = nil;
+            s_haptic_engine = [[CHHapticEngine alloc] initAndReturnError:&err];
+            if (err != nil || s_haptic_engine == nil) {
+                s_haptic_engine = nil;
+                return nil;
+            }
+            s_haptic_engine.playsHapticsOnly = YES;
+            s_haptic_engine.resetHandler = ^{
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (s_haptic_engine != nil) {
+                        [s_haptic_engine startWithCompletionHandler:nil];
+                    }
+                });
+            };
+            s_haptic_engine.stoppedHandler = ^(CHHapticEngineStoppedReason reason) {
+                (void)reason;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    s_haptic_engine = nil;
+                });
+            };
+        }
+        NSError *startErr = nil;
+        [s_haptic_engine startAndReturnError:&startErr];
+        if (startErr != nil) {
+            return nil;
+        }
+        return s_haptic_engine;
+    }
+    return nil;
+}
+
+static BOOL chalkin_play_haptic_events(CHHapticEngine *engine, NSArray<CHHapticEvent *> *events) {
+    if (engine == nil || events.count == 0) {
+        return NO;
+    }
+    if (@available(iOS 13.0, *)) {
+        NSError *err = nil;
+        CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:events parameters:@[] error:&err];
+        if (err != nil || pattern == nil) {
+            return NO;
+        }
+        id<CHHapticPatternPlayer> player = [engine createPlayerWithPattern:pattern error:&err];
+        if (err != nil || player == nil) {
+            return NO;
+        }
+        [player startAtTime:CHHapticTimeImmediate error:&err];
+        return err == nil;
+    }
+    return NO;
+}
+
+static CHHapticEvent *chalkin_transient_event(NSTimeInterval time, float intensity, float sharpness) {
+    CHHapticEventParameter *pInt = [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity value:intensity];
+    CHHapticEventParameter *pSharp = [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticSharpness value:sharpness];
+    return [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient
+                                         parameters:@[pInt, pSharp]
+                                       relativeTime:time];
+}
+
+static void chalkin_trigger_haptic(NSString *kind) {
+    NSString *k = kind.lowercaseString ?: @"tap";
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CHHapticEngine *engine = chalkin_ensure_haptic_engine();
+        BOOL played = NO;
+
+        if ([k isEqualToString:@"fill_soft"] || [k isEqualToString:@"tap"] || [k isEqualToString:@"light"]) {
+            if (engine != nil) {
+                played = chalkin_play_haptic_events(engine, @[
+                    chalkin_transient_event(0.0, 0.35f, 0.3f)
+                ]);
+            }
+            if (!played) {
+                UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+                [gen impactOccurred];
+            }
+        } else if ([k isEqualToString:@"palette_tick"] || [k isEqualToString:@"selection"]) {
+            if (engine != nil) {
+                played = chalkin_play_haptic_events(engine, @[
+                    chalkin_transient_event(0.0, 0.50f, 0.85f)
+                ]);
+            }
+            if (!played) {
+                UISelectionFeedbackGenerator *gen = [[UISelectionFeedbackGenerator alloc] init];
+                [gen selectionChanged];
+            }
+        } else if ([k isEqualToString:@"region_complete"] || [k isEqualToString:@"success"]) {
+            if (engine != nil) {
+                played = chalkin_play_haptic_events(engine, @[
+                    chalkin_transient_event(0.0, 0.45f, 0.4f),
+                    chalkin_transient_event(0.09, 0.7f, 0.55f)
+                ]);
+            }
+            if (!played) {
+                UINotificationFeedbackGenerator *gen = [[UINotificationFeedbackGenerator alloc] init];
+                [gen notificationOccurred:UINotificationFeedbackTypeSuccess];
+            }
+        } else if ([k isEqualToString:@"wax_seal"]) {
+            if (engine != nil) {
+                played = chalkin_play_haptic_events(engine, @[
+                    chalkin_transient_event(0.0, 0.95f, 0.35f),
+                    chalkin_transient_event(0.08, 0.40f, 0.2f)
+                ]);
+            }
+            if (!played) {
+                UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
+                [gen impactOccurred];
+            }
+        } else if ([k isEqualToString:@"medium"]) {
+            UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+            [gen impactOccurred];
+        } else if ([k isEqualToString:@"error"]) {
+            UINotificationFeedbackGenerator *gen = [[UINotificationFeedbackGenerator alloc] init];
+            [gen notificationOccurred:UINotificationFeedbackTypeError];
+        } else {
+            UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+            [gen impactOccurred];
+        }
+    });
 }
 
 static void chalkin_present_share_items(NSArray *items) {
@@ -379,12 +597,46 @@ static void chalkin_check_share_request(NSString *exportsDir) {
             }
         }
     }
+
+    // 5. Check haptic feedback request
+    NSString *hapticReqPath = [exportsDir stringByAppendingPathComponent:@".haptic_request"];
+    if ([fm fileExistsAtPath:hapticReqPath]) {
+        NSString *kind = [[NSString stringWithContentsOfFile:hapticReqPath
+                                                    encoding:NSUTF8StringEncoding
+                                                       error:nil]
+                          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:hapticReqPath error:nil];
+        if (kind.length > 0) {
+            chalkin_trigger_haptic(kind);
+        }
+    }
+
+    // 6. Check bottom edge-gesture deferral request ("1" or "0")
+    NSString *edgeReqPath = [exportsDir stringByAppendingPathComponent:@".edge_defer_request"];
+    if ([fm fileExistsAtPath:edgeReqPath]) {
+        NSString *flag = [[NSString stringWithContentsOfFile:edgeReqPath
+                                                    encoding:NSUTF8StringEncoding
+                                                       error:nil]
+                          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:edgeReqPath error:nil];
+        chalkin_set_edge_defer([flag isEqualToString:@"1"]);
+    }
+
+    // 7. Check App Store review prompt request
+    NSString *reviewReqPath = [exportsDir stringByAppendingPathComponent:@".review_request"];
+    if ([fm fileExistsAtPath:reviewReqPath]) {
+        [fm removeItemAtPath:reviewReqPath error:nil];
+        chalkin_request_review();
+    }
 }
 
 void chalkin_share_init(void) {
     if (s_dir_watcher != nil) {
         return;
     }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        chalkin_ensure_edge_swizzle();
+    });
     NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
     if (docs.count == 0) {
         return;

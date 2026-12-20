@@ -261,6 +261,7 @@ func _ready() -> void:
 	_update_hint_button_badge()
 	call_deferred("_position_zoom_pill")
 	call_deferred("_sync_camera_bounds", true)
+	IOSBridge.set_edge_defer(true)
 
 
 func _setup_wax_seal_ritual() -> void:
@@ -409,6 +410,9 @@ func _on_stamp_wax_seal_pressed() -> void:
 	_return_atlas_btn.visible = true
 	_replay_timelapse_btn.visible = true
 	call_deferred("_fit_celebration_banner_size")
+	if GameState.should_prompt_review():
+		GameState.mark_review_prompted()
+		IOSBridge.request_review()
 
 
 func _fit_celebration_banner_size() -> void:
@@ -867,6 +871,7 @@ func _connect_ui() -> void:
 
 
 func _exit_tree() -> void:
+	IOSBridge.set_edge_defer(false)
 	_close_out_of_hints_modal()
 	if GameState.theme_changed.is_connected(_on_theme_changed):
 		GameState.theme_changed.disconnect(_on_theme_changed)

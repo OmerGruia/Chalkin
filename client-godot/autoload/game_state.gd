@@ -296,8 +296,11 @@ var active_daily_theme: String = ""
 var active_daily_canvas_id: String = ""
 var owned_packs: Array[String] = ["starter_conservatory"]
 var ad_unlocked_pack_ids: Array[String] = []
+const REVIEW_PROMPT_MILESTONES: Array[int] = [2, 5]
+
 var studio_pass_owned: bool = false
 var custom_photos_created_count: int = 0
+var last_review_prompt_count: int = 0
 var active_swatch_tray: String = "conservatory"
 var gilded_explorer: bool = false
 var coins: int = 20:
@@ -922,6 +925,24 @@ func record_custom_photo_created() -> void:
 	save_settings()
 
 
+func _count_completed_canvases() -> int:
+	var count := 0
+	for v in completed_canvases.values():
+		if float(v) >= 0.999:
+			count += 1
+	return count
+
+
+func should_prompt_review() -> bool:
+	var count := _count_completed_canvases()
+	return count > last_review_prompt_count and REVIEW_PROMPT_MILESTONES.has(count)
+
+
+func mark_review_prompted() -> void:
+	last_review_prompt_count = _count_completed_canvases()
+	save_settings()
+
+
 func save_settings() -> void:
 	if _is_loading_settings:
 		return
@@ -948,6 +969,7 @@ func save_settings() -> void:
 		"ad_unlocked_pack_ids": ad_unlocked_pack_ids,
 		"studio_pass_owned": studio_pass_owned,
 		"custom_photos_created_count": custom_photos_created_count,
+		"last_review_prompt_count": last_review_prompt_count,
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
@@ -1012,6 +1034,7 @@ func load_settings() -> void:
 			if not ps.is_empty() and not ad_unlocked_pack_ids.has(ps):
 				ad_unlocked_pack_ids.append(ps)
 	custom_photos_created_count = maxi(0, int(parsed.get("custom_photos_created_count", 0)))
+	last_review_prompt_count = maxi(0, int(parsed.get("last_review_prompt_count", 0)))
 	studio_pass_owned = bool(parsed.get("studio_pass_owned", false))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
