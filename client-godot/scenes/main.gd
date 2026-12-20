@@ -1530,6 +1530,83 @@ func _build_shop() -> void:
 	root_vbox.add_theme_constant_override("separation", 24)
 	_cards_grid.add_child(root_vbox)
 
+	# Section -1: Studio Pass Hero Card (100% Ad-Free Lifetime Bundle)
+	var pass_owned := GameState.has_studio_pass()
+	var pass_card := PanelContainer.new()
+	pass_card.name = "StudioPassHeroCard"
+	pass_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	pass_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pass_sb := UITheme.make_paper_card(tokens, 20)
+	pass_sb.bg_color = Color(0.985, 0.955, 0.895) if not GameState.night_mode else Color(0.24, 0.20, 0.15)
+	pass_sb.border_color = Color("#C99E4C") if not GameState.night_mode else Color("#D8AE5C")
+	pass_sb.set_border_width_all(2)
+	pass_card.add_theme_stylebox_override("panel", pass_sb)
+	root_vbox.add_child(pass_card)
+
+	var pass_margin := MarginContainer.new()
+	pass_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_margin.add_theme_constant_override("margin_left", 24)
+	pass_margin.add_theme_constant_override("margin_right", 24)
+	pass_margin.add_theme_constant_override("margin_top", 22)
+	pass_margin.add_theme_constant_override("margin_bottom", 22)
+	pass_card.add_child(pass_margin)
+
+	var pass_layout: BoxContainer = VBoxContainer.new() if size.x < 640.0 else HBoxContainer.new()
+	pass_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_layout.add_theme_constant_override("separation", 16 if size.x < 640.0 else 20)
+	pass_margin.add_child(pass_layout)
+
+	var pass_vb := VBoxContainer.new()
+	pass_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pass_vb.add_theme_constant_override("separation", 6)
+	pass_layout.add_child(pass_vb)
+
+	var pass_eyebrow := Label.new()
+	pass_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_eyebrow.text = "ACTIVE · LIFETIME MEMBER" if pass_owned else "LIFETIME PASS · ONE-TIME PURCHASE"
+	pass_eyebrow.add_theme_font_size_override("font_size", 12)
+	pass_eyebrow.add_theme_color_override("font_color", Color("#9E7428") if not GameState.night_mode else Color("#E4BC6B"))
+	pass_vb.add_child(pass_eyebrow)
+
+	var pass_title := Label.new()
+	pass_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_title.text = "Chalkin Studio Pass"
+	UITheme.apply_serif_title(pass_title, 26)
+	pass_title.add_theme_color_override("font_color", tokens["text"])
+	pass_vb.add_child(pass_title)
+
+	var pass_desc := Label.new()
+	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_desc.text = "Unlock all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints — forever. No subscription, 100% ad-free."
+	pass_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pass_desc.add_theme_font_size_override("font_size", 14)
+	pass_desc.add_theme_color_override("font_color", tokens["text_muted"])
+	pass_vb.add_child(pass_desc)
+
+	var pass_btn := Button.new()
+	pass_btn.name = "StudioPassButton"
+	pass_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	pass_btn.custom_minimum_size = Vector2(0 if size.x < 640.0 else 220, 48)
+	if size.x < 640.0:
+		pass_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		pass_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.attach_button_feedback(pass_btn)
+	if pass_owned:
+		pass_btn.text = "Owned · All Unlocked"
+		UITheme.set_button_icon(pass_btn, "check", tokens, false, false)
+		UITheme.apply_pill_button(pass_btn, tokens, false, 20)
+		pass_btn.disabled = true
+	else:
+		pass_btn.text = "Unlock Forever · %s" % GameState.STUDIO_PASS_PRICE_USD
+		UITheme.apply_pill_button(pass_btn, tokens, true, 20)
+		pass_btn.pressed.connect(func() -> void:
+			AudioManager.play_button_tap()
+			_show_studio_pass_confirm()
+		)
+	pass_layout.add_child(pass_btn)
+
 	# Section 0: Painting Packages
 	var packs_header_row := HBoxContainer.new()
 	packs_header_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1568,11 +1645,10 @@ func _build_shop() -> void:
 	packs_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	packs_sub.add_theme_font_size_override("font_size", 14)
 	packs_sub.add_theme_color_override("font_color", tokens["text_muted"])
-	var rem_ad_packs := GameState.get_remaining_free_ad_packs()
-	if rem_ad_packs > 0:
-		packs_sub.text = "First 2 packages unlock free with a short video (%d left) · Additional packs $0.99" % rem_ad_packs
+	if GameState.has_studio_pass():
+		packs_sub.text = "All painting packages unlocked with Studio Pass"
 	else:
-		packs_sub.text = "Additional themed packages · $0.99 each"
+		packs_sub.text = "100% ad-free · Unlock individual packs ($1.99–$2.99) or get all 10 with Studio Pass"
 	root_vbox.add_child(packs_sub)
 
 	var packs_grid := GridContainer.new()
@@ -2017,86 +2093,6 @@ func _build_shop() -> void:
 		cv.add_child(buy_btn)
 
 	# Section 2: Optional Bonus Card
-	var bonus_card := PanelContainer.new()
-	bonus_card.name = "ShopBonusCard"
-	bonus_card.visible = GameState.ads_enabled
-	bonus_card.mouse_filter = Control.MOUSE_FILTER_PASS
-	bonus_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bonus_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
-	root_vbox.add_child(bonus_card)
-
-	var bm := MarginContainer.new()
-	bm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bm.add_theme_constant_override("margin_left", 20)
-	bm.add_theme_constant_override("margin_right", 20)
-	bm.add_theme_constant_override("margin_top", 18)
-	bm.add_theme_constant_override("margin_bottom", 18)
-	bonus_card.add_child(bm)
-
-	var bh := HBoxContainer.new()
-	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bh.add_theme_constant_override("separation", 16)
-	bm.add_child(bh)
-
-	var coin_badge := PanelContainer.new()
-	coin_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	coin_badge.custom_minimum_size = Vector2(44, 44)
-	coin_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var badge_style := StyleBoxFlat.new()
-	badge_style.bg_color = Color("#E4AE43")
-	badge_style.corner_radius_top_left = 22
-	badge_style.corner_radius_top_right = 22
-	badge_style.corner_radius_bottom_left = 22
-	badge_style.corner_radius_bottom_right = 22
-	coin_badge.add_theme_stylebox_override("panel", badge_style)
-	bh.add_child(coin_badge)
-
-	var badge_lbl := Label.new()
-	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge_lbl.text = "+"
-	badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	UITheme.apply_serif_title(badge_lbl, 24)
-	badge_lbl.add_theme_color_override("font_color", Color("#FAF7F2"))
-	coin_badge.add_child(badge_lbl)
-
-	var bv := VBoxContainer.new()
-	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bv.add_theme_constant_override("separation", 4)
-	bh.add_child(bv)
-
-	var b_title := Label.new()
-	b_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b_title.text = "Need More Coins?"
-	UITheme.apply_serif_title(b_title, 20)
-	b_title.add_theme_color_override("font_color", tokens["text"])
-	bv.add_child(b_title)
-
-	var b_sub := Label.new()
-	b_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b_sub.text = "Watch an optional short video for +25 studio coins."
-	b_sub.add_theme_font_size_override("font_size", 14)
-	b_sub.add_theme_color_override("font_color", tokens["text_muted"])
-	bv.add_child(b_sub)
-
-	var ad_btn := Button.new()
-	ad_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-	ad_btn.text = "Watch Ad · +25 Coins"
-	ad_btn.custom_minimum_size = Vector2(210, 46)
-	ad_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UITheme.apply_pill_button(ad_btn, tokens, true, 20)
-	UITheme.attach_button_feedback(ad_btn)
-	ad_btn.pressed.connect(func() -> void:
-		AdManager.show_rewarded_ad("Earn +25 Studio Coins", func() -> void:
-			GameState.coins += 25
-		)
-	)
-	if not GameState.MONETIZATION_ENABLED:
-		ad_btn.text = GameState.COMING_SOON_TEXT
-		UITheme.apply_pill_button(ad_btn, tokens, false, 20)
-		ad_btn.disabled = true
-	bh.add_child(ad_btn)
 	_animate_cards_stagger()
 
 
@@ -2513,6 +2509,111 @@ func _close_store_pack_preview() -> void:
 	else:
 		_pack_preview_modal_layer = null
 	_pack_preview_pack = {}
+
+
+func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
+	if is_instance_valid(_iap_modal_layer):
+		_iap_modal_layer.queue_free()
+		_iap_modal_layer = null
+
+	var tokens := GameState.get_tokens()
+
+	var layer := CanvasLayer.new()
+	layer.name = "StudioPassConfirmModal"
+	layer.layer = 105
+	_iap_modal_layer = layer
+	add_child(layer)
+
+	var scrim := ColorRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.08, 0.06, 0.05, 0.72)
+	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(scrim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scrim.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(440, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+	center.add_child(card)
+
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_right", 28)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	card.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = "Chalkin Studio Pass"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_serif_title(title_lbl, 24)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	vbox.add_child(title_lbl)
+
+	var desc_lbl := Label.new()
+	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc_lbl.text = "One-time %s purchase · Unlocks all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % GameState.STUDIO_PASS_PRICE_USD
+	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.add_theme_font_size_override("font_size", 14)
+	desc_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	vbox.add_child(desc_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(btn_row)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.custom_minimum_size = Vector2(130, 44)
+	cancel_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	UITheme.apply_pill_button(cancel_btn, tokens, false, 18)
+	UITheme.attach_button_feedback(cancel_btn)
+	cancel_btn.pressed.connect(func() -> void:
+		if is_instance_valid(layer):
+			layer.queue_free()
+		if _iap_modal_layer == layer:
+			_iap_modal_layer = null
+	)
+	btn_row.add_child(cancel_btn)
+
+	var confirm_btn := Button.new()
+	confirm_btn.text = "Confirm %s" % GameState.STUDIO_PASS_PRICE_USD
+	confirm_btn.custom_minimum_size = Vector2(170, 44)
+	confirm_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	UITheme.apply_pill_button(confirm_btn, tokens, true, 18)
+	UITheme.attach_button_feedback(confirm_btn)
+	confirm_btn.pressed.connect(func() -> void:
+		if is_instance_valid(layer):
+			layer.queue_free()
+		if _iap_modal_layer == layer:
+			_iap_modal_layer = null
+		if GameState.unlock_studio_pass():
+			AudioManager.play_wax_seal()
+			_show_shop_toast("Studio Pass unlocked — everything is yours!")
+		if on_unlocked.is_valid():
+			on_unlocked.call()
+	)
+	btn_row.add_child(confirm_btn)
+
+	if not GameState.reduced_motion:
+		scrim.modulate.a = 0.0
+		var tw := layer.create_tween()
+		tw.tween_property(scrim, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func _show_iap_pack_confirm(pack: Dictionary) -> void:
@@ -2966,7 +3067,12 @@ func _build_create_studio() -> void:
 	hero_vb.add_child(status_pill)
 
 	var status_lbl := Label.new()
-	status_lbl.text = "First photo free" if GameState.is_next_custom_photo_free() else "Watch a short video to create"
+	if GameState.has_studio_pass():
+		status_lbl.text = "Unlimited · Studio Pass"
+	elif GameState.is_next_custom_photo_free():
+		status_lbl.text = "First photo free"
+	else:
+		status_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
 	status_lbl.add_theme_font_size_override("font_size", 13)
 	status_lbl.add_theme_color_override("font_color", tokens["accent"])
 	status_pill.add_child(status_lbl)
@@ -4059,7 +4165,7 @@ func _build_cards() -> void:
 				AudioManager.play_button_tap()
 		)
 		card.unlock_ad_requested.connect(func(c_id: String) -> void:
-			AdManager.show_rewarded_ad("Unlock Picture", func() -> void:
+			var do_unlock := func() -> void:
 				var state := {"done": false}
 				var commit_fn := func() -> void:
 					if state["done"]:
@@ -4071,7 +4177,10 @@ func _build_cards() -> void:
 					card.play_unlock_ceremony(commit_fn)
 				else:
 					commit_fn.call()
-			)
+			if GameState.has_studio_pass():
+				do_unlock.call()
+			else:
+				_show_studio_pass_confirm(do_unlock)
 		)
 	if not newly_id.is_empty():
 		GameState.newly_completed_canvas_id = ""
@@ -4612,7 +4721,12 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 	if _create_photo_studio_card != null and is_instance_valid(_create_photo_studio_card):
 		var badge_lbl := _create_photo_studio_card.find_child("CreatePhotoBadgeLabel", true, false) as Label
 		if badge_lbl != null:
-			badge_lbl.text = "First photo free" if GameState.is_next_custom_photo_free() else "Watch short video to create"
+			if GameState.has_studio_pass():
+				badge_lbl.text = "Unlimited · Studio Pass"
+			elif GameState.is_next_custom_photo_free():
+				badge_lbl.text = "First photo free"
+			else:
+				badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
 		return
 
 	_create_photo_studio_card = PanelContainer.new()
@@ -4677,7 +4791,12 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 	var badge_lbl := Label.new()
 	badge_lbl.name = "CreatePhotoBadgeLabel"
 	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge_lbl.text = "First photo free" if GameState.is_next_custom_photo_free() else "Watch short video to create"
+	if GameState.has_studio_pass():
+		badge_lbl.text = "Unlimited · Studio Pass"
+	elif GameState.is_next_custom_photo_free():
+		badge_lbl.text = "First photo free"
+	else:
+		badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.STUDIO_PASS_PRICE_USD
 	badge_lbl.add_theme_font_size_override("font_size", 12)
 	badge_lbl.add_theme_color_override("font_color", tokens["accent"])
 	badge_pill.add_child(badge_lbl)
@@ -5088,13 +5207,14 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	_photo_prep_build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_photo_prep_build_btn.custom_minimum_size = Vector2(0, 48)
 	_photo_prep_build_btn.focus_mode = Control.FOCUS_NONE
-	_photo_prep_build_btn.text = "Create Painting · Free" if GameState.is_next_custom_photo_free() else "Watch Ad · Create Painting"
+	if GameState.has_studio_pass():
+		_photo_prep_build_btn.text = "Create Painting"
+	elif GameState.is_next_custom_photo_free():
+		_photo_prep_build_btn.text = "Create Painting · Free"
+	else:
+		_photo_prep_build_btn.text = "Unlock Unlimited · %s" % GameState.STUDIO_PASS_PRICE_USD
 	UITheme.apply_pill_button(_photo_prep_build_btn, tokens, true, 20)
 	UITheme.attach_button_feedback(_photo_prep_build_btn)
-	if not GameState.MONETIZATION_ENABLED and not GameState.is_next_custom_photo_free():
-		_photo_prep_build_btn.text = "Create Painting · " + GameState.COMING_SOON_TEXT
-		UITheme.apply_pill_button(_photo_prep_build_btn, tokens, false, 20)
-		_photo_prep_build_btn.disabled = true
 	action_row.add_child(_photo_prep_build_btn)
 
 	_photo_prep_controls = [zoom_out_btn, zoom_reset_btn, zoom_in_btn, title_edit, cancel_btn, _photo_prep_build_btn]
@@ -5119,10 +5239,10 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 				int(p_info["colors"]),
 				int(p_info["regions"])
 			)
-		if GameState.is_next_custom_photo_free():
+		if GameState.has_studio_pass() or GameState.is_next_custom_photo_free():
 			start_fn.call()
 		else:
-			AdManager.show_rewarded_ad("Create your custom painting", start_fn)
+			_show_studio_pass_confirm(start_fn)
 	)
 
 

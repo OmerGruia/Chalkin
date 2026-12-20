@@ -541,7 +541,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 69, "Main displays 69 Hero Studio canvases on Home")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 20, "Main displays 20 Hero Studio canvases on Home")
 	main_inst.call("_on_category_selected", "Classic Books")
 	await process_frame
 	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
@@ -792,12 +792,12 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 69, "AssetCache.list_hero_canvases() returns 69 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 20, "AssetCache.list_hero_canvases() returns 20 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
 			all_hero_art = false
-	_assert(all_hero_art, "All 69 hero_studio canvases have has_art_color == true")
+	_assert(all_hero_art, "All 20 hero_studio canvases have has_art_color == true")
 
 	var orig_s1_dir: String = gs.selected_canvas_dir
 	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
@@ -915,7 +915,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	s4_main_inst.call("_build_shop")
 	await process_frame
 	var bonus_card: Node = s4_main_inst.find_child("ShopBonusCard", true, false)
-	_assert(bonus_card is PanelContainer and not (bonus_card as Control).visible, "ShopBonusCard is hidden in Shop when ads_enabled == false")
+	_assert(bonus_card == null, "ShopBonusCard is removed in 100% ad-free Shop")
 	s4_main_inst.queue_free()
 	await process_frame
 
@@ -949,32 +949,50 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var orig_owned: Array[String] = gs.owned_packs.duplicate()
 	var orig_ad_packs: Array[String] = gs.ad_unlocked_pack_ids.duplicate()
+	var orig_studio_pass: bool = bool(gs.studio_pass_owned)
+	var orig_custom_photos: int = int(gs.custom_photos_created_count)
 
 	gs._is_loading_settings = true
 	gs.owned_packs.assign(["starter_conservatory"])
 	gs.ad_unlocked_pack_ids.assign([])
+	gs.studio_pass_owned = false
+	gs.custom_photos_created_count = 0
 	gs._is_loading_settings = false
 
-	_assert(gs.FREE_AD_PACK_LIMIT == 2, "GameState.FREE_AD_PACK_LIMIT == 2")
-	_assert(gs.get_store_painting_packs().size() >= 2, "GameState.get_store_painting_packs() has >= 2 packages")
-	_assert(gs.can_unlock_pack_with_ad("pack_pets"), "can_unlock_pack_with_ad('pack_pets') == true initially")
+	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
+	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
+	_assert(gs.get_store_painting_packs().size() == 10, "GameState.get_store_painting_packs() has 10 packages")
+	_assert(ac.list_hero_canvases().size() == 20, "AssetCache.list_hero_canvases() returns 20 free starter canvases")
 
-	var u1: bool = gs.unlock_store_pack_with_ad("pack_pets")
-	var u2: bool = gs.unlock_store_pack_with_ad("pack_marine")
-	_assert(u1 and u2, "unlock_store_pack_with_ad succeeds for pack_pets and pack_marine")
-	_assert(gs.get_ad_unlocked_pack_count() == 2, "get_ad_unlocked_pack_count() == 2 after 2 ad unlocks")
-	_assert(gs.get_remaining_free_ad_packs() == 0, "get_remaining_free_ad_packs() == 0 after 2 ad unlocks")
-	_assert(not gs.can_unlock_pack_with_ad("__test_pack_3__"), "can_unlock_pack_with_ad('__test_pack_3__') == false after 2 ad unlocks")
+	var new_pack_expected := {
+		"pack_botanical_gardens": 12,
+		"pack_cozy_retreats": 13,
+		"pack_wild_wander": 13,
+		"pack_starlight_reverie": 11,
+	}
+	for pid in new_pack_expected.keys():
+		var count: int = ac.list_store_pack_canvases(pid).size()
+		_assert(count == int(new_pack_expected[pid]), "Pack %s has %d canvases (got %d)" % [pid, int(new_pack_expected[pid]), count])
+
+	_assert(not gs.can_unlock_pack_with_ad("pack_pets"), "can_unlock_pack_with_ad('pack_pets') == false when ad-free")
+	_assert(not gs.has_studio_pass(), "has_studio_pass() == false initially")
+	_assert(gs.get_daily_free_hints_limit() == 3, "get_daily_free_hints_limit() == 3 without Studio Pass")
+
+	var sp_unlocked: bool = gs.unlock_studio_pass()
+	_assert(sp_unlocked, "unlock_studio_pass() returns true on first unlock")
+	_assert(not gs.unlock_studio_pass(), "unlock_studio_pass() returns false when already owned")
+	_assert(gs.has_studio_pass(), "has_studio_pass() == true after unlock")
+	_assert(gs.has_store_pack("pack_pets") and gs.has_store_pack("pack_botanical_gardens"), "Studio Pass grants has_store_pack() for all packs")
+	gs.custom_photos_created_count = 5
+	_assert(gs.is_next_custom_photo_free(), "Studio Pass grants unlimited custom photos even at count 5")
+	_assert(gs.get_daily_free_hints_limit() == 6, "get_daily_free_hints_limit() == 6 with Studio Pass")
 
 	gs.save_settings()
 	gs._is_loading_settings = true
-	gs.ad_unlocked_pack_ids.assign([])
+	gs.studio_pass_owned = false
 	gs._is_loading_settings = false
 	gs.load_settings()
-	_assert(
-		gs.ad_unlocked_pack_ids.has("pack_pets") and gs.ad_unlocked_pack_ids.has("pack_marine"),
-		"ad_unlocked_pack_ids persists across save_settings() / load_settings()"
-	)
+	_assert(gs.has_studio_pass(), "studio_pass_owned persists across save_settings() / load_settings()")
 
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	var main_inst := main_scene.instantiate()
@@ -982,8 +1000,9 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	await process_frame
 	main_inst.call("_build_shop")
 	await process_frame
+	_assert(main_inst.find_child("StudioPassHeroCard", true, false) is PanelContainer, "Shop renders StudioPassHeroCard")
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
-	_assert(packs_grid is GridContainer and packs_grid.get_child_count() >= 2, "Shop renders ShopPacksGrid with >= 2 pack cards")
+	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 10, "Shop renders ShopPacksGrid with 10 pack cards")
 
 	var pets_pack: Dictionary = {}
 	for p in gs.get_store_painting_packs():
@@ -1026,6 +1045,8 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	gs._is_loading_settings = true
 	gs.owned_packs.assign(orig_owned)
 	gs.ad_unlocked_pack_ids.assign(orig_ad_packs)
+	gs.studio_pass_owned = orig_studio_pass
+	gs.custom_photos_created_count = orig_custom_photos
 	gs._is_loading_settings = false
 	gs.save_settings()
 
@@ -1416,17 +1437,17 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	# 1. AssetCache caches hero_studio and prevents caller mutation aliasing
 	ac.invalidate_pack_cache("")
 	var list_a: Array = ac.list_hero_canvases()
-	_assert(list_a.size() == 69, "AssetCache hero_studio returns 69 canvases", str(list_a.size()))
+	_assert(list_a.size() == 20, "AssetCache hero_studio returns 20 canvases", str(list_a.size()))
 	if not list_a.is_empty():
 		var orig_title := str((list_a[0] as Dictionary).get("title", ""))
 		(list_a[0] as Dictionary)["title"] = "__MUTATED__"
 		list_a.clear()
 		var list_b: Array = ac.list_hero_canvases()
-		_assert(list_b.size() == 69, "AssetCache cache ignores caller array clear", str(list_b.size()))
+		_assert(list_b.size() == 20, "AssetCache cache ignores caller array clear", str(list_b.size()))
 		_assert(str((list_b[0] as Dictionary).get("title", "")) == orig_title, "AssetCache cache ignores caller dict mutation")
 	ac.invalidate_pack_cache("hero_studio")
 	var list_c: Array = ac.list_hero_canvases()
-	_assert(list_c.size() == 69, "AssetCache reloads hero_studio cleanly after invalidate")
+	_assert(list_c.size() == 20, "AssetCache reloads hero_studio cleanly after invalidate")
 
 	# 2. Store pack entries include pack_id directly from cache
 	var marine: Array = ac.list_store_pack_canvases("pack_marine")
@@ -1461,7 +1482,7 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 		await process_frame
 
 	var grid: GridContainer = main_inst.get("_cards_grid") as GridContainer
-	_assert(grid != null and grid.get_child_count() == 69, "Home tab rebuilds all 69 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
+	_assert(grid != null and grid.get_child_count() == 20, "Home tab rebuilds all 20 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
 
 	# Verify Daily helper accepts preloaded heroes
 	var preloaded: Array = ac.list_hero_canvases()

@@ -9,17 +9,64 @@ const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
 const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "moonlit"]
 const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const DAILY_FREE_HINTS := 3
+const STUDIO_PASS_DAILY_HINTS := 6
+const STUDIO_PASS_SKU := "com.omergruia.chalkin.studio_pass"
+const STUDIO_PASS_PRICE_USD := "$4.99"
 const HINT_BUNDLES: Array[Dictionary] = [
 	{"id": "hint_1", "count": 1, "price": 5, "title": "1 Hint", "tagline": "Quick refill"},
 	{"id": "hint_5", "count": 5, "price": 20, "title": "5 Hints", "tagline": "Save 20%"},
 	{"id": "hint_15", "count": 15, "price": 50, "title": "15 Hints", "tagline": "Best value · Save 33%"},
 ]
-const FREE_AD_PACK_LIMIT := 2
-## v1.0 ships without ads/IAP: paid (ad or real-money) actions are grayed out as "Coming Soon".
-const MONETIZATION_ENABLED := false
+const FREE_AD_PACK_LIMIT := 0
+## 100% ad-free monetization model: priced packs + $4.99 Lifetime Studio Pass.
+const MONETIZATION_ENABLED := true
 const COMING_SOON_TEXT := "Coming Soon"
 const FREE_CUSTOM_PHOTO_LIMIT := 1
 const STORE_PAINTING_PACKS: Array[Dictionary] = [
+	{
+		"id": "pack_botanical_gardens",
+		"title": "Secret Gardens",
+		"subtitle": "12 botanical & conservatory paintings",
+		"category": "Botanical",
+		"style_tag": "Botanical Watercolor",
+		"accent_hex": "#5A8A68",
+		"iap_sku": "com.omergruia.chalkin.pack.botanical_gardens",
+		"price_usd": "$2.99",
+		"expected_count": 12,
+	},
+	{
+		"id": "pack_cozy_retreats",
+		"title": "Cozy Retreats",
+		"subtitle": "13 sunlit rooms, cafés & quiet hideaways",
+		"category": "Cozy Spaces",
+		"style_tag": "Warm Studio Gouache",
+		"accent_hex": "#B87A52",
+		"iap_sku": "com.omergruia.chalkin.pack.cozy_retreats",
+		"price_usd": "$2.99",
+		"expected_count": 13,
+	},
+	{
+		"id": "pack_wild_wander",
+		"title": "Wildlife & Wanderlust",
+		"subtitle": "13 woodland wildlife & iconic travel scenes",
+		"category": "Wildlife",
+		"style_tag": "Fieldbook Watercolor",
+		"accent_hex": "#4B7A8C",
+		"iap_sku": "com.omergruia.chalkin.pack.wild_wander",
+		"price_usd": "$2.99",
+		"expected_count": 13,
+	},
+	{
+		"id": "pack_starlight_reverie",
+		"title": "Starlight & Reverie",
+		"subtitle": "11 celestial nights, portraits & courtyards",
+		"category": "Portraits",
+		"style_tag": "Luminous Ink & Wash",
+		"accent_hex": "#6A5B8E",
+		"iap_sku": "com.omergruia.chalkin.pack.starlight_reverie",
+		"price_usd": "$2.99",
+		"expected_count": 11,
+	},
 	{
 		"id": "pack_pets",
 		"title": "Paws & Mischief",
@@ -28,7 +75,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Storybook Gouache",
 		"accent_hex": "#D97B54",
 		"iap_sku": "com.omergruia.chalkin.pack.pets",
-		"price_usd": "$0.99",
+		"price_usd": "$1.99",
 		"expected_count": 5,
 	},
 	{
@@ -39,7 +86,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Sea-Glass Watercolor",
 		"accent_hex": "#2D7A8C",
 		"iap_sku": "com.omergruia.chalkin.pack.marine",
-		"price_usd": "$0.99",
+		"price_usd": "$1.99",
 		"expected_count": 7,
 	},
 	{
@@ -50,7 +97,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Gilded Storybook",
 		"accent_hex": "#6D5B97",
 		"iap_sku": "com.omergruia.chalkin.pack.fantasy",
-		"price_usd": "$0.99",
+		"price_usd": "$1.99",
 		"expected_count": 5,
 	},
 	{
@@ -61,7 +108,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Brass Watercolor",
 		"accent_hex": "#B8843E",
 		"iap_sku": "com.omergruia.chalkin.pack.clockwork",
-		"price_usd": "$0.99",
+		"price_usd": "$1.99",
 		"expected_count": 5,
 	},
 	{
@@ -72,7 +119,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Sun-Bleached Gouache",
 		"accent_hex": "#C9784E",
 		"iap_sku": "com.omergruia.chalkin.pack.desert_modern",
-		"price_usd": "$0.99",
+		"price_usd": "$1.99",
 		"expected_count": 5,
 	},
 	{
@@ -83,7 +130,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Fireside Watercolor",
 		"accent_hex": "#3E6B5C",
 		"iap_sku": "com.omergruia.chalkin.pack.winter_wonder",
-		"price_usd": "$0.99",
+		"price_usd": "$1.99",
 		"expected_count": 6,
 	},
 ]
@@ -249,6 +296,7 @@ var active_daily_theme: String = ""
 var active_daily_canvas_id: String = ""
 var owned_packs: Array[String] = ["starter_conservatory"]
 var ad_unlocked_pack_ids: Array[String] = []
+var studio_pass_owned: bool = false
 var custom_photos_created_count: int = 0
 var active_swatch_tray: String = "conservatory"
 var gilded_explorer: bool = false
@@ -575,9 +623,13 @@ func _ensure_daily_hints_current() -> void:
 		daily_free_hints_used = 0
 
 
+func get_daily_free_hints_limit() -> int:
+	return STUDIO_PASS_DAILY_HINTS if studio_pass_owned else DAILY_FREE_HINTS
+
+
 func get_free_hints_remaining() -> int:
 	_ensure_daily_hints_current()
-	return maxi(0, DAILY_FREE_HINTS - daily_free_hints_used)
+	return maxi(0, get_daily_free_hints_limit() - daily_free_hints_used)
 
 
 func get_total_hints_remaining() -> int:
@@ -593,7 +645,7 @@ func get_hint_bundle(bundle_id: String) -> Dictionary:
 
 func consume_hint() -> bool:
 	_ensure_daily_hints_current()
-	if daily_free_hints_used < DAILY_FREE_HINTS:
+	if daily_free_hints_used < get_daily_free_hints_limit():
 		daily_free_hints_used += 1
 		settings_changed.emit()
 		save_settings()
@@ -732,8 +784,21 @@ func get_store_pack_meta(pack_id: String) -> Dictionary:
 	return {}
 
 
+func has_studio_pass() -> bool:
+	return studio_pass_owned
+
+
+func unlock_studio_pass() -> bool:
+	if studio_pass_owned:
+		return false
+	studio_pass_owned = true
+	settings_changed.emit()
+	save_settings()
+	return true
+
+
 func has_store_pack(pack_id: String) -> bool:
-	return owned_packs.has(pack_id)
+	return not pack_id.is_empty() and (studio_pass_owned or owned_packs.has(pack_id))
 
 
 func get_ad_unlocked_pack_count() -> int:
@@ -813,7 +878,7 @@ func mark_daily_date_completed(date_key: String, canvas_id: String) -> void:
 
 
 func is_next_custom_photo_free() -> bool:
-	return custom_photos_created_count < FREE_CUSTOM_PHOTO_LIMIT
+	return studio_pass_owned or custom_photos_created_count < FREE_CUSTOM_PHOTO_LIMIT
 
 
 func record_custom_photo_created() -> void:
@@ -846,6 +911,7 @@ func save_settings() -> void:
 		"canvas_moods": canvas_moods,
 		"owned_packs": owned_packs,
 		"ad_unlocked_pack_ids": ad_unlocked_pack_ids,
+		"studio_pass_owned": studio_pass_owned,
 		"custom_photos_created_count": custom_photos_created_count,
 		"active_swatch_tray": active_swatch_tray,
 		"gilded_explorer": gilded_explorer,
@@ -920,6 +986,7 @@ func load_settings() -> void:
 			if not ps.is_empty() and not ad_unlocked_pack_ids.has(ps):
 				ad_unlocked_pack_ids.append(ps)
 	custom_photos_created_count = maxi(0, int(parsed.get("custom_photos_created_count", 0)))
+	studio_pass_owned = bool(parsed.get("studio_pass_owned", false))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))

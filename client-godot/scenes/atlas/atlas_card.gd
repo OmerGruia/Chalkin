@@ -205,7 +205,7 @@ func setup(
 
 		var ad_btn := Button.new()
 		ad_btn.name = "UnlockAdButton"
-		ad_btn.text = "Watch Ad"
+		ad_btn.text = "Unlock · Pass" if GameState.has_studio_pass() else "Studio Pass"
 		ad_btn.custom_minimum_size = Vector2(0, 40)
 		ad_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.apply_pill_button(ad_btn, tokens, false, 16)
@@ -213,9 +213,6 @@ func setup(
 		ad_btn.pressed.connect(func() -> void:
 			unlock_ad_requested.emit(_canvas_id)
 		)
-		if not GameState.MONETIZATION_ENABLED:
-			ad_btn.text = GameState.COMING_SOON_TEXT
-			ad_btn.disabled = true
 		_unlock_row.add_child(ad_btn)
 	elif tier >= 2 and not tier2_unlocked and not GameState.all_worlds_unlocked_for_preview:
 		var lock_row := HBoxContainer.new()
