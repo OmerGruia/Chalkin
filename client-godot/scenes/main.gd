@@ -3959,6 +3959,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(480, 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	UITheme.apply_global_theme(card, tokens)
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)
 

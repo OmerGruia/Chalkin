@@ -44,7 +44,7 @@ SLIDES: list[SlideSpec] = [
         filename="01_reveal2.png",
         eyebrow="CHALKIN  ·  WATERCOLOR STUDIO",
         headline="Paint Your Way to Calm",
-        subheadline="Relaxing color-by-number, crafted for iPad",
+        subheadline="Relaxing color-by-number for every mood",
         theme="dark",
         accent_hex="#D4A657",
     ),
