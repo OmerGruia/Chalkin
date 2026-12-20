@@ -168,7 +168,12 @@ func _draw() -> void:
 	if _strokes.is_empty():
 		_build_botanical_geometry()
 
-	var offset := (size - Vector2(220.0, 128.0)) * 0.5
+	var base_size := Vector2(220.0, 128.0)
+	var scale_f := minf(size.x / base_size.x, size.y / base_size.y) * 0.90
+	scale_f = maxf(0.5, scale_f)
+	var draw_size := base_size * scale_f
+	var offset := (size - draw_size) * 0.5
+	var stroke_scale := clampf(scale_f * 0.65, 1.0, 2.8)
 	var ink: Color = _tokens.get("text", Color("#2B241E"))
 	var accent: Color = _tokens.get("accent", Color("#3D5A80"))
 	var sage := Color("#88AD8E") if _is_night else Color("#6E9173")
@@ -197,19 +202,19 @@ func _draw() -> void:
 		var s := lerpf(0.28, 1.04, wp)
 		for p in raw_poly:
 			# Subtle organic watercolor bleed offset slightly off-center
-			scaled_poly.append(offset + ctr + (p - ctr) * s + Vector2(1.2, 0.9))
+			scaled_poly.append(offset + (ctr + (p - ctr) * s + Vector2(1.2, 0.9)) * scale_f)
 		draw_colored_polygon(scaled_poly, Color(col.r, col.g, col.b, base_alpha * wp * fade))
 
 		var inner_poly := PackedVector2Array()
 		var s_in := lerpf(0.20, 0.72, wp)
 		for p in raw_poly:
-			inner_poly.append(offset + ctr + (p - ctr) * s_in - Vector2(0.8, 0.6))
+			inner_poly.append(offset + (ctr + (p - ctr) * s_in - Vector2(0.8, 0.6)) * scale_f)
 		draw_colored_polygon(inner_poly, Color(col.r, col.g, col.b, base_alpha * 0.55 * wp * fade))
 
 	# 2. Progressive ink sketch-in with moving nib dot
 	var draw_progress := _ease_out_cubic(clampf(t / 0.50, 0.0, 1.0))
 	var budget := _total_length * draw_progress
-	var nib_pos := offset + Vector2(48.0, 108.0)
+	var nib_pos := offset + Vector2(48.0, 108.0) * scale_f
 	var ink_col := Color(ink.r, ink.g, ink.b, 0.84 * fade)
 
 	for st in _strokes:
@@ -217,12 +222,12 @@ func _draw() -> void:
 			break
 		var pts: PackedVector2Array = st["pts"]
 		var ln: float = float(st["len"])
-		var w: float = float(st["width"])
+		var w: float = float(st["width"]) * stroke_scale
 		var seg_pts: PackedVector2Array = pts if budget >= ln else _slice_polyline(pts, budget)
 		if seg_pts.size() >= 2:
 			var shifted := PackedVector2Array()
 			for p in seg_pts:
-				shifted.append(offset + p)
+				shifted.append(offset + p * scale_f)
 			draw_polyline(shifted, ink_col, w, true)
 			nib_pos = shifted[shifted.size() - 1]
 		budget -= ln
@@ -230,6 +235,7 @@ func _draw() -> void:
 	# 3. Delicate brass/accent nib dot tracing the active stroke head
 	if t < 0.54:
 		var nib_alpha := fade * (1.0 - clampf((t - 0.48) / 0.06, 0.0, 1.0))
-		draw_circle(nib_pos, 5.6, Color(accent.r, accent.g, accent.b, 0.22 * nib_alpha))
-		draw_circle(nib_pos, 3.0, Color(ochre.r, ochre.g, ochre.b, 0.95 * nib_alpha))
-		draw_arc(nib_pos, 3.0, 0.0, TAU, 16, Color(ink.r, ink.g, ink.b, 0.70 * nib_alpha), 1.0, true)
+		var nib_r := 3.0 * stroke_scale
+		draw_circle(nib_pos, nib_r * 1.85, Color(accent.r, accent.g, accent.b, 0.22 * nib_alpha))
+		draw_circle(nib_pos, nib_r, Color(ochre.r, ochre.g, ochre.b, 0.95 * nib_alpha))
+		draw_arc(nib_pos, nib_r, 0.0, TAU, 16, Color(ink.r, ink.g, ink.b, 0.70 * nib_alpha), 1.0 * stroke_scale, true)

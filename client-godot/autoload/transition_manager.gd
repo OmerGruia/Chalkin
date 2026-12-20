@@ -15,8 +15,7 @@ const MIN_DISPLAY_SEC := 1.05
 var _layer: CanvasLayer
 var _curtain: ColorRect
 var _mat: ShaderMaterial
-var _loading_overlay: CenterContainer
-var _loading_card: PanelContainer
+var _loading_overlay: MarginContainer
 var _loading_title_lbl: Label
 var _loading_sub_lbl: Label
 var _loading_anim: LoadingCanvasAnim = null
@@ -48,43 +47,37 @@ func _ready() -> void:
 
 
 func _build_loading_overlay() -> void:
-	_loading_overlay = CenterContainer.new()
+	_loading_overlay = MarginContainer.new()
 	_loading_overlay.name = "CeremonialLoadingOverlay"
 	_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_loading_overlay.visible = false
 	_loading_overlay.modulate.a = 0.0
+	_loading_overlay.add_theme_constant_override("margin_left", 40)
+	_loading_overlay.add_theme_constant_override("margin_right", 40)
+	_loading_overlay.add_theme_constant_override("margin_top", 48)
+	_loading_overlay.add_theme_constant_override("margin_bottom", 48)
 	_layer.add_child(_loading_overlay)
-
-	_loading_card = PanelContainer.new()
-	_loading_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_card.custom_minimum_size = Vector2(380, 0)
-	_loading_overlay.add_child(_loading_card)
-
-	var margin := MarginContainer.new()
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 32)
-	margin.add_theme_constant_override("margin_right", 32)
-	margin.add_theme_constant_override("margin_top", 28)
-	margin.add_theme_constant_override("margin_bottom", 28)
-	_loading_card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
-	margin.add_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 24)
+	_loading_overlay.add_child(vbox)
 
 	_loading_title_lbl = Label.new()
 	_loading_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_loading_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UITheme.apply_serif_title(_loading_title_lbl, 32)
+	UITheme.apply_serif_title(_loading_title_lbl, 38)
 	vbox.add_child(_loading_title_lbl)
 
 	_loading_anim = LoadingCanvasAnim.new()
-	_loading_anim.custom_minimum_size = Vector2(220, 128)
-	_loading_anim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_loading_anim.custom_minimum_size = Vector2(260, 152)
+	_loading_anim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_loading_anim.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_loading_anim)
 
 	_loading_sub_lbl = Label.new()
@@ -92,7 +85,7 @@ func _build_loading_overlay() -> void:
 	_loading_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_loading_sub_lbl.text = STUDIO_TIPS[0]
-	_loading_sub_lbl.add_theme_font_size_override("font_size", 15)
+	_loading_sub_lbl.add_theme_font_size_override("font_size", 17)
 	vbox.add_child(_loading_sub_lbl)
 
 
@@ -134,11 +127,19 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 
 	var show_loading := not loading_title.is_empty()
 	if show_loading:
-		_loading_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
+		var vp_size := get_viewport().get_visible_rect().size
+		var pad_x := int(clampf(vp_size.x * 0.08, 28.0, 72.0))
+		var pad_y := int(clampf(vp_size.y * 0.12, 40.0, 96.0))
+		_loading_overlay.add_theme_constant_override("margin_left", pad_x)
+		_loading_overlay.add_theme_constant_override("margin_right", pad_x)
+		_loading_overlay.add_theme_constant_override("margin_top", pad_y)
+		_loading_overlay.add_theme_constant_override("margin_bottom", pad_y)
+		UITheme.apply_serif_title(_loading_title_lbl, 38 if vp_size.x >= 600.0 else 30)
 		_loading_title_lbl.text = loading_title
 		_loading_title_lbl.add_theme_color_override("font_color", text_col)
 		_loading_sub_lbl.text = pick_next_tip()
 		_loading_sub_lbl.add_theme_color_override("font_color", muted_col)
+		_loading_sub_lbl.add_theme_font_size_override("font_size", 17 if vp_size.x >= 600.0 else 15)
 		_loading_anim.configure(tokens, GameState.reduced_motion, GameState.night_mode)
 		_loading_anim.start()
 		_loading_overlay.modulate.a = 0.0
