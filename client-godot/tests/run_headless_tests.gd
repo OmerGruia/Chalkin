@@ -1394,6 +1394,7 @@ func _test_loading_screen(gs: Node) -> void:
 	_assert(tm_anim is LoadingCanvasAnim, "TransitionManager._loading_anim is LoadingCanvasAnim")
 	_assert(tm.get("_loading_dots") == null, "TransitionManager has no _loading_dots field")
 	_assert(tm.get("_loading_sub_lbl") == null, "TransitionManager has no _loading_sub_lbl tips label")
+	_assert(tm.has_method("show_launch_splash") and tm.has_method("show_busy_overlay") and tm.has_method("hide_busy_overlay"), "TransitionManager exposes launch splash and busy overlay API")
 
 
 func _test_tab_switch_caching(gs: Node, ac: Node) -> void:

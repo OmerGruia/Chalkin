@@ -195,6 +195,7 @@ var _view_build_gen: int = 0
 
 func _ready() -> void:
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
+	TransitionManager.show_launch_splash("Chalkin")
 	_paper_grain_tex = GameState.get_paper_grain_texture()
 	_reveal_shader = load("res://shaders/atlas_reveal.gdshader") as Shader
 
@@ -4208,17 +4209,17 @@ func _on_atlas_pressed() -> void:
 func _on_daily_pressed() -> void:
 	_set_profile_drawer_open(false)
 	GameState.active_daily_mode = false
-	TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")
+	TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn", "Daily Battle")
 
 
 func _on_party_pressed() -> void:
 	_set_profile_drawer_open(false)
-	TransitionManager.transition_to_scene("res://scenes/party/party_view.tscn")
+	TransitionManager.transition_to_scene("res://scenes/party/party_view.tscn", "Studio Party")
 
 
 func _on_packs_pressed() -> void:
 	_set_profile_drawer_open(false)
-	TransitionManager.transition_to_scene("res://scenes/store/store_view.tscn")
+	TransitionManager.transition_to_scene("res://scenes/store/store_view.tscn", "Atlas Store")
 
 
 func _on_profile_pressed() -> void:
@@ -5108,6 +5109,7 @@ func _start_custom_photo_build(
 		"target_colors": target_colors,
 		"max_regions": max_regions,
 	}
+	TransitionManager.show_busy_overlay(painting_title if not painting_title.is_empty() else "Preparing your photo...")
 	IOSBridge.request_photo_build(params)
 
 
@@ -5126,6 +5128,7 @@ func _on_ios_photo_built(status: String, out_dir_or_error: String) -> void:
 		_close_photo_modal()
 		_open_canvas(open_dir)
 	else:
+		TransitionManager.hide_busy_overlay()
 		_pending_custom_photo_meta.clear()
 		for ctrl in _photo_prep_controls:
 			if is_instance_valid(ctrl):
