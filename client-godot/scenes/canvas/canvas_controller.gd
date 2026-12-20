@@ -9,7 +9,6 @@ const BLOOM_DURATION_TIMELAPSE := 0.14
 const MAX_UNDO_ACTIONS := 100
 const MAX_SAVE_BYTES := 64000
 const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
-const INK_NAMES := ["Smooth", "Cold-Press", "Metallic", "Glass"]
 
 const TOUCH_GRACE_SEC := 0.055
 const TOUCH_DRAG_COMMIT_PX := 6.0
@@ -48,12 +47,10 @@ const TOUCH_DRAG_COMMIT_PX := 6.0
 @onready var _undo_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/UndoButton
 @onready var _redo_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/RedoButton
 @onready var _hint_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/HintButton
-@onready var _ink_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/InkButton
 @onready var _menu_btn: Button = $HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/MenuButton
 
 @onready var _studio_menu: PanelContainer = $HUDLayer/StudioMenu
 @onready var _mode_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ModeButton
-@onready var _menu_ink_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuInkButton
 @onready var _menu_mood_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuMoodButton
 @onready var _timelapse_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/TimelapseButton
 @onready var _zoom_reset_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ZoomResetButton
@@ -101,7 +98,6 @@ var _current_time: float = 0.0
 
 var _mode: String = "paint_by_number" # or "free_expression"
 var _active_palette_idx: int = 1
-var _active_ink_tex: int = 0
 var _erase_tool: bool = false
 
 var _region_state: Dictionary = {} # int(id) -> { "hex": String|null, "tex": int, "ts": int }
@@ -237,8 +233,6 @@ func _ready() -> void:
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
 	if GameState.active_daily_mode or party_mode:
 		_mode = "free_expression"
-	if party_mode and party_modifiers.has("mystery_ink"):
-		_active_ink_tex = clampi(int(party_modifier_state.get("mystery_ink_tex", 1)), 0, 3)
 	_init_bloom_arrays()
 	_setup_mixing_dish()
 	_setup_wax_seal_ritual()
@@ -639,8 +633,6 @@ func _setup_party_mode_ui() -> void:
 	if not party_mode:
 		return
 	_mode_btn.disabled = true
-	if party_modifiers.has("mystery_ink"):
-		_ink_btn.disabled = true
 	if party_modifiers.has("no_undo"):
 		_undo_btn.disabled = true
 		_redo_btn.disabled = true
@@ -718,7 +710,6 @@ func _connect_ui() -> void:
 	_undo_btn.pressed.connect(_on_undo_pressed)
 	_redo_btn.pressed.connect(_on_redo_pressed)
 	_hint_btn.pressed.connect(_on_hint_pressed)
-	_ink_btn.pressed.connect(_on_ink_pressed)
 	if _mood_btn != null:
 		_mood_btn.pressed.connect(_on_mood_pressed)
 	_menu_btn.pressed.connect(_on_menu_pressed)
@@ -727,9 +718,6 @@ func _connect_ui() -> void:
 	_mode_btn.pressed.connect(func():
 		_studio_menu.visible = false
 		_on_mode_pressed()
-	)
-	_menu_ink_btn.pressed.connect(func():
-		_on_ink_pressed()
 	)
 	_menu_mood_btn.pressed.connect(func():
 		_on_mood_pressed()
@@ -1263,7 +1251,7 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 			_last_swept_region_id = match_rid
 			var match_uv: Vector2 = match_hit.get("uv", _screen_to_canvas_uv(screen_pos))
 			var hex := _get_palette_hex(_active_palette_idx)
-			_apply_paint_action(match_rid, match_uv, hex, _active_ink_tex)
+			_apply_paint_action(match_rid, match_uv, hex, 0)
 			_check_swatch_completion(_active_palette_idx)
 			return
 		if is_drag_sweep:
@@ -1303,9 +1291,9 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 	else:
 		var hex := _get_palette_hex(_active_palette_idx)
 		var existing: Dictionary = _region_state.get(rid, {})
-		if existing.get("hex", null) == hex and int(existing.get("tex", 0)) == _active_ink_tex:
+		if existing.get("hex", null) == hex:
 			return
-		_apply_paint_action(rid, uv, hex, _active_ink_tex)
+		_apply_paint_action(rid, uv, hex, 0)
 
 
 func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: int) -> void:
@@ -1329,14 +1317,14 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		_cancel_bloom_for_region(rid)
 		_region_state[rid] = {"hex": null, "tex": 0, "ts": ts}
 		_write_lut_color(rid, null, 0)
-		AudioManager.play_fill_note(_active_ink_tex)
+		AudioManager.play_fill_note()
 	else:
 		var fill_col := Color(str(new_hex))
 		_region_state[rid] = {"hex": str(new_hex), "tex": new_tex, "ts": ts}
 		_start_bloom(rid, tap_uv, fill_col, new_tex)
 		var world_pos := Vector2(tap_uv.x * _canvas_size.x, tap_uv.y * _canvas_size.y)
 		_spawn_pigment_sparkles(world_pos, fill_col)
-		AudioManager.play_fill_note(_active_ink_tex)
+		AudioManager.play_fill_note()
 		IOSBridge.trigger_haptic("light")
 		UITheme.trigger_haptic(10, 0.35)
 
@@ -1745,43 +1733,13 @@ func _sync_art_color_direct_shader() -> void:
 		_shader_mat.set_shader_parameter("use_art_color_direct", _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original")
 
 
-func _on_ink_pressed() -> void:
-	if party_mode and party_modifiers.has("mystery_ink"):
-		return
-	var prev_ink := _active_ink_tex
-	var unlocked: Array[int] = GameState.get_effective_ink_textures()
-	if unlocked.is_empty():
-		_active_ink_tex = 0
-	else:
-		var idx := unlocked.find(_active_ink_tex)
-		_active_ink_tex = unlocked[(idx + 1) % unlocked.size()]
-	if _mode == "paint_by_number" and not _region_state.is_empty():
-		var any_updated := false
-		for rid in _region_state.keys():
-			var st: Variant = _region_state[rid]
-			if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
-				st["tex"] = _active_ink_tex
-				any_updated = true
-		if any_updated:
-			if not _timelapse_active:
-				_restore_lut_from_region_state()
-				for i in range(BLOOM_SLOTS):
-					if _bloom_region_ids[i] > 0:
-						_bloom_colors[i].a = float(clampi(_active_ink_tex, 0, 3) + 1) / 255.0
-				_push_bloom_uniforms()
-			_save_state()
-	_refresh_hud_labels()
-	if _active_ink_tex != prev_ink:
-		_play_atmospheric_sweep(Color("#8C7A6B"))
-
-
 var _mood_dot_cache: Dictionary = {}
 
 
 func _setup_mood_button() -> void:
-	if _ink_btn == null or _ink_btn.get_parent() == null:
+	if _menu_btn == null or _menu_btn.get_parent() == null:
 		return
-	var right_hbox := _ink_btn.get_parent()
+	var right_hbox := _menu_btn.get_parent()
 	_mood_btn = Button.new()
 	_mood_btn.name = "MoodButton"
 	_mood_btn.visible = false
@@ -1794,7 +1752,7 @@ func _setup_mood_button() -> void:
 	_mood_btn.add_theme_color_override("icon_focus_color", Color.WHITE)
 	_mood_btn.add_theme_color_override("icon_disabled_color", Color(1.0, 1.0, 1.0, 0.45))
 	right_hbox.add_child(_mood_btn)
-	right_hbox.move_child(_mood_btn, _ink_btn.get_index() + 1)
+	right_hbox.move_child(_mood_btn, _menu_btn.get_index())
 	UITheme.attach_button_feedback(_mood_btn)
 
 
@@ -3083,10 +3041,6 @@ func _on_clear_requested() -> void:
 
 func _refresh_hud_labels() -> void:
 	_mode_btn.text = "Mode: Paint-by-Number" if _mode == "paint_by_number" else "Mode: Free Expression"
-	_ink_btn.text = INK_NAMES[_active_ink_tex]
-	if _menu_ink_btn != null:
-		_menu_ink_btn.text = "Ink: %s" % INK_NAMES[_active_ink_tex]
-		_menu_ink_btn.disabled = party_mode and party_modifiers.has("mystery_ink")
 	var mood_info: Dictionary = GameState.MOOD_PALETTES.get(_active_mood_id, GameState.MOOD_PALETTES["original"])
 	var mood_label := str(mood_info.get("label", "Original"))
 	if _menu_mood_btn != null:
@@ -3150,11 +3104,10 @@ func _apply_theme() -> void:
 	_ftue_chip_label.add_theme_color_override("font_color", tokens["text"])
 	_celebration_banner.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 
-	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _ink_btn, _menu_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
+	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _menu_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
 	var menu_btn_icons := {
 		_mode_btn: "swap",
-		_menu_ink_btn: "ink",
 		_menu_mood_btn: "daily",
 		_zoom_reset_btn: "atlas",
 		_timelapse_btn: "redo",
@@ -3211,7 +3164,6 @@ func _apply_theme() -> void:
 	_redo_btn.tooltip_text = "Redo"
 	UITheme.set_button_icon(_hint_btn, "hint", tokens, false, false)
 	_update_hint_button_badge()
-	UITheme.set_button_icon(_ink_btn, "ink", tokens, false, false)
 	UITheme.set_button_icon(_menu_btn, "menu", tokens, false, true)
 	_menu_btn.tooltip_text = "Studio Menu"
 	UITheme.set_button_icon(_swap_rail_btn, "swap", tokens, false, true)

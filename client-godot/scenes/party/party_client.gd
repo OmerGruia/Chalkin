@@ -293,8 +293,6 @@ func _start_preview_round() -> void:
 	var mod_state: Dictionary = current_state.get("modifier_state", {}).duplicate()
 	if mods_list.has("limited_4_palette"):
 		mod_state["allowed_palette"] = DEFAULT_COLORS.duplicate()
-	if mods_list.has("mystery_ink"):
-		mod_state["mystery_ink_tex"] = (randi() % 3) + 1
 	current_state["modifier_state"] = mod_state
 	if mods_list.has("blind_theme"):
 		current_state["theme_prompt"] = null
@@ -431,7 +429,7 @@ func _preview_receive_submission(submission_state: Dictionary) -> void:
 func _make_preview_bot_state(offset: int) -> Dictionary:
 	var mod_state: Dictionary = current_state.get("modifier_state", {})
 	var palette: Array = mod_state.get("allowed_palette", BOTANICAL_PALETTES[offset % BOTANICAL_PALETTES.size()])
-	var tex := int(mod_state.get("mystery_ink_tex", offset % 3))
+	var tex := 0
 	var region_count := _resolve_preview_region_count()
 	var rs := {}
 	for r in range(1, maxi(10, int(ceil(region_count * 0.75))) + 1):

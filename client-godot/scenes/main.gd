@@ -187,6 +187,11 @@ var _photo_prep_status_lbl: Label = null
 var _photo_prep_controls: Array[Control] = []
 var _pending_custom_photo_meta: Dictionary = {}
 
+const TEX_CACHE_MAX := 140
+var _tex_cache: Dictionary = {}
+var _tex_cache_order: Array[String] = []
+var _view_build_gen: int = 0
+
 
 func _ready() -> void:
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
@@ -405,8 +410,10 @@ func _sync_feature_flag_visibility() -> void:
 
 
 func _build_current_view() -> void:
+	_view_build_gen += 1
 	_ensure_category_bar()
-	_refresh_category_bar()
+	if _view_mode == "worlds":
+		_refresh_category_bar()
 	_ensure_my_studio_bar()
 	_ensure_studio_tab_bar()
 	if _category_bar_row != null:
@@ -432,9 +439,7 @@ func _build_current_view() -> void:
 	else:
 		_build_world_books()
 	_update_header_for_view()
-	_update_grid_columns()
 	_update_coin_pill()
-	_update_framed_counter()
 	_on_viewport_resized()
 
 
@@ -783,8 +788,8 @@ func _update_category_bar_theme() -> void:
 		_framed_counter_pill.add_theme_font_size_override("font_size", 13)
 
 
-func _get_daily_canvas_for_date(year: int, month: int, day: int) -> Dictionary:
-	var heroes := AssetCache.list_hero_canvases()
+func _get_daily_canvas_for_date(year: int, month: int, day: int, preloaded_heroes: Array = []) -> Dictionary:
+	var heroes: Array = preloaded_heroes if not preloaded_heroes.is_empty() else AssetCache.list_hero_canvases()
 	if not heroes.is_empty():
 		var seed_idx := (year * 372 + month * 31 + day) % heroes.size()
 		return heroes[seed_idx]
@@ -997,6 +1002,8 @@ func _update_header_for_view() -> void:
 
 
 func _build_world_books() -> void:
+	_view_build_gen += 1
+	var build_gen := _view_build_gen
 	for child in _cards_grid.get_children():
 		_cards_grid.remove_child(child)
 		child.queue_free()
@@ -1016,6 +1023,8 @@ func _build_world_books() -> void:
 	var heroes := AssetCache.list_all_library_canvases()
 	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
 	var newly_id := GameState.newly_completed_canvas_id
+	var is_headless := DisplayServer.get_name() == "headless"
+	var deferred_items: Array[Dictionary] = []
 	var card_idx := 0
 	for item in heroes:
 		var cid := str(item.get("id", ""))
@@ -1032,11 +1041,13 @@ func _build_world_books() -> void:
 		var thumb_path := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
 		var user_thumb_path := "user://thumbs/%s.png" % cid
 		var tex: Texture2D = null
-		# Keep the vibrant full-color hero thumb.webp on Home cards unless completed
-		if is_completed and FileAccess.file_exists(user_thumb_path):
-			tex = _load_texture(user_thumb_path)
-		if tex == null:
-			tex = _load_texture(thumb_path)
+		var should_load_sync := is_headless or card_idx < 12 or (is_completed and _tex_cache.has(user_thumb_path)) or _tex_cache.has(thumb_path)
+		if should_load_sync:
+			# Keep the vibrant full-color hero thumb.webp on Home cards unless completed
+			if is_completed and FileAccess.file_exists(user_thumb_path):
+				tex = _load_texture(user_thumb_path)
+			if tex == null:
+				tex = _load_texture(thumb_path)
 		var animate_from_zero := (cid == newly_id and progress > 0.0)
 		var card := AtlasCard.new()
 		_cards_grid.add_child(card)
@@ -1055,6 +1066,13 @@ func _build_world_books() -> void:
 			0
 		)
 		card.open_requested.connect(_open_canvas)
+		if not should_load_sync:
+			deferred_items.append({
+				"card": card,
+				"is_completed": is_completed,
+				"user_thumb": user_thumb_path,
+				"thumb_path": thumb_path,
+			})
 		card_idx += 1
 	if not newly_id.is_empty():
 		GameState.newly_completed_canvas_id = ""
@@ -1067,7 +1085,34 @@ func _build_world_books() -> void:
 			_cards_grid.add_child(_make_all_completed_empty_card(tokens))
 		else:
 			_world_books_empty = false
+	if not deferred_items.is_empty():
+		_load_world_book_textures_async(build_gen, deferred_items)
 	_animate_cards_stagger()
+
+
+func _load_world_book_textures_async(build_gen: int, deferred_items: Array[Dictionary]) -> void:
+	for i in range(0, deferred_items.size(), 6):
+		if not is_inside_tree() or _view_build_gen != build_gen:
+			return
+		await get_tree().process_frame
+		if not is_inside_tree() or _view_build_gen != build_gen:
+			return
+		var end_idx := mini(i + 6, deferred_items.size())
+		for j in range(i, end_idx):
+			if not is_inside_tree() or _view_build_gen != build_gen:
+				return
+			var entry: Dictionary = deferred_items[j]
+			var card: AtlasCard = entry.get("card") as AtlasCard
+			if not is_instance_valid(card):
+				continue
+			var tex: Texture2D = null
+			var user_thumb := str(entry.get("user_thumb", ""))
+			if bool(entry.get("is_completed", false)) and FileAccess.file_exists(user_thumb):
+				tex = _load_texture(user_thumb)
+			if tex == null:
+				tex = _load_texture(str(entry.get("thumb_path", "")))
+			if is_instance_valid(card) and tex != null:
+				card.set_thumb_texture(tex)
 
 
 func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
@@ -1546,9 +1591,9 @@ func _build_shop() -> void:
 			for ci in range(mini(3, pack_canvases.size())):
 				var c_entry: Dictionary = pack_canvases[ci]
 				var c_dir := str(c_entry.get("dir", ""))
-				var c_tex: Texture2D = _load_texture(c_dir + "/art_color.webp")
+				var c_tex: Texture2D = _load_texture(str(c_entry.get("thumb_path", c_dir + "/thumb.webp")))
 				if c_tex == null:
-					c_tex = _load_texture(str(c_entry.get("thumb_path", c_dir + "/thumb.webp")))
+					c_tex = _load_texture(c_dir + "/art_color.webp")
 				var slot := TextureRect.new()
 				slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				slot.texture = c_tex
@@ -1806,12 +1851,17 @@ func _build_shop() -> void:
 	# Resolve miniature artwork texture for Lighting Mood previews
 	var preview_art_tex: Texture2D = null
 	var heroes := AssetCache.list_hero_canvases()
-	var kumquat_path := "res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai/art_color.webp"
-	preview_art_tex = _load_texture(kumquat_path)
+	var kumquat_thumb := "res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai/thumb.webp"
+	preview_art_tex = _load_texture(kumquat_thumb)
+	if preview_art_tex == null:
+		preview_art_tex = _load_texture("res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai/art_color.webp")
 	if preview_art_tex == null and not heroes.is_empty():
-		var first_dir := str((heroes[0] as Dictionary).get("dir", ""))
+		var first_item := heroes[0] as Dictionary
+		var first_dir := str(first_item.get("dir", ""))
 		if not first_dir.is_empty():
-			preview_art_tex = _load_texture(first_dir + "/art_color.webp")
+			preview_art_tex = _load_texture(str(first_item.get("thumb_path", first_dir + "/thumb.webp")))
+			if preview_art_tex == null:
+				preview_art_tex = _load_texture(first_dir + "/art_color.webp")
 
 	for mood_id in ["morning", "golden", "autumn", "moonlit"]:
 		var m_info: Dictionary = GameState.MOOD_PALETTES.get(mood_id, {})
@@ -1920,140 +1970,7 @@ func _build_shop() -> void:
 			)
 		cv.add_child(buy_btn)
 
-	# Section 2: Ink Finishes
-	var ink_header := Label.new()
-	ink_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ink_header.text = "Ink Finishes"
-	UITheme.apply_serif_title(ink_header, 24)
-	ink_header.add_theme_color_override("font_color", tokens["text"])
-	root_vbox.add_child(ink_header)
-
-	var ink_grid := GridContainer.new()
-	ink_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ink_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ink_grid.columns = 1 if size.x < 720.0 else 2
-	ink_grid.add_theme_constant_override("h_separation", 18)
-	ink_grid.add_theme_constant_override("v_separation", 18)
-	root_vbox.add_child(ink_grid)
-
-	var effective_inks := GameState.get_effective_ink_textures()
-	var ink_catalog := [
-		{"idx": 2, "title": "Metallic Foil", "desc": "Warm gilded shimmer along ink contours"},
-		{"idx": 3, "title": "Stained Glass", "desc": "Luminous leaded-glass ink borders"},
-	]
-	for ink_item in ink_catalog:
-		var ink_idx := int(ink_item["idx"])
-		var price := int(GameState.INK_PRICES.get(ink_idx, 60))
-		var owned := effective_inks.has(ink_idx)
-
-		var card := PanelContainer.new()
-		card.mouse_filter = Control.MOUSE_FILTER_PASS
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
-		ink_grid.add_child(card)
-
-		var cm := MarginContainer.new()
-		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cm.add_theme_constant_override("margin_left", 20)
-		cm.add_theme_constant_override("margin_right", 20)
-		cm.add_theme_constant_override("margin_top", 18)
-		cm.add_theme_constant_override("margin_bottom", 18)
-		card.add_child(cm)
-
-		var cv := VBoxContainer.new()
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_theme_constant_override("separation", 10)
-		cm.add_child(cv)
-
-		# Visual finish preview banner
-		var banner_clip := PanelContainer.new()
-		banner_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		banner_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		banner_clip.custom_minimum_size = Vector2(0, 72)
-		banner_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var banner_style := StyleBoxFlat.new()
-		banner_style.bg_color = Color("#1F1A16") if ink_idx == 3 else Color("#C89B3C")
-		banner_style.corner_radius_top_left = 12
-		banner_style.corner_radius_top_right = 12
-		banner_style.corner_radius_bottom_left = 12
-		banner_style.corner_radius_bottom_right = 12
-		banner_clip.add_theme_stylebox_override("panel", banner_style)
-		cv.add_child(banner_clip)
-
-		if ink_idx == 2:
-			var grad := Gradient.new()
-			grad.colors = PackedColorArray([
-				Color("#7D581B"),
-				Color("#CFA349"),
-				Color("#F6E29B"),
-				Color("#B98834"),
-				Color("#6E4C14"),
-			])
-			grad.offsets = PackedFloat32Array([0.0, 0.28, 0.52, 0.78, 1.0])
-			var gtex := GradientTexture2D.new()
-			gtex.gradient = grad
-			gtex.fill_from = Vector2(0.0, 0.2)
-			gtex.fill_to = Vector2(1.0, 0.8)
-			var grad_rect := TextureRect.new()
-			grad_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			grad_rect.texture = gtex
-			grad_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			grad_rect.stretch_mode = TextureRect.STRETCH_SCALE
-			grad_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grad_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			banner_clip.add_child(grad_rect)
-		else:
-			var mosaic := HBoxContainer.new()
-			mosaic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			mosaic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			mosaic.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			mosaic.add_theme_constant_override("separation", 3)
-			banner_clip.add_child(mosaic)
-			for jewel_hex in ["#2D6A73", "#B84A5E", "#D49B38", "#4A6FA5", "#6E4E82"]:
-				var pane := ColorRect.new()
-				pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
-				pane.color = Color.html(jewel_hex)
-				mosaic.add_child(pane)
-
-		var i_title := Label.new()
-		i_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		i_title.text = str(ink_item["title"])
-		UITheme.apply_serif_title(i_title, 22)
-		i_title.add_theme_color_override("font_color", tokens["text"])
-		cv.add_child(i_title)
-
-		var i_desc := Label.new()
-		i_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		i_desc.text = str(ink_item["desc"])
-		i_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		i_desc.add_theme_font_size_override("font_size", 14)
-		i_desc.add_theme_color_override("font_color", tokens["text_muted"])
-		cv.add_child(i_desc)
-
-		var buy_btn := Button.new()
-		buy_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		buy_btn.custom_minimum_size = Vector2(0, 44)
-		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UITheme.attach_button_feedback(buy_btn)
-		if owned:
-			buy_btn.text = "Owned"
-			buy_btn.disabled = true
-			UITheme.set_button_icon(buy_btn, "check", tokens, false, false)
-			UITheme.apply_pill_button(buy_btn, tokens, false, 18)
-		else:
-			buy_btn.text = "Unlock · %d" % price
-			buy_btn.disabled = GameState.coins < price
-			UITheme.apply_pill_button(buy_btn, tokens, true, 18)
-			var ii := ink_idx
-			buy_btn.pressed.connect(func() -> void:
-				if GameState.buy_ink(ii):
-					AudioManager.play_wax_seal()
-			)
-		cv.add_child(buy_btn)
-
-	# Section 3: Optional Bonus Card
+	# Section 2: Optional Bonus Card
 	var bonus_card := PanelContainer.new()
 	bonus_card.name = "ShopBonusCard"
 	bonus_card.visible = GameState.ads_enabled
@@ -2726,7 +2643,8 @@ func _build_daily_calendar() -> void:
 	_cards_grid.add_child(root_vbox)
 
 	# 1. Today's Featured Painting Card
-	var today_item := _get_daily_canvas_for_date(year, month, today_day)
+	var daily_heroes := AssetCache.list_hero_canvases()
+	var today_item := _get_daily_canvas_for_date(year, month, today_day, daily_heroes)
 	if not today_item.is_empty():
 		var today_cid := str(today_item.get("id", ""))
 		var today_key := "%04d-%02d-%02d" % [year, month, today_day]
@@ -2763,10 +2681,11 @@ func _build_daily_calendar() -> void:
 		preview_frame.add_theme_stylebox_override("panel", pf_style)
 		feat_hbox.add_child(preview_frame)
 
-		var art_path := str(today_item.get("dir", "")) + "/art_color.webp"
-		var has_art := (art_path.begins_with("res://") and ResourceLoader.exists(art_path)) or FileAccess.file_exists(art_path)
-		var preview_path := art_path if has_art else str(today_item.get("thumb_path", str(today_item.get("dir", "")) + "/thumb.webp"))
-		var preview_tex := _load_texture(preview_path)
+		var today_dir := str(today_item.get("dir", ""))
+		var thumb_path := str(today_item.get("thumb_path", today_dir + "/thumb.webp"))
+		var preview_tex := _load_texture(thumb_path)
+		if preview_tex == null:
+			preview_tex = _load_texture(today_dir + "/art_color.webp")
 		var preview_rect := TextureRect.new()
 		preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -2895,7 +2814,7 @@ func _build_daily_calendar() -> void:
 		var dk := "%04d-%02d-%02d" % [year, month, day_num]
 		var is_today := (day_num == today_day)
 		var is_future := (day_num > today_day)
-		var day_item := _get_daily_canvas_for_date(year, month, day_num)
+		var day_item := _get_daily_canvas_for_date(year, month, day_num, daily_heroes)
 		var day_cid := str(day_item.get("id", ""))
 		var day_prog := GameState.get_canvas_completion(day_cid) if not day_cid.is_empty() else 0.0
 		var recorded_cid := str(GameState.daily_completed_dates.get(dk, ""))
@@ -3086,7 +3005,10 @@ func _build_create_studio() -> void:
 			var is_done := prog >= 0.999
 
 			var fallback_thumb := ""
-			for cand_art in [target_dir + "/art_color.webp", target_dir + "/art_color.jpg", str(item.get("thumb_path", target_dir + "/thumb.webp"))]:
+			var thumb_candidates: Array[String] = [str(item.get("thumb_path", "")), target_dir + "/thumb.webp", target_dir + "/thumb.jpg", target_dir + "/art_color.webp", target_dir + "/art_color.jpg"]
+			for cand_art in thumb_candidates:
+				if cand_art.is_empty():
+					continue
 				if (cand_art.begins_with("res://") and ResourceLoader.exists(cand_art)) or FileAccess.file_exists(cand_art):
 					fallback_thumb = cand_art
 					break
@@ -3298,7 +3220,11 @@ func _build_my_art() -> void:
 			var is_custom := bool(item.get("is_custom_photo", false))
 			var prog := float(item.get("_progress", 0.0))
 			var fallback_thumb := ""
-			for cand_art in [str(item.get("dir", "")) + "/art_color.webp", str(item.get("dir", "")) + "/art_color.jpg", str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))]:
+			var item_dir := str(item.get("dir", ""))
+			var thumb_candidates: Array[String] = [str(item.get("thumb_path", "")), item_dir + "/thumb.webp", item_dir + "/thumb.jpg", item_dir + "/art_color.webp", item_dir + "/art_color.jpg"]
+			for cand_art in thumb_candidates:
+				if cand_art.is_empty():
+					continue
 				if (cand_art.begins_with("res://") and ResourceLoader.exists(cand_art)) or FileAccess.file_exists(cand_art):
 					fallback_thumb = cand_art
 					break
@@ -3942,6 +3868,7 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 			var thumb_path := "user://thumbs/%s.png" % cid
 			if FileAccess.file_exists(thumb_path):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
+			_invalidate_tex_cache_for_canvas(cid)
 			overlay.queue_free()
 			var target_dir := str(item.get("dir", ""))
 			if not target_dir.is_empty():
@@ -3964,7 +3891,7 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 func _animate_view_switch(slide_dir: float) -> void:
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		_build_current_view()
-		_apply_theme()
+		_update_studio_tab_bar_theme()
 		_cards_scroll.scroll_vertical = 0
 		return
 	_transitioning_view = true
@@ -3978,7 +3905,7 @@ func _animate_view_switch(slide_dir: float) -> void:
 		return
 
 	_build_current_view()
-	_apply_theme()
+	_update_studio_tab_bar_theme()
 	_cards_scroll.scroll_vertical = 0
 	_cards_scroll.position.x = orig_x - slide_dir * 22.0
 
@@ -4151,11 +4078,56 @@ func _on_viewport_resized() -> void:
 		_show_store_pack_preview(_pack_preview_pack, false)
 
 
+func _invalidate_tex_cache_path(path: String) -> void:
+	if path.is_empty():
+		return
+	if _tex_cache.has(path):
+		_tex_cache.erase(path)
+		_tex_cache_order.erase(path)
+
+
+func _invalidate_tex_cache_for_canvas(canvas_id: String) -> void:
+	if canvas_id.is_empty():
+		return
+	_invalidate_tex_cache_path("user://thumbs/%s.png" % canvas_id)
+	var custom_marker := "custom_canvases/%s/" % canvas_id
+	var keys_to_drop: Array[String] = []
+	for key in _tex_cache.keys():
+		var k := str(key)
+		if k.contains(custom_marker):
+			keys_to_drop.append(k)
+	for k in keys_to_drop:
+		_invalidate_tex_cache_path(k)
+
+
+func _cache_texture_put(res_path: String, tex: Texture2D) -> void:
+	if res_path.is_empty() or tex == null:
+		return
+	if _tex_cache.has(res_path):
+		_tex_cache_order.erase(res_path)
+	elif _tex_cache.size() >= TEX_CACHE_MAX and not _tex_cache_order.is_empty():
+		var oldest: String = str(_tex_cache_order.pop_front())
+		_tex_cache.erase(oldest)
+	_tex_cache[res_path] = tex
+	_tex_cache_order.append(res_path)
+
+
 func _load_texture(res_path: String) -> Texture2D:
+	if res_path.is_empty():
+		return null
+	if _tex_cache.has(res_path):
+		var cached: Texture2D = _tex_cache[res_path] as Texture2D
+		if cached != null:
+			_tex_cache_order.erase(res_path)
+			_tex_cache_order.append(res_path)
+			return cached
+		_invalidate_tex_cache_path(res_path)
 	if res_path.begins_with("res://") and ResourceLoader.exists(res_path):
 		var res := ResourceLoader.load(res_path)
 		if res is Texture2D:
-			return res as Texture2D
+			var loaded_tex := res as Texture2D
+			_cache_texture_put(res_path, loaded_tex)
+			return loaded_tex
 	var bytes := FileAccess.get_file_as_bytes(res_path)
 	if bytes.is_empty():
 		return null
@@ -4170,7 +4142,9 @@ func _load_texture(res_path: String) -> Texture2D:
 		err = img.load_png_from_buffer(bytes)
 	if err != OK or img.is_empty():
 		return null
-	return ImageTexture.create_from_image(img)
+	var tex := ImageTexture.create_from_image(img)
+	_cache_texture_put(res_path, tex)
+	return tex
 
 
 func _open_canvas(canvas_dir: String) -> void:
@@ -5144,6 +5118,8 @@ func _on_ios_photo_built(status: String, out_dir_or_error: String) -> void:
 		if str(entry.get("id", "")).is_empty():
 			entry["id"] = open_dir.get_file()
 			entry["dir"] = open_dir
+		var cid := str(entry.get("id", ""))
+		_invalidate_tex_cache_for_canvas(cid)
 		AssetCache.register_custom_canvas(entry)
 		GameState.record_custom_photo_created()
 		_pending_custom_photo_meta.clear()
@@ -5240,6 +5216,7 @@ func _confirm_delete_custom_photo(canvas_id: String, title: String) -> void:
 	UITheme.apply_pill_button(del_btn, tokens, true, 18)
 	del_btn.pressed.connect(func() -> void:
 		AudioManager.play_button_tap()
+		_invalidate_tex_cache_for_canvas(canvas_id)
 		AssetCache.delete_custom_canvas(canvas_id)
 		_close_photo_modal()
 		_build_current_view()

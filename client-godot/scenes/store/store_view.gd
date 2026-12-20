@@ -5,30 +5,23 @@ const PACK_CATALOG := [
 		"pack_id": "starter_conservatory",
 		"title": "The Glass Conservatory",
 		"price": "Free",
-		"desc": "Botanical starter atlas with Smooth & Cold-Press inks.",
+		"desc": "Botanical starter atlas.",
 		"sku": "",
 	},
 	{
 		"pack_id": "paid_brass_observatory",
 		"title": "The Brass Observatory",
 		"price": "$3.99",
-		"desc": "Unlocks Metallic Sheen ink + Celestial Swatch Tray.",
+		"desc": "Unlocks Celestial Swatch Tray.",
 		"sku": "paid_brass_observatory",
 	},
 	{
 		"pack_id": "paid_lantern_archipelago",
 		"title": "The Lantern Archipelago",
 		"price": "$4.99",
-		"desc": "Unlocks Stained Glass ink + Archipelago Swatch Tray.",
+		"desc": "Unlocks Archipelago Swatch Tray.",
 		"sku": "paid_lantern_archipelago",
 	},
-]
-
-const INK_CATALOG := [
-	{"idx": 0, "name": "Smooth Matte", "hint": "Starter Ink"},
-	{"idx": 1, "name": "Cold-Press", "hint": "Starter Ink"},
-	{"idx": 2, "name": "Metallic Sheen", "hint": "15 Stamps or Brass Observatory"},
-	{"idx": 3, "name": "Stained Glass", "hint": "30 Stamps or Lantern Archipelago"},
 ]
 
 @onready var _bg_rect: ColorRect = $Background
@@ -50,9 +43,6 @@ const INK_CATALOG := [
 @onready var _packs_grid: GridContainer = $Margin/RootVBox/ContentScroll/ContentVBox/PacksGrid
 @onready var _trays_header: Label = $Margin/RootVBox/ContentScroll/ContentVBox/TraysHeader
 @onready var _trays_vbox: VBoxContainer = $Margin/RootVBox/ContentScroll/ContentVBox/TraysVBox
-@onready var _inks_header: Label = $Margin/RootVBox/ContentScroll/ContentVBox/InksHeader
-@onready var _inks_bar: PanelContainer = $Margin/RootVBox/ContentScroll/ContentVBox/InksBar
-@onready var _inks_hbox: HBoxContainer = $Margin/RootVBox/ContentScroll/ContentVBox/InksBar/InksMargin/InksHBox
 
 
 func _ready() -> void:
@@ -104,12 +94,10 @@ func _refresh_all() -> void:
 
 	_packs_header.add_theme_color_override("font_color", tokens["text"])
 	_trays_header.add_theme_color_override("font_color", tokens["text"])
-	_inks_header.add_theme_color_override("font_color", tokens["text"])
 
 	_refresh_bundle(tokens)
 	_rebuild_pack_cards(tokens)
 	_rebuild_tray_rows(tokens)
-	_rebuild_ink_summary(tokens)
 
 
 func _refresh_bundle(tokens: Dictionary) -> void:
@@ -261,34 +249,6 @@ func _rebuild_tray_rows(tokens: Dictionary) -> void:
 			select_btn.disabled = true
 			UITheme.apply_pill_button(select_btn, tokens, false, 16)
 		hbox.add_child(select_btn)
-
-
-func _rebuild_ink_summary(tokens: Dictionary) -> void:
-	_inks_bar.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 14))
-	for child in _inks_hbox.get_children():
-		child.queue_free()
-
-	var unlocked_inks := GameState.get_effective_ink_textures()
-	for ink in INK_CATALOG:
-		var idx := int(ink["idx"])
-		var is_unlocked := unlocked_inks.has(idx)
-
-		var item_vbox := VBoxContainer.new()
-		item_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		item_vbox.add_theme_constant_override("separation", 2)
-		_inks_hbox.add_child(item_vbox)
-
-		var title_lbl := Label.new()
-		title_lbl.text = "%s %s" % ["✓" if is_unlocked else "○", str(ink["name"])]
-		title_lbl.add_theme_font_size_override("font_size", 14)
-		title_lbl.add_theme_color_override("font_color", tokens["text"] if is_unlocked else tokens["text_muted"])
-		item_vbox.add_child(title_lbl)
-
-		var sub_lbl := Label.new()
-		sub_lbl.text = "Unlocked" if is_unlocked else str(ink["hint"])
-		sub_lbl.add_theme_font_size_override("font_size", 12)
-		sub_lbl.add_theme_color_override("font_color", tokens["accent"] if is_unlocked else tokens["text_muted"])
-		item_vbox.add_child(sub_lbl)
 
 
 func _on_bundle_purchase_pressed() -> void:

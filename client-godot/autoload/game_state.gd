@@ -8,7 +8,6 @@ const SETTINGS_PATH := "user://settings.json"
 const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
 const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "moonlit"]
 const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
-const INK_PRICES := {2: 60, 3: 80}
 const DAILY_FREE_HINTS := 3
 const HINT_BUNDLES: Array[Dictionary] = [
 	{"id": "hint_1", "count": 1, "price": 5, "title": "1 Hint", "tagline": "Quick refill"},
@@ -266,7 +265,6 @@ var extra_hints: int = 0
 var pending_open_shop: bool = false
 var _debug_date_override: String = ""
 var unlocked_moods: Array[String] = ["original"]
-var unlocked_inks: Array[int] = [0, 1]
 var unlocked_canvases: Dictionary = {}
 var coin_reward_claimed: Dictionary = {}
 var daily_completed_dates: Dictionary = {}
@@ -308,6 +306,9 @@ func reset_all_progress() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://custom_canvases/"))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports/"))
 	save_settings()
+	var ac := get_node_or_null("/root/AssetCache")
+	if ac != null and ac.has_method("invalidate_custom_cache"):
+		ac.invalidate_custom_cache()
 	var net := get_node_or_null("/root/NetworkClient")
 	if net != null and net.has_method("reset_local_session"):
 		net.reset_local_session()
@@ -502,22 +503,6 @@ func has_pack(pack_id: String) -> bool:
 	return owned_packs.has(pack_id)
 
 
-func get_effective_ink_textures() -> Array[int]:
-	var tex_set: Dictionary = {0: true, 1: true}
-	for idx in unlocked_inks:
-		if idx >= 0 and idx <= 3:
-			tex_set[idx] = true
-	if palette_stamps >= 15 or has_pack("paid_brass_observatory"):
-		tex_set[2] = true
-	if palette_stamps >= 30 or has_pack("paid_lantern_archipelago"):
-		tex_set[3] = true
-	var result: Array[int] = []
-	for idx in [0, 1, 2, 3]:
-		if tex_set.has(idx):
-			result.append(idx)
-	return result
-
-
 func get_canvas_completion_reward(region_count: int) -> int:
 	if region_count <= 48:
 		return 15
@@ -572,17 +557,6 @@ func buy_mood(mood_id: String) -> bool:
 	if coins < price:
 		return false
 	unlocked_moods.append(mood_id)
-	coins -= price
-	return true
-
-
-func buy_ink(ink_idx: int) -> bool:
-	if get_effective_ink_textures().has(ink_idx) or not INK_PRICES.has(ink_idx):
-		return false
-	var price := int(INK_PRICES[ink_idx])
-	if coins < price:
-		return false
-	unlocked_inks.append(ink_idx)
 	coins -= price
 	return true
 
@@ -880,7 +854,6 @@ func save_settings() -> void:
 		"daily_free_hints_used": daily_free_hints_used,
 		"extra_hints": extra_hints,
 		"unlocked_moods": unlocked_moods,
-		"unlocked_inks": unlocked_inks,
 		"unlocked_canvases": unlocked_canvases,
 		"coin_reward_claimed": coin_reward_claimed,
 		"daily_completed_dates": daily_completed_dates,
@@ -962,16 +935,6 @@ func load_settings() -> void:
 				unlocked_moods.append(ms)
 		if not unlocked_moods.has("original"):
 			unlocked_moods.insert(0, "original")
-	var uinks: Variant = parsed.get("unlocked_inks", [0, 1])
-	if typeof(uinks) == TYPE_ARRAY:
-		unlocked_inks = []
-		for i_val in uinks:
-			var ii := int(i_val)
-			if ii >= 0 and ii <= 3 and not unlocked_inks.has(ii):
-				unlocked_inks.append(ii)
-		for base_i in [0, 1]:
-			if not unlocked_inks.has(base_i):
-				unlocked_inks.append(base_i)
 	var ucanv: Variant = parsed.get("unlocked_canvases", {})
 	if typeof(ucanv) == TYPE_DICTIONARY:
 		unlocked_canvases = ucanv

@@ -46,40 +46,16 @@ vec3 resolve_reveal_rgb(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
 	return clamp(flat_rgb * shade, vec3(0.0), vec3(1.0));
 }
 
-vec3 shade_ink(vec3 rgb, int tex_id, vec2 uv) {
+vec3 shade_ink(vec3 rgb, vec2 uv) {
 	vec3 cotton = texture(paper_grain_tex, uv * 4.0).rgb;
 	vec3 cotton_detail = texture(paper_grain_tex, uv * 8.5).rgb;
 	float grain_fine = mix(cotton.r, cotton_detail.b, 0.35);
 	float grain_coarse = cotton.g;
 	float micro_fiber = cotton_detail.b;
 
-	if (tex_id == 0) {
-		// 0: Smooth Watercolor — clean velvety wash with subtle organic edge settling
-		float mod_wc = mix(0.94, 1.04, grain_coarse * 0.62 + grain_fine * 0.28 + micro_fiber * 0.10);
-		return clamp(rgb * mod_wc, vec3(0.0), vec3(1.0));
-	} else if (tex_id == 1) {
-		// 1: Cold-Press Paper — pronounced tactile cotton-rag tooth + dry-brush micro-fiber lift
-		float tooth = mix(0.78, 1.11, grain_fine * 0.70 + grain_coarse * 0.30);
-		float fiber_lift = smoothstep(0.54, 0.94, 1.0 - micro_fiber) * 0.16;
-		vec3 lifted = mix(rgb, paper_base_rgb, fiber_lift);
-		return clamp(lifted * tooth, vec3(0.0), vec3(1.0));
-	} else if (tex_id == 2) {
-		// 2: Metallic Foil — brushed diagonal metallic sheen bands + warm gold/silver specular + micro-flake shimmer
-		float diag = sin((uv.x * 0.85 + uv.y * 0.55) * 16.0 + grain_coarse * 1.6);
-		float sheen = smoothstep(0.25, 0.95, diag) * 0.45;
-		float flake = smoothstep(0.68, 0.98, grain_fine) * 0.18;
-		vec3 highlight = mix(rgb, vec3(1.0, 0.97, 0.88), 0.72);
-		vec3 base_metal = rgb * mix(0.86, 1.08, grain_coarse) + vec3(flake);
-		return clamp(mix(base_metal, highlight, sheen), vec3(0.0), vec3(1.0));
-	} else {
-		// 3: Stained Glass — rich jewel saturation boost + luminous backlit caustics + radial glass radiance
-		float caustic = 0.5 + 0.5 * sin(uv.x * 20.0 + grain_coarse * 4.2) * cos(uv.y * 20.0 - grain_fine * 3.4);
-		float radial = 1.0 - clamp(length(uv - vec2(0.5)) * 0.9, 0.0, 0.45);
-		vec3 vivid = pow(max(rgb, vec3(0.001)), vec3(0.78));
-		float lum = dot(vivid, vec3(0.299, 0.587, 0.114));
-		vivid = clamp(mix(vec3(lum), vivid, 1.28), vec3(0.0), vec3(1.0));
-		return clamp(vivid * mix(0.82, 1.24, caustic * 0.75 + grain_fine * 0.25) * mix(0.92, 1.12, radial), vec3(0.0), vec3(1.0));
-	}
+	// Smooth Watercolor — clean velvety wash with subtle organic edge settling
+	float mod_wc = mix(0.94, 1.04, grain_coarse * 0.62 + grain_fine * 0.28 + micro_fiber * 0.10);
+	return clamp(rgb * mod_wc, vec3(0.0), vec3(1.0));
 }
 
 void fragment() {
@@ -116,7 +92,7 @@ void fragment() {
 		int prev_a = int(round(committed.a * 255.0));
 		vec3 prev_rgb = (prev_a == 0)
 			? (paper_base_rgb * paper_grain_mod)
-			: shade_ink(committed.rgb, prev_a - 1, UV);
+			: shade_ink(committed.rgb, UV);
 
 		vec3 fill_rgb = prev_rgb;
 		float bloom_cov = 0.0;
@@ -125,8 +101,7 @@ void fragment() {
 			if (bloom_region_ids[i] == id) {
 				float elapsed = max(0.0, current_time - bloom_origins[i].z);
 				float t = clamp(elapsed / max(bloom_duration, 0.001), 0.0, 1.0);
-				int target_tex_id = clamp(int(round(bloom_colors[i].a * 255.0)) - 1, 0, 3);
-				vec3 target_rgb = shade_ink(bloom_colors[i].rgb, target_tex_id, UV);
+				vec3 target_rgb = shade_ink(bloom_colors[i].rgb, UV);
 
 				if (reduced_motion) {
 					bloom_cov = t;
@@ -203,7 +178,7 @@ void fragment() {
 			}
 			vec3 reveal_target = resolve_reveal_rgb(committed.rgb, art_rgb, canonical_luma);
 			if (!use_art_color_direct) {
-				reveal_target = shade_ink(reveal_target, prev_a - 1, UV);
+				reveal_target = shade_ink(reveal_target, UV);
 			}
 			fill_rgb = mix(fill_rgb, reveal_target, reveal_mask);
 		}

@@ -34,6 +34,7 @@ func _run_all() -> void:
 	await _test_hints_economy_and_hud(game_state, asset_cache)
 	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
 	await _test_loading_screen(game_state)
+	await _test_tab_switch_caching(game_state, asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -396,24 +397,11 @@ func _test_ink_unions_and_trays(gs: Node) -> void:
 	gs.palette_stamps = 0
 	var default_packs: Array[String] = ["starter_conservatory"]
 	gs.owned_packs = default_packs
-	var base_inks: Array[int] = [0, 1]
-	gs.unlocked_inks = base_inks
 	gs.gilded_explorer = false
 	gs._is_loading_settings = false
 
-	_assert(gs.get_effective_ink_textures() == [0, 1], "GameState base ink textures == [0, 1]")
-
-	gs._is_loading_settings = true
-	gs.palette_stamps = 15
-	gs._is_loading_settings = false
-	_assert(gs.get_effective_ink_textures() == [0, 1, 2], "GameState 15 stamps unlocks ink texture 2")
-
-	gs._is_loading_settings = true
-	gs.palette_stamps = 0
-	gs._is_loading_settings = false
 	var granted: bool = gs.grant_local_dev_sku("bundle_launch_01")
 	_assert(granted and gs.has_pack("paid_brass_observatory") and gs.has_pack("paid_lantern_archipelago") and gs.gilded_explorer, "GameState.grant_local_dev_sku('bundle_launch_01') unlocks both paid packs and Gilded Explorer")
-	_assert(gs.get_effective_ink_textures() == [0, 1, 2, 3], "GameState bundle_launch_01 unlocks inks [0, 1, 2, 3]")
 
 	# Restore GameState without clobbering user settings
 	gs._is_loading_settings = true
@@ -708,7 +696,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 
 	var saved_coins: int = gs.coins
 	var saved_moods: Array[String] = gs.unlocked_moods.duplicate()
-	var saved_inks: Array[int] = gs.unlocked_inks.duplicate()
 	var saved_canvases: Dictionary = gs.unlocked_canvases.duplicate()
 	var saved_claimed: Dictionary = gs.coin_reward_claimed.duplicate()
 	var saved_stamps: int = gs.palette_stamps
@@ -718,7 +705,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.owned_packs.assign(["starter_conservatory"])
 	gs.coins = 20
 	gs.unlocked_moods.assign(["original"])
-	gs.unlocked_inks.assign([0, 1])
 	gs.unlocked_canvases = {}
 	gs.coin_reward_claimed = {}
 	_assert(gs.coins == 20, "GameState.coins starts at 20")
@@ -730,7 +716,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(gs.coins == 100, "GameState.coins accumulated to 100 (20+15+25+40)")
 
 	_assert(gs.buy_mood("morning") and gs.has_mood("morning") and gs.coins == 70, "buy_mood('morning') deducts 30 coins and unlocks morning")
-	_assert(gs.buy_ink(2) and gs.unlocked_inks.has(2) and gs.coins == 10, "buy_ink(2) deducts 60 coins and unlocks ink 2")
 
 	_assert(not gs.is_canvas_locked("__test_c5__", 5), "is_canvas_locked false for order_index < 6")
 	_assert(gs.is_canvas_locked("__test_c6__", 6), "is_canvas_locked true for order_index >= 6 initially")
@@ -748,6 +733,16 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	main_shop_inst.call("_on_shop_pressed")
 	await process_frame
 	_assert(str(main_shop_inst.get("_view_mode")) == "shop", "Main switches cleanly to 'shop' view mode")
+	var found_ink_finishes := false
+	var shop_stack: Array[Node] = [main_shop_inst]
+	while not shop_stack.is_empty():
+		var cur: Node = shop_stack.pop_back()
+		if cur is Label and (cur as Label).text == "Ink Finishes":
+			found_ink_finishes = true
+			break
+		for ch in cur.get_children():
+			shop_stack.append(ch)
+	_assert(not found_ink_finishes, "Shop view does not render an 'Ink Finishes' label")
 	main_shop_inst.queue_free()
 	await process_frame
 
@@ -930,11 +925,12 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	await process_frame
 	var loupe_node: Node = s4_canvas_inst.get_node_or_null("HUDLayer/MagnifyingLoupe")
 	_assert(loupe_node is ColorRect, "CanvasView creates MagnifyingLoupe in HUDLayer")
+	_assert(s4_canvas_inst.get_node_or_null("HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/InkButton") == null, "CanvasView has no InkButton node")
+	_assert(s4_canvas_inst.get_node_or_null("HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuInkButton") == null, "CanvasView has no MenuInkButton node")
 	_assert(float(s4_canvas_inst.get("BLOOM_DURATION_DEFAULT")) >= 0.4, "BLOOM_DURATION_DEFAULT >= 0.4 for organic watercolor bloom")
 	var s4_am := root.get_node("AudioManager")
-	for ink_i in range(4):
-		s4_am.call("play_fill_note", ink_i)
-	_assert(true, "AudioManager.play_fill_note(0..3) executes cleanly for all 4 ink finishes")
+	s4_am.call("play_fill_note")
+	_assert(true, "AudioManager.play_fill_note() executes cleanly")
 	gs.selected_canvas_dir = orig_s1_dir
 	s4_canvas_inst.queue_free()
 	await process_frame
@@ -943,7 +939,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.palette_stamps = saved_stamps
 	gs.owned_packs.assign(saved_packs)
 	gs.unlocked_moods.assign(saved_moods)
-	gs.unlocked_inks.assign(saved_inks)
 	gs.unlocked_canvases = saved_canvases
 	gs.coin_reward_claimed = saved_claimed
 	gs.coins = saved_coins
@@ -1412,3 +1407,63 @@ func _test_loading_screen(gs: Node) -> void:
 	var tm_anim: Variant = tm.get("_loading_anim")
 	_assert(tm_anim is LoadingCanvasAnim, "TransitionManager._loading_anim is LoadingCanvasAnim")
 	_assert(tm.get("_loading_dots") == null, "TransitionManager has no _loading_dots field")
+
+
+func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
+	# 1. AssetCache caches hero_studio and prevents caller mutation aliasing
+	ac.invalidate_pack_cache("")
+	var list_a: Array = ac.list_hero_canvases()
+	_assert(list_a.size() == 69, "AssetCache hero_studio returns 69 canvases", str(list_a.size()))
+	if not list_a.is_empty():
+		var orig_title := str((list_a[0] as Dictionary).get("title", ""))
+		(list_a[0] as Dictionary)["title"] = "__MUTATED__"
+		list_a.clear()
+		var list_b: Array = ac.list_hero_canvases()
+		_assert(list_b.size() == 69, "AssetCache cache ignores caller array clear", str(list_b.size()))
+		_assert(str((list_b[0] as Dictionary).get("title", "")) == orig_title, "AssetCache cache ignores caller dict mutation")
+	ac.invalidate_pack_cache("hero_studio")
+	var list_c: Array = ac.list_hero_canvases()
+	_assert(list_c.size() == 69, "AssetCache reloads hero_studio cleanly after invalidate")
+
+	# 2. Store pack entries include pack_id directly from cache
+	var marine: Array = ac.list_store_pack_canvases("pack_marine")
+	_assert(marine.size() > 0 and str((marine[0] as Dictionary).get("pack_id", "")) == "pack_marine", "list_store_pack_canvases includes pack_id")
+
+	# 3. Main scene texture cache hits, never caches null, invalidates canvas keys, and switches tabs cleanly
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	await process_frame
+
+	var missing_tex: Variant = main_inst.call("_load_texture", "res://assets/does_not_exist_12345.webp")
+	_assert(missing_tex == null, "_load_texture returns null for missing path")
+	var tex_cache: Dictionary = main_inst.get("_tex_cache")
+	_assert(not tex_cache.has("res://assets/does_not_exist_12345.webp"), "_load_texture never caches null")
+
+	# Seed fake cache entries for a canvas and confirm full eviction
+	var probe_img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	var probe_tex := ImageTexture.create_from_image(probe_img)
+	main_inst.call("_cache_texture_put", "user://thumbs/__cache_probe__.png", probe_tex)
+	main_inst.call("_cache_texture_put", "user://custom_canvases/__cache_probe__/thumb.jpg", probe_tex)
+	main_inst.call("_invalidate_tex_cache_for_canvas", "__cache_probe__")
+	tex_cache = main_inst.get("_tex_cache")
+	_assert(not tex_cache.has("user://thumbs/__cache_probe__.png"), "_invalidate_tex_cache_for_canvas evicts user thumb")
+	_assert(not tex_cache.has("user://custom_canvases/__cache_probe__/thumb.jpg"), "_invalidate_tex_cache_for_canvas evicts custom_canvases thumb")
+
+	# Switch through every tab and verify clean rebuild
+	for mode in ["daily", "shop", "create", "my_art", "worlds"]:
+		main_inst.set("_view_mode", mode)
+		main_inst.call("_animate_view_switch", -1.0)
+		await process_frame
+
+	var grid: GridContainer = main_inst.get("_cards_grid") as GridContainer
+	_assert(grid != null and grid.get_child_count() == 69, "Home tab rebuilds all 69 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
+
+	# Verify Daily helper accepts preloaded heroes
+	var preloaded: Array = ac.list_hero_canvases()
+	var d_item: Dictionary = main_inst.call("_get_daily_canvas_for_date", 2026, 12, 20, preloaded)
+	_assert(not d_item.is_empty(), "_get_daily_canvas_for_date works with preloaded heroes")
+
+	main_inst.queue_free()
+	await process_frame

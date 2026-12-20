@@ -5,7 +5,6 @@ const MODIFIER_DEFS := [
 	{"id": "limited_4_palette", "label": "4-Color Palette"},
 	{"id": "speed_60s", "label": "Speed 60s"},
 	{"id": "blind_theme", "label": "Blind Theme"},
-	{"id": "mystery_ink", "label": "Mystery Ink"},
 	{"id": "no_undo", "label": "No Undo"},
 ]
 const DURATION_OPTIONS := [60, 120, 180, 240]

@@ -208,7 +208,7 @@ func _process(delta: float) -> void:
 	_playback.push_buffer(out_buf)
 
 
-func play_fill_note(ink_tex: int = 0) -> void:
+func play_fill_note() -> void:
 	if GameState.muted:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -218,26 +218,9 @@ func play_fill_note(ink_tex: int = 0) -> void:
 
 	var freq: float = PENTATONIC_HZ[_streak_idx % PENTATONIC_HZ.size()] * randf_range(0.992, 1.008)
 	_streak_idx = mini(_streak_idx + 1, PENTATONIC_HZ.size() - 1)
-	if ink_tex == 1:
-		# Cold-Press Paper: warmer lower marimba + crisp textured cotton-grain double brush dab
-		_spawn_voice(freq * 0.94, 0.34, 0.28)
-		_spawn_brush_dab(0.20)
-		_spawn_brush_dab(0.10, 0.025)
-	elif ink_tex == 2:
-		# Metallic Foil: marimba + bright gilded harmonic overtone
-		_spawn_voice(freq, 0.34, 0.28)
-		_spawn_voice(freq * 2.0, 0.26, 0.11)
-		_spawn_brush_dab(0.14)
-	elif ink_tex == 3:
-		# Stained Glass: luminous crystalline chime
-		_spawn_voice(freq, 0.34, 0.28)
-		_spawn_voice(freq * 1.5, 0.38, 0.14)
-		_spawn_voice(freq * 3.0, 0.18, 0.06)
-		_spawn_brush_dab(0.12)
-	else:
-		# Smooth Watercolor: velvety marimba + soft wet brush dab
-		_spawn_voice(freq, 0.34, 0.28)
-		_spawn_brush_dab(0.14)
+	# Smooth Watercolor: velvety marimba + soft wet brush dab
+	_spawn_voice(freq, 0.34, 0.28)
+	_spawn_brush_dab(0.14)
 
 
 func play_swatch_complete() -> void:

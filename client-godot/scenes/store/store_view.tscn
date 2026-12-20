@@ -144,22 +144,3 @@ text = "Swatch Tray Switcher"
 [node name="TraysVBox" type="VBoxContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
-
-[node name="InksHeader" type="Label" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "Ink Texture Unlocks"
-
-[node name="InksBar" type="PanelContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox"]
-layout_mode = 2
-
-[node name="InksMargin" type="MarginContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/InksBar"]
-layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_bottom = 14
-
-[node name="InksHBox" type="HBoxContainer" parent="Margin/RootVBox/ContentScroll/ContentVBox/InksBar/InksMargin"]
-layout_mode = 2
-theme_override_constants/separation = 12

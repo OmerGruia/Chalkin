@@ -6,6 +6,10 @@ const MOCK_CANVASES_DIR := "res://assets/mock_canvases/"
 const CUSTOM_CANVASES_DIR := "user://custom_canvases/"
 const CUSTOM_INDEX_PATH := "user://custom_canvases/index.json"
 
+var _atlas_cache: Dictionary = {}
+var _custom_cache: Array[Dictionary] = []
+var _custom_cache_loaded: bool = false
+
 const FALLBACK_STARTER_CANVASES := [
 	{
 		"id": "ftue_sunlit_fern",
@@ -88,7 +92,29 @@ func get_canvas_dir(pack_id: String, canvas_id: String) -> String:
 	return "%s%s" % [MOCK_CANVASES_DIR, canvas_id]
 
 
+func invalidate_pack_cache(pack_id: String = "") -> void:
+	if pack_id.is_empty():
+		_atlas_cache.clear()
+	else:
+		_atlas_cache.erase(pack_id)
+
+
+func invalidate_custom_cache() -> void:
+	_custom_cache_loaded = false
+	_custom_cache.clear()
+
+
+func _clone_entries(src: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item in src:
+		out.append(item.duplicate())
+	return out
+
+
 func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dictionary]:
+	if _atlas_cache.has(pack_id):
+		return _clone_entries(_atlas_cache[pack_id])
+
 	var manifest := get_pack_manifest(pack_id)
 	var out: Array[Dictionary] = []
 
@@ -112,7 +138,9 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 			var is_ftue := bool(entry.get("is_ftue", false))
 			var thumb_rel := str(entry.get("thumb_path", "thumb.webp"))
 			var thumb_abs := _resolve_thumb_path(pack_id, canvas_dir, thumb_rel)
-			var region_count := _read_region_count(canvas_dir)
+			var region_count := int(entry.get("region_count", 0))
+			if region_count <= 0:
+				region_count = _read_region_count(canvas_dir)
 
 			var badge := "Easy"
 			var subtitle := "Simple · Big shapes"
@@ -125,6 +153,7 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 
 			out.append({
 				"id": cid,
+				"pack_id": pack_id,
 				"dir": canvas_dir,
 				"title": str(entry.get("title", cid)),
 				"subtitle": str(entry.get("subtitle", subtitle)),
@@ -139,7 +168,8 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 				"region_count": region_count,
 			})
 		if not out.is_empty():
-			return out
+			_atlas_cache[pack_id] = out
+			return _clone_entries(out)
 
 	if pack_id == "starter_conservatory":
 		for fb in FALLBACK_STARTER_CANVASES:
@@ -147,6 +177,7 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 			var canvas_dir := get_canvas_dir(pack_id, cid)
 			out.append({
 				"id": cid,
+				"pack_id": pack_id,
 				"dir": canvas_dir,
 				"title": str(fb["title"]),
 				"subtitle": str(fb["subtitle"]),
@@ -160,6 +191,8 @@ func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dict
 				"sha256": "",
 				"region_count": _read_region_count(canvas_dir),
 			})
+		_atlas_cache[pack_id] = out
+		return _clone_entries(out)
 
 	return out
 
@@ -169,10 +202,7 @@ func list_hero_canvases() -> Array[Dictionary]:
 
 
 func list_store_pack_canvases(pack_id: String) -> Array[Dictionary]:
-	var entries := list_atlas_canvases(pack_id)
-	for entry in entries:
-		entry["pack_id"] = pack_id
-	return entries
+	return list_atlas_canvases(pack_id)
 
 
 func list_unlocked_store_canvases() -> Array[Dictionary]:
@@ -192,6 +222,8 @@ func list_all_library_canvases() -> Array[Dictionary]:
 
 
 func list_custom_canvases() -> Array[Dictionary]:
+	if _custom_cache_loaded:
+		return _clone_entries(_custom_cache)
 	var raw_entries := _read_custom_index()
 	var out: Array[Dictionary] = []
 	for item in raw_entries:
@@ -230,7 +262,9 @@ func list_custom_canvases() -> Array[Dictionary]:
 			"thumb_path": thumb_path,
 			"region_count": region_count,
 		})
-	return out
+	_custom_cache = out
+	_custom_cache_loaded = true
+	return _clone_entries(out)
 
 
 func register_custom_canvas(entry: Dictionary) -> void:
@@ -266,6 +300,7 @@ func register_custom_canvas(entry: Dictionary) -> void:
 			if str(d.get("id", d.get("canvas_id", ""))) != cid:
 				updated.append(d)
 	_write_custom_index(updated)
+	invalidate_custom_cache()
 
 
 func delete_custom_canvas(canvas_id: String) -> bool:
@@ -309,6 +344,7 @@ func delete_custom_canvas(canvas_id: String) -> bool:
 	if FileAccess.file_exists(thumb_user):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_user))
 
+	invalidate_custom_cache()
 	return found_in_index or dir_existed
 
 

@@ -141,12 +141,6 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Hint"
 
-[node name="InkButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
-visible = false
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-text = "Smooth"
-
 [node name="MenuButton" type="Button" parent="HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox"]
 custom_minimum_size = Vector2(46, 44)
 layout_mode = 2
@@ -237,12 +231,6 @@ custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
 alignment = 0
 text = "Mode: Paint-by-Number"
-
-[node name="MenuInkButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(236, 44)
-layout_mode = 2
-alignment = 0
-text = "Ink: Smooth"
 
 [node name="MenuMoodButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 custom_minimum_size = Vector2(236, 44)

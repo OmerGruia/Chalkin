@@ -27,6 +27,11 @@ var _base_rotation_deg: float = 0.0
 var _is_hero_card: bool = false
 
 
+func set_thumb_texture(tex: Texture2D) -> void:
+	if is_instance_valid(_thumb_rect):
+		_thumb_rect.texture = tex
+
+
 func setup(
 	item: Dictionary,
 	tex: Texture2D,
