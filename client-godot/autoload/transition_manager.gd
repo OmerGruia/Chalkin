@@ -1,5 +1,17 @@
 extends Node
 
+const STUDIO_TIPS: Array[String] = [
+	"Pinch to zoom in for tiny details.",
+	"Use Hint when you're hunting for one last shape.",
+	"Enable the Magnifying Loupe in Settings for extra precision.",
+	"Toggle Night Mode in Settings for cozy evening painting.",
+	"Switch Palette Side in Settings for left- or right-handed comfort.",
+	"Turn on Colorblind Symbols in Settings to mark each swatch.",
+	"Try the Painted / Final view once you finish a piece.",
+	"Hide Completed Paintings in Settings to keep your shelf tidy.",
+]
+const MIN_DISPLAY_SEC := 1.05
+
 var _layer: CanvasLayer
 var _curtain: ColorRect
 var _mat: ShaderMaterial
@@ -7,8 +19,8 @@ var _loading_overlay: CenterContainer
 var _loading_card: PanelContainer
 var _loading_title_lbl: Label
 var _loading_sub_lbl: Label
-var _loading_dots: Array[ColorRect] = []
-var _dot_tween: Tween
+var _loading_anim: LoadingCanvasAnim = null
+var _last_tip_idx: int = -1
 var _is_transitioning: bool = false
 
 
@@ -46,7 +58,7 @@ func _build_loading_overlay() -> void:
 
 	_loading_card = PanelContainer.new()
 	_loading_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_card.custom_minimum_size = Vector2(360, 0)
+	_loading_card.custom_minimum_size = Vector2(380, 0)
 	_loading_overlay.add_child(_loading_card)
 
 	var margin := MarginContainer.new()
@@ -60,7 +72,7 @@ func _build_loading_overlay() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 14)
 	margin.add_child(vbox)
 
 	_loading_title_lbl = Label.new()
@@ -70,55 +82,31 @@ func _build_loading_overlay() -> void:
 	UITheme.apply_serif_title(_loading_title_lbl, 32)
 	vbox.add_child(_loading_title_lbl)
 
+	_loading_anim = LoadingCanvasAnim.new()
+	_loading_anim.custom_minimum_size = Vector2(220, 128)
+	_loading_anim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(_loading_anim)
+
 	_loading_sub_lbl = Label.new()
 	_loading_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_loading_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_sub_lbl.text = "Preparing your picture..."
-	_loading_sub_lbl.add_theme_font_size_override("font_size", 17)
+	_loading_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loading_sub_lbl.text = STUDIO_TIPS[0]
+	_loading_sub_lbl.add_theme_font_size_override("font_size", 15)
 	vbox.add_child(_loading_sub_lbl)
 
-	var dots_row := HBoxContainer.new()
-	dots_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dots_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	dots_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(dots_row)
 
-	_loading_dots.clear()
-	for i in range(3):
-		var dot := ColorRect.new()
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dot.custom_minimum_size = Vector2(10, 10)
-		dot.pivot_offset = Vector2(5, 5)
-		dots_row.add_child(dot)
-		_loading_dots.append(dot)
-
-
-func _start_dot_pulse(accent: Color) -> void:
-	if _dot_tween != null and _dot_tween.is_valid():
-		_dot_tween.kill()
-	for dot in _loading_dots:
-		dot.color = accent
-		dot.modulate.a = 0.35
-		dot.scale = Vector2.ONE
-	if GameState.reduced_motion:
-		for dot in _loading_dots:
-			dot.modulate.a = 0.85
-		return
-	_dot_tween = create_tween()
-	_dot_tween.set_loops()
-	for i in range(_loading_dots.size()):
-		var dot := _loading_dots[i]
-		var delay := float(i) * 0.14
-		_dot_tween.parallel().tween_property(dot, "modulate:a", 1.0, 0.28).set_delay(delay).set_trans(Tween.TRANS_SINE)
-		_dot_tween.parallel().tween_property(dot, "scale", Vector2(1.25, 1.25), 0.28).set_delay(delay).set_trans(Tween.TRANS_SINE)
-		_dot_tween.parallel().tween_property(dot, "modulate:a", 0.35, 0.32).set_delay(delay + 0.28).set_trans(Tween.TRANS_SINE)
-		_dot_tween.parallel().tween_property(dot, "scale", Vector2.ONE, 0.32).set_delay(delay + 0.28).set_trans(Tween.TRANS_SINE)
-
-
-func _stop_dot_pulse() -> void:
-	if _dot_tween != null and _dot_tween.is_valid():
-		_dot_tween.kill()
-		_dot_tween = null
+func pick_next_tip() -> String:
+	if STUDIO_TIPS.is_empty():
+		return ""
+	if STUDIO_TIPS.size() == 1:
+		_last_tip_idx = 0
+		return STUDIO_TIPS[0]
+	var idx := randi() % STUDIO_TIPS.size()
+	if idx == _last_tip_idx:
+		idx = (idx + 1 + (randi() % (STUDIO_TIPS.size() - 1))) % STUDIO_TIPS.size()
+	_last_tip_idx = idx
+	return STUDIO_TIPS[idx]
 
 
 func transition_to_scene(scene_path: String, loading_title: String = "") -> void:
@@ -136,37 +124,63 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 	var border: Color = tokens.get("border", Color("#D9CEBE"))
 	var text_col: Color = tokens.get("text", Color("#241F1A"))
 	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
-	var accent_col: Color = tokens.get("accent", Color("#3D5A80"))
 	_mat.set_shader_parameter("wash_rgb", Vector3(bg.r, bg.g, bg.b))
 	_mat.set_shader_parameter("rim_rgb", Vector3(border.r * 0.72, border.g * 0.68, border.b * 0.62))
 	_mat.set_shader_parameter("progress", 0.0)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_STOP
 	_curtain.visible = true
 
+	var req_err := ResourceLoader.load_threaded_request(scene_path, "PackedScene")
+
 	var show_loading := not loading_title.is_empty()
 	if show_loading:
 		_loading_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 		_loading_title_lbl.text = loading_title
 		_loading_title_lbl.add_theme_color_override("font_color", text_col)
+		_loading_sub_lbl.text = pick_next_tip()
 		_loading_sub_lbl.add_theme_color_override("font_color", muted_col)
+		_loading_anim.configure(tokens, GameState.reduced_motion, GameState.night_mode)
+		_loading_anim.start()
 		_loading_overlay.modulate.a = 0.0
 		_loading_overlay.visible = true
-		_start_dot_pulse(accent_col)
 
 	var tw_in := create_tween()
 	tw_in.set_parallel(true)
-	tw_in.tween_method(_set_progress, 0.0, 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw_in.tween_method(_set_progress, 0.0, 1.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	if show_loading:
-		tw_in.tween_property(_loading_overlay, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw_in.tween_property(_loading_overlay, "modulate:a", 1.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw_in.finished
 
-	var err := get_tree().change_scene_to_file(scene_path)
-	if err != OK:
-		push_error("TransitionManager failed to load scene '%s' (err=%d)" % [scene_path, err])
-	await get_tree().process_frame
+	var start_ms := Time.get_ticks_msec()
+	var changed_ok := false
+	if req_err == OK:
+		var status := ResourceLoader.load_threaded_get_status(scene_path)
+		while not (
+			(status == ResourceLoader.THREAD_LOAD_LOADED and (not show_loading or float(Time.get_ticks_msec() - start_ms) / 1000.0 >= MIN_DISPLAY_SEC))
+			or status == ResourceLoader.THREAD_LOAD_FAILED
+			or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
+		):
+			await get_tree().process_frame
+			status = ResourceLoader.load_threaded_get_status(scene_path)
+
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var packed := ResourceLoader.load_threaded_get(scene_path) as PackedScene
+			if packed != null:
+				var err_p := get_tree().change_scene_to_packed(packed)
+				changed_ok = (err_p == OK)
+				if err_p != OK:
+					push_error("TransitionManager failed to switch to packed scene '%s' (err=%d)" % [scene_path, err_p])
+
+	if not changed_ok:
+		var err := get_tree().change_scene_to_file(scene_path)
+		if err != OK:
+			push_error("TransitionManager failed to load scene '%s' (err=%d)" % [scene_path, err])
 
 	if show_loading:
-		await get_tree().create_timer(0.45).timeout
+		await get_tree().process_frame
+		await get_tree().process_frame
+	else:
+		await get_tree().process_frame
 
 	var tw_out := create_tween()
 	tw_out.set_parallel(true)
@@ -175,7 +189,8 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 		tw_out.tween_property(_loading_overlay, "modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	await tw_out.finished
 
-	_stop_dot_pulse()
+	if _loading_anim != null:
+		_loading_anim.stop()
 	_loading_overlay.visible = false
 	_curtain.visible = false
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE

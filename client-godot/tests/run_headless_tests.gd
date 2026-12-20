@@ -33,6 +33,7 @@ func _run_all() -> void:
 	await _test_custom_photo_flow(game_state, asset_cache)
 	await _test_hints_economy_and_hud(game_state, asset_cache)
 	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
+	await _test_loading_screen(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -1368,3 +1369,46 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	gs.newly_completed_canvas_id = orig_newly
 	gs._is_loading_settings = false
 	gs.save_settings()
+
+
+func _test_loading_screen(gs: Node) -> void:
+	# 1. LoadingCanvasAnim advances when reduced_motion = false
+	var anim := LoadingCanvasAnim.new()
+	root.add_child(anim)
+	anim.configure(gs.get_tokens(), false, false)
+	anim.start()
+	anim.advance(0.35)
+	anim.advance(0.8)
+	_assert(anim.get_elapsed() > 1.0, "LoadingCanvasAnim elapsed advances > 1.0s (got %.2f)" % anim.get_elapsed())
+
+	# 2. LoadingCanvasAnim freezes when reduced_motion = true
+	anim.configure(gs.get_tokens(), true, false)
+	anim.start()
+	var base := anim.get_elapsed()
+	anim.advance(0.5)
+	_assert(is_equal_approx(anim.get_elapsed(), base), "LoadingCanvasAnim freezes under reduced_motion")
+
+	# 3. Free anim
+	anim.queue_free()
+	await process_frame
+
+	# 4. TransitionManager rotating tips never repeat consecutively
+	var tm := root.get_node_or_null("TransitionManager")
+	_assert(tm != null, "TransitionManager node exists")
+	var prev := ""
+	var all_valid := true
+	var no_repeat := true
+	for i in range(16):
+		var tip := str(tm.call("pick_next_tip"))
+		if tip.is_empty():
+			all_valid = false
+		if tip == prev:
+			no_repeat = false
+		prev = tip
+	_assert(all_valid, "pick_next_tip returns non-empty tips (16 calls)")
+	_assert(no_repeat, "pick_next_tip never repeats consecutively (16 calls)")
+
+	# 5. TransitionManager uses _loading_anim (LoadingCanvasAnim) and has no _loading_dots
+	var tm_anim: Variant = tm.get("_loading_anim")
+	_assert(tm_anim is LoadingCanvasAnim, "TransitionManager._loading_anim is LoadingCanvasAnim")
+	_assert(tm.get("_loading_dots") == null, "TransitionManager has no _loading_dots field")
