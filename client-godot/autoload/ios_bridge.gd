@@ -5,7 +5,7 @@ signal photo_built(status: String, out_dir_or_error: String)
 signal iap_products_loaded(prices: Dictionary)
 signal iap_purchase_result(status: String, sku_or_error: String)
 signal iap_restore_result(status: String, owned_skus: Array)
-signal iap_entitlements_updated(owned_skus: Array)
+signal iap_entitlements_updated(owned_skus: Array, revoked_skus: Array)
 
 const PHOTO_PICK_REQ_TMP := "user://exports/.photo_pick_request.tmp"
 const PHOTO_PICK_REQ_PATH := "user://exports/.photo_pick_request"
@@ -115,9 +115,11 @@ func _process(_delta: float) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH))
 		var parsed: Variant = JSON.parse_string(text)
 		if typeof(parsed) == TYPE_DICTIONARY:
-			var skus: Variant = (parsed as Dictionary).get("skus", [])
+			var d := parsed as Dictionary
+			var skus: Variant = d.get("skus", [])
+			var revoked: Variant = d.get("revoked", [])
 			if typeof(skus) == TYPE_ARRAY:
-				iap_entitlements_updated.emit(skus)
+				iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
 
 
 func is_ios_plugin_available() -> bool:

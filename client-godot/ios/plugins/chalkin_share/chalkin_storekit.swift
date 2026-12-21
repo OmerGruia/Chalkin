@@ -55,7 +55,11 @@ private enum ChalkinStoreKitBridge {
                     if case .verified(let transaction) = result {
                         await transaction.finish()
                         let owned = await collectCurrentEntitlements()
-                        writeJSON(path: updatePath, object: ["skus": owned])
+                        if transaction.revocationDate != nil {
+                            writeJSON(path: updatePath, object: ["skus": owned, "revoked": [transaction.productID]])
+                        } else {
+                            writeJSON(path: updatePath, object: ["skus": owned])
+                        }
                     }
                 }
             }

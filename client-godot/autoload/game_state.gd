@@ -369,8 +369,12 @@ func _on_iap_products_loaded(prices: Dictionary) -> void:
 		settings_changed.emit()
 
 
-func _on_iap_entitlements_updated(owned_skus: Array) -> void:
-	apply_storekit_entitlements(owned_skus, true)
+func _on_iap_entitlements_updated(owned_skus: Array, revoked_skus: Array = []) -> void:
+	if not revoked_skus.is_empty():
+		apply_storekit_entitlements(owned_skus, false)
+		revoke_storekit_skus(revoked_skus)
+	else:
+		apply_storekit_entitlements(owned_skus, true)
 
 
 func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
@@ -864,6 +868,30 @@ func get_all_iap_skus() -> Array[String]:
 func get_display_price(sku: String, fallback: String) -> String:
 	var cached := str(store_prices.get(sku, ""))
 	return cached if not cached.is_empty() else fallback
+
+
+func revoke_storekit_skus(revoked_skus: Array) -> bool:
+	var revoked_set := {}
+	for raw in revoked_skus:
+		var s := str(raw).strip_edges()
+		if not s.is_empty():
+			revoked_set[s] = true
+	if revoked_set.is_empty():
+		return false
+	var changed := false
+	if revoked_set.has(STUDIO_PASS_SKU) and studio_pass_owned:
+		studio_pass_owned = false
+		changed = true
+	for pack in STORE_PAINTING_PACKS:
+		var pid := str(pack.get("id", ""))
+		var sku := str(pack.get("iap_sku", ""))
+		if not pid.is_empty() and not sku.is_empty() and revoked_set.has(sku) and owned_packs.has(pid):
+			owned_packs.erase(pid)
+			changed = true
+	if changed:
+		settings_changed.emit()
+		save_settings()
+	return changed
 
 
 func apply_storekit_entitlements(owned_skus: Array, allow_revoke: bool = false) -> bool:
