@@ -507,18 +507,29 @@ def _subdivide_large_multitone_regions(
     locked = locked_ids or set()
 
     unique_ids, counts = np.unique(out, return_counts=True)
+    min_focal_px = max(min_area * 4, int(total_px * 0.002))
     for rid, cnt in zip(unique_ids.tolist(), counts.tolist()):
-        if rid == 0 or rid in locked or cnt < int(total_px * 0.018):
+        if rid == 0 or rid in locked or cnt < min_focal_px:
             continue
+        area_frac = cnt / float(total_px)
         mask = out == rid
         pix_ok = work_oklab[mask]
         std_ok = float(np.linalg.norm(np.std(pix_ok, axis=0)))
-        if std_ok < 0.055:
-            continue
-
-        area_frac = cnt / float(total_px)
-        var_scale = max(0.75, min(2.0, std_ok / 0.085))
-        target_sub = max(3, min(80, int(round(area_frac * 165.0 * var_scale))))
+        # Higher variance bar for smaller focal regions so solid shapes stay intact,
+        # while multi-color subjects (e.g. robin breast + brown body, eyes, flower centers) split cleanly.
+        if area_frac >= 0.018:
+            if std_ok < 0.055:
+                continue
+            var_scale = max(0.75, min(2.0, std_ok / 0.085))
+            target_sub = max(3, min(80, int(round(area_frac * 165.0 * var_scale))))
+        elif area_frac >= 0.005:
+            if std_ok < 0.075:
+                continue
+            target_sub = 3 if std_ok >= 0.10 else 2
+        else:
+            if std_ok < 0.095:
+                continue
+            target_sub = 2
 
         ys, xs = np.where(mask)
         y0, y1 = int(ys.min()), int(ys.max()) + 1

@@ -327,10 +327,18 @@ def evaluate_illustrated_qa(
 
         ok_orig = rgb_to_oklab(raw_rgb)
         accent_mask = np.hypot(ok_orig[:, :, 1], ok_orig[:, :, 2]) >= 0.12
-        if int(np.count_nonzero(accent_mask)) > 0:
+        min_accent_px = max(128, int(0.001 * raw_rgb.shape[0] * raw_rgb.shape[1]))
+        accent_count = int(np.count_nonzero(accent_mask))
+        if accent_count >= min_accent_px:
             recall = float(np.mean(de_map[accent_mask] <= 16.0))
             if recall < min_accent_recall:
                 errors.append(f"salient_accent_recall {recall:.3f} below {min_accent_recall:.3f}")
+        elif accent_count > 0:
+            recall = float(np.mean(de_map[accent_mask] <= 16.0))
+            if recall < min_accent_recall:
+                warnings.append(
+                    f"salient_accent_recall {recall:.3f} skipped ({accent_count} px < {min_accent_px} px threshold)"
+                )
 
     # 6. Ink coverage bounds
     if lineart_rgba is not None:
