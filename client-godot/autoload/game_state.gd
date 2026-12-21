@@ -125,13 +125,24 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 	{
 		"id": "pack_winter_wonder",
 		"title": "Winter Hearth",
-		"subtitle": "6 cozy holiday & snowy wonder paintings",
+		"subtitle": "8 cozy holiday & snowy wonder paintings",
 		"category": "Winter",
 		"style_tag": "Fireside Watercolor",
 		"accent_hex": "#3E6B5C",
 		"iap_sku": "com.omergruia.chalkin.pack.winter_wonder",
 		"price_usd": "$1.99",
-		"expected_count": 6,
+		"expected_count": 8,
+	},
+	{
+		"id": "pack_twilight_academia",
+		"title": "Twilight & Lanterns",
+		"subtitle": "15 moody nocturnal & lantern-lit paintings",
+		"category": "Twilight",
+		"style_tag": "Nocturnal Watercolor",
+		"accent_hex": "#3B4A5E",
+		"iap_sku": "com.omergruia.chalkin.pack.twilight_academia",
+		"price_usd": "$2.99",
+		"expected_count": 15,
 	},
 ]
 const MOOD_PALETTES := {

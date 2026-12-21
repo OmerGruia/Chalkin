@@ -1728,7 +1728,7 @@ func _build_shop() -> void:
 
 	var pass_desc := Label.new()
 	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pass_desc.text = "Unlock all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints — forever. No subscription, 100% ad-free."
+	pass_desc.text = "Unlock all 11 painting packages (99 paintings), unlimited Create from Photo, and 6 daily free hints — forever. No subscription, 100% ad-free."
 	pass_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pass_desc.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 	pass_desc.add_theme_color_override("font_color", tokens["text_muted"])
@@ -1797,7 +1797,7 @@ func _build_shop() -> void:
 	if GameState.has_studio_pass():
 		packs_sub.text = "All painting packages unlocked with Studio Pass"
 	else:
-		packs_sub.text = "100% ad-free · Unlock individual packs ($1.99–$2.99) or get all 10 with Studio Pass"
+		packs_sub.text = "100% ad-free · Unlock individual packs ($1.99–$2.99) or get all 11 with Studio Pass"
 	root_vbox.add_child(packs_sub)
 
 	var packs_grid := GridContainer.new()
@@ -2716,7 +2716,7 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	var pass_price := GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "One-time %s purchase · Unlocks all 10 painting packages (82 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % pass_price
+	desc_lbl.text = "One-time %s purchase · Unlocks all 11 painting packages (99 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % pass_price
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)

@@ -89,6 +89,34 @@
       "thumb_path": "canvases/pack_winter_wonder_santas_hearth/thumb.webp",
       "meta_path": "canvases/pack_winter_wonder_santas_hearth/meta.json",
       "meta_sha256": "973696b76fb89235d408f4047960e47e523ab36f84c93f385b1bf563f10271e7"
+    },
+    {
+      "canvas_id": "pack_winter_santas_sleigh",
+      "title": "Santa's Cabin Sleigh",
+      "subtitle": "Snowy threshold & reindeer glow · Relaxing",
+      "category": "Winter",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_winter_santas_sleigh/thumb.webp",
+      "meta_path": "canvases/pack_winter_santas_sleigh/meta.json",
+      "meta_sha256": "0de64fba6742a36161553c3fdeeabc817e469f73e2c188c4dd087e2885f91e94",
+      "order_index": 6
+    },
+    {
+      "canvas_id": "pack_winter_market_bookshop",
+      "title": "Winter Market Bookshop",
+      "subtitle": "Festive snow-dusted square · Masterpiece",
+      "category": "Winter",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 205,
+      "thumb_path": "canvases/pack_winter_market_bookshop/thumb.webp",
+      "meta_path": "canvases/pack_winter_market_bookshop/meta.json",
+      "meta_sha256": "54cbb05c4a9f9a5f5c7007ef3233acbf4d8a1b9b2a0935c17aa6f4eb4861d575",
+      "order_index": 7
     }
   ]
 }

@@ -22,7 +22,7 @@ Ready-to-paste copy for **App Store Connect** (`com.omergruia.chalkin`, Universa
 
 ## Promotional Text *(170 chars max — editable anytime without a new build)*
 
-> 20 free watercolor paintings, zero ads, and works 100% offline. Turn your own photos into private cozy paintings — or unlock all 102 artworks forever with Studio Pass.
+> 28 free watercolor paintings, zero ads, and works 100% offline. Turn your own photos into private cozy paintings — or unlock all 127 artworks forever with Studio Pass.
 
 *(169 chars)*
 
@@ -54,9 +54,9 @@ Every painting begins as a handcrafted watercolor or gouache illustration. Tap n
 • TURN YOUR PHOTOS INTO PAINTINGS (100% PRIVATE)
 Choose any photo from your library or snap one with your camera and turn it into a custom paint-by-number canvas in seconds. All image processing happens strictly on your device — your photos are never uploaded anywhere.
 
-• 20 FREE STARTER PAINTINGS + 10 THEMED PACKS
-Start right away with 20 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($1.99–$2.99) or unlock everything forever with the one-time Chalkin Studio Pass ($4.99, no subscription, Family Sharing supported):
-  - All 10 painting packages (82 additional paintings)
+• 28 FREE STARTER PAINTINGS + 11 THEMED PACKS
+Start right away with 28 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($1.99–$2.99) or unlock everything forever with the one-time Chalkin Studio Pass ($4.99, no subscription, Family Sharing supported):
+  - All 11 painting packages (99 additional paintings)
   - Unlimited Create from Photo
   - 6 daily free hints (up from 3)
 
@@ -75,8 +75,8 @@ Start right away with 20 free illustrations across Botanical, Cozy Spaces, Celes
 
 ```
 Welcome to Chalkin v1.0.0!
-• 20 free illustrated watercolor paintings to start right away
-• 10 themed add-on packs & one-time $4.99 Lifetime Studio Pass (no subscription)
+• 28 free illustrated watercolor paintings to start right away
+• 11 themed add-on packs & one-time $4.99 Lifetime Studio Pass (no subscription)
 • Universal iPhone (Portrait) and iPad (Landscape) layouts
 • Private on-device Create from Photo studio
 • CoreHaptics feedback, Night Mode, Daily Studio, and timelapse video export
@@ -87,7 +87,7 @@ Welcome to Chalkin v1.0.0!
 
 ## In-App Purchases (`Chalkin.storekit` Reference)
 
-Create all **11 Non-Consumable** products in App Store Connect with the exact IDs below:
+Create all **12 Non-Consumable** products in App Store Connect with the exact IDs below:
 
 | Product ID | Reference Name | Price | Family Sharing |
 |---|---|---:|---|
@@ -96,6 +96,7 @@ Create all **11 Non-Consumable** products in App Store Connect with the exact ID
 | `com.omergruia.chalkin.pack.cozy_retreats` | Cozy Retreats | `$2.99` | Optional |
 | `com.omergruia.chalkin.pack.wild_wander` | Wildlife & Wanderlust | `$2.99` | Optional |
 | `com.omergruia.chalkin.pack.starlight_reverie` | Starlight & Reverie | `$2.99` | Optional |
+| `com.omergruia.chalkin.pack.twilight_academia` | Twilight & Lanterns | `$2.99` | Optional |
 | `com.omergruia.chalkin.pack.pets` | Paws & Mischief | `$1.99` | Optional |
 | `com.omergruia.chalkin.pack.marine` | Deep Blue Sanctuary | `$1.99` | Optional |
 | `com.omergruia.chalkin.pack.fantasy` | Mythic Realms | `$1.99` | Optional |
