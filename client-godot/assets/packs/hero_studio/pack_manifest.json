@@ -407,6 +407,48 @@
       "meta_path": "canvases/hero_starlight_toymaker/meta.json",
       "meta_sha256": "26562d6f10cafc306f600c70eea7977b46167764484061e6eb18fbf11afede8e",
       "order_index": 27
+    },
+    {
+      "canvas_id": "hero_highland_apiary",
+      "title": "Highland Apiary",
+      "subtitle": "Beehives in a lavender valley",
+      "category": "Botanical",
+      "difficulty": "Breeze",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 165,
+      "thumb_path": "canvases/hero_highland_apiary/thumb.webp",
+      "meta_path": "canvases/hero_highland_apiary/meta.json",
+      "meta_sha256": "89a930609b45e5cad6f51c8493d7e2fef7f411eb0acf76d73cf9349870c2c466",
+      "order_index": 28
+    },
+    {
+      "canvas_id": "hero_sunlit_map_studio",
+      "title": "Sunlit Map Studio",
+      "subtitle": "Drafting tables above the harbor",
+      "category": "Cozy Spaces",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 185,
+      "thumb_path": "canvases/hero_sunlit_map_studio/thumb.webp",
+      "meta_path": "canvases/hero_sunlit_map_studio/meta.json",
+      "meta_sha256": "501472a6389fbcd693a4a2d2968a70935a0d5b3f2b301034c2fa26b0eb49aac2",
+      "order_index": 29
+    },
+    {
+      "canvas_id": "hero_winding_moor_wagon",
+      "title": "Winding Moor Wagon",
+      "subtitle": "Horse cart & open highland hills",
+      "category": "Travel",
+      "difficulty": "Breeze",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 165,
+      "thumb_path": "canvases/hero_winding_moor_wagon/thumb.webp",
+      "meta_path": "canvases/hero_winding_moor_wagon/meta.json",
+      "meta_sha256": "28adfb21ad327d2641dca6be039dc85fe58392b7afd180f8eb8947af9b180505",
+      "order_index": 30
     }
   ]
 }

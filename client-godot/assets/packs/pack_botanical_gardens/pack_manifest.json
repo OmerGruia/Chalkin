@@ -173,6 +173,20 @@
       "thumb_path": "canvases/hero_owl_fountain/thumb.webp",
       "meta_path": "canvases/hero_owl_fountain/meta.json",
       "meta_sha256": "46ba6197daab01c2ebae7b66ce81e1ab65dce767152d7e2255276ef22a3529d0"
+    },
+    {
+      "canvas_id": "pack_botanical_hive_gatherer",
+      "title": "Forest Hive Gatherer",
+      "subtitle": "Mossy oak, ladder & woodland stream · Relaxing",
+      "category": "Botanical",
+      "difficulty": "Relaxing",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 190,
+      "thumb_path": "canvases/pack_botanical_hive_gatherer/thumb.webp",
+      "meta_path": "canvases/pack_botanical_hive_gatherer/meta.json",
+      "meta_sha256": "091d7fa38cbe4568da035e6fdffaa98a3496374410c0a5a474af2eec4d78b376",
+      "order_index": 12
     }
   ]
 }

@@ -147,22 +147,22 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ## 5. Content Catalog (132 Total Canvases)
 
-### Active Library & Add-On Packages (`127` Full-Color Illustrated Canvases)
+### Active Library & Add-On Packages (`152` Full-Color Illustrated Canvases)
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
-| `hero_studio` | **Chalkin Studio** | Free | Free | **28** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
-| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$2.99` | **12** | 105–210 | Botanical & conservatory watercolor scenes |
-| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$2.99` | **13** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
+| `hero_studio` | **Chalkin Studio** | Free | Free | **31** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
+| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$2.99` | **13** | 105–210 | Botanical & conservatory watercolor scenes |
+| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$2.99` | **19** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
 | `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$2.99` | **13** | 105–210 | Woodland wildlife & iconic travel scenes |
 | `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$2.99` | **11** | 105–210 | Celestial nights, portraits & courtyards |
 | `pack_pets` | **Paws & Mischief** | Store Pack | `$1.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
-| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$1.99` | **7** | 136–200 | Marine · Breeze (1), Relaxing (4), Masterpiece (2) |
+| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$1.99` | **8** | 136–200 | Marine · Breeze, Relaxing & Masterpiece |
 | `pack_fantasy` | **Mythic Realms** | Store Pack | `$1.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
-| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$1.99` | **5** | 190–210 | Clockwork · Relaxing (1), Masterpiece (4) |
+| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$2.99` | **12** | 190–210 | Clockwork · Relaxing & Masterpiece |
 | `pack_desert_modern` | **Desert Modern** | Store Pack | `$1.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
 | `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$1.99` | **8** | 190–210 | Winter · Relaxing & Masterpiece |
-| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$2.99` | **15** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
+| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$2.99` | **22** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
 
 ### Legacy Atlas Books (`30` Classic Canvases)
 

@@ -103,6 +103,20 @@
       "thumb_path": "canvases/pack_marine_coral_turtle/thumb.webp",
       "meta_path": "canvases/pack_marine_coral_turtle/meta.json",
       "meta_sha256": "a38dfd5ebb2562850d8eb10b647a5ba7b567472e33f52bceddae7230516fb33d"
+    },
+    {
+      "canvas_id": "pack_marine_specimen_vault",
+      "title": "Deep-Sea Specimen Vault",
+      "subtitle": "Emerald glass tanks in sunken hall · Masterpiece",
+      "category": "Marine",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "tier": 1,
+      "region_count": 200,
+      "thumb_path": "canvases/pack_marine_specimen_vault/thumb.webp",
+      "meta_path": "canvases/pack_marine_specimen_vault/meta.json",
+      "meta_sha256": "00c2b7a049f60bb497062e6558f86b674e891f7422318c8253e1c72c303a9b48",
+      "order_index": 7
     }
   ]
 }
