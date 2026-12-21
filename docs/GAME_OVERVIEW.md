@@ -151,13 +151,17 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
-| `hero_studio` | **Chalkin Studio** | Free | Free | **69** | 105–210 | Botanical (16), Cozy Spaces (20), Celestial (6), Portraits (8), Wildlife (13), Travel (6) · Breeze (14), Relaxing (35), Masterpiece (20) |
-| `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
-| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **7** | 136–200 | Marine · Breeze (1), Relaxing (4), Masterpiece (2) |
-| `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
-| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **5** | 190–210 | Clockwork · Relaxing (1), Masterpiece (4) |
-| `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
-| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **6** | 190–210 | Winter · Relaxing (1), Masterpiece (5) |
+| `hero_studio` | **Chalkin Studio** | Free | Free | **20** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
+| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$2.99` | **12** | 105–210 | Botanical & conservatory watercolor scenes |
+| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$2.99` | **13** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
+| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$2.99` | **13** | 105–210 | Woodland wildlife & iconic travel scenes |
+| `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$2.99` | **11** | 105–210 | Celestial nights, portraits & courtyards |
+| `pack_pets` | **Paws & Mischief** | Store Pack | `$1.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
+| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$1.99` | **7** | 136–200 | Marine · Breeze (1), Relaxing (4), Masterpiece (2) |
+| `pack_fantasy` | **Mythic Realms** | Store Pack | `$1.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
+| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$1.99` | **5** | 190–210 | Clockwork · Relaxing (1), Masterpiece (4) |
+| `pack_desert_modern` | **Desert Modern** | Store Pack | `$1.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
+| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$1.99` | **6** | 190–210 | Winter · Relaxing (1), Masterpiece (5) |
 
 ### Legacy Atlas Books (`30` Classic Canvases)
 
@@ -207,9 +211,11 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 ### Swatch Trays (Legacy Store View)
 - `conservatory` (*Conservatory Botanical*, Free), `watercolor_dusk` (5 Stamps), `celestial` (*Brass Observatory*), `archipelago` (*Lantern Archipelago*), `prism_archive` (45 Stamps).
 
-### Monetization Flag (`v1.0`)
-- `GameState.MONETIZATION_ENABLED := false` — real-money IAP and rewarded ads are disabled and display **`"Coming Soon"`** in `v1.0`, while coin-based purchases (Hints & Lighting Moods) work immediately.
-- Code supports `FREE_AD_PACK_LIMIT := 2`, `FREE_CUSTOM_PHOTO_LIMIT := 1`, and StoreKit SKU verification (`verify-storekit` Edge Function) for future releases.
+### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
+- `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$4.99`**, Family Sharing enabled) unlocks all 10 store packs (`82` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore, `Transaction.updates`, and explicit-SKU refund revocation.
+- **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 
 ---
 
@@ -311,7 +317,7 @@ Located in `pipeline-python/` (uses `.venv` with `cv2`, `numpy`, `PIL`):
 ### Local Files (`user://`)
 - **`user://settings.json`** (`GameState.save_settings()` / `load_settings()`):
   - Preferences: `night_mode`, `reduced_motion`, `colorblind_symbols`, `palette_on_right`, `muted`, `ambient_enabled`, `haptics_enabled`, `magnifying_loupe_enabled`, `hide_completed_canvases`, `unlock_early`, `display_name`, `active_swatch_tray`.
-  - Progress & economy: `coins`, `palette_stamps`, `gilded_explorer`, `completed_canvases`, `completed_reward_claimed`, `coin_reward_claimed`, `unlocked_mixes_by_canvas`, `canvas_moods`, `owned_packs`, `ad_unlocked_pack_ids`, `unlocked_moods`, `unlocked_canvases`, `custom_photos_created_count`, `daily_completed_dates`, `daily_free_hints_date`, `daily_free_hints_used`, `extra_hints`, `ftue_completed`, `ftue_seen`, `last_canvas_dir`, `last_canvas_title`.
+  - Progress & economy: `coins`, `palette_stamps`, `gilded_explorer`, `completed_canvases`, `completed_reward_claimed`, `coin_reward_claimed`, `unlocked_mixes_by_canvas`, `canvas_moods`, `owned_packs`, `ad_unlocked_pack_ids`, `studio_pass_owned`, `last_review_prompt_count`, `unlocked_moods`, `unlocked_canvases`, `custom_photos_created_count`, `daily_completed_dates`, `daily_free_hints_date`, `daily_free_hints_used`, `extra_hints`, `ftue_completed`, `ftue_seen`, `last_canvas_dir`, `last_canvas_title`.
 - **`user://saves/<canvas_id>__<mode>.json`:** Per-canvas region fill map (`region_state`), undo history, and timestamp (`save_submission_state` / `load_submission_state`).
 - **`user://thumbs/<canvas_id>.png`:** Saved `320 px` colored thumbnails for completed/in-progress library previews.
 - **`user://custom_canvases/`:** On-device photo-generated canvas folders + `index.json`.
@@ -344,7 +350,7 @@ chalkin/
 │   │   ├── party/                  # Multiplayer Party UI & WebSocket client
 │   │   └── store/                  # Legacy World Books / Swatch Trays view
 │   ├── shaders/                    # 5 custom .gdshader files
-│   ├── tests/run_headless_tests.gd # 279 headless assertions
+│   ├── tests/run_headless_tests.gd # 353 headless assertions
 │   └── ui/loading_canvas_anim.gd   # Full-screen procedural sketch_in loader
 ├── docs/                           # index.html, privacy.html, GAME_OVERVIEW.md
 ├── marketing/                      # Raw & framed App Store screenshots (untracked)
@@ -367,7 +373,7 @@ chalkin/
 ## 14. Testing, Build & iPad Deployment
 
 ### Automated Tests
-- **Godot Headless Suite (`279 passed, 0 failed` as of `386c004`):**
+- **Godot Headless Suite (`353 passed, 0 failed` as of `d9a4848`):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd
   ```
@@ -399,7 +405,7 @@ chalkin/
 ## 15. Known State & Notes
 
 - **Bundle size (`build-ios/Chalkin.pck`):** **`~376 MB`** with all 102 full-color illustrated canvases bundled locally (up from ~140 MB before the 67-image batch). Future expansion can migrate add-on packs to on-demand downloads via Supabase `get-pack-urls` + R2.
-- **v1.0 Monetization:** `MONETIZATION_ENABLED := false` keeps ad/IAP actions as `"Coming Soon"`, while coin-funded Hints and Lighting Moods are live.
+- **v1.0 Monetization & Universal iOS:** `MONETIZATION_ENABLED := true`, 100% ad-free (`FREE_AD_PACK_LIMIT := 0`), Universal `targeted_device_family=2` (`Portrait` on iPhone / `LandscapeLeft`/`Right` on iPad via `scripts/patch_ios_orientations.py`), with StoreKit 2 + `Chalkin.storekit` local testing verified on device.
 - **Raw art folders:** `pipeline-python/batch_input/` and untracked files under `pipeline-python/raw_art/` are intentionally kept out of git; processed runtime assets under `client-godot/assets/packs/` are committed.
 - **Headless exit warning:** Godot prints a benign `ERROR: 1–2 resources still in use at exit` warning during headless test shutdown.
 - **Wire compatibility:** `party-server/`, `shared-schemas/`, and `pipeline-python/` retain `mystery_ink` references intentionally until server/protocol cleanup is requested.
