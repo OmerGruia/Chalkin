@@ -57,7 +57,7 @@ class IllustratedCanvasConfig:
     min_region_area: int = 320
     min_inscribed_radius: float = 7.0
     max_regions: int = 200
-    min_palette_delta_e: float = 8.0
+    min_palette_delta_e: float = 4.5
     ink_l_thresh: int = 135
     ink_adaptive_c: int = 11
 
@@ -180,10 +180,17 @@ def extract_edge_and_ink(
     keep[0] = False
     clean_ink = keep[cc_l]
 
-    # Slightly seal 1px hairline gaps in the segmentation barrier (not visual ink)
+    # Slightly seal hairline gaps (plus subtle sepia/watercolor ridges) in the segmentation barrier ONLY
+    ridge_outline = (
+        (dark_ridge > 0.34)
+        & (grad_mag > 0.28)
+        & (L < max(0.46, dark_thresh_f + 0.08))
+        & (~dark_interior)
+    )
+    barrier_seed = clean_ink | ridge_outline
     seal_k = _odd(3.0 * min(scale, 1.35))
     seal_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (seal_k, seal_k))
-    ink_barrier = cv2.morphologyEx(clean_ink.astype(np.uint8), cv2.MORPH_CLOSE, seal_kernel) > 0
+    ink_barrier = cv2.morphologyEx(barrier_seed.astype(np.uint8), cv2.MORPH_CLOSE, seal_kernel) > 0
 
     return edge_strength, ink_barrier, clean_ink
 
@@ -443,17 +450,17 @@ def _subdivide_large_multitone_regions(
 
     unique_ids, counts = np.unique(out, return_counts=True)
     for rid, cnt in zip(unique_ids.tolist(), counts.tolist()):
-        if rid == 0 or cnt < int(total_px * 0.03):
+        if rid == 0 or cnt < int(total_px * 0.018):
             continue
         mask = out == rid
         pix_ok = work_oklab[mask]
         std_ok = float(np.linalg.norm(np.std(pix_ok, axis=0)))
-        if std_ok < 0.065:
+        if std_ok < 0.055:
             continue
 
-        target_sub = 3 if cnt < int(total_px * 0.08) else 4
-        if std_ok > 0.12 and cnt > int(total_px * 0.14):
-            target_sub = 6
+        area_frac = cnt / float(total_px)
+        var_scale = max(0.75, min(2.0, std_ok / 0.085))
+        target_sub = max(3, min(80, int(round(area_frac * 165.0 * var_scale))))
 
         ys, xs = np.where(mask)
         y0, y1 = int(ys.min()), int(ys.max()) + 1

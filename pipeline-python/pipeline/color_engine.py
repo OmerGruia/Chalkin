@@ -586,7 +586,7 @@ def cluster_palette_oklab(
     reg_rgb: np.ndarray,
     reg_areas: np.ndarray,
     target_colors: int,
-    min_delta_e: float = 10.0,
+    min_delta_e: float = 4.5,
     seed: int = 42,
     lloyd_iters: int = 8,
     max_accent_share: float = 0.25,

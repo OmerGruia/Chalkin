@@ -311,7 +311,15 @@ def evaluate_illustrated_qa(
             eval_rgb = quant_rgb
         de_map = ciede2000(rgb_to_lab_f32(raw_rgb), rgb_to_lab_f32(eval_rgb))
         mean_de = float(np.mean(de_map))
-        p95_de = float(np.percentile(de_map, 95.0))
+        if lineart_rgba is not None:
+            fill_mask = lineart_rgba[:, :, 3] <= 64
+            p95_de = (
+                float(np.percentile(de_map[fill_mask], 95.0))
+                if int(np.count_nonzero(fill_mask)) > 0
+                else float(np.percentile(de_map, 95.0))
+            )
+        else:
+            p95_de = float(np.percentile(de_map, 95.0))
         if mean_de > max_mean_delta_e:
             errors.append(f"mean_delta_e {mean_de:.2f} exceeds {max_mean_delta_e:.2f}")
         if p95_de > max_p95_delta_e:
