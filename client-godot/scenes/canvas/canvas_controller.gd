@@ -516,12 +516,13 @@ func _fit_celebration_banner_size() -> void:
 		target_h = extra_v + flow_h
 	var insets := UITheme.get_safe_insets(self)
 	var bottom_pad := float(insets.get("bottom", 0.0))
-	var bottom_off := (-8.0 - bottom_pad) if is_phone else minf(_celebration_banner.offset_bottom, -22.0 - bottom_pad)
+	var bottom_off := (-8.0 - bottom_pad) if is_phone else (-10.0 - bottom_pad)
 	_celebration_banner.offset_bottom = bottom_off
 	_celebration_banner.offset_left = -target_w * 0.5
 	_celebration_banner.offset_right = target_w * 0.5
 	_celebration_banner.offset_top = bottom_off - target_h
 	_celebration_banner.size = Vector2(target_w, target_h)
+	call_deferred("_sync_camera_bounds", true)
 
 
 func _capture_gpu_canvas_image(out_w: int) -> Image:
@@ -3086,8 +3087,8 @@ func _apply_safe_area_insets() -> void:
 	_resize_studio_menu()
 	_ftue_sweep_chip.offset_top = 64.0 + top_pad
 	_ftue_sweep_chip.offset_bottom = 104.0 + top_pad
-	_celebration_banner.offset_top = -176.0 - bottom_pad
-	_celebration_banner.offset_bottom = -28.0 - bottom_pad
+	_celebration_banner.offset_top = -158.0 - bottom_pad
+	_celebration_banner.offset_bottom = -10.0 - bottom_pad
 	if _calm_toast != null:
 		_calm_toast.offset_top = 72.0 + top_pad
 		_calm_toast.offset_bottom = 114.0 + top_pad
@@ -3175,6 +3176,10 @@ func _get_canvas_home_fit_rect() -> Rect2:
 		return _get_canvas_visible_rect()
 	var insets := UITheme.get_safe_insets(self)
 	var rail_rect := _palette_rail.get_global_rect() if _palette_rail != null and _palette_rail.visible else Rect2(0.0, vp.y, vp.x, 0.0)
+	if (_palette_rail == null or not _palette_rail.visible) and _celebration_banner != null and _celebration_banner.visible:
+		var b_rect := _celebration_banner.get_global_rect()
+		if b_rect.position.y > 0.0:
+			rail_rect = b_rect
 	if rail_rect.position.y <= 0.0:
 		return _get_canvas_visible_rect()
 	var top_row_node := _left_pill.get_parent() as Control if _left_pill != null else null
