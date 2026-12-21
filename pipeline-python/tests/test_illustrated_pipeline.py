@@ -1,4 +1,4 @@
-"""Tests for the full-color illustrated Paint-by-Number pipeline."""
+"""Tests for the full-color illustrated Paint-by-Number pipeline (v2)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from pipeline.cli import main as cli_main
 from pipeline.illustrated_pipeline import (
+    PIPELINE_VERSION,
     IllustratedCanvasConfig,
+    _consolidate_same_color_neighbors,
+    _merge_regions_live_rag,
+    _render_smooth_lineart,
+    extract_edge_and_ink,
     process_illustrated_canvas,
 )
+from pipeline.qa_gate import assert_illustrated_qa_pass, evaluate_illustrated_qa
+from pipeline.segmenter import decode_id_map_rgba
 
 
 def _make_synthetic_illustration(path: Path) -> None:
@@ -57,6 +65,7 @@ def test_process_illustrated_canvas_end_to_end(tmp_path: Path) -> None:
     )
     summary = process_illustrated_canvas(src, out_dir, cfg)
 
+    assert summary["pipeline_version"] == PIPELINE_VERSION == 2
     assert summary["region_count"] >= 4
     assert 4 <= summary["color_count"] <= 8
     assert (out_dir / "lineart.png").exists()
@@ -68,10 +77,17 @@ def test_process_illustrated_canvas_end_to_end(tmp_path: Path) -> None:
 
     meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta["has_art_color"] is True
+    assert meta["pipeline_version"] == 2
+    assert meta["difficulty_tier"] == 1
+    assert meta["is_ftue"] is False
     assert meta["width"] == 360
     assert meta["height"] == 480
     assert len(meta["regions"]) == summary["region_count"]
     assert len(meta["palette"]) == summary["color_count"]
+
+    # Curated pigment names (never "Tone 1..N")
+    for p in meta["palette"]:
+        assert not str(p["name"]).startswith("Tone ")
 
     # Thumbnail should be full-color (not monochrome beige)
     thumb = np.array(Image.open(out_dir / "thumb.webp").convert("RGB"))
@@ -79,7 +95,177 @@ def test_process_illustrated_canvas_end_to_end(tmp_path: Path) -> None:
     channel_spread = np.mean(np.max(thumb, axis=2) - np.min(thumb, axis=2))
     assert channel_spread > 15.0
 
-    # Every region has a valid canonical_luma and target_palette_idx in 1..color_count
+    # Watertight id_map (zero id == 0 pixels)
+    id_rgba = np.array(Image.open(out_dir / "id_map.png").convert("RGBA"))
+    id_map = decode_id_map_rgba(id_rgba)
+    assert int(np.count_nonzero(id_map == 0)) == 0
+
+    # Schema fields & neighbors
     for r in meta["regions"]:
         assert 1 <= r["target_palette_idx"] <= summary["color_count"]
         assert 0.0 <= r["canonical_luma"] <= 1.0
+        assert r["layer_idx"] == 0
+        assert isinstance(r["neighbors"], list)
+        assert r["echo_config"] is None
+
+    # QA gate passes including canvas_meta.schema.json validation
+    raw_rgb = np.array(Image.open(src).convert("RGB"))
+    lineart_rgba = np.array(Image.open(out_dir / "lineart.png").convert("RGBA"))
+    report = assert_illustrated_qa_pass(meta, id_map, raw_rgb=raw_rgb, lineart_rgba=lineart_rgba)
+    assert report.passed
+
+
+def test_continuous_edge_catches_colored_outline_and_ignores_dark_fill() -> None:
+    h, w = 240, 240
+    rgb = np.full((h, w, 3), [235, 228, 214], dtype=np.uint8)
+    # Solid dark fill square (should NOT be eaten as ink interior)
+    rgb[20:100, 20:100] = [18, 20, 28]
+    # Indigo colored outline rectangle on light cream background
+    rgb[140:210, 40:200] = [235, 228, 214]
+    rgb[140:144, 40:200] = [44, 52, 128]
+    rgb[206:210, 40:200] = [44, 52, 128]
+    rgb[140:210, 40:44] = [44, 52, 128]
+    rgb[140:210, 196:200] = [44, 52, 128]
+
+    edge_strength, _, clean_ink = extract_edge_and_ink(rgb)
+    # Interior of solid dark fill is NOT marked as ink
+    assert np.mean(clean_ink[45:75, 45:75]) < 0.05
+    # Colored indigo outline produces strong edge confidence
+    assert float(np.mean(edge_strength[140:144, 60:180])) > 0.35
+
+
+def test_live_rag_merges_sliver_without_dropping_to_zero() -> None:
+    id_map = np.ones((100, 100), dtype=np.int32)
+    id_map[:, 50:] = 2
+    # Tiny sliver of region 3 along the border
+    id_map[40:50, 49:51] = 3
+    ok_map = np.zeros((100, 100, 3), dtype=np.float32)
+    ok_map[id_map == 1] = [0.7, 0.01, 0.01]
+    ok_map[id_map == 2] = [0.4, -0.05, 0.08]
+    ok_map[id_map == 3] = [0.69, 0.01, 0.01]  # very close to region 1
+    edge_strength = np.zeros((100, 100), dtype=np.float32)
+
+    merged = _merge_regions_live_rag(
+        id_map, ok_map, edge_strength, min_area=100, min_inscribed_r=3.0, max_regions=10
+    )
+    assert int(np.count_nonzero(merged == 0)) == 0
+    assert int(merged.max()) == 2
+    # Sliver merged into color-matching region 1
+    assert merged[45, 49] == merged[45, 10]
+
+
+def test_same_color_neighbor_consolidation_merges_weak_edges() -> None:
+    id_map = np.ones((80, 80), dtype=np.uint16)
+    id_map[:, 40:] = 2
+    reg_rgb = np.array([[200, 120, 80], [202, 122, 82]], dtype=np.float32)
+    reg_areas = np.array([3200, 3200], dtype=np.int64)
+    centers_rgb = np.array([[200, 120, 80], [60, 110, 170]], dtype=np.float32)
+    from pipeline.color_engine import rgb_to_lab_f32
+
+    centers_lab = rgb_to_lab_f32(centers_rgb)
+    assignments = np.array([0, 0], dtype=np.int32)
+    weak_edges = np.zeros((80, 80), dtype=np.float32)
+
+    out_map, out_assign = _consolidate_same_color_neighbors(
+        id_map, reg_rgb, reg_areas, centers_rgb, centers_lab, assignments, edge_strength=weak_edges
+    )
+    assert int(out_map.max()) == 1
+    assert len(out_assign) == 1
+
+
+def test_smooth_lineart_is_antialiased_and_crisp() -> None:
+    id_map = np.ones((120, 120), dtype=np.uint16)
+    yy, xx = np.mgrid[0:120, 0:120]
+    id_map[(xx - 60) ** 2 + (yy - 60) ** 2 < 32 ** 2] = 2
+    edge = np.zeros((120, 120), dtype=np.float32)
+    ink = np.zeros((120, 120), dtype=bool)
+    rgba = _render_smooth_lineart(id_map, edge, ink)
+    alpha = rgba[:, :, 3]
+    # Anti-aliased stroke has intermediate alpha values as well as solid core
+    assert np.any((alpha > 20) & (alpha < 200))
+    assert np.any(alpha >= 160)
+
+
+def test_inspect_cli_and_real_image_qa(tmp_path: Path) -> None:
+    raw_art_dir = Path(__file__).resolve().parents[1] / "raw_art"
+    # Pick a full-color hero jpg from raw_art if present, else fall back to synthetic
+    candidates = sorted(raw_art_dir.glob("hero_*.jpg")) or sorted(raw_art_dir.glob("*.jpg"))
+    src = candidates[0] if candidates else (tmp_path / "fallback.png")
+    if not candidates:
+        _make_synthetic_illustration(src)
+
+    sheet_path = tmp_path / "inspect.png"
+    rc = cli_main(
+        [
+            "inspect",
+            str(src),
+            "--out",
+            str(sheet_path),
+            "--width",
+            "600",
+            "--height",
+            "800",
+            "--target-colors",
+            "20",
+            "--max-regions",
+            "180",
+            "--min-region-area",
+            "160",
+            "--min-inscribed-radius",
+            "4.5",
+        ]
+    )
+    assert rc == 0
+    assert sheet_path.exists()
+    sheet = np.array(Image.open(sheet_path))
+    assert sheet.ndim == 3 and sheet.shape[1] > sheet.shape[0] * 2
+
+    # Also verify full bundle + QA gate on the real image
+    bundle_dir = tmp_path / "real_bundle"
+    cfg = IllustratedCanvasConfig(
+        canvas_id=src.stem,
+        title="Real Smoke Test",
+        subtitle="Relaxing",
+        pack_id="hero_studio",
+        target_width=600,
+        target_height=800,
+        target_colors=20,
+        min_region_area=160,
+        min_inscribed_radius=4.5,
+        max_regions=180,
+    )
+    process_illustrated_canvas(src, bundle_dir, cfg)
+    meta = json.loads((bundle_dir / "meta.json").read_text(encoding="utf-8"))
+    id_map = decode_id_map_rgba(np.array(Image.open(bundle_dir / "id_map.png").convert("RGBA")))
+    art_rgb = np.array(Image.open(bundle_dir / "art_color.webp").convert("RGB"))
+    line_rgba = np.array(Image.open(bundle_dir / "lineart.png").convert("RGBA"))
+    report = evaluate_illustrated_qa(meta, id_map, raw_rgb=art_rgb, lineart_rgba=line_rgba)
+    assert report.passed, f"QA failed on {src.name}: {report.errors}"
+
+
+def test_chaikin_actually_smooths_pixel_crack_staircase() -> None:
+    """Verify staircase pre-simplification + Chaikin creates smooth non-axis-aligned vertices."""
+    from pipeline.illustrated_pipeline import _chaikin_smooth_chain, _extract_boundary_chains
+
+    # Build an 80x80 disk on a 2-region id_map
+    yy, xx = np.ogrid[:80, :80]
+    id_map = np.where((xx - 40) ** 2 + (yy - 40) ** 2 <= 25 ** 2, 2, 1).astype(np.uint16)
+    chains = _extract_boundary_chains(id_map)
+    assert len(chains) >= 1
+    pts, closed = max(chains, key=lambda c: c[0].shape[0])
+    assert closed is True
+    smoothed = _chaikin_smooth_chain(pts, closed=True, iterations=2)
+    # Smoothed curve must have genuine fractional (non-axis-aligned) vertices
+    non_int_both = np.sum(
+        (np.abs(smoothed[:, 0] - np.round(smoothed[:, 0])) > 1e-3)
+        & (np.abs(smoothed[:, 1] - np.round(smoothed[:, 1])) > 1e-3)
+    )
+    assert non_int_both >= 16, f"Expected smooth curved vertices, got only {non_int_both}"
+
+    # Verify sharp corner does not shear across its outgoing segment
+    corner_poly = np.array([[0.0, -50.0], [0.0, 0.0], [100.0, 0.0], [186.6, 50.0]], dtype=np.float32)
+    sm_open = _chaikin_smooth_chain(corner_poly, closed=False, iterations=2)
+    # Vertex right after (0, 0) must remain anchored along the y == 0 segment (not sheared diagonally)
+    corner_idx = int(np.argmin(np.hypot(sm_open[:, 0], sm_open[:, 1])))
+    assert np.allclose(sm_open[corner_idx], [0.0, 0.0], atol=1e-3)
+    assert abs(float(sm_open[corner_idx + 1, 1])) < 1e-3 and float(sm_open[corner_idx + 1, 0]) > 10.0

@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .bundler import upload_pack_to_r2, write_canvas_bundle, write_pack_manifest
+from .illustrated_pipeline import IllustratedCanvasConfig
+from .inspector import benchmark_directory, format_scorecard_json, inspect_image
 from .palette_assigner import assign_palette
 from .qa_gate import assert_qa_pass
 from .seed_generator import generate_house_seeds
@@ -173,6 +175,28 @@ def main(argv: list[str] | None = None) -> int:
     bp.add_argument("--upload", action="store_true", default=False)
     bp.add_argument("--output-dir", type=Path, default=Path("./out"))
 
+    ins = subparsers.add_parser(
+        "inspect", help="Generate 5-panel diagnostic sheet and JSON scorecard for an image"
+    )
+    ins.add_argument("image", type=Path)
+    ins.add_argument("--out", type=Path, required=True)
+    ins.add_argument("--width", type=int, default=600)
+    ins.add_argument("--height", type=int, default=800)
+    ins.add_argument("--target-colors", type=int, default=20)
+    ins.add_argument("--max-regions", type=int, default=200)
+    ins.add_argument("--min-region-area", type=int, default=None)
+    ins.add_argument("--min-inscribed-radius", type=float, default=None)
+
+    bm = subparsers.add_parser(
+        "benchmark", help="Benchmark pipeline v2 across images in a directory"
+    )
+    bm.add_argument("dir", type=Path)
+    bm.add_argument("--limit", type=int, default=None)
+    bm.add_argument("--width", type=int, default=600)
+    bm.add_argument("--height", type=int, default=800)
+    bm.add_argument("--target-colors", type=int, default=20)
+    bm.add_argument("--max-regions", type=int, default=200)
+
     args = parser.parse_args(argv)
     if args.command == "build-pack":
         out = build_pack(
@@ -183,4 +207,44 @@ def main(argv: list[str] | None = None) -> int:
             upload=args.upload,
         )
         print(f"Built pack at {out}")
+    elif args.command == "inspect":
+        min_area = (
+            args.min_region_area
+            if args.min_region_area is not None
+            else max(80, int(round(320 * (args.width * args.height) / (1200 * 1600))))
+        )
+        min_rad = (
+            args.min_inscribed_radius
+            if args.min_inscribed_radius is not None
+            else max(3.5, round(7.0 * (args.width / 1200.0), 2))
+        )
+        cfg = IllustratedCanvasConfig(
+            canvas_id=args.image.stem,
+            title=args.image.stem.replace("_", " ").title(),
+            subtitle="Inspect",
+            pack_id="inspect",
+            target_width=args.width,
+            target_height=args.height,
+            target_colors=args.target_colors,
+            max_regions=args.max_regions,
+            min_region_area=min_area,
+            min_inscribed_radius=min_rad,
+        )
+        scorecard = inspect_image(args.image, args.out, config=cfg)
+        print(format_scorecard_json(scorecard))
+    elif args.command == "benchmark":
+        tpl = IllustratedCanvasConfig(
+            canvas_id="benchmark",
+            title="Benchmark",
+            subtitle="Benchmark",
+            pack_id="benchmark",
+            target_width=args.width,
+            target_height=args.height,
+            target_colors=args.target_colors,
+            max_regions=args.max_regions,
+            min_region_area=max(80, int(round(320 * (args.width * args.height) / (1200 * 1600)))),
+            min_inscribed_radius=max(3.5, round(7.0 * (args.width / 1200.0), 2)),
+        )
+        summary = benchmark_directory(args.dir, limit=args.limit, config_template=tpl)
+        print(format_scorecard_json(summary))
     return 0

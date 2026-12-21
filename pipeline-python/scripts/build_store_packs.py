@@ -10,7 +10,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pipeline.illustrated_pipeline import IllustratedCanvasConfig, process_illustrated_canvas  # noqa: E402
+from pipeline.illustrated_pipeline import (  # noqa: E402
+    PIPELINE_VERSION,
+    IllustratedCanvasConfig,
+    process_illustrated_canvas,
+)
 
 RAW_ROOT = ROOT / "raw_art"
 PACKS_ROOT = ROOT.parent / "client-godot" / "assets" / "packs"
@@ -530,15 +534,20 @@ def build_pack(pack_id: str, spec: dict, force: bool = False) -> None:
         if not src.exists():
             raise FileNotFoundError(f"Missing raw art for {pack_id}: {src}")
         out_dir = canvases_dir / cfg.canvas_id
-        if not force and (out_dir / "meta.json").exists() and (out_dir / "art_color.webp").exists():
-            meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
-            sha = hashlib.sha256((out_dir / "meta.json").read_bytes()).hexdigest()
+        meta_path = out_dir / "meta.json"
+        meta = (
+            json.loads(meta_path.read_text(encoding="utf-8"))
+            if not force and meta_path.exists() and (out_dir / "art_color.webp").exists()
+            else None
+        )
+        if meta is not None and int(meta.get("pipeline_version", 1)) >= PIPELINE_VERSION:
+            sha = hashlib.sha256(meta_path.read_bytes()).hexdigest()
             res = {
                 "region_count": int(meta["region_count"]),
                 "color_count": len(meta["palette"]),
                 "meta_sha256": sha,
             }
-            print(f"[SKIP] {pack_id}/{cfg.canvas_id}: already built ({res['region_count']} regions)")
+            print(f"[SKIP] {pack_id}/{cfg.canvas_id}: already built v{meta.get('pipeline_version', 1)} ({res['region_count']} regions)")
         else:
             res = process_illustrated_canvas(src, out_dir, cfg)
             print(

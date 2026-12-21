@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pipeline-python"))
 
 from pipeline.illustrated_pipeline import (  # noqa: E402
+    PIPELINE_VERSION,
     IllustratedCanvasConfig,
     process_illustrated_canvas,
 )
@@ -997,17 +998,22 @@ def main() -> None:
         if not src.exists():
             raise FileNotFoundError(f"Missing hero raw art: {src}")
         out_dir = CANVASES_DIR / cfg.canvas_id
-        # Skip already-built canvases if meta.json + art_color.webp already exist (unless --force)
-        if "--force" not in sys.argv and (out_dir / "meta.json").exists() and (out_dir / "art_color.webp").exists():
-            meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+        # Skip already-built canvases if meta.json + art_color.webp exist at current pipeline_version (unless --force)
+        force = "--force" in sys.argv
+        meta_path = out_dir / "meta.json"
+        if not force and meta_path.exists() and (out_dir / "art_color.webp").exists():
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        else:
+            meta = None
+        if meta is not None and int(meta.get("pipeline_version", 1)) >= PIPELINE_VERSION:
             import hashlib
-            sha = hashlib.sha256((out_dir / "meta.json").read_bytes()).hexdigest()
+            sha = hashlib.sha256(meta_path.read_bytes()).hexdigest()
             res = {
                 "region_count": int(meta["region_count"]),
                 "color_count": len(meta["palette"]),
                 "meta_sha256": sha,
             }
-            print(f"[SKIP] {cfg.canvas_id}: already built ({res['region_count']} regions)")
+            print(f"[SKIP] {cfg.canvas_id}: already built v{meta.get('pipeline_version', 1)} ({res['region_count']} regions)")
         else:
             res = process_illustrated_canvas(src, out_dir, cfg)
             print(

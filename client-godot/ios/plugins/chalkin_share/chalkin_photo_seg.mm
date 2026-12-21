@@ -13,7 +13,7 @@
 
 namespace {
 
-struct Lab3 {
+struct Oklab3 {
     float L, a, b;
 };
 
@@ -21,28 +21,268 @@ static inline float srgb_to_linear(float c) {
     return (c <= 0.04045f) ? (c / 12.92f) : powf((c + 0.055f) / 1.055f, 2.4f);
 }
 
-static inline float lab_f(float t) {
-    return (t > 0.008856f) ? cbrtf(t) : (7.787f * t + 16.0f / 116.0f);
-}
-
-static inline Lab3 rgb_to_lab(uint8_t r8, uint8_t g8, uint8_t b8) {
+static inline Oklab3 rgb_to_oklab(uint8_t r8, uint8_t g8, uint8_t b8) {
     float r = srgb_to_linear(r8 / 255.0f);
     float g = srgb_to_linear(g8 / 255.0f);
     float b = srgb_to_linear(b8 / 255.0f);
-    float x = (r * 0.4124564f + g * 0.3575761f + b * 0.1804375f) / 0.95047f;
-    float y = (r * 0.2126729f + g * 0.7151522f + b * 0.0721750f);
-    float z = (r * 0.0193339f + g * 0.1191920f + b * 0.9503041f) / 1.08883f;
-    float fx = lab_f(x);
-    float fy = lab_f(y);
-    float fz = lab_f(z);
-    return {116.0f * fy - 16.0f, 500.0f * (fx - fy), 200.0f * (fy - fz)};
+    float l = 0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b;
+    float m = 0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b;
+    float s = 0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b;
+    float l_ = cbrtf(l);
+    float m_ = cbrtf(m);
+    float s_ = cbrtf(s);
+    return {
+        0.2104542553f * l_ + 0.7936177850f * m_ - 0.0040720468f * s_,
+        1.9779984951f * l_ - 2.4285922050f * m_ + 0.4505937099f * s_,
+        0.0259040371f * l_ + 0.7827717662f * m_ - 0.8086757660f * s_
+    };
 }
 
-static inline float lab_dist2(const Lab3 &u, const Lab3 &v) {
+static inline float oklab_dist2(const Oklab3 &u, const Oklab3 &v) {
     float dL = u.L - v.L;
     float da = u.a - v.a;
     float db = u.b - v.b;
     return dL * dL + da * da + db * db;
+}
+
+static inline float oklab_chroma(const Oklab3 &u) {
+    return sqrtf(u.a * u.a + u.b * u.b);
+}
+
+struct Pt2 {
+    float x, y;
+};
+
+static float point_seg_dist(const Pt2 &p, const Pt2 &a, const Pt2 &b) {
+    float dx = b.x - a.x, dy = b.y - a.y;
+    float len2 = dx * dx + dy * dy;
+    if (len2 < 1e-6f) return hypotf(p.x - a.x, p.y - a.y);
+    float t = std::max(0.0f, std::min(1.0f, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    return hypotf(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+static void rdp_rec(const std::vector<Pt2> &pts, size_t lo, size_t hi, float eps, std::vector<bool> &keep) {
+    if (hi <= lo + 1) return;
+    float maxD = -1.0f;
+    size_t bestIdx = lo;
+    for (size_t i = lo + 1; i < hi; i++) {
+        float d = point_seg_dist(pts[i], pts[lo], pts[hi]);
+        if (d > maxD) { maxD = d; bestIdx = i; }
+    }
+    if (maxD > eps && bestIdx > lo && bestIdx < hi) {
+        keep[bestIdx] = true;
+        rdp_rec(pts, lo, bestIdx, eps, keep);
+        rdp_rec(pts, bestIdx, hi, eps, keep);
+    }
+}
+
+static std::vector<Pt2> rdp_simplify(const std::vector<Pt2> &pts, bool closed, float eps) {
+    if (pts.size() < 4) return pts;
+    std::vector<Pt2> work = pts;
+    if (closed && work.size() > 3 && fabsf(work.front().x - work.back().x) < 0.01f && fabsf(work.front().y - work.back().y) < 0.01f) {
+        work.pop_back();
+    }
+    if (work.size() < 4) return pts;
+    std::vector<bool> keep(work.size(), false);
+    keep.front() = true;
+    keep.back() = true;
+    if (closed) {
+        // Split closed loop at farthest vertex from work[0]
+        size_t farIdx = work.size() / 2;
+        float farD = -1.0f;
+        for (size_t i = 1; i < work.size(); i++) {
+            float d = hypotf(work[i].x - work[0].x, work[i].y - work[0].y);
+            if (d > farD) { farD = d; farIdx = i; }
+        }
+        keep[farIdx] = true;
+        rdp_rec(work, 0, farIdx, eps, keep);
+        rdp_rec(work, farIdx, work.size() - 1, eps, keep);
+    } else {
+        rdp_rec(work, 0, work.size() - 1, eps, keep);
+    }
+    std::vector<Pt2> out;
+    out.reserve(work.size());
+    for (size_t i = 0; i < work.size(); i++) {
+        if (keep[i]) out.push_back(work[i]);
+    }
+    if (closed && out.size() >= 3) out.push_back(out.front());
+    return (out.size() >= (closed ? 4u : 2u)) ? out : pts;
+}
+
+static std::vector<Pt2> chaikin_smooth_pts(const std::vector<Pt2> &pts, bool closed, int iterations) {
+    std::vector<Pt2> cur = rdp_simplify(pts, closed, 0.95f);
+    const float cosThresh = cosf(65.0f * (float)M_PI / 180.0f);
+    for (int it = 0; it < iterations; it++) {
+        size_t n = cur.size();
+        if (n < 3) break;
+        std::vector<Pt2> nxt;
+        nxt.reserve(n * 2);
+        if (closed) {
+            if (n > 3 && fabsf(cur.front().x - cur.back().x) < 0.01f && fabsf(cur.front().y - cur.back().y) < 0.01f) {
+                cur.pop_back();
+                n = cur.size();
+            }
+            for (size_t i = 0; i < n; i++) {
+                const Pt2 &p0 = cur[(i + n - 1) % n];
+                const Pt2 &p1 = cur[i];
+                const Pt2 &p2 = cur[(i + 1) % n];
+                float v1x = p1.x - p0.x, v1y = p1.y - p0.y;
+                float v2x = p2.x - p1.x, v2y = p2.y - p1.y;
+                float l1 = hypotf(v1x, v1y), l2 = hypotf(v2x, v2y);
+                bool corner = (l1 > 1e-4f && l2 > 1e-4f) && ((v1x * v2x + v1y * v2y) / (l1 * l2) < cosThresh);
+                if (corner) {
+                    nxt.push_back(p1);
+                    nxt.push_back({0.25f * p1.x + 0.75f * p2.x, 0.25f * p1.y + 0.75f * p2.y});
+                } else {
+                    nxt.push_back({0.75f * p1.x + 0.25f * p2.x, 0.75f * p1.y + 0.25f * p2.y});
+                    nxt.push_back({0.25f * p1.x + 0.75f * p2.x, 0.25f * p1.y + 0.75f * p2.y});
+                }
+            }
+            if (!nxt.empty()) nxt.push_back(nxt.front());
+        } else {
+            nxt.push_back(cur.front());
+            for (size_t i = 0; i + 1 < n; i++) {
+                const Pt2 &pa = cur[i];
+                const Pt2 &pb = cur[i + 1];
+                if (i > 0) {
+                    const Pt2 &pm = cur[i - 1];
+                    float v1x = pa.x - pm.x, v1y = pa.y - pm.y;
+                    float v2x = pb.x - pa.x, v2y = pb.y - pa.y;
+                    float l1 = hypotf(v1x, v1y), l2 = hypotf(v2x, v2y);
+                    if (l1 > 1e-4f && l2 > 1e-4f && ((v1x * v2x + v1y * v2y) / (l1 * l2) < cosThresh)) {
+                        nxt.push_back(pa);
+                        nxt.push_back({0.25f * pa.x + 0.75f * pb.x, 0.25f * pa.y + 0.75f * pb.y});
+                        continue;
+                    }
+                }
+                nxt.push_back({0.75f * pa.x + 0.25f * pb.x, 0.75f * pa.y + 0.25f * pb.y});
+                nxt.push_back({0.25f * pa.x + 0.75f * pb.x, 0.25f * pa.y + 0.75f * pb.y});
+            }
+            nxt.push_back(cur.back());
+        }
+        cur.swap(nxt);
+    }
+    return cur;
+}
+
+static void render_smooth_lineart_cg(
+    const std::vector<uint16_t> &idMap,
+    int w,
+    int h,
+    std::vector<uint8_t> &outLineRGBA
+) {
+    const int stride = w + 1;
+    std::unordered_map<int, std::vector<int>> adj;
+    auto linkEdge = [&](int u, int v) {
+        adj[u].push_back(v);
+        adj[v].push_back(u);
+    };
+    for (int y = 0; y < h - 1; y++) {
+        for (int x = 0; x < w; x++) {
+            if (idMap[(size_t)y * w + x] != idMap[(size_t)(y + 1) * w + x]) {
+                linkEdge((y + 1) * stride + x, (y + 1) * stride + (x + 1));
+            }
+        }
+    }
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w - 1; x++) {
+            if (idMap[(size_t)y * w + x] != idMap[(size_t)y * w + (x + 1)]) {
+                linkEdge(y * stride + (x + 1), (y + 1) * stride + (x + 1));
+            }
+        }
+    }
+
+    auto edgeKey = [](int u, int v) -> uint64_t {
+        uint64_t a = (uint64_t)(u < v ? u : v);
+        uint64_t b = (uint64_t)(u < v ? v : u);
+        return (a << 32) | b;
+    };
+    std::unordered_set<uint64_t> visited;
+
+    auto walk = [&](int start, int nxt, bool &closed) -> std::vector<Pt2> {
+        std::vector<Pt2> pts;
+        pts.push_back({(float)(start % stride), (float)(start / stride)});
+        pts.push_back({(float)(nxt % stride), (float)(nxt / stride)});
+        visited.insert(edgeKey(start, nxt));
+        int prev = start, cur = nxt;
+        closed = false;
+        while (adj[cur].size() == 2) {
+            int n0 = adj[cur][0], n1 = adj[cur][1];
+            int cand = (n0 == prev) ? n1 : n0;
+            uint64_t ek = edgeKey(cur, cand);
+            if (visited.find(ek) != visited.end()) {
+                closed = (cand == start);
+                break;
+            }
+            visited.insert(ek);
+            pts.push_back({(float)(cand % stride), (float)(cand / stride)});
+            prev = cur;
+            cur = cand;
+        }
+        return pts;
+    };
+
+    outLineRGBA.assign((size_t)w * (size_t)h * 4, 0);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(
+        outLineRGBA.data(), w, h, 8, w * 4, cs,
+        (CGBitmapInfo)(kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big)
+    );
+    if (ctx != NULL) {
+        // Flip Y so CoreGraphics matches top-down pixel coordinates
+        CGContextTranslateCTM(ctx, 0.0, (CGFloat)h);
+        CGContextScaleCTM(ctx, 1.0, -1.0);
+        CGContextSetShouldAntialias(ctx, true);
+        CGContextSetAllowsAntialiasing(ctx, true);
+        CGContextSetLineCap(ctx, kCGLineCapRound);
+        CGContextSetLineJoin(ctx, kCGLineJoinRound);
+        CGContextSetLineWidth(ctx, 1.8);
+        CGContextSetRGBStrokeColor(ctx, 0x2B / 255.0, 0x25 / 255.0, 0x21 / 255.0, 0.90);
+
+        auto strokeChain = [&](const std::vector<Pt2> &raw, bool closed) {
+            if (raw.size() < 2) return;
+            std::vector<Pt2> sm = chaikin_smooth_pts(raw, closed, 2);
+            if (sm.size() < 2) return;
+            CGContextBeginPath(ctx);
+            CGContextMoveToPoint(ctx, sm[0].x, sm[0].y);
+            for (size_t i = 1; i < sm.size(); i++) {
+                CGContextAddLineToPoint(ctx, sm[i].x, sm[i].y);
+            }
+            if (closed) CGContextClosePath(ctx);
+            CGContextStrokePath(ctx);
+        };
+
+        for (const auto &kv : adj) {
+            if (kv.second.size() == 2) continue;
+            for (int nb : kv.second) {
+                if (visited.find(edgeKey(kv.first, nb)) == visited.end()) {
+                    bool closed = false;
+                    auto chain = walk(kv.first, nb, closed);
+                    strokeChain(chain, closed);
+                }
+            }
+        }
+        for (const auto &kv : adj) {
+            for (int nb : kv.second) {
+                if (visited.find(edgeKey(kv.first, nb)) == visited.end()) {
+                    bool closed = false;
+                    auto chain = walk(kv.first, nb, closed);
+                    strokeChain(chain, true);
+                }
+            }
+        }
+        CGContextRelease(ctx);
+    }
+    CGColorSpaceRelease(cs);
+    // Un-premultiply for save_rgba_unpremul_png compatibility
+    for (size_t i = 0; i < outLineRGBA.size(); i += 4) {
+        uint8_t a = outLineRGBA[i + 3];
+        if (a > 0) {
+            outLineRGBA[i + 0] = 0x2B;
+            outLineRGBA[i + 1] = 0x25;
+            outLineRGBA[i + 2] = 0x21;
+        }
+    }
 }
 
 static UIImage *normalize_orientation(UIImage *img) {
@@ -262,85 +502,123 @@ extern "C" BOOL chalkin_build_custom_canvas(
         std::vector<uint8_t> smoothRGB;
         bilateral_smooth_rgb(origRGBA, W, H, smoothRGB);
 
-        // 3. Downsample 2x (450x600) for super-fast K-means++ in CIELAB
+        // 3. Downsample 2x (450x600) for super-fast weighted K-means++ in Oklab
         const int SW = W / 2;
         const int SH = H / 2;
         const size_t SN = (size_t)SW * (size_t)SH;
-        std::vector<Lab3> sLab(SN);
+        std::vector<Oklab3> sLab(SN);
+        std::vector<float> sWeight(SN, 1.0f);
+        double baseSum = 0.0, boostSum = 0.0;
+        std::vector<float> rawBoost(SN, 0.0f);
+        std::vector<float> pixChroma(SN, 0.0f);
         for (int y = 0; y < SH; y++) {
             for (int x = 0; x < SW; x++) {
+                size_t si = (size_t)y * SW + x;
                 size_t p3 = ((size_t)(y * 2) * W + (x * 2)) * 3;
-                sLab[(size_t)y * SW + x] = rgb_to_lab(smoothRGB[p3], smoothRGB[p3 + 1], smoothRGB[p3 + 2]);
+                sLab[si] = rgb_to_oklab(smoothRGB[p3], smoothRGB[p3 + 1], smoothRGB[p3 + 2]);
+                pixChroma[si] = oklab_chroma(sLab[si]);
             }
+        }
+        // 3x3 local neighborhood chroma gate so isolated JPEG noise pixels cannot hijack a swatch
+        for (int y = 0; y < SH; y++) {
+            for (int x = 0; x < SW; x++) {
+                size_t si = (size_t)y * SW + x;
+                float cSum = 0.0f;
+                int cCnt = 0;
+                for (int dy = -1; dy <= 1; dy++) {
+                    int ny = y + dy;
+                    if (ny < 0 || ny >= SH) continue;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx;
+                        if (nx < 0 || nx >= SW) continue;
+                        cSum += pixChroma[(size_t)ny * SW + nx];
+                        cCnt++;
+                    }
+                }
+                float localC = (cCnt > 0) ? (cSum / (float)cCnt) : pixChroma[si];
+                float b = (localC >= 0.05f) ? std::min(1.5f, localC / 0.14f) : 0.0f;
+                rawBoost[si] = b;
+                baseSum += 1.0;
+                boostSum += b;
+            }
+        }
+        // Cap total extra accent weight contribution at ~25%
+        float boostScale = (boostSum > 0.25 * baseSum && boostSum > 0.0)
+            ? (float)((0.25 * baseSum) / boostSum)
+            : 1.0f;
+        for (size_t i = 0; i < SN; i++) {
+            sWeight[i] = 1.0f + rawBoost[i] * boostScale;
         }
 
         int K = std::max(8, std::min(24, targetColors));
-        std::vector<Lab3> centers;
+        std::vector<Oklab3> centers;
         centers.reserve(K);
-        // Deterministic K-means++ seeding (subsampled stride 19)
+        // Deterministic weighted farthest-point seeding in Oklab (subsampled stride 17)
         centers.push_back(sLab[SN / 2]);
         std::vector<float> minD2(SN, 1e30f);
         for (int c = 1; c < K; c++) {
             float bestD = -1.0f;
             size_t bestIdx = 0;
-            const Lab3 &lastC = centers.back();
+            const Oklab3 &lastC = centers.back();
             for (size_t i = 0; i < SN; i += 17) {
-                float d = lab_dist2(sLab[i], lastC);
+                float d = oklab_dist2(sLab[i], lastC);
                 if (d < minD2[i]) minD2[i] = d;
-                if (minD2[i] > bestD) {
-                    bestD = minD2[i];
+                float wd = minD2[i] * sWeight[i];
+                if (wd > bestD) {
+                    bestD = wd;
                     bestIdx = i;
                 }
             }
             centers.push_back(sLab[bestIdx]);
         }
 
-        // 8 Lloyd iterations on stride-5 subsample
-        std::vector<Lab3> sumC(K);
-        std::vector<int> cntC(K);
+        // 8 weighted Lloyd iterations on stride-5 subsample
+        std::vector<Oklab3> sumC(K);
+        std::vector<float> wtC(K);
         for (int iter = 0; iter < 8; iter++) {
-            for (int c = 0; c < K; c++) { sumC[c] = {0, 0, 0}; cntC[c] = 0; }
+            for (int c = 0; c < K; c++) { sumC[c] = {0, 0, 0}; wtC[c] = 0.0f; }
             for (size_t i = 0; i < SN; i += 5) {
                 float best = 1e30f;
                 int bestK = 0;
                 for (int c = 0; c < K; c++) {
-                    float d = lab_dist2(sLab[i], centers[c]);
+                    float d = oklab_dist2(sLab[i], centers[c]);
                     if (d < best) { best = d; bestK = c; }
                 }
-                sumC[bestK].L += sLab[i].L;
-                sumC[bestK].a += sLab[i].a;
-                sumC[bestK].b += sLab[i].b;
-                cntC[bestK]++;
+                float w = sWeight[i];
+                sumC[bestK].L += sLab[i].L * w;
+                sumC[bestK].a += sLab[i].a * w;
+                sumC[bestK].b += sLab[i].b * w;
+                wtC[bestK] += w;
             }
             for (int c = 0; c < K; c++) {
-                if (cntC[c] > 0) {
-                    centers[c].L = sumC[c].L / cntC[c];
-                    centers[c].a = sumC[c].a / cntC[c];
-                    centers[c].b = sumC[c].b / cntC[c];
+                if (wtC[c] > 0.0f) {
+                    centers[c].L = sumC[c].L / wtC[c];
+                    centers[c].a = sumC[c].a / wtC[c];
+                    centers[c].b = sumC[c].b / wtC[c];
                 }
             }
         }
 
-        // Merge perceptually near-duplicate centers (tighter threshold for Masterpiece to keep rich detail)
+        // Merge perceptually near-duplicate centers in Oklab (weight-averaged centroids)
         std::vector<bool> activeC(K, true);
-        const float mergeDelta = (maxRegions > 200) ? 7.5f : ((maxRegions > 100) ? 9.0f : 10.5f);
+        const float mergeDelta = (maxRegions > 200) ? 0.042f : ((maxRegions > 100) ? 0.050f : 0.058f);
         const float mergeThresh2 = mergeDelta * mergeDelta;
         for (int i = 0; i < K; i++) {
             if (!activeC[i]) continue;
             for (int j = i + 1; j < K; j++) {
                 if (!activeC[j]) continue;
-                if (lab_dist2(centers[i], centers[j]) < mergeThresh2) {
-                    int ti = std::max(1, cntC[i]);
-                    int tj = std::max(1, cntC[j]);
+                if (oklab_dist2(centers[i], centers[j]) < mergeThresh2) {
+                    float ti = std::max(1.0f, wtC[i]);
+                    float tj = std::max(1.0f, wtC[j]);
                     centers[i].L = (centers[i].L * ti + centers[j].L * tj) / (ti + tj);
                     centers[i].a = (centers[i].a * ti + centers[j].a * tj) / (ti + tj);
                     centers[i].b = (centers[i].b * ti + centers[j].b * tj) / (ti + tj);
-                    cntC[i] += cntC[j];
+                    wtC[i] += wtC[j];
                     activeC[j] = false;
                 }
             }
         }
-        std::vector<Lab3> finalCenters;
+        std::vector<Oklab3> finalCenters;
         for (int i = 0; i < K; i++) {
             if (activeC[i]) finalCenters.push_back(centers[i]);
         }
@@ -352,7 +630,7 @@ extern "C" BOOL chalkin_build_custom_canvas(
             float best = 1e30f;
             int bestK = 0;
             for (int c = 0; c < FK; c++) {
-                float d = lab_dist2(sLab[i], finalCenters[c]);
+                float d = oklab_dist2(sLab[i], finalCenters[c]);
                 if (d < best) { best = d; bestK = c; }
             }
             qMap[i] = (uint8_t)bestK;
@@ -467,8 +745,8 @@ extern "C" BOOL chalkin_build_custom_canvas(
             for (const auto &kv : adj[r]) {
                 int32_t nb = findRoot(kv.first);
                 if (nb == r) continue;
-                float cd = sqrtf(lab_dist2(finalCenters[ccColor[r]], finalCenters[ccColor[nb]]));
-                float score = cd - std::min(12.0f, kv.second * 0.15f);
+                float cd = sqrtf(oklab_dist2(finalCenters[ccColor[r]], finalCenters[ccColor[nb]]));
+                float score = cd - std::min(0.08f, kv.second * 0.001f);
                 if (score < bestScore) {
                     bestScore = score;
                     bestNb = nb;
@@ -482,10 +760,12 @@ extern "C" BOOL chalkin_build_custom_canvas(
             for (const auto &kv : adj[r]) {
                 int32_t nb2 = findRoot(kv.first);
                 if (nb2 != bestNb) {
+                    adj[nb2].erase(r);
                     adj[bestNb][nb2] += kv.second;
                     adj[nb2][bestNb] += kv.second;
                 }
             }
+            adj[bestNb].erase(r);
             adj[r].clear();
             aliveCount--;
             pq.push({ccArea[bestNb], bestNb});
@@ -558,13 +838,47 @@ extern "C" BOOL chalkin_build_custom_canvas(
             R = newId;
         }
 
-        // Upsample id_map to 900x1200 (2x nearest + 1 majority smoothing pass for crisp curves)
-        std::vector<uint16_t> idMap(N, 1);
+        // Upsample id_map to 900x1200 (2x nearest + real 3x3 majority smoothing pass)
+        std::vector<uint16_t> idMapRaw(N, 1);
         for (int y = 0; y < H; y++) {
             int sy = std::min(SH - 1, y / 2);
             for (int x = 0; x < W; x++) {
                 int sx = std::min(SW - 1, x / 2);
-                idMap[(size_t)y * W + x] = (uint16_t)ccMap[(size_t)sy * SW + sx];
+                idMapRaw[(size_t)y * W + x] = (uint16_t)ccMap[(size_t)sy * SW + sx];
+            }
+        }
+        std::vector<uint16_t> idMap = idMapRaw;
+        for (int y = 1; y < H - 1; y++) {
+            const uint16_t *r0 = &idMapRaw[(size_t)(y - 1) * W];
+            const uint16_t *r1 = &idMapRaw[(size_t)y * W];
+            const uint16_t *r2 = &idMapRaw[(size_t)(y + 1) * W];
+            uint16_t *dst = &idMap[(size_t)y * W];
+            for (int x = 1; x < W - 1; x++) {
+                uint16_t c = r1[x];
+                // Fast-path uniform 3x3 neighborhoods (skips ~85%+ of interior pixels)
+                if (r0[x - 1] == c && r0[x] == c && r0[x + 1] == c &&
+                    r1[x - 1] == c && r1[x + 1] == c &&
+                    r2[x - 1] == c && r2[x] == c && r2[x + 1] == c) {
+                    continue;
+                }
+                uint16_t labels[9] = {
+                    r0[x - 1], r0[x], r0[x + 1],
+                    r1[x - 1], c,     r1[x + 1],
+                    r2[x - 1], r2[x], r2[x + 1]
+                };
+                uint16_t bestLbl = c;
+                int bestCnt = 0;
+                for (int i = 0; i < 9; i++) {
+                    int cnt = 0;
+                    for (int j = 0; j < 9; j++) {
+                        if (labels[j] == labels[i]) cnt++;
+                    }
+                    if (cnt > bestCnt || (cnt == bestCnt && labels[i] == c)) {
+                        bestCnt = cnt;
+                        bestLbl = labels[i];
+                    }
+                }
+                dst[x] = bestLbl;
             }
         }
 
@@ -640,11 +954,11 @@ extern "C" BOOL chalkin_build_custom_canvas(
             uint8_t mr = (uint8_t)std::min(255.0, sumR[rid] / cnt);
             uint8_t mg = (uint8_t)std::min(255.0, sumG[rid] / cnt);
             uint8_t mb = (uint8_t)std::min(255.0, sumB[rid] / cnt);
-            Lab3 ml = rgb_to_lab(mr, mg, mb);
+            Oklab3 ml = rgb_to_oklab(mr, mg, mb);
             float best = 1e30f;
             int bestP = 0;
             for (int c = 0; c < FK; c++) {
-                float d = lab_dist2(ml, finalCenters[c]);
+                float d = oklab_dist2(ml, finalCenters[c]);
                 if (d < best) { best = d; bestP = c; }
             }
             regRawPal[rid] = bestP;
@@ -652,6 +966,88 @@ extern "C" BOOL chalkin_build_custom_canvas(
             palSumG[bestP] += sumG[rid];
             palSumB[bestP] += sumB[rid];
             palArea[bestP] += regArea[rid];
+        }
+
+        // Post-assignment same-color neighbor merging via union-find
+        {
+            std::vector<uint16_t> pParent(R + 1);
+            for (uint16_t i = 0; i <= R; i++) pParent[i] = i;
+            auto pFind = [&](uint16_t a) {
+                while (pParent[a] != a) {
+                    pParent[a] = pParent[pParent[a]];
+                    a = pParent[a];
+                }
+                return a;
+            };
+            bool mergedAny = false;
+            for (int y = 0; y < H; y++) {
+                for (int x = 0; x < W; x++) {
+                    size_t i = (size_t)y * W + x;
+                    uint16_t a = idMap[i];
+                    if (x + 1 < W) {
+                        uint16_t b = idMap[i + 1];
+                        if (a != b && regRawPal[a] == regRawPal[b]) {
+                            uint16_t ra = pFind(a), rb = pFind(b);
+                            if (ra != rb) { pParent[rb] = ra; mergedAny = true; }
+                        }
+                    }
+                    if (y + 1 < H) {
+                        uint16_t d = idMap[i + W];
+                        if (a != d && regRawPal[a] == regRawPal[d]) {
+                            uint16_t ra = pFind(a), rd = pFind(d);
+                            if (ra != rd) { pParent[rd] = ra; mergedAny = true; }
+                        }
+                    }
+                }
+            }
+            bool hasEmptyRegion = false;
+            for (uint16_t oldId = 1; oldId <= R; oldId++) {
+                if (regArea[oldId] == 0) { hasEmptyRegion = true; break; }
+            }
+            if (mergedAny || hasEmptyRegion) {
+                std::unordered_map<uint16_t, uint16_t> rMap;
+                uint16_t newR = 0;
+                for (size_t i = 0; i < N; i++) {
+                    uint16_t rt = pFind(idMap[i]);
+                    auto it = rMap.find(rt);
+                    if (it == rMap.end()) {
+                        newR++;
+                        rMap[rt] = newR;
+                        idMap[i] = newR;
+                    } else {
+                        idMap[i] = it->second;
+                    }
+                }
+                std::vector<int> nArea(newR + 1, 0), nRawPal(newR + 1, 0);
+                std::vector<double> nSumR(newR + 1, 0), nSumG(newR + 1, 0), nSumB(newR + 1, 0);
+                std::vector<float> nBestDist(newR + 1, -1.0f);
+                std::vector<int> nBestX(newR + 1, W / 2), nBestY(newR + 1, H / 2);
+                for (uint16_t oldId = 1; oldId <= R; oldId++) {
+                    if (regArea[oldId] == 0) continue;
+                    auto it = rMap.find(pFind(oldId));
+                    if (it == rMap.end()) continue;
+                    uint16_t nid = it->second;
+                    nArea[nid] += regArea[oldId];
+                    nSumR[nid] += sumR[oldId];
+                    nSumG[nid] += sumG[oldId];
+                    nSumB[nid] += sumB[oldId];
+                    nRawPal[nid] = regRawPal[oldId];
+                    if (bestDist[oldId] > nBestDist[nid]) {
+                        nBestDist[nid] = bestDist[oldId];
+                        nBestX[nid] = bestX[oldId];
+                        nBestY[nid] = bestY[oldId];
+                    }
+                }
+                R = newR;
+                regArea.swap(nArea);
+                sumR.swap(nSumR);
+                sumG.swap(nSumG);
+                sumB.swap(nSumB);
+                regRawPal.swap(nRawPal);
+                bestDist.swap(nBestDist);
+                bestX.swap(nBestX);
+                bestY.swap(nBestY);
+            }
         }
 
         std::vector<int> palRemap(FK, -1);
@@ -688,36 +1084,9 @@ extern "C" BOOL chalkin_build_custom_canvas(
             return NO;
         }
 
-        // 8. Generate crisp anti-aliased espresso #2B2521 boundary lineart.png
-        std::vector<uint8_t> edgeMask(N, 0);
-        for (int y = 0; y < H - 1; y++) {
-            for (int x = 0; x < W - 1; x++) {
-                size_t i = (size_t)y * W + x;
-                uint16_t c = idMap[i];
-                if (idMap[i + 1] != c || idMap[i + W] != c) {
-                    edgeMask[i] = 255;
-                    edgeMask[i + 1] = 200;
-                    edgeMask[i + W] = 200;
-                }
-            }
-        }
-        std::vector<uint8_t> lineRGBA(N * 4, 0);
-        for (int y = 0; y < H; y++) {
-            for (int x = 0; x < W; x++) {
-                size_t i = (size_t)y * W + x;
-                int acc = edgeMask[i] * 4;
-                int wsum = 4;
-                if (x > 0) { acc += edgeMask[i - 1]; wsum++; }
-                if (x + 1 < W) { acc += edgeMask[i + 1]; wsum++; }
-                if (y > 0) { acc += edgeMask[i - W]; wsum++; }
-                if (y + 1 < H) { acc += edgeMask[i + W]; wsum++; }
-                uint8_t a = (uint8_t)std::min(235, (acc / wsum));
-                lineRGBA[i * 4 + 0] = 0x2B;
-                lineRGBA[i * 4 + 1] = 0x25;
-                lineRGBA[i * 4 + 2] = 0x21;
-                lineRGBA[i * 4 + 3] = a;
-            }
-        }
+        // 8. Generate smooth Chaikin anti-aliased espresso #2B2521 boundary lineart.png
+        std::vector<uint8_t> lineRGBA;
+        render_smooth_lineart_cg(idMap, W, H, lineRGBA);
         if (!save_rgba_unpremul_png(lineRGBA, W, H, [outDir stringByAppendingPathComponent:@"lineart.png"])) {
             if (outError) *outError = @"Failed to save lineart.png.";
             return NO;
