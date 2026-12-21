@@ -47,6 +47,15 @@ vec3 resolve_reveal_rgb(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
 	return clamp(flat_rgb * shade, vec3(0.0), vec3(1.0));
 }
 
+vec3 apply_soft_volume(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
+	if (!has_art_color || !soft_lineart) {
+		return flat_rgb;
+	}
+	float art_luma = dot(art_rgb, vec3(0.299, 0.587, 0.114));
+	float ratio = clamp(art_luma / max(canonical_luma, 0.08), 0.76, 1.22);
+	return clamp(mix(flat_rgb, flat_rgb * ratio, 0.45), vec3(0.0), vec3(1.0));
+}
+
 vec3 shade_ink(vec3 rgb, vec2 uv) {
 	vec3 cotton = texture(paper_grain_tex, uv * 4.0).rgb;
 	vec3 cotton_detail = texture(paper_grain_tex, uv * 8.5).rgb;
@@ -99,7 +108,7 @@ void fragment() {
 		int prev_a = int(round(committed.a * 255.0));
 		vec3 prev_rgb = (prev_a == 0)
 			? (paper_base_rgb * paper_grain_mod)
-			: shade_ink(committed.rgb, UV);
+			: shade_ink(apply_soft_volume(committed.rgb, art_rgb, canonical_luma), UV);
 
 		vec3 fill_rgb = prev_rgb;
 		float bloom_cov = 0.0;
@@ -108,7 +117,7 @@ void fragment() {
 			if (bloom_region_ids[i] == id) {
 				float elapsed = max(0.0, current_time - bloom_origins[i].z);
 				float t = clamp(elapsed / max(bloom_duration, 0.001), 0.0, 1.0);
-				vec3 target_rgb = shade_ink(bloom_colors[i].rgb, UV);
+				vec3 target_rgb = shade_ink(apply_soft_volume(bloom_colors[i].rgb, art_rgb, canonical_luma), UV);
 
 				if (reduced_motion) {
 					bloom_cov = t;

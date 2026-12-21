@@ -179,11 +179,19 @@ def test_smooth_lineart_is_antialiased_and_crisp() -> None:
     id_map[(xx - 60) ** 2 + (yy - 60) ** 2 < 32 ** 2] = 2
     edge = np.zeros((120, 120), dtype=np.float32)
     ink = np.zeros((120, 120), dtype=bool)
-    rgba = _render_smooth_lineart(id_map, edge, ink)
-    alpha = rgba[:, :, 3]
-    # Anti-aliased stroke has intermediate alpha values as well as solid core
-    assert np.any((alpha > 20) & (alpha < 200))
-    assert np.any(alpha >= 160)
+    # Un-inked tonal split: anti-aliased and intentionally soft (<= 105)
+    rgba_soft = _render_smooth_lineart(id_map, edge, ink)
+    alpha_soft = rgba_soft[:, :, 3]
+    assert np.any((alpha_soft > 20) & (alpha_soft < 105))
+    assert int(np.max(alpha_soft)) <= 105
+
+    # Artist-inked boundary: anti-aliased with a solid core (>= 160)
+    ink_ring = np.abs(np.hypot(xx - 60, yy - 60) - 32.0) <= 2.0
+    edge_ink = np.where(ink_ring, 0.9, 0.0).astype(np.float32)
+    rgba_ink = _render_smooth_lineart(id_map, edge_ink, ink_ring)
+    alpha_ink = rgba_ink[:, :, 3]
+    assert np.any((alpha_ink > 20) & (alpha_ink < 200))
+    assert np.any(alpha_ink >= 160)
 
 
 def test_inspect_cli_and_real_image_qa(tmp_path: Path) -> None:
@@ -316,3 +324,75 @@ def test_sample_region_colors_excludes_clean_ink() -> None:
 
     assert np.allclose(reg_rgb_clean[0], [220.0, 140.0, 60.0], atol=1.0)
     assert float(np.mean(reg_rgb_clean[0])) > float(np.mean(reg_rgb_with_ink[0])) + 50.0
+
+
+def test_detect_outer_paper_border_isolates_margin_not_interior() -> None:
+    from pipeline.illustrated_pipeline import (
+        _detect_outer_paper_border,
+        _run_illustrated_pipeline_arrays,
+    )
+
+    h, w = 240, 200
+    rgb = np.full((h, w, 3), [248, 246, 242], dtype=np.uint8)  # white paper margin
+    # Darker warm wood interior framed inside the white margin
+    rgb[18:222, 18:182] = [138, 98, 68]
+    # Dark ink frame separating paper border from interior
+    rgb[16:18, 16:184] = [32, 26, 22]
+    rgb[222:224, 16:184] = [32, 26, 22]
+    rgb[16:224, 16:18] = [32, 26, 22]
+    rgb[16:224, 182:184] = [32, 26, 22]
+    # Interior white snow window patch (must NOT be classified as outer paper border)
+    rgb[60:110, 60:140] = [248, 246, 242]
+    rgb[58:60, 58:142] = [32, 26, 22]
+    rgb[110:112, 58:142] = [32, 26, 22]
+    rgb[58:112, 58:60] = [32, 26, 22]
+    rgb[58:112, 140:142] = [32, 26, 22]
+
+    edge_strength, _, _ = extract_edge_and_ink(rgb)
+    border_mask = _detect_outer_paper_border(rgb, edge_strength)
+    assert bool(border_mask[4, 4]) is True
+    assert bool(border_mask[h - 5, w - 5]) is True
+    assert bool(border_mask[85, 100]) is False
+
+    cfg = IllustratedCanvasConfig(
+        canvas_id="test_border",
+        title="Border Test",
+        subtitle="Breeze",
+        pack_id="hero_studio",
+        target_width=w,
+        target_height=h,
+        target_colors=6,
+        min_region_area=80,
+        min_inscribed_radius=3.0,
+        max_regions=30,
+    )
+    id_map, _, _, _, _ = _run_illustrated_pipeline_arrays(rgb, cfg)
+    assert int(np.count_nonzero(id_map == 0)) == 0
+    assert int(id_map[4, 4]) != int(id_map[85, 100])
+
+
+def test_three_tier_lineart_softens_uninked_tonal_splits() -> None:
+    id_map = np.ones((200, 240), dtype=np.uint16)
+    id_map[:, 80:160] = 2
+    id_map[:, 160:] = 3
+
+    edge = np.zeros((200, 240), dtype=np.float32)
+    ink = np.zeros((200, 240), dtype=bool)
+    # Boundary 1 (x=80): artist ink outline
+    ink[:, 78:82] = True
+    edge[:, 78:82] = 0.85
+    # Boundary 2 (x=160): strong structural edge, un-inked
+    edge[:, 158:162] = 0.65
+    # Add a horizontal tonal split inside region 1 (y=100, x=0..78): soft un-inked tonal split
+    id_map[100:, :80] = 4
+
+    rgba = _render_smooth_lineart(id_map, edge, ink)
+    alpha = rgba[:, :, 3]
+
+    alpha_ink = int(np.max(alpha[20:80, 77:83]))
+    alpha_structural = int(np.max(alpha[20:80, 157:163]))
+    alpha_tonal = int(np.max(alpha[97:103, 15:65]))
+
+    assert alpha_tonal > 0
+    assert alpha_tonal <= 105, f"Expected soft tonal split <= 105, got {alpha_tonal}"
+    assert alpha_tonal < alpha_structural < alpha_ink

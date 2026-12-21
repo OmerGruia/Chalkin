@@ -120,3 +120,73 @@ def test_sort_palette_oklch_neutrals_last() -> None:
     order = sort_palette_oklch(rgb_to_oklab(rgb))
     # Last two indices must be the two neutrals (0 and 1), ordered light-to-dark
     assert list(order[-2:]) == [0, 1]
+
+
+def test_hue_aware_neutral_dedup_suppresses_redundant_browns() -> None:
+    """Closely spaced low-chroma same-hue browns should merge under neutral_delta_e."""
+    from pipeline.color_engine import _weighted_dedup_ciede2000
+
+    browns = np.array(
+        [
+            [118, 92, 72],
+            [128, 102, 82],
+            [138, 112, 92],
+            [148, 122, 102],
+            [158, 132, 112],
+        ],
+        dtype=np.float32,
+    )
+    accents = np.array(
+        [
+            [209, 147, 86],   # ginger orange
+            [126, 132, 90],   # sage green
+            [125, 138, 157],  # winter slate blue
+        ],
+        dtype=np.float32,
+    )
+    all_rgb = np.vstack([browns, accents])
+    weights = np.array([10.0, 10.0, 10.0, 10.0, 10.0, 6.0, 6.0, 6.0], dtype=np.float32)
+
+    dedup_ok, _ = _weighted_dedup_ciede2000(
+        rgb_to_oklab(all_rgb),
+        weights,
+        min_delta_e=4.5,
+        min_colors=2,
+        neutral_delta_e=6.8,
+    )
+    dedup_rgb = oklab_to_rgb(dedup_ok)
+    # Browns should have collapsed so total count is strictly fewer than 8
+    assert dedup_rgb.shape[0] < all_rgb.shape[0]
+    # Each chromatic accent should remain closely represented (max RGB dist < 25)
+    for acc in accents:
+        dists = np.linalg.norm(dedup_rgb - acc[None, :], axis=1)
+        assert float(np.min(dists)) < 25.0
+
+
+def test_residual_refill_recovers_small_chromatic_accent() -> None:
+    """Residual-error refill should recover a small distinct chromatic accent over browns."""
+    rng = np.random.default_rng(7)
+    # 14 slightly varying large brown/beige wood regions
+    base_browns = np.array(
+        [[110 + i * 5, 86 + i * 4, 68 + i * 3] for i in range(14)], dtype=np.float32
+    )
+    brown_areas = np.full(14, 15000, dtype=np.int64)
+    # Small distinct slate-blue and ginger accents (~1.4% area each, well above min_accent_area_frac)
+    accents = np.array([[64, 138, 178], [220, 128, 54]], dtype=np.float32)
+    accent_areas = np.array([3000, 3000], dtype=np.int64)
+
+    reg_rgb = np.vstack([base_browns + rng.uniform(-1, 1, size=base_browns.shape), accents])
+    reg_areas = np.concatenate([brown_areas, accent_areas])
+
+    centers_rgb, _, _, _ = cluster_palette_oklab(
+        reg_rgb,
+        reg_areas,
+        target_colors=6,
+        min_delta_e=4.5,
+        neutral_delta_e=6.8,
+        seed=42,
+    )
+    # Both distinct accents must be captured cleanly
+    for acc in accents:
+        min_rgb_dist = float(np.min(np.linalg.norm(centers_rgb - acc[None, :], axis=1)))
+        assert min_rgb_dist < 22.0, f"Accent {acc} was crushed; nearest dist={min_rgb_dist:.1f}"

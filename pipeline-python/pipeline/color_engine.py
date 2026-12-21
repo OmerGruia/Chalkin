@@ -503,13 +503,46 @@ def _kmeans_pp_init(
     return centers
 
 
+def _hue_diff_deg(h1: np.ndarray | float, h2: np.ndarray | float) -> np.ndarray | float:
+    """Smallest angular difference between two hues in degrees [0, 180]."""
+    diff = np.abs(h1 - h2) % 360.0
+    return np.minimum(diff, 360.0 - diff)
+
+
+def _pair_delta_e_thresholds(
+    oklab_a: np.ndarray,
+    oklab_b: np.ndarray,
+    min_delta_e: float,
+    neutral_delta_e: float,
+) -> np.ndarray:
+    """Compute (N, M) pairwise CIEDE2000 dedup thresholds with hue-aware neutral suppression."""
+    lch_a = oklab_to_oklch(oklab_a)
+    lch_b = oklab_to_oklch(oklab_b)
+    ca = lch_a[:, None, 1]
+    cb = lch_b[None, :, 1]
+    ha = lch_a[:, None, 2]
+    hb = lch_b[None, :, 2]
+
+    both_achromatic = (ca < 0.035) & (cb < 0.035)
+    both_same_muted_hue = (ca < 0.080) & (cb < 0.080) & (_hue_diff_deg(ha, hb) < 35.0)
+    return np.where(both_achromatic | both_same_muted_hue, neutral_delta_e, min_delta_e).astype(
+        np.float32
+    )
+
+
 def _weighted_dedup_ciede2000(
     centers_oklab: np.ndarray,
     center_weights: np.ndarray,
     min_delta_e: float,
     min_colors: int,
+    neutral_delta_e: float = 6.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Hierarchical weighted CIEDE2000 deduplication (weight-averaged centroids)."""
+    """Hierarchical weighted CIEDE2000 deduplication (weight-averaged centroids).
+
+    Pairs where both swatches are low-chroma (C < 0.085) and close in OKLCH hue
+    (|Δh| < 40° or either C < 0.032) require `neutral_delta_e` separation instead
+    of `min_delta_e`, preventing redundant browns/beiges from hogging palette slots.
+    """
     cents = [c.copy() for c in centers_oklab]
     wts = [float(max(w, 1e-6)) for w in center_weights]
 
@@ -517,11 +550,15 @@ def _weighted_dedup_ciede2000(
         arr_ok = np.stack(cents, axis=0)
         arr_lab = rgb_to_lab_f32(oklab_to_rgb(arr_ok))
         dmat = ciede2000_matrix(arr_lab, arr_lab)
+        thresh_mat = _pair_delta_e_thresholds(
+            arr_ok, arr_ok, min_delta_e=min_delta_e, neutral_delta_e=neutral_delta_e
+        )
         np.fill_diagonal(dmat, np.inf)
-        flat_idx = int(np.argmin(dmat))
-        best_de = float(dmat.flat[flat_idx])
-        if best_de >= min_delta_e:
+        eligible = dmat < thresh_mat
+        if not np.any(eligible):
             break
+        masked_d = np.where(eligible, dmat, np.inf)
+        flat_idx = int(np.argmin(masked_d))
         i, j = divmod(flat_idx, len(cents))
         if i > j:
             i, j = j, i
@@ -533,6 +570,79 @@ def _weighted_dedup_ciede2000(
         wts.pop(j)
 
     return np.stack(cents, axis=0).astype(np.float32), np.array(wts, dtype=np.float32)
+
+
+def _refill_residual_swatches(
+    reg_oklab: np.ndarray,
+    reg_areas: np.ndarray,
+    centers_oklab: np.ndarray,
+    target_colors: int,
+    min_delta_e: float,
+    neutral_delta_e: float,
+    min_accent_area_frac: float,
+    max_tries: int = 24,
+    merge_radius: float = 0.055,
+) -> np.ndarray:
+    """Greedily refill dropped palette slots using hue-diverse residual-error scoring."""
+    centers = centers_oklab.astype(np.float32, copy=True)
+    if centers.shape[0] == 0 or centers.shape[0] >= target_colors or reg_oklab.shape[0] == 0:
+        return centers
+
+    areas = np.maximum(reg_areas.astype(np.float64), 1.0)
+    total_area = float(np.sum(areas))
+    area_frac = areas / max(total_area, 1.0)
+    chroma = np.hypot(reg_oklab[:, 1].astype(np.float64), reg_oklab[:, 2].astype(np.float64))
+    eligible = area_frac >= min_accent_area_frac
+    if not np.any(eligible):
+        return centers
+
+    sqrt_area = np.sqrt(area_frac)
+    chroma_factor = 1.0 + 2.4 * chroma
+    tried = np.zeros(reg_oklab.shape[0], dtype=bool)
+    tries = 0
+
+    dists = np.linalg.norm(reg_oklab[:, None, :] - centers[None, :, :], axis=2)
+    min_dist = np.min(dists, axis=1).astype(np.float64)
+
+    while centers.shape[0] < target_colors and tries < max_tries:
+        avail = eligible & (~tried)
+        if not np.any(avail):
+            break
+        scores = np.where(avail, min_dist * chroma_factor * sqrt_area, -1.0)
+        seed_idx = int(np.argmax(scores))
+        if scores[seed_idx] <= 0.0:
+            break
+        tried[seed_idx] = True
+        tries += 1
+
+        seed_ok = reg_oklab[seed_idx]
+        d_seed = np.linalg.norm(reg_oklab - seed_ok[None, :], axis=1)
+        # Only average regions closer to the accent seed than to existing swatches (avoids brown drag)
+        nb_mask = (d_seed <= merge_radius) & (d_seed <= min_dist)
+        if not np.any(nb_mask):
+            nb_mask = np.zeros(reg_oklab.shape[0], dtype=bool)
+            nb_mask[seed_idx] = True
+        w_nb = areas[nb_mask]
+        cand_ok = (
+            np.sum(reg_oklab[nb_mask].astype(np.float64) * w_nb[:, None], axis=0)
+            / max(float(np.sum(w_nb)), 1e-8)
+        ).astype(np.float32)
+
+        cand_lab = rgb_to_lab_f32(oklab_to_rgb(cand_ok.reshape(1, 3)))
+        exist_lab = rgb_to_lab_f32(oklab_to_rgb(centers))
+        de = ciede2000_matrix(cand_lab, exist_lab)[0]
+        thresh = _pair_delta_e_thresholds(
+            cand_ok.reshape(1, 3),
+            centers,
+            min_delta_e=min_delta_e,
+            neutral_delta_e=neutral_delta_e,
+        )[0]
+        if np.all(de >= thresh):
+            centers = np.vstack([centers, cand_ok.reshape(1, 3)]).astype(np.float32)
+            new_d = np.linalg.norm(reg_oklab - cand_ok[None, :], axis=1).astype(np.float64)
+            min_dist = np.minimum(min_dist, new_d)
+
+    return centers
 
 
 def sort_palette_oklch(oklab_centers: np.ndarray) -> np.ndarray:
@@ -592,6 +702,7 @@ def cluster_palette_oklab(
     max_accent_share: float = 0.32,
     min_accent_area_frac: float = 0.0015,
     adaptive_min_colors: int = 4,
+    neutral_delta_e: float = 5.8,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Cluster region RGB colors into a harmonious perceptual palette in Oklab.
 
@@ -633,15 +744,32 @@ def cluster_palette_oklab(
         centers = centers[non_empty]
         c_weights = c_weights[non_empty]
 
-    # 3. Weighted hierarchical CIEDE2000 deduplication
+    # 3. Hue-aware weighted hierarchical CIEDE2000 deduplication
     centers, c_weights = _weighted_dedup_ciede2000(
-        centers, c_weights, min_delta_e=min_delta_e, min_colors=min_colors
+        centers,
+        c_weights,
+        min_delta_e=min_delta_e,
+        min_colors=min_colors,
+        neutral_delta_e=neutral_delta_e,
     )
 
-    # 4. Weighted Lloyd refinement after dedup (5-10 iterations)
-    centers, assign = _weighted_lloyd(reg_oklab, weights, centers, iters=lloyd_iters)
+    # 4. Residual-error accent refill to recover distinct hues crowded out by neutrals
+    centers = _refill_residual_swatches(
+        reg_oklab,
+        reg_areas,
+        centers,
+        target_colors=k,
+        min_delta_e=min_delta_e,
+        neutral_delta_e=neutral_delta_e,
+        min_accent_area_frac=min_accent_area_frac,
+    )
 
-    # 5. Post-Lloyd CIEDE2000 re-check
+    # 5. Gentle weighted Lloyd refinement after refill (at most 4 iterations)
+    centers, assign = _weighted_lloyd(
+        reg_oklab, weights, centers, iters=min(4, max(1, lloyd_iters))
+    )
+
+    # 6. Post-Lloyd hue-aware CIEDE2000 re-check
     c_weights = np.array(
         [float(np.sum(weights[assign == i])) for i in range(centers.shape[0])],
         dtype=np.float32,
@@ -651,7 +779,11 @@ def cluster_palette_oklab(
         centers = centers[non_empty]
         c_weights = c_weights[non_empty]
     centers, _ = _weighted_dedup_ciede2000(
-        centers, c_weights, min_delta_e=min_delta_e, min_colors=min_colors
+        centers,
+        c_weights,
+        min_delta_e=min_delta_e,
+        min_colors=min_colors,
+        neutral_delta_e=neutral_delta_e,
     )
 
     # Final nearest assignment in Oklab

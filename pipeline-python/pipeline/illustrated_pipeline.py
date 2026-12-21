@@ -222,6 +222,62 @@ def extract_ink_and_art(
 # ---------------------------------------------------------------------------
 
 
+def _detect_outer_paper_border(rgb: np.ndarray, edge_strength: np.ndarray) -> np.ndarray:
+    """Detect outer white/cream paper vignette border without touching interior highlights.
+
+    Candidate pixels have Oklab L > 0.895, C < 0.032, and edge_strength < 0.22.
+    Only 4-connected components touching >= 2 image corners OR > 35% of the image
+    perimeter are kept, and the combined mask is gated to 2%..45% of image area.
+    """
+    h, w = rgb.shape[:2]
+    total_px = h * w
+    ok = rgb_to_oklab(rgb)
+    L = ok[:, :, 0]
+    C = np.hypot(ok[:, :, 1], ok[:, :, 2])
+    cand = (L > 0.895) & (C < 0.032) & (edge_strength < 0.22)
+    if not np.any(cand):
+        return np.zeros((h, w), dtype=bool)
+
+    num_cc, cc_labels = cv2.connectedComponents(cand.astype(np.uint8), connectivity=4)
+    if num_cc <= 1:
+        return np.zeros((h, w), dtype=bool)
+
+    border_mask = np.zeros((h, w), dtype=bool)
+    border_mask[0, :] = True
+    border_mask[h - 1, :] = True
+    border_mask[:, 0] = True
+    border_mask[:, w - 1] = True
+    total_perim = float(int(np.count_nonzero(border_mask)))
+
+    perim_counts = np.bincount(cc_labels[border_mask], minlength=num_cc)
+    corners = [
+        int(cc_labels[0, 0]),
+        int(cc_labels[0, w - 1]),
+        int(cc_labels[h - 1, 0]),
+        int(cc_labels[h - 1, w - 1]),
+    ]
+    corner_counts = np.bincount([c for c in corners if c > 0], minlength=num_cc)
+
+    keep = np.zeros(num_cc, dtype=bool)
+    for lbl in range(1, num_cc):
+        if corner_counts[lbl] >= 2 or (perim_counts[lbl] / max(total_perim, 1.0)) > 0.35:
+            keep[lbl] = True
+
+    outer_mask = keep[cc_labels]
+    # Absorb tiny feathered specks strictly trapped inside the outer paper margin
+    if np.any(outer_mask):
+        inv_u8 = (~outer_mask).astype(np.uint8)
+        n_holes, hole_cc, hole_stats, _ = cv2.connectedComponentsWithStats(inv_u8, connectivity=4)
+        if n_holes > 1:
+            hole_keep = hole_stats[:, cv2.CC_STAT_AREA] < 200
+            hole_keep[0] = False
+            outer_mask = outer_mask | hole_keep[hole_cc]
+    area = int(np.count_nonzero(outer_mask))
+    if area < int(0.02 * total_px) or area > int(0.45 * total_px):
+        return np.zeros((h, w), dtype=bool)
+    return outer_mask
+
+
 def _fill_zero_pixels_nearest(id_map: np.ndarray) -> np.ndarray:
     """Assign id == 0 barrier pixels to their closest adjacent valid region ID."""
     out = id_map.astype(np.int32, copy=True)
@@ -441,16 +497,18 @@ def _subdivide_large_multitone_regions(
     work_oklab: np.ndarray,
     edge_strength: np.ndarray,
     min_area: int,
+    locked_ids: set[int] | None = None,
 ) -> np.ndarray:
     """Split huge multi-color open regions using edge-respecting watershed + Ward RAG."""
     h, w = id_map.shape
     total_px = h * w
     out = id_map.astype(np.int32, copy=True)
     next_id = int(out.max()) + 1
+    locked = locked_ids or set()
 
     unique_ids, counts = np.unique(out, return_counts=True)
     for rid, cnt in zip(unique_ids.tolist(), counts.tolist()):
-        if rid == 0 or cnt < int(total_px * 0.018):
+        if rid == 0 or rid in locked or cnt < int(total_px * 0.018):
             continue
         mask = out == rid
         pix_ok = work_oklab[mask]
@@ -544,6 +602,7 @@ def _merge_regions_live_rag(
     min_area: int,
     min_inscribed_r: float,
     max_regions: int,
+    locked_ids: set[int] | None = None,
 ) -> np.ndarray:
     """Min-heap priority-queue live-RAG merger for small/sliver regions and max_regions cap.
 
@@ -555,6 +614,7 @@ def _merge_regions_live_rag(
     max_id = int(out.max())
     if max_id == 0:
         return out
+    locked = locked_ids or set()
 
     flat_id = out.ravel()
     areas = np.bincount(flat_id, minlength=max_id + 1).astype(np.int64)
@@ -597,6 +657,8 @@ def _merge_regions_live_rag(
     ver = [0] * (max_id + 1)
     heap: list[tuple[int, int, float, int, int]] = []
     for rid in alive_ids:
+        if rid in locked:
+            continue
         is_small = areas[rid] < min_area or inscr_r[rid] < min_inscribed_r
         tier = 0 if is_small else 1
         heapq.heappush(heap, (tier, int(areas[rid]), float(inscr_r[rid]), rid, 0))
@@ -605,7 +667,7 @@ def _merge_regions_live_rag(
     while heap and alive_count > 1:
         tier, a_pop, r_pop, rid, v_pop = heapq.heappop(heap)
         r = find(rid)
-        if r != rid or v_pop != ver[r]:
+        if r != rid or r in locked or v_pop != ver[r]:
             continue
         still_small = areas[r] < min_area or inscr_r[r] < min_inscribed_r
         if not still_small and alive_count <= max_regions:
@@ -621,7 +683,7 @@ def _merge_regions_live_rag(
         best_score = float("inf")
         for nb_raw, (border_px, edge_s) in nbr_map.items():
             nb = find(nb_raw)
-            if nb == r:
+            if nb == r or nb in locked:
                 continue
             nb_ok = ok_sum[nb] / max(float(areas[nb]), 1.0)
             ok_dist = float(np.linalg.norm(my_ok - nb_ok))
@@ -633,6 +695,16 @@ def _merge_regions_live_rag(
                 best_nb = nb
 
         if best_nb < 0:
+            # Tiny sliver completely trapped inside the locked outer paper border -> absorb into border
+            if still_small:
+                locked_nbr = next((find(nb_raw) for nb_raw in nbr_map if find(nb_raw) in locked), -1)
+                if locked_nbr >= 0:
+                    parent[r] = locked_nbr
+                    areas[locked_nbr] += areas[r]
+                    ok_sum[locked_nbr] += ok_sum[r]
+                    alive_count -= 1
+                    adj[locked_nbr].pop(r, None)
+                    adj[r].clear()
             continue
 
         # Merge r into best_nb (live stats & adjacency update)
@@ -758,8 +830,9 @@ def _consolidate_same_color_neighbors(
     centers_lab: np.ndarray,
     assignments: np.ndarray,
     edge_strength: np.ndarray,
-    strong_edge_thresh: float = 0.42,
+    strong_edge_thresh: float = 0.46,
     reassign_de_budget: float = 7.5,
+    locked_ids: set[int] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Consolidate adjacent regions sharing the same target palette swatch.
 
@@ -772,6 +845,7 @@ def _consolidate_same_color_neighbors(
     n_reg = len(assignments)
     if n_reg <= 1:
         return out.astype(np.uint16), assignments.copy()
+    locked = locked_ids or set()
 
     # Map region_id (1..n_reg) -> assignment index (0..K-1)
     pal = np.zeros(n_reg + 1, dtype=np.int32)
@@ -794,10 +868,10 @@ def _consolidate_same_color_neighbors(
 
     to_merge: list[tuple[int, int]] = []
     for u, nbr_map in adj.items():
-        if u > n_reg:
+        if u > n_reg or u in locked:
             continue
         for v, (border_px, edge_s) in nbr_map.items():
-            if v <= u or v > n_reg:
+            if v <= u or v > n_reg or v in locked:
                 continue
             if pal[u] != pal[v]:
                 continue
@@ -820,11 +894,14 @@ def _consolidate_same_color_neighbors(
         new_assign_list: list[int] = []
         new_areas_list: list[int] = []
         new_labs_list: list[np.ndarray] = []
+        new_locked: set[int] = set()
         next_new = 1
         for rid in range(1, max_id + 1):
             rt = find(rid)
             if rt not in root_to_new:
                 root_to_new[rt] = next_new
+                if rt in locked:
+                    new_locked.add(next_new)
                 new_assign_list.append(int(pal[rt]))
                 new_areas_list.append(int(areas[rt]))
                 new_labs_list.append(reg_labs[rt - 1])
@@ -838,6 +915,7 @@ def _consolidate_same_color_neighbors(
         new_assign = assignments.copy().astype(np.int32)
         new_areas = reg_areas.copy().astype(np.int64)
         new_labs = reg_labs
+        new_locked = locked
 
     # Phase B: For remaining strong-outline same-color pairs, test 2nd-closest swatch
     n_pal = centers_lab.shape[0]
@@ -855,6 +933,8 @@ def _consolidate_same_color_neighbors(
         # Process smaller regions first
         order = np.argsort(new_areas)
         for r_idx in order.tolist():
+            if (r_idx + 1) in new_locked:
+                continue
             cur_p = int(new_assign[r_idx])
             cur_conf = _conflicts(r_idx, cur_p)
             if cur_conf == 0:
@@ -1056,21 +1136,27 @@ def _render_smooth_lineart(
     ink_f = clean_ink.astype(np.float32)
 
     for pts, closed in chains:
-        # Sample ink/edge confidence at vertices to decide if chain is ink-anchored
+        # Sample ink/edge confidence at vertices for 3-tier visual hierarchy
         xs = np.clip(np.round(pts[:, 0] - 0.5).astype(np.int32), 0, w - 1)
         ys = np.clip(np.round(pts[:, 1] - 0.5).astype(np.int32), 0, h - 1)
         mean_ink = float(np.mean(ink_f[ys, xs]))
         mean_edge = float(np.mean(edge_strength[ys, xs]))
-        is_ink_anchored = mean_ink >= 0.22 or mean_edge >= 0.42
 
-        if is_ink_anchored:
+        if mean_ink >= 0.25:
+            # Tier 1a: Artist ink outline (pinned, crisp dark espresso)
             draw_pts = pts
-            thickness_hi = 3  # ~1.8..2.0px core at 1x after AA downsample
-            intensity = 242
-        else:
+            thickness_hi = 3
+            intensity = 240
+        elif mean_edge >= 0.46:
+            # Tier 1b: Strong structural edge (Chaikin-smoothed, medium espresso)
             draw_pts = _chaikin_smooth_chain(pts, closed=closed, iterations=2)
-            thickness_hi = 2  # ~1.4..1.6px core at 1x after AA downsample
-            intensity = 192
+            thickness_hi = 2
+            intensity = 170
+        else:
+            # Tier 1c: Soft un-inked tonal split (Chaikin-smoothed, subtle guide)
+            draw_pts = _chaikin_smooth_chain(pts, closed=closed, iterations=2)
+            thickness_hi = 2
+            intensity = 82
 
         # Center crack coordinates between adjacent pixel centers before 2x scaling
         poly = np.round((draw_pts - 0.5) * 2.0).astype(np.int32).reshape(-1, 1, 2)
@@ -1086,13 +1172,13 @@ def _render_smooth_lineart(
     # Box-downsample 2x -> 1x for silky AA and crisp mipmap stability
     alpha_1x = cv2.resize(alpha_hi, (w, h), interpolation=cv2.INTER_AREA)
 
-    # Tier 1: Reinforce genuine artist ink near actual final region boundaries
+    # Tier 1: Reinforce genuine artist ink tightly along final region boundaries
     bnd_mask = np.zeros((h, w), dtype=np.uint8)
     bnd_mask[:-1, :] |= (id_map[:-1, :] != id_map[1:, :]).astype(np.uint8)
     bnd_mask[1:, :] |= (id_map[:-1, :] != id_map[1:, :]).astype(np.uint8)
     bnd_mask[:, :-1] |= (id_map[:, :-1] != id_map[:, 1:]).astype(np.uint8)
     bnd_mask[:, 1:] |= (id_map[:, :-1] != id_map[:, 1:]).astype(np.uint8)
-    bnd_band = cv2.dilate(bnd_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
+    bnd_band = cv2.dilate(bnd_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))) > 0
 
     ink_soft = np.where(
         clean_ink & bnd_band,
@@ -1100,7 +1186,7 @@ def _render_smooth_lineart(
         0.0,
     ).astype(np.float32)
     ink_soft = cv2.GaussianBlur(ink_soft, (3, 3), 0.55)
-    bnd_ink_u8 = np.clip(np.round(ink_soft * 238.0), 0, 238).astype(np.uint8)
+    bnd_ink_u8 = np.clip(np.round(ink_soft * 232.0), 0, 232).astype(np.uint8)
 
     # Tier 2: Delicate interior illustration detail (lower opacity than region borders)
     interior_ink = clean_ink & (~bnd_band)
@@ -1231,17 +1317,30 @@ def _run_illustrated_pipeline_arrays(
         rgb, ink_l_thresh=cfg.ink_l_thresh, ink_adaptive_c=cfg.ink_adaptive_c
     )
 
-    # Wave 2.2: Edge-preserving smoothing on a WORKING copy only (never mutate master rgb)
-    work_rgb = cv2.bilateralFilter(rgb, d=7, sigmaColor=36, sigmaSpace=36)
+    # Wave 2.2: 2-pass edge-preserving smoothing on a WORKING copy only (never mutate master rgb)
+    work_rgb = cv2.bilateralFilter(rgb, d=9, sigmaColor=42, sigmaSpace=42)
+    work_rgb = cv2.bilateralFilter(work_rgb, d=7, sigmaColor=28, sigmaSpace=28)
     work_oklab = rgb_to_oklab(work_rgb)
+
+    # Detect outer white/cream paper vignette border and isolate it with its own locked ID
+    outer_border_mask = _detect_outer_paper_border(rgb, edge_strength)
 
     # Initial connected components on non-ink pixels, immediately sealed watertight
     _, cc_map = cv2.connectedComponents((~ink_barrier).astype(np.uint8), connectivity=4)
     id_map = _fill_zero_pixels_nearest(cc_map.astype(np.int32))
+    locked_ids: set[int] = set()
+    if np.any(outer_border_mask):
+        locked_border_id = int(id_map.max()) + 1
+        id_map[outer_border_mask] = locked_border_id
+        locked_ids.add(locked_border_id)
 
     # Hybrid superpixel/watershed + edge-aware Ward RAG subdivision of large multi-tone regions
     id_map = _subdivide_large_multitone_regions(
-        id_map, work_oklab, edge_strength, min_area=cfg.min_region_area
+        id_map,
+        work_oklab,
+        edge_strength,
+        min_area=cfg.min_region_area,
+        locked_ids=locked_ids,
     )
     id_map = _fill_zero_pixels_nearest(id_map)
 
@@ -1253,7 +1352,11 @@ def _run_illustrated_pipeline_arrays(
         min_area=cfg.min_region_area,
         min_inscribed_r=cfg.min_inscribed_radius,
         max_regions=cfg.max_regions,
+        locked_ids=locked_ids,
     )
+    locked_ids_u16: set[int] = set()
+    if np.any(outer_border_mask):
+        locked_ids_u16.add(int(id_map_u16[outer_border_mask][0]))
 
     # Wave 1.3: Interior-eroded trimmed-median color sampling on RAW rgb (no Telea inpainting!)
     _, reg_rgb, reg_areas = _sample_region_colors(id_map_u16, rgb, clean_ink=clean_ink)
@@ -1276,6 +1379,7 @@ def _run_illustrated_pipeline_arrays(
         centers_lab,
         assignments,
         edge_strength=edge_strength,
+        locked_ids=locked_ids_u16,
     )
 
     # Compact unused palette swatches if consolidation eliminated any
