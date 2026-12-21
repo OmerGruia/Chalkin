@@ -881,6 +881,34 @@ func get_display_price(sku: String, fallback: String) -> String:
 	return cached if not cached.is_empty() else fallback
 
 
+func _parse_usd_price(price_str: String) -> float:
+	var cleaned := price_str.replace("$", "").replace(",", "").strip_edges()
+	return maxf(0.0, cleaned.to_float())
+
+
+func get_studio_pass_total_pack_value() -> float:
+	var total := 0.0
+	for pack in STORE_PAINTING_PACKS:
+		total += _parse_usd_price(str(pack.get("price_usd", "0")))
+	return total
+
+
+func get_studio_pass_value_multiplier() -> float:
+	var pass_val := _parse_usd_price(STUDIO_PASS_PRICE_USD)
+	if pass_val <= 0.01:
+		return 1.0
+	var raw := get_studio_pass_total_pack_value() / pass_val
+	# Floor to nearest 0.5x so the badge never overstates the value.
+	return floor(raw * 2.0) / 2.0
+
+
+func get_studio_pass_value_label() -> String:
+	var mult := get_studio_pass_value_multiplier()
+	if absf(mult - round(mult)) < 0.01:
+		return "%d× Value" % int(round(mult))
+	return "%.1f× Value" % mult
+
+
 func revoke_storekit_skus(revoked_skus: Array) -> bool:
 	var revoked_set := {}
 	for raw in revoked_skus:

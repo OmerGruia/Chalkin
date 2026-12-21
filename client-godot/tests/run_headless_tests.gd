@@ -1138,7 +1138,10 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	await process_frame
 	main_inst.call("_build_shop")
 	await process_frame
+	_assert(gs.get_studio_pass_value_multiplier() >= 5.5, "Studio Pass value multiplier >= 5.5x", str(gs.get_studio_pass_value_multiplier()))
 	_assert(main_inst.find_child("StudioPassHeroCard", true, false) is PanelContainer, "Shop renders StudioPassHeroCard")
+	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
+	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
 	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 11, "Shop renders ShopPacksGrid with 11 pack cards")
 

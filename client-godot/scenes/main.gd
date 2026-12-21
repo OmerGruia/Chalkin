@@ -1719,12 +1719,47 @@ func _build_shop() -> void:
 	pass_eyebrow.add_theme_color_override("font_color", Color("#9E7428") if not GameState.night_mode else Color("#E4BC6B"))
 	pass_vb.add_child(pass_eyebrow)
 
+	var pass_title_row := HFlowContainer.new()
+	pass_title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pass_title_row.add_theme_constant_override("h_separation", 10)
+	pass_title_row.add_theme_constant_override("v_separation", 6)
+	pass_vb.add_child(pass_title_row)
+
 	var pass_title := Label.new()
 	pass_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pass_title.text = "Chalkin Studio Pass"
 	UITheme.apply_serif_title(pass_title, 22 if is_phone else 26)
 	pass_title.add_theme_color_override("font_color", tokens["text"])
-	pass_vb.add_child(pass_title)
+	pass_title_row.add_child(pass_title)
+
+	if not pass_owned:
+		var value_pill := PanelContainer.new()
+		value_pill.name = "StudioPassValueBadge"
+		value_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		value_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var vp_sb := StyleBoxFlat.new()
+		if GameState.night_mode:
+			vp_sb.bg_color = Color(0.85, 0.68, 0.36, 0.22)
+			vp_sb.border_color = Color("#D8AE5C")
+		else:
+			vp_sb.bg_color = Color("#F3E2B8")
+			vp_sb.border_color = Color("#C99E4C")
+		vp_sb.set_border_width_all(1)
+		vp_sb.set_corner_radius_all(12)
+		vp_sb.content_margin_left = 10
+		vp_sb.content_margin_right = 10
+		vp_sb.content_margin_top = 4
+		vp_sb.content_margin_bottom = 4
+		value_pill.add_theme_stylebox_override("panel", vp_sb)
+		pass_title_row.add_child(value_pill)
+
+		var value_lbl := Label.new()
+		value_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		value_lbl.text = GameState.get_studio_pass_value_label()
+		value_lbl.add_theme_font_size_override("font_size", 12)
+		value_lbl.add_theme_color_override("font_color", Color("#F0CD82") if GameState.night_mode else Color("#7A5410"))
+		value_pill.add_child(value_lbl)
 
 	var pass_desc := Label.new()
 	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2714,9 +2749,11 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	vbox.add_child(title_lbl)
 
 	var pass_price := GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
+	var total_val := GameState.get_studio_pass_total_pack_value()
+	var save_pct := int(round((1.0 - (4.99 / maxf(total_val, 4.99))) * 100.0))
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "One-time %s purchase · Unlocks all 11 painting packages (121 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % pass_price
+	desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all 11 painting packages (121 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct]
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)
