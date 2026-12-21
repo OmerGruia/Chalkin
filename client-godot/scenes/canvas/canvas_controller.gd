@@ -1411,6 +1411,8 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 
 
 func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: int) -> void:
+	if _camera != null and _camera.has_method("cancel_double_tap"):
+		_camera.cancel_double_tap()
 	var prev: Dictionary = _region_state.get(rid, {"hex": null, "tex": 0})
 	var prev_hex: Variant = prev.get("hex", null)
 	var prev_tex: int = int(prev.get("tex", 0))

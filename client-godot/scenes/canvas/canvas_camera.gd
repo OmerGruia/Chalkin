@@ -11,8 +11,13 @@ const DOUBLE_TAP_MS := 220
 const DOUBLE_TAP_DIST := 8.0
 const DOUBLE_TAP_ZOOM := 2.4
 const PAN_DEADZONE_PX := 20.0
+const MIN_PINCH_DIST_PX := 24.0
+const MAX_PINCH_STEP_FACTOR := 1.35
+const MIN_PINCH_STEP_FACTOR := 0.75
+const STALE_TOUCH_MS := 2500
 
 var _touches: Dictionary = {}
+var _touch_times: Dictionary = {}
 var _prev_pinch_dist: float = 0.0
 var _prev_pinch_center: Vector2 = Vector2.ZERO
 var _panning_mouse: bool = false
@@ -28,6 +33,54 @@ var _pan_velocity: Vector2 = Vector2.ZERO
 var _last_drag_time_ms: int = 0
 var _single_touch_start_pos: Vector2 = Vector2.ZERO
 var _pan_locked: bool = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		reset_touches()
+
+
+func _input(event: InputEvent) -> void:
+	# Always clear released/canceled touches even if the finger lifted over a HUD control
+	# that consumed the event before _unhandled_input().
+	if event is InputEventScreenTouch:
+		var te := event as InputEventScreenTouch
+		if not te.pressed or te.canceled:
+			_erase_touch(te.index)
+
+
+func reset_touches() -> void:
+	_touches.clear()
+	_touch_times.clear()
+	_prev_pinch_dist = 0.0
+	_pan_locked = false
+	_panning_mouse = false
+	_last_tap_time_ms = 0
+	_pan_velocity = Vector2.ZERO
+
+
+func cancel_double_tap() -> void:
+	_last_tap_time_ms = 0
+
+
+func _erase_touch(idx: int) -> void:
+	_touches.erase(idx)
+	_touch_times.erase(idx)
+	if _touches.size() < 2:
+		_prev_pinch_dist = 0.0
+	if _touches.is_empty():
+		_pan_locked = false
+		if (Time.get_ticks_msec() - _last_drag_time_ms) > 65:
+			_pan_velocity = Vector2.ZERO
+
+
+func _prune_stale_touches(now_ms: int) -> void:
+	var stale: Array = []
+	for k in _touch_times.keys():
+		if (now_ms - int(_touch_times[k])) > STALE_TOUCH_MS:
+			stale.append(k)
+	for k in stale:
+		_erase_touch(int(k))
 
 
 func _process(delta: float) -> void:
@@ -136,13 +189,15 @@ func is_multi_touch_active() -> bool:
 func handle_input_event(event: InputEvent) -> bool:
 	if event is InputEventScreenTouch:
 		var te := event as InputEventScreenTouch
-		if te.pressed:
+		var now_ms := Time.get_ticks_msec()
+		if te.pressed and not te.canceled:
+			_prune_stale_touches(now_ms)
 			_pan_velocity = Vector2.ZERO
 			_touches[te.index] = te.position
+			_touch_times[te.index] = now_ms
 			if _touches.size() == 1:
 				_single_touch_start_pos = te.position
 				_pan_locked = false
-				var now_ms := Time.get_ticks_msec()
 				if _last_tap_time_ms > 0 and (now_ms - _last_tap_time_ms) <= DOUBLE_TAP_MS and te.position.distance_to(_last_tap_pos) <= DOUBLE_TAP_DIST:
 					_last_tap_time_ms = 0
 					_handle_double_tap(te.position)
@@ -156,12 +211,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				_prev_pinch_dist = pts[0].distance_to(pts[1])
 				_prev_pinch_center = (pts[0] + pts[1]) * 0.5
 		else:
-			_touches.erase(te.index)
-			_prev_pinch_dist = 0.0
-			if _touches.is_empty():
-				_pan_locked = false
-				if (Time.get_ticks_msec() - _last_drag_time_ms) > 65:
-					_pan_velocity = Vector2.ZERO
+			_erase_touch(te.index)
 		return _touches.size() >= 2
 
 	if event is InputEventScreenDrag:
@@ -169,6 +219,7 @@ func handle_input_event(event: InputEvent) -> bool:
 		if not _touches.has(de.index):
 			return false
 		_touches[de.index] = de.position
+		_touch_times[de.index] = Time.get_ticks_msec()
 		if _touches.size() == 1:
 			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
 				_last_tap_time_ms = 0
@@ -193,8 +244,8 @@ func handle_input_event(event: InputEvent) -> bool:
 			var p1: Vector2 = pts[1]
 			var dist := p0.distance_to(p1)
 			var center := (p0 + p1) * 0.5
-			if _prev_pinch_dist > 1.0:
-				var factor := dist / _prev_pinch_dist
+			if _prev_pinch_dist >= MIN_PINCH_DIST_PX and dist >= MIN_PINCH_DIST_PX:
+				var factor := clampf(dist / _prev_pinch_dist, MIN_PINCH_STEP_FACTOR, MAX_PINCH_STEP_FACTOR)
 				_zoom_around_screen_point(center, zoom.x * factor)
 				position -= (center - _prev_pinch_center) / zoom.x
 				_clamp_position()
