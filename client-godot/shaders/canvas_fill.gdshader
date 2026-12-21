@@ -8,6 +8,7 @@ uniform sampler2D paper_grain_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D art_color_tex : source_color, filter_linear_mipmap;
 
 uniform bool is_base_layer = true;
+uniform bool soft_lineart = false;
 uniform bool has_art_color = false;
 uniform bool use_art_color_direct = false;
 uniform vec3 paper_base_rgb = vec3(0.988, 0.980, 0.969);
@@ -67,8 +68,14 @@ void fragment() {
 	highp int id = int(round(id_px.r * 255.0)) + (int(round(id_px.g * 255.0)) << 8);
 
 	vec4 raw_ink = texture(lineart_tex, UV);
-	float ink_fw = clamp(fwidth(raw_ink.a) * 0.65, 0.03, 0.22);
-	vec4 ink = vec4(raw_ink.rgb, smoothstep(0.48 - ink_fw, 0.48 + ink_fw, raw_ink.a));
+	float ink_a;
+	if (soft_lineart) {
+		ink_a = clamp((raw_ink.a - 0.03) / 0.94, 0.0, 1.0);
+	} else {
+		float ink_fw = clamp(fwidth(raw_ink.a) * 0.65, 0.03, 0.22);
+		ink_a = smoothstep(0.48 - ink_fw, 0.48 + ink_fw, raw_ink.a);
+	}
+	vec4 ink = vec4(raw_ink.rgb, ink_a);
 	vec3 paper_sample = texture(paper_grain_tex, UV * 4.0).rgb;
 	float paper_grain = paper_sample.r * 0.50 + paper_sample.g * 0.32 + paper_sample.b * 0.18;
 	float paper_grain_mod = mix(0.955, 1.025, paper_grain);

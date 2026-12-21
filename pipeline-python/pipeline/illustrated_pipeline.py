@@ -688,6 +688,7 @@ def _merge_regions_live_rag(
 def _sample_region_colors(
     id_map: np.ndarray,
     raw_rgb: np.ndarray,
+    clean_ink: np.ndarray | None = None,
 ) -> tuple[list[int], np.ndarray, np.ndarray]:
     """Sample each region's true RGB from interior-eroded masks on raw RGB via trimmed median.
 
@@ -716,6 +717,15 @@ def _sample_region_colors(
         iters = 2 if area >= 1500 else 1
         eroded = cv2.erode(local_mask, k_erode, iterations=iters)
         sample_mask = eroded > 0 if np.any(eroded > 0) else (local_mask > 0)
+        if clean_ink is not None:
+            sample_count = int(np.count_nonzero(sample_mask))
+            non_ink = sample_mask & (~clean_ink[sl])
+            if int(np.count_nonzero(non_ink)) >= max(4, int(0.25 * sample_count)):
+                sample_mask = non_ink
+            else:
+                full_non_ink = (local_mask > 0) & (~clean_ink[sl])
+                if int(np.count_nonzero(full_non_ink)) >= 4:
+                    sample_mask = full_non_ink
 
         pix = raw_rgb[sl][sample_mask].astype(np.float32)
         if pix.shape[0] >= 12:
@@ -1060,7 +1070,7 @@ def _render_smooth_lineart(
         else:
             draw_pts = _chaikin_smooth_chain(pts, closed=closed, iterations=2)
             thickness_hi = 2  # ~1.4..1.6px core at 1x after AA downsample
-            intensity = 212
+            intensity = 192
 
         # Center crack coordinates between adjacent pixel centers before 2x scaling
         poly = np.round((draw_pts - 0.5) * 2.0).astype(np.int32).reshape(-1, 1, 2)
@@ -1076,7 +1086,7 @@ def _render_smooth_lineart(
     # Box-downsample 2x -> 1x for silky AA and crisp mipmap stability
     alpha_1x = cv2.resize(alpha_hi, (w, h), interpolation=cv2.INTER_AREA)
 
-    # Reinforce genuine artist ink ONLY near actual final region boundaries (no orphan interior marks)
+    # Tier 1: Reinforce genuine artist ink near actual final region boundaries
     bnd_mask = np.zeros((h, w), dtype=np.uint8)
     bnd_mask[:-1, :] |= (id_map[:-1, :] != id_map[1:, :]).astype(np.uint8)
     bnd_mask[1:, :] |= (id_map[:-1, :] != id_map[1:, :]).astype(np.uint8)
@@ -1090,8 +1100,43 @@ def _render_smooth_lineart(
         0.0,
     ).astype(np.float32)
     ink_soft = cv2.GaussianBlur(ink_soft, (3, 3), 0.55)
-    ink_u8 = np.clip(np.round(ink_soft * 242.0), 0, 242).astype(np.uint8)
-    alpha_final = np.maximum(alpha_1x, ink_u8)
+    bnd_ink_u8 = np.clip(np.round(ink_soft * 238.0), 0, 238).astype(np.uint8)
+
+    # Tier 2: Delicate interior illustration detail (lower opacity than region borders)
+    interior_ink = clean_ink & (~bnd_band)
+    scale = max(0.6, min(h, w) / 900.0)
+    min_interior_area = max(14, int(round(14 * scale * scale)))
+    num_cc, cc_labels, stats, _ = cv2.connectedComponentsWithStats(
+        interior_ink.astype(np.uint8), connectivity=8
+    )
+    if num_cc > 1:
+        cc_areas = stats[:, cv2.CC_STAT_AREA]
+        edge_sums = np.bincount(
+            cc_labels.ravel(),
+            weights=edge_strength.ravel(),
+            minlength=num_cc,
+        )
+        cc_mean_edge = np.divide(
+            edge_sums,
+            np.maximum(cc_areas, 1),
+            out=np.zeros(num_cc, dtype=np.float64),
+            where=cc_areas > 0,
+        )
+        keep_lut = (cc_areas >= min_interior_area) | ((cc_areas >= 4) & (cc_mean_edge >= 0.55))
+        keep_lut[0] = False
+        interior_keep = keep_lut[cc_labels]
+    else:
+        interior_keep = np.zeros((h, w), dtype=bool)
+
+    interior_soft = np.where(
+        interior_keep,
+        np.clip(edge_strength * 0.68, 0.36, 0.62),
+        0.0,
+    ).astype(np.float32)
+    interior_soft = cv2.GaussianBlur(interior_soft, (3, 3), 0.45)
+    interior_u8 = np.clip(np.round(interior_soft * 255.0), 0, 158).astype(np.uint8)
+
+    alpha_final = np.maximum(np.maximum(alpha_1x, bnd_ink_u8), interior_u8)
 
     lineart_rgba = np.zeros((h, w, 4), dtype=np.uint8)
     lineart_rgba[:, :, 0] = INK_RGB[0]
@@ -1211,7 +1256,7 @@ def _run_illustrated_pipeline_arrays(
     )
 
     # Wave 1.3: Interior-eroded trimmed-median color sampling on RAW rgb (no Telea inpainting!)
-    _, reg_rgb, reg_areas = _sample_region_colors(id_map_u16, rgb)
+    _, reg_rgb, reg_areas = _sample_region_colors(id_map_u16, rgb, clean_ink=clean_ink)
 
     # Wave 1.1: Deterministic weighted K-Means++ in Oklab + hierarchical CIEDE2000 dedup + OKLCH sort
     centers_rgb, _, centers_lab, assignments = cluster_palette_oklab(

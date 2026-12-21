@@ -269,3 +269,50 @@ def test_chaikin_actually_smooths_pixel_crack_staircase() -> None:
     corner_idx = int(np.argmin(np.hypot(sm_open[:, 0], sm_open[:, 1])))
     assert np.allclose(sm_open[corner_idx], [0.0, 0.0], atol=1e-3)
     assert abs(float(sm_open[corner_idx + 1, 1])) < 1e-3 and float(sm_open[corner_idx + 1, 0]) > 10.0
+
+
+def test_two_tier_lineart_preserves_interior_detail_below_border_opacity() -> None:
+    id_map = np.ones((200, 200), dtype=np.uint16)
+    id_map[:, 100:] = 2
+
+    edge = np.zeros((200, 200), dtype=np.float32)
+    ink = np.zeros((200, 200), dtype=bool)
+    # Strong ink along the structural boundary
+    ink[40:160, 99:101] = True
+    edge[40:160, 99:101] = 0.90
+    # Interior detail stroke (area >= 14) well inside region 1
+    ink[80:82, 20:70] = True
+    edge[80:82, 20:70] = 0.72
+    # Tiny low-edge speckle (should be filtered out)
+    ink[150:152, 30:32] = True
+    edge[150:152, 30:32] = 0.20
+
+    rgba = _render_smooth_lineart(id_map, edge, ink)
+    alpha = rgba[:, :, 3]
+
+    max_interior_alpha = int(np.max(alpha[78:84, 22:68]))
+    max_boundary_alpha = int(np.max(alpha[40:160, 97:103]))
+    assert 60 <= max_interior_alpha <= 165, f"Unexpected interior alpha: {max_interior_alpha}"
+    assert max_boundary_alpha >= 190, f"Unexpected boundary alpha: {max_boundary_alpha}"
+    assert max_interior_alpha < max_boundary_alpha
+    # Low-edge tiny speckle was suppressed
+    assert int(np.max(alpha[149:153, 29:33])) == 0
+
+
+def test_sample_region_colors_excludes_clean_ink() -> None:
+    from pipeline.illustrated_pipeline import _sample_region_colors
+
+    id_map = np.ones((100, 100), dtype=np.uint16)
+    raw_rgb = np.full((100, 100, 3), [220, 140, 60], dtype=np.uint8)
+    clean_ink = np.zeros((100, 100), dtype=bool)
+    # Dark ink stripes covering ~60% of the region (leaves ~40% >= 25% non-ink)
+    clean_ink[:, ::5] = True
+    clean_ink[:, 1::5] = True
+    clean_ink[:, 2::5] = True
+    raw_rgb[clean_ink] = [20, 18, 16]
+
+    _, reg_rgb_with_ink, _ = _sample_region_colors(id_map, raw_rgb, clean_ink=None)
+    _, reg_rgb_clean, _ = _sample_region_colors(id_map, raw_rgb, clean_ink=clean_ink)
+
+    assert np.allclose(reg_rgb_clean[0], [220.0, 140.0, 60.0], atol=1.0)
+    assert float(np.mean(reg_rgb_clean[0])) > float(np.mean(reg_rgb_with_ink[0])) + 50.0

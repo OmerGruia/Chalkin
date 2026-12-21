@@ -1037,6 +1037,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_shader_mat.set_shader_parameter("lut_meta_tex", _lut_meta_tex)
 	_shader_mat.set_shader_parameter("paper_grain_tex", _paper_grain_tex)
 	_shader_mat.set_shader_parameter("is_base_layer", true)
+	_shader_mat.set_shader_parameter("soft_lineart", int(_meta.get("pipeline_version", 1)) >= 2)
 	_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_mood_paper_rgb(_active_mood_id))
 	_shader_mat.set_shader_parameter("living_breath", 0.0)
 	_reset_soften_lines()

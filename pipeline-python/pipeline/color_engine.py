@@ -435,7 +435,7 @@ def name_pigment(rgb: np.ndarray | Iterable[float], used_names: set[str] | None 
 def _compute_region_weights(
     reg_oklab: np.ndarray,
     reg_areas: np.ndarray,
-    max_accent_share: float = 0.25,
+    max_accent_share: float = 0.32,
     min_accent_area_frac: float = 0.0015,
 ) -> np.ndarray:
     """Combine sqrt(area) with a capped chroma/saliency boost and highlight/shadow anchors."""
@@ -449,7 +449,7 @@ def _compute_region_weights(
 
     # Chroma/saliency boost gated by min_accent_area_frac so JPEG specks can't hijack slots
     eligible = area_frac >= min_accent_area_frac
-    raw_boost = np.where(eligible, base * np.clip(C / 0.14, 0.0, 2.2), 0.0)
+    raw_boost = np.where(eligible, base * np.clip((C / 0.11) ** 1.35, 0.0, 2.6), 0.0)
     # Cap total extra accent weight contribution at ~max_accent_share of base total
     base_sum = float(np.sum(base))
     boost_sum = float(np.sum(raw_boost))
@@ -589,7 +589,7 @@ def cluster_palette_oklab(
     min_delta_e: float = 4.5,
     seed: int = 42,
     lloyd_iters: int = 8,
-    max_accent_share: float = 0.25,
+    max_accent_share: float = 0.32,
     min_accent_area_frac: float = 0.0015,
     adaptive_min_colors: int = 4,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
