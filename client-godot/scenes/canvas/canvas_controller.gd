@@ -542,7 +542,7 @@ func _capture_gpu_canvas_image(out_w: int) -> Image:
 	var out_h := maxi(1, int(round(float(out_w) * aspect)))
 	var vp := SubViewport.new()
 	vp.transparent_bg = false
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp.size = Vector2i(out_w, out_h)
 	var spr := Sprite2D.new()
 	spr.texture = _canvas_sprite.texture
@@ -557,17 +557,39 @@ func _capture_gpu_canvas_image(out_w: int) -> Image:
 		if is_instance_valid(vp):
 			vp.queue_free()
 		return null
-	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
 	if not is_inside_tree():
 		if is_instance_valid(vp):
 			vp.queue_free()
 		return null
 	var tex := vp.get_texture()
 	var img: Image = tex.get_image() if tex != null else null
-	if img != null and not img.is_empty() and img.get_format() != Image.FORMAT_RGB8:
-		img.convert(Image.FORMAT_RGB8)
+	if img != null and not img.is_empty():
+		if img.is_compressed():
+			img.decompress()
+		if img.get_format() != Image.FORMAT_RGB8:
+			img.convert(Image.FORMAT_RGB8)
 	vp.queue_free()
 	return img
+
+
+func _extract_art_color_image() -> Image:
+	if not _has_art_color or _art_color_tex == null:
+		return null
+	var img := _art_color_tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	var copy_img := img.duplicate() as Image
+	if copy_img == null or copy_img.is_empty():
+		return null
+	if copy_img.is_compressed():
+		if copy_img.decompress() != OK:
+			return null
+	if copy_img.has_mipmaps():
+		copy_img.clear_mipmaps()
+	if copy_img.get_format() != Image.FORMAT_RGB8:
+		copy_img.convert(Image.FORMAT_RGB8)
+	return copy_img
 
 
 func _on_save_picture_pressed() -> void:
@@ -577,8 +599,14 @@ func _on_save_picture_pressed() -> void:
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = true
 	var art_img: Image = null
-	if DisplayServer.get_name() != "headless":
+	# When viewing the finished watercolor reveal, export the crisp full-resolution artwork
+	# directly instead of risking a flat SubViewport/CPU fallback on iOS Metal.
+	if _has_art_color and _art_reveal_progress >= 0.5 and _active_mood_id == "original":
+		art_img = _extract_art_color_image()
+	if art_img == null and DisplayServer.get_name() != "headless":
 		art_img = await _capture_gpu_canvas_image(1200)
+	if art_img == null and _has_art_color:
+		art_img = _extract_art_color_image()
 	if art_img == null:
 		art_img = _render_colored_image(768)
 	if art_img == null:

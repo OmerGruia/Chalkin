@@ -3990,24 +3990,51 @@ func _on_save_picture_pressed(cid: String, fallback_thumb: String, btn: Button) 
 
 func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
 	var out_path := "user://exports/%s_framed.png" % cid
-	if FileAccess.file_exists(out_path):
-		return out_path
-	var src_path := "user://thumbs/%s.png" % cid
 	var src_img := Image.new()
-	var err := OK
-	if FileAccess.file_exists(src_path):
-		err = src_img.load(src_path)
-	elif fallback_thumb.begins_with("res://") and ResourceLoader.exists(fallback_thumb):
-		var res := ResourceLoader.load(fallback_thumb)
-		if res is Texture2D:
-			var r_img := (res as Texture2D).get_image()
-			if r_img != null and not r_img.is_empty():
-				src_img = r_img
-				if src_img.is_compressed():
-					if src_img.decompress() != OK:
-						return ""
-				if src_img.has_mipmaps():
-					src_img.clear_mipmaps()
+	var err := ERR_FILE_NOT_FOUND
+	# Prefer the full-resolution finished watercolor artwork over thumbnails or stale cached exports.
+	var base_dir := fallback_thumb.get_base_dir()
+	var art_candidates := [
+		base_dir + "/art_color.webp",
+		base_dir + "/art_color.png",
+		base_dir + "/art_color.jpg",
+	]
+	for cand in art_candidates:
+		if cand.begins_with("res://") and ResourceLoader.exists(cand):
+			var res := ResourceLoader.load(cand)
+			if res is Texture2D:
+				var r_img := (res as Texture2D).get_image()
+				if r_img != null and not r_img.is_empty():
+					src_img = r_img.duplicate() as Image
+					if src_img.is_compressed() and src_img.decompress() != OK:
+						src_img = Image.new()
+					else:
+						if src_img.has_mipmaps():
+							src_img.clear_mipmaps()
+						err = OK
+						break
+		elif FileAccess.file_exists(cand):
+			if src_img.load(cand) == OK and not src_img.is_empty():
+				err = OK
+				break
+	if err != OK:
+		if FileAccess.file_exists(out_path):
+			return out_path
+		var src_path := "user://thumbs/%s.png" % cid
+		if FileAccess.file_exists(src_path):
+			err = src_img.load(src_path)
+		elif fallback_thumb.begins_with("res://") and ResourceLoader.exists(fallback_thumb):
+			var res := ResourceLoader.load(fallback_thumb)
+			if res is Texture2D:
+				var r_img := (res as Texture2D).get_image()
+				if r_img != null and not r_img.is_empty():
+					src_img = r_img
+					if src_img.is_compressed():
+						if src_img.decompress() != OK:
+							return ""
+					if src_img.has_mipmaps():
+						src_img.clear_mipmaps()
+					err = OK
 			else:
 				return ""
 		else:
