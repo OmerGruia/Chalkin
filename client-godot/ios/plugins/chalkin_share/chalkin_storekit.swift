@@ -6,6 +6,7 @@ private enum ChalkinStoreKitBridge {
     private static let lock = NSLock()
     private static var updatesTask: Task<Void, Never>?
     private static var purchaseInFlight: Bool = false
+    private static var restoreInFlight: Bool = false
 
     static func atomicWrite(path: String, content: String) {
         let tmpPath = path + ".tmp"
@@ -141,13 +142,37 @@ private enum ChalkinStoreKitBridge {
         }
     }
 
+    private static func setRestoreInFlight(_ value: Bool) {
+        lock.lock()
+        restoreInFlight = value
+        lock.unlock()
+    }
+
     static func restore(exportsDir: String) {
         let readyPath = (exportsDir as NSString).appendingPathComponent(".iap_restore_ready")
+        lock.lock()
+        if restoreInFlight {
+            lock.unlock()
+            return
+        }
+        restoreInFlight = true
+        lock.unlock()
         Task.detached(priority: .userInitiated) {
+            defer {
+                setRestoreInFlight(false)
+            }
+            // Check already-verified local entitlements first to avoid unnecessary Apple ID password prompts.
+            let localOwned = await collectCurrentEntitlements()
+            if !localOwned.isEmpty {
+                writeJSON(path: readyPath, object: ["status": "ok", "skus": localOwned])
+                return
+            }
             do {
                 try await AppStore.sync()
                 let owned = await collectCurrentEntitlements()
                 writeJSON(path: readyPath, object: ["status": "ok", "skus": owned])
+            } catch StoreKitError.userCancelled {
+                writeJSON(path: readyPath, object: ["status": "cancel", "error": "", "skus": []])
             } catch {
                 writeJSON(path: readyPath, object: ["status": "error", "error": error.localizedDescription, "skus": []])
             }

@@ -182,6 +182,7 @@ var _pack_preview_modal_layer: CanvasLayer = null
 var _pending_iap_callback: Callable = Callable()
 var _pending_iap_sku: String = ""
 var _iap_restore_pending: bool = false
+var _restore_btn: Button = null
 var _pack_preview_pack: Dictionary = {}
 var _studio_tab_bar: PanelContainer = null
 var _studio_tab_buttons: Dictionary = {}
@@ -1824,7 +1825,8 @@ func _build_shop() -> void:
 
 	var restore_btn := Button.new()
 	restore_btn.name = "RestorePurchasesButton"
-	restore_btn.text = "Restore" if is_phone else "Restore Purchases"
+	restore_btn.text = "Restoring..." if _iap_restore_pending else ("Restore" if is_phone else "Restore Purchases")
+	restore_btn.disabled = _iap_restore_pending
 	restore_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	restore_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 36)
 	restore_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1832,9 +1834,14 @@ func _build_shop() -> void:
 	if is_phone:
 		restore_btn.add_theme_font_size_override("font_size", 12)
 	UITheme.attach_button_feedback(restore_btn)
+	_restore_btn = restore_btn
 	restore_btn.pressed.connect(func() -> void:
+		if _iap_restore_pending:
+			return
 		AudioManager.play_button_tap()
 		_iap_restore_pending = true
+		restore_btn.disabled = true
+		restore_btn.text = "Restoring..."
 		IOSBridge.restore_iap()
 	)
 	packs_header_row.add_child(restore_btn)
@@ -2971,14 +2978,23 @@ func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
 	if not _iap_restore_pending:
 		return
 	_iap_restore_pending = false
+	if is_instance_valid(_restore_btn):
+		_restore_btn.disabled = false
+		_restore_btn.text = "Restore" if UITheme.is_phone_portrait(self) else "Restore Purchases"
+	if status == "cancel":
+		_show_shop_toast("Restore cancelled.")
+		return
 	if status != "ok":
-		_show_shop_toast("Could not restore purchases. Please try again.")
+		var err_msg := IOSBridge.last_iap_restore_error
+		_show_shop_toast(err_msg if not err_msg.is_empty() else "Could not restore purchases. Please try again.")
 		return
 	if OS.get_name() == "iOS":
 		var changed := GameState.apply_storekit_entitlements(owned_skus, false)
 		if changed:
 			AudioManager.play_wax_seal()
 			_show_shop_toast("Purchases restored!")
+		elif owned_skus.is_empty():
+			_show_shop_toast("No previous purchases found.")
 		else:
 			_show_shop_toast("All purchases are up to date")
 	else:

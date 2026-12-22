@@ -61,6 +61,7 @@ var _odr_started_ms: int = 0
 var _iap_poll_accum: float = 0.0
 var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
+var last_iap_restore_error: String = ""
 
 
 func _ready() -> void:
@@ -139,13 +140,17 @@ func _process(delta: float) -> void:
 		_waiting_for_iap_restore = false
 		var parsed: Variant = JSON.parse_string(text)
 		if typeof(parsed) == TYPE_DICTIONARY:
-			var status := str((parsed as Dictionary).get("status", "error"))
-			var skus: Variant = (parsed as Dictionary).get("skus", [])
+			var d := parsed as Dictionary
+			var status := str(d.get("status", "error"))
+			var skus: Variant = d.get("skus", [])
+			last_iap_restore_error = str(d.get("error", "")).strip_edges() if status == "error" else ""
 			iap_restore_result.emit(status, skus if typeof(skus) == TYPE_ARRAY else [])
 		else:
+			last_iap_restore_error = "Invalid restore response."
 			iap_restore_result.emit("error", [])
 	elif _waiting_for_iap_restore and (now_ms - _iap_restore_started_ms) > INTERACTIVE_IAP_TIMEOUT_MS:
 		_waiting_for_iap_restore = false
+		last_iap_restore_error = "Restore request timed out."
 		iap_restore_result.emit("error", [])
 
 	if _waiting_for_odr and FileAccess.file_exists(ODR_PROGRESS_PATH):
@@ -272,6 +277,7 @@ func purchase_iap(sku: String) -> void:
 
 
 func restore_iap() -> void:
+	last_iap_restore_error = ""
 	if OS.get_name() != "iOS":
 		iap_restore_result.emit("ok", [])
 		return
@@ -283,6 +289,7 @@ func restore_iap() -> void:
 	_iap_restore_started_ms = Time.get_ticks_msec()
 	if not _write_ipc_request(IAP_RESTORE_REQ_TMP, IAP_RESTORE_REQ_PATH, "1"):
 		_waiting_for_iap_restore = false
+		last_iap_restore_error = "Failed to dispatch restore request."
 		iap_restore_result.emit("error", [])
 
 
