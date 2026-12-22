@@ -617,7 +617,7 @@ func _on_save_picture_pressed() -> void:
 	var aw := art_img.get_width()
 	var ah := art_img.get_height()
 	var pad := 48
-	var framed := Image.create(aw + pad * 2, ah + pad * 2, false, Image.FORMAT_RGB8)
+	var framed := Image.create_empty(aw + pad * 2, ah + pad * 2, false, Image.FORMAT_RGB8)
 	framed.fill(Color("#FAF7F2"))
 	var bevel := Color("#DFD5C5")
 	for x in range(pad - 2, pad + aw + 2):
@@ -1090,11 +1090,11 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	var id_map_tex := ImageTexture.create_from_image(_id_map_img)
 
 	# Create 256x256 LUT images & textures
-	_lut_color_img = Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	_lut_color_img = Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
 	_lut_color_img.fill(Color(0, 0, 0, 0))
 	_lut_color_tex = ImageTexture.create_from_image(_lut_color_img)
 
-	_lut_meta_img = Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	_lut_meta_img = Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
 	_lut_meta_img.fill(Color(0, 0, 0, 1))
 	for rid in _regions_by_id.keys():
 		if rid < 0 or rid >= 65536:
@@ -1986,7 +1986,7 @@ func _setup_mood_button() -> void:
 func _make_mood_dot_icon(mood_id: String, col: Color) -> ImageTexture:
 	if _mood_dot_cache.has(mood_id):
 		return _mood_dot_cache[mood_id] as ImageTexture
-	var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var center := Vector2(5.5, 5.5)
 	for y in range(12):
@@ -2692,7 +2692,7 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 	var use_direct := show_final_art and is_fully_painted and _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
 	var use_shaded_art := show_final_art and is_fully_painted and _has_art_color and not use_direct
 	var paper_col := Color("#FCFAF7")
-	var out_img := Image.create(out_w, out_h, false, Image.FORMAT_RGB8)
+	var out_img := Image.create_empty(out_w, out_h, false, Image.FORMAT_RGB8)
 	for y in range(out_h):
 		for x in range(out_w):
 			var id_px := id_small.get_pixel(x, y)

@@ -451,7 +451,7 @@ func _setup_botanical_overlay() -> void:
 
 func _make_soft_mote_texture() -> ImageTexture:
 	const SZ := 16
-	var img := Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(SZ, SZ, false, Image.FORMAT_RGBA8)
 	var center := Vector2(SZ * 0.5 - 0.5, SZ * 0.5 - 0.5)
 	var radius := SZ * 0.5
 	for y in range(SZ):
@@ -1621,7 +1621,7 @@ func _on_shop_pressed() -> void:
 func _make_coin_dot_icon() -> ImageTexture:
 	if _coin_dot_icon != null:
 		return _coin_dot_icon
-	var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var center := Vector2(6.5, 6.5)
 	var gold := Color("#E5B54F")
@@ -4050,7 +4050,7 @@ func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
 		src_img.convert(Image.FORMAT_RGB8)
 	src_img.resize(864, 864, Image.INTERPOLATE_BILINEAR)
 
-	var framed := Image.create(1024, 1024, false, Image.FORMAT_RGB8)
+	var framed := Image.create_empty(1024, 1024, false, Image.FORMAT_RGB8)
 	framed.fill(Color("#FAF7F2"))
 	var bevel := Color("#DFD5C5")
 	for i in range(868):

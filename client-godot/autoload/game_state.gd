@@ -507,7 +507,7 @@ func get_paper_grain_texture() -> Texture2D:
 				_paper_grain_texture = ImageTexture.create_from_image(img)
 				return _paper_grain_texture
 	# Minimal neutral cotton fallback if asset is missing in an isolated test harness
-	var fallback := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var fallback := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
 	fallback.fill(Color(0.5, 0.5, 0.5, 1.0))
 	fallback.generate_mipmaps()
 	_paper_grain_texture = ImageTexture.create_from_image(fallback)

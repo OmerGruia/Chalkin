@@ -551,7 +551,7 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 	_id_map_tex = ImageTexture.create_from_image(id_img)
 	_lineart_tex = ImageTexture.create_from_image(line_img)
 
-	var lut_meta_img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	var lut_meta_img := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
 	lut_meta_img.fill(Color(0, 0, 0, 0))
 	_lut_meta_tex = ImageTexture.create_from_image(lut_meta_img)
 	_loaded_canvas_id = canvas_id
@@ -591,7 +591,7 @@ func _fit_sprite_to_viewport(viewport: SubViewport, sprite: Sprite2D) -> void:
 func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state_json: Dictionary) -> void:
 	if _id_map_tex == null or _lineart_tex == null or _lut_meta_tex == null or _fill_shader == null:
 		return
-	var lut_color_img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	var lut_color_img := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
 	lut_color_img.fill(Color(0, 0, 0, 0))
 	var region_state: Dictionary = state_json.get("region_state", {})
 	for k in region_state.keys():

@@ -538,7 +538,7 @@ func _trigger_open() -> void:
 
 
 func _make_coin_dot_icon() -> ImageTexture:
-	var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var center := Vector2(5.5, 5.5)
 	var gold := Color("#E5B54F")

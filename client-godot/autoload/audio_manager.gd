@@ -83,9 +83,8 @@ func _ensure_audio_buses() -> void:
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
 	if AudioServer.get_bus_effect_count(0) == 0:
-		var lim := AudioEffectLimiter.new()
+		var lim := AudioEffectHardLimiter.new()
 		lim.ceiling_db = -1.0
-		lim.threshold_db = -3.0
 		AudioServer.add_bus_effect(0, lim)
 
 

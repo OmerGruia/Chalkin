@@ -39,6 +39,7 @@ func _run_all() -> void:
 	await _test_iphone_portrait_layout(game_state)
 	await _test_atomic_json_and_about(game_state)
 	_test_storekit_config_and_bridge(game_state)
+	await _test_stripped_engine_compatibility(asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -1607,7 +1608,7 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	_assert(not tex_cache.has("res://assets/does_not_exist_12345.webp"), "_load_texture never caches null")
 
 	# Seed fake cache entries for a canvas and confirm full eviction
-	var probe_img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	var probe_img := Image.create_empty(2, 2, false, Image.FORMAT_RGBA8)
 	var probe_tex := ImageTexture.create_from_image(probe_img)
 	main_inst.call("_cache_texture_put", "user://thumbs/__cache_probe__.png", probe_tex)
 	main_inst.call("_cache_texture_put", "user://custom_canvases/__cache_probe__/thumb.jpg", probe_tex)
@@ -1865,3 +1866,71 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	root.size = orig_size
 	root.content_scale_size = orig_scale_size
 	await process_frame
+
+
+func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
+	# 1. Verify all autoloads instantiated cleanly (catches script parse failures under deprecated=no)
+	for al_name in ["GameState", "AudioManager", "IOSBridge", "NetworkClient", "AssetCache", "TransitionManager", "AdManager"]:
+		var node := root.get_node_or_null(al_name)
+		_assert(node != null, "Autoload %s instantiated cleanly" % al_name)
+
+	# 2. Verify Master bus limiter uses non-deprecated AudioEffectHardLimiter
+	var has_hard_limiter := false
+	for i in range(AudioServer.get_bus_effect_count(0)):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectHardLimiter:
+			has_hard_limiter = true
+			break
+	_assert(has_hard_limiter, "Master audio bus uses AudioEffectHardLimiter (compatible with deprecated=no)")
+
+	# 3. Verify no runtime GDScript uses deprecated APIs stripped in custom iOS builds
+	var scripts_to_check: Array[String] = [
+		"res://autoload/ad_manager.gd",
+		"res://autoload/asset_cache.gd",
+		"res://autoload/audio_manager.gd",
+		"res://autoload/game_state.gd",
+		"res://autoload/ios_bridge.gd",
+		"res://autoload/network_client.gd",
+		"res://autoload/save_sync.gd",
+		"res://autoload/transition_manager.gd",
+		"res://autoload/ui_theme.gd",
+		"res://scenes/atlas/atlas_card.gd",
+		"res://scenes/canvas/canvas_camera.gd",
+		"res://scenes/canvas/canvas_controller.gd",
+		"res://scenes/canvas/label_overlay.gd",
+		"res://scenes/canvas/mixing_dish.gd",
+		"res://scenes/daily_battle/daily_battle.gd",
+		"res://scenes/main.gd",
+		"res://scenes/party/party_client.gd",
+		"res://scenes/party/party_view.gd",
+		"res://scenes/store/store_view.gd",
+		"res://ui/loading_canvas_anim.gd",
+	]
+	var bad_deprecated: Array[String] = []
+	var failed_loads: Array[String] = []
+	for spath in scripts_to_check:
+		var scr := ResourceLoader.load(spath)
+		if scr == null or not (scr is GDScript):
+			failed_loads.append(spath)
+		if FileAccess.file_exists(spath):
+			var src := FileAccess.get_file_as_string(spath)
+			if src.find("Image.create(") != -1 or src.find("AudioEffectLimiter") != -1:
+				bad_deprecated.append(spath)
+	_assert(failed_loads.is_empty(), "All app GDScripts load cleanly", ", ".join(failed_loads))
+	_assert(bad_deprecated.is_empty(), "No deprecated Image.create() or AudioEffectLimiter calls in app scripts", ", ".join(bad_deprecated))
+
+	# 4. Verify main.tscn boots and main.gd _ready() completes (catches blank/unstyled startup bug)
+	var main_scene := ResourceLoader.load("res://scenes/main.tscn") as PackedScene
+	_assert(main_scene != null, "main.tscn loads cleanly")
+	if main_scene != null:
+		var main_inst := main_scene.instantiate() as Control
+		root.add_child(main_inst)
+		await process_frame
+		var shop_btn := main_inst.get_node_or_null("Margin/VBox/Header/ShopButton") as Control
+		var my_art_btn := main_inst.get_node_or_null("Margin/VBox/Header/MyArtButton") as Control
+		var pack_sw := main_inst.get_node_or_null("Margin/VBox/PackSwitcher") as Control
+		_assert(shop_btn != null and not shop_btn.visible, "main.gd _ready() hid ShopButton")
+		_assert(my_art_btn != null and not my_art_btn.visible, "main.gd _ready() hid MyArtButton")
+		_assert(pack_sw != null and not pack_sw.visible, "main.gd _ready() hid PackSwitcher")
+		_assert(asset_cache.list_hero_canvases().size() == 31, "All 31 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
+		main_inst.queue_free()
+		await process_frame
