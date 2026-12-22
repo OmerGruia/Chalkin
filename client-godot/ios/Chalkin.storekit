@@ -193,6 +193,96 @@
       "productID" : "com.omergruia.chalkin.pack.twilight_academia",
       "referenceName" : "Twilight & Lanterns",
       "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000013",
+      "localizations" : [
+        {
+          "description" : "8 breezy coastal and hillside watercolor paintings.",
+          "displayName" : "Sunlit Hilltowns",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.sunlit_hilltowns",
+      "referenceName" : "Sunlit Hilltowns",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000014",
+      "localizations" : [
+        {
+          "description" : "8 symmetrical pastel storybook paintings.",
+          "displayName" : "Grand Alpine Hotel",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.grand_alpine_hotel",
+      "referenceName" : "Grand Alpine Hotel",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000015",
+      "localizations" : [
+        {
+          "description" : "7 floating sky-island fantasy paintings.",
+          "displayName" : "Cloudbound Isles",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.cloudbound_isles",
+      "referenceName" : "Cloudbound Isles",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000016",
+      "localizations" : [
+        {
+          "description" : "7 cozy miniature woodland storybook paintings.",
+          "displayName" : "Hollow Creek Village",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.hollow_creek",
+      "referenceName" : "Hollow Creek Village",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000017",
+      "localizations" : [
+        {
+          "description" : "7 bright undersea fairytale paintings.",
+          "displayName" : "Coral Tea Kingdom",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.coral_kingdom",
+      "referenceName" : "Coral Tea Kingdom",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000018",
+      "localizations" : [
+        {
+          "description" : "7 dreamy night-sky railway paintings.",
+          "displayName" : "Starlight Express",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.starlight_express",
+      "referenceName" : "Starlight Express",
+      "type" : "NonConsumable"
     }
   ],
   "settings" : {

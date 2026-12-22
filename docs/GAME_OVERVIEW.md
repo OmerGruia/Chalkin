@@ -145,9 +145,9 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 5. Content Catalog (182 Total Canvases)
+## 5. Content Catalog (226 Total Canvases)
 
-### Active Library & Add-On Packages (`152` Full-Color Illustrated Canvases)
+### Active Library & Add-On Packages (`196` Full-Color Illustrated Canvases)
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
@@ -163,6 +163,12 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
 | `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 190–210 | Winter · Relaxing & Masterpiece |
 | `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **22** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
+| `pack_sunlit_hilltowns` | **Sunlit Hilltowns** | Store Pack | `$0.99` | **8** | 120–209 | Hilltowns · Breeze, Relaxing & Masterpiece |
+| `pack_grand_alpine_hotel` | **Grand Alpine Hotel** | Store Pack | `$0.99` | **8** | 173–207 | Alpine Hotel · Relaxing & Masterpiece |
+| `pack_cloudbound_isles` | **Cloudbound Isles** | Store Pack | `$0.99` | **7** | 137–207 | Sky Isles · Relaxing & Masterpiece |
+| `pack_hollow_creek` | **Hollow Creek Village** | Store Pack | `$0.99` | **7** | 166–187 | Woodland · Breeze, Relaxing & Masterpiece |
+| `pack_coral_kingdom` | **Coral Tea Kingdom** | Store Pack | `$0.99` | **7** | 171–206 | Undersea · Relaxing & Masterpiece |
+| `pack_starlight_express` | **Starlight Express** | Store Pack | `$0.99` | **7** | 152–193 | Starlight · Relaxing & Masterpiece |
 
 ### Legacy Atlas Books (`30` Classic Canvases)
 
@@ -172,7 +178,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `paid_brass_observatory` | **The Brass Observatory** | Legacy Paid (`$3.99`) | 10 | 9 Tier 1 + 1 Tier 2 |
 | `paid_lantern_archipelago` | **The Lantern Archipelago** | Legacy Paid (`$4.99`) | 10 | 9 Tier 1 + 1 Tier 2 |
 
-*(Total `meta.json` files: `172` inside `client-godot/assets/packs/` + `10` inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `216` inside `client-godot/assets/packs/` + `10` inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 
@@ -214,7 +220,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
 - `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
-- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `$10.89` pack value at `$0.99` each, `Best Value` badge — switches automatically to `1.5× Value`+ as more packs are added) unlocks all 11 store packs (`121` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 17 store packs (`165` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
 - **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore (checking local entitlements first and surfacing cancel/error messages, guarded against concurrent calls), `Transaction.updates`, and explicit-SKU refund revocation. `GameState.last_restore_changed` ensures `main.gd` displays `"Purchases restored!"` (and plays wax-seal SFX) even though `GameState._on_iap_restore_result` applies entitlements first.
 - **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 
@@ -374,7 +380,7 @@ chalkin/
 ## 14. Testing, Build & iPad Deployment
 
 ### Automated Tests
-- **Godot Headless Suite (`405 passed, 0 failed` as of `5275c0d`):**
+- **Godot Headless Suite (`434 passed, 0 failed`):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd
   ```
@@ -405,7 +411,7 @@ chalkin/
 
 ## 15. Known State & Notes
 
-- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~38 MB`** base `.pck` with `hero_studio` (31 paintings) and metadata bundled locally; the 11 store packs (`121` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`~164 MB` in `build-ios/DerivedData/Build/Products/Debug-iphoneos/OnDemandResources/`).
+- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (31 paintings) and metadata bundled locally; the 17 store packs (`165` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
 - **Fast `.pck`-only re-export (preserves custom Xcode project patches like `ODR.xcassets` / orientations):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck

@@ -33,6 +33,7 @@ func _run_all() -> void:
 	await _test_custom_photo_flow(game_state, asset_cache)
 	await _test_hints_economy_and_hud(game_state, asset_cache)
 	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
+	await _test_library_packages_navigation(game_state, asset_cache)
 	await _test_loading_screen(game_state)
 	await _test_tab_switch_caching(game_state, asset_cache)
 	await _test_maximized_home_fit()
@@ -58,8 +59,8 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 		var d := parsed as Dictionary
 		var products: Array = d.get("products", [])
 		var expected_skus: Array[String] = gs.get_all_iap_skus()
-		_assert(expected_skus.size() == 12, "GameState.get_all_iap_skus() returns 12 SKUs", str(expected_skus.size()))
-		_assert(products.size() == 12, "Chalkin.storekit has 12 products", str(products.size()))
+		_assert(expected_skus.size() == 18, "GameState.get_all_iap_skus() returns 18 SKUs", str(expected_skus.size()))
+		_assert(products.size() == 18, "Chalkin.storekit has 18 products", str(products.size()))
 		var found_ids := {}
 		for prod in products:
 			var pd := prod as Dictionary
@@ -680,7 +681,12 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(str(main_inst.get("_view_mode")) == "worlds", "Main starts in 'worlds' view mode")
 
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 31, "Main displays 31 Hero Studio canvases on Home")
+	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Main starts in 'packages' browse mode")
+	_assert(main_inst.find_child("LibraryPackCard_hero_studio", true, false) != null, "Packages view renders LibraryPackCard_hero_studio")
+	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) != null, "Packages view renders LibraryPackCard_classic_books")
+	main_inst.call("_on_home_browse_mode_selected", "all")
+	await process_frame
+	_assert(cards_grid != null and cards_grid.get_child_count() == 31, "Main displays 31 Hero Studio canvases on Home All mode")
 	main_inst.call("_on_category_selected", "Classic Books")
 	await process_frame
 	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
@@ -1100,7 +1106,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 
 	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
 	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
-	_assert(gs.get_store_painting_packs().size() == 11, "GameState.get_store_painting_packs() has 11 packages")
+	_assert(gs.get_store_painting_packs().size() == 17, "GameState.get_store_painting_packs() has 17 packages")
 	_assert(ac.list_hero_canvases().size() == 31, "AssetCache.list_hero_canvases() returns 31 free starter canvases")
 
 	var new_pack_expected := {
@@ -1108,6 +1114,12 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 		"pack_cozy_retreats": 19,
 		"pack_wild_wander": 13,
 		"pack_starlight_reverie": 11,
+		"pack_sunlit_hilltowns": 8,
+		"pack_grand_alpine_hotel": 8,
+		"pack_cloudbound_isles": 7,
+		"pack_hollow_creek": 7,
+		"pack_coral_kingdom": 7,
+		"pack_starlight_express": 7,
 	}
 	for pid in new_pack_expected.keys():
 		var count: int = ac.list_store_pack_canvases(pid).size()
@@ -1139,12 +1151,12 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	await process_frame
 	main_inst.call("_build_shop")
 	await process_frame
-	_assert(gs.get_studio_pass_value_multiplier() >= 1.0, "Studio Pass value multiplier >= 1.0x", str(gs.get_studio_pass_value_multiplier()))
+	_assert(gs.get_studio_pass_value_label() == "Best Value", "Studio Pass badge uses Best Value", gs.get_studio_pass_value_label())
 	_assert(main_inst.find_child("StudioPassHeroCard", true, false) is PanelContainer, "Shop renders StudioPassHeroCard")
 	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
 	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
-	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 11, "Shop renders ShopPacksGrid with 11 pack cards")
+	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 17, "Shop renders ShopPacksGrid with 17 pack cards")
 
 	var pets_pack: Dictionary = {}
 	for p in gs.get_store_painting_packs():
@@ -1441,6 +1453,7 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	root.add_child(main_inst)
 	await process_frame
 	main_inst.set("_view_mode", "worlds")
+	main_inst.set("_home_browse_mode", "all")
 	main_inst.call("_build_current_view")
 	await process_frame
 
@@ -1528,6 +1541,85 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	gs.newly_completed_canvas_id = orig_newly
 	gs._is_loading_settings = false
 	gs.save_settings()
+
+
+func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
+	var orig_last_pack: String = gs.last_home_pack_id
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate()
+	gs.last_home_pack_id = ""
+	gs.completed_canvases.clear()
+
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate() as Control
+	root.add_child(main_inst)
+	await process_frame
+
+	# 1. Default packages mode shows Chalkin Studio + Classic Books cards and hides category scroll
+	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Library defaults to 'packages' mode")
+	var cat_bar := main_inst.find_child("CategoryBar", true, false) as Control
+	_assert(cat_bar != null and not cat_bar.visible, "CategoryBar hidden in 'packages' mode")
+	_assert(main_inst.find_child("HomeModePackagesButton", true, false) is Button, "HomeModePackagesButton exists")
+	_assert(main_inst.find_child("HomeModeAllButton", true, false) is Button, "HomeModeAllButton exists")
+	_assert(main_inst.find_child("LibraryPackCard_hero_studio", true, false) != null, "LibraryPackCard_hero_studio rendered")
+	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) != null, "LibraryPackCard_classic_books rendered")
+
+	# 2. ContinuePaintingCard hidden when no canvas is in progress
+	var cont_card := main_inst.find_child("ContinuePaintingCard", true, false) as Control
+	_assert(cont_card == null or not cont_card.visible, "ContinuePaintingCard hidden with no in-progress canvas")
+
+	# 3. ContinuePaintingCard visible with Resume button when a canvas has partial progress
+	var heroes: Array = asset_cache.list_hero_canvases()
+	_assert(heroes.size() > 0, "Hero canvases available for Continue Painting test")
+	if heroes.size() > 0:
+		var h0: Dictionary = heroes[0]
+		var h0_id := str(h0.get("id", ""))
+		gs.completed_canvases[h0_id] = 0.42
+		main_inst.call("_build_world_books")
+		await process_frame
+		cont_card = main_inst.find_child("ContinuePaintingCard", true, false) as Control
+		_assert(cont_card != null and cont_card.visible, "ContinuePaintingCard visible when canvas is in progress")
+		var resume_btn := main_inst.find_child("ContinueResumeButton", true, false) as Button
+		_assert(resume_btn != null and resume_btn.text == "Resume", "ContinuePaintingCard shows 'Resume' button")
+		gs.completed_canvases.erase(h0_id)
+
+	# 4. Opening hero_studio gallery sets header to 'Chalkin Studio' and renders unlocked AtlasCards
+	await main_inst.call("_open_world_book", "hero_studio")
+	await process_frame
+	var title_lbl := main_inst.get_node_or_null("Margin/VBox/Header/TitleVBox/TitleLabel") as Label
+	var grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
+	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening hero_studio switches to gallery view")
+	_assert(title_lbl != null and title_lbl.text == "Chalkin Studio", "hero_studio gallery header is 'Chalkin Studio'")
+	_assert(grid != null and grid.get_child_count() == heroes.size(), "hero_studio gallery renders all hero AtlasCards")
+	var any_locked := false
+	if grid != null:
+		for child in grid.get_children():
+			if child.get("is_locked") == true:
+				any_locked = true
+				break
+	_assert(not any_locked, "hero_studio gallery cards are unlocked")
+
+	# 5. Back returns to worlds view keeping 'packages' mode
+	await main_inst.call("_on_back_to_books_pressed")
+	await process_frame
+	_assert(str(main_inst.get("_view_mode")) == "worlds", "Back button returns to worlds view")
+	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Back button preserves 'packages' browse mode")
+
+	# 6. Switching to All shows CategoryBar and flat grid, category filtering works
+	var all_btn := main_inst.find_child("HomeModeAllButton", true, false) as Button
+	if all_btn != null:
+		all_btn.emit_signal("pressed")
+	await process_frame
+	_assert(str(main_inst.get("_home_browse_mode")) == "all", "HomeModeAllButton switches to 'all' mode")
+	_assert(cat_bar != null and cat_bar.visible, "CategoryBar visible in 'all' mode")
+	_assert(grid != null and grid.get_child_count() == asset_cache.list_all_library_canvases().size(), "All mode shows flat library grid")
+	main_inst.call("_on_category_selected", "Botanical")
+	await process_frame
+	_assert(str(main_inst.get("_active_category")) == "Botanical", "Category filter selects Botanical in 'all' mode")
+
+	main_inst.queue_free()
+	await process_frame
+	gs.completed_canvases = orig_completed
+	gs.last_home_pack_id = orig_last_pack
 
 
 func _test_loading_screen(gs: Node) -> void:
@@ -1618,6 +1710,7 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	_assert(not tex_cache.has("user://custom_canvases/__cache_probe__/thumb.jpg"), "_invalidate_tex_cache_for_canvas evicts custom_canvases thumb")
 
 	# Switch through every tab and verify clean rebuild
+	main_inst.set("_home_browse_mode", "all")
 	for mode in ["daily", "shop", "create", "my_art", "worlds"]:
 		main_inst.set("_view_mode", mode)
 		main_inst.call("_animate_view_switch", -1.0)
@@ -1714,6 +1807,7 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	main_inst.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	main_inst.size = Vector2(393, 852)
 	main_inst.set("_view_mode", "worlds")
+	main_inst.set("_home_browse_mode", "all")
 	main_inst.call("_build_current_view")
 	main_inst.call("_on_viewport_resized")
 	await process_frame
@@ -1811,6 +1905,7 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	root.content_scale_size = Vector2i(1180, 820)
 	main_inst.size = Vector2(1180, 820)
 	main_inst.set("_view_mode", "worlds")
+	main_inst.set("_home_browse_mode", "all")
 	main_inst.call("_on_viewport_resized")
 	main_inst.call("_build_current_view")
 	await process_frame

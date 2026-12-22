@@ -144,6 +144,72 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"price_usd": "$0.99",
 		"expected_count": 22,
 	},
+	{
+		"id": "pack_sunlit_hilltowns",
+		"title": "Sunlit Hilltowns",
+		"subtitle": "8 breezy coastal & hillside watercolor paintings",
+		"category": "Hilltowns",
+		"style_tag": "Pastoral Watercolor",
+		"accent_hex": "#4F8EB8",
+		"iap_sku": "com.omergruia.chalkin.pack.sunlit_hilltowns",
+		"price_usd": "$0.99",
+		"expected_count": 8,
+	},
+	{
+		"id": "pack_grand_alpine_hotel",
+		"title": "Grand Alpine Hotel",
+		"subtitle": "8 symmetrical pastel storybook paintings",
+		"category": "Alpine Hotel",
+		"style_tag": "Pastel Storybook",
+		"accent_hex": "#C98C9B",
+		"iap_sku": "com.omergruia.chalkin.pack.grand_alpine_hotel",
+		"price_usd": "$0.99",
+		"expected_count": 8,
+	},
+	{
+		"id": "pack_cloudbound_isles",
+		"title": "Cloudbound Isles",
+		"subtitle": "7 floating sky-island fantasy paintings",
+		"category": "Sky Isles",
+		"style_tag": "Fantasy Gouache",
+		"accent_hex": "#6699B8",
+		"iap_sku": "com.omergruia.chalkin.pack.cloudbound_isles",
+		"price_usd": "$0.99",
+		"expected_count": 7,
+	},
+	{
+		"id": "pack_hollow_creek",
+		"title": "Hollow Creek Village",
+		"subtitle": "7 cozy miniature woodland storybook paintings",
+		"category": "Woodland",
+		"style_tag": "Cozy Storybook",
+		"accent_hex": "#B87846",
+		"iap_sku": "com.omergruia.chalkin.pack.hollow_creek",
+		"price_usd": "$0.99",
+		"expected_count": 7,
+	},
+	{
+		"id": "pack_coral_kingdom",
+		"title": "Coral Tea Kingdom",
+		"subtitle": "7 bright undersea fairytale paintings",
+		"category": "Undersea",
+		"style_tag": "Fairytale Reef",
+		"accent_hex": "#45A1A8",
+		"iap_sku": "com.omergruia.chalkin.pack.coral_kingdom",
+		"price_usd": "$0.99",
+		"expected_count": 7,
+	},
+	{
+		"id": "pack_starlight_express",
+		"title": "Starlight Express",
+		"subtitle": "7 dreamy night-sky railway paintings",
+		"category": "Starlight",
+		"style_tag": "Celestial Gouache",
+		"accent_hex": "#4B4E82",
+		"iap_sku": "com.omergruia.chalkin.pack.starlight_express",
+		"price_usd": "$0.99",
+		"expected_count": 7,
+	},
 ]
 const MOOD_PALETTES := {
 	"original": {
@@ -908,12 +974,7 @@ func get_studio_pass_value_multiplier() -> float:
 
 
 func get_studio_pass_value_label() -> String:
-	var mult := get_studio_pass_value_multiplier()
-	if mult < 1.5:
-		return "Best Value"
-	if absf(mult - round(mult)) < 0.01:
-		return "%d× Value" % int(round(mult))
-	return "%.1f× Value" % mult
+	return "Best Value"
 
 
 func revoke_storekit_skus(revoked_skus: Array) -> bool:

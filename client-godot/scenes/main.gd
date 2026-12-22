@@ -165,9 +165,15 @@ var _coin_roll_tween: Tween = null
 var _todays_sheen_played: bool = false
 var _unlock_in_flight: bool = false
 var _active_category: String = "All"
+var _home_browse_mode: String = "packages"
 var _showing_framed_only: bool = false
 var _world_books_empty: bool = false
 var _category_bar_row: HBoxContainer = null
+var _home_mode_group: HBoxContainer = null
+var _home_mode_packages_btn: Button = null
+var _home_mode_all_btn: Button = null
+var _home_mode_spacer: Control = null
+var _continue_painting_card: PanelContainer = null
 var _category_bar: ScrollContainer = null
 var _category_hbox: HBoxContainer = null
 var _category_buttons: Dictionary = {}
@@ -249,7 +255,11 @@ func _ready() -> void:
 	_apple_signin_btn.pressed.connect(_on_apple_signin_pressed)
 	_reset_progress_btn.pressed.connect(_on_reset_progress_pressed)
 
-	if not GameState.last_home_pack_id.is_empty() and PACK_META.has(GameState.last_home_pack_id):
+	if not GameState.last_home_pack_id.is_empty() and (
+		GameState.last_home_pack_id == "hero_studio"
+		or PACK_META.has(GameState.last_home_pack_id)
+		or not GameState.get_store_pack_meta(GameState.last_home_pack_id).is_empty()
+	):
 		_active_pack_id = GameState.last_home_pack_id
 		_view_mode = "gallery"
 	else:
@@ -492,6 +502,8 @@ func _build_current_view() -> void:
 		_studio_tab_bar.visible = (not _nav_pill.visible) and (_view_mode in ["worlds", "daily", "create", "shop", "my_art"])
 	if _todays_picture_card != null:
 		_todays_picture_card.visible = false
+	if _continue_painting_card != null and _view_mode != "worlds":
+		_continue_painting_card.visible = false
 	if _view_mode == "gallery":
 		_build_cards()
 	elif _view_mode == "daily":
@@ -523,6 +535,47 @@ func _ensure_category_bar() -> void:
 	_category_bar_row.custom_minimum_size = Vector2(0, 44 if is_phone else 42)
 	vbox.add_child(_category_bar_row)
 	vbox.move_child(_category_bar_row, _cards_scroll.get_index())
+
+	_home_mode_group = HBoxContainer.new()
+	_home_mode_group.name = "HomeModeGroup"
+	_home_mode_group.add_theme_constant_override("separation", 4)
+	_home_mode_group.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_home_mode_group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_category_bar_row.add_child(_home_mode_group)
+
+	_home_mode_packages_btn = Button.new()
+	_home_mode_packages_btn.name = "HomeModePackagesButton"
+	_home_mode_packages_btn.text = "Packages"
+	_home_mode_packages_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 38)
+	_home_mode_packages_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_home_mode_packages_btn.focus_mode = Control.FOCUS_NONE
+	_home_mode_packages_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_home_mode_packages_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.attach_button_feedback(_home_mode_packages_btn)
+	_home_mode_packages_btn.pressed.connect(func() -> void:
+		_on_home_browse_mode_selected("packages")
+	)
+	_home_mode_group.add_child(_home_mode_packages_btn)
+
+	_home_mode_all_btn = Button.new()
+	_home_mode_all_btn.name = "HomeModeAllButton"
+	_home_mode_all_btn.text = "All"
+	_home_mode_all_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 38)
+	_home_mode_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_home_mode_all_btn.focus_mode = Control.FOCUS_NONE
+	_home_mode_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_home_mode_all_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.attach_button_feedback(_home_mode_all_btn)
+	_home_mode_all_btn.pressed.connect(func() -> void:
+		_on_home_browse_mode_selected("all")
+	)
+	_home_mode_group.add_child(_home_mode_all_btn)
+
+	_home_mode_spacer = Control.new()
+	_home_mode_spacer.name = "HomeModeSpacer"
+	_home_mode_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_home_mode_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_category_bar_row.add_child(_home_mode_spacer)
 
 	_category_bar = ScrollContainer.new()
 	_category_bar.name = "CategoryBar"
@@ -682,9 +735,21 @@ func _update_framed_counter() -> void:
 	_framed_counter_pill.text = "★ %d / %d Framed" % [done, library_canvases.size()]
 
 
-func _on_category_selected(cat: String) -> void:
-	if _active_category == cat and not _showing_framed_only:
+func _on_home_browse_mode_selected(mode: String) -> void:
+	if _home_browse_mode == mode and not _showing_framed_only:
 		return
+	_home_browse_mode = mode
+	_showing_framed_only = false
+	AudioManager.play_button_tap()
+	_update_category_bar_theme()
+	_build_world_books()
+	_update_grid_columns()
+
+
+func _on_category_selected(cat: String) -> void:
+	if _home_browse_mode == "all" and _active_category == cat and not _showing_framed_only:
+		return
+	_home_browse_mode = "all"
 	_showing_framed_only = false
 	_active_category = cat
 	AudioManager.play_button_tap()
@@ -695,6 +760,8 @@ func _on_category_selected(cat: String) -> void:
 
 func _on_framed_pill_pressed() -> void:
 	_showing_framed_only = not _showing_framed_only
+	if _showing_framed_only and _home_browse_mode == "packages":
+		_home_browse_mode = "all"
 	AudioManager.play_button_tap()
 	_update_category_bar_theme()
 	_build_world_books()
@@ -920,6 +987,15 @@ func _update_my_studio_bar_theme() -> void:
 
 func _update_category_bar_theme() -> void:
 	var tokens := GameState.get_tokens()
+	var is_packages_mode := (_home_browse_mode == "packages")
+	if _home_mode_packages_btn != null:
+		UITheme.apply_pill_button(_home_mode_packages_btn, tokens, is_packages_mode and not _showing_framed_only, 19)
+	if _home_mode_all_btn != null:
+		UITheme.apply_pill_button(_home_mode_all_btn, tokens, (not is_packages_mode) and not _showing_framed_only, 19)
+	if _category_bar != null:
+		_category_bar.visible = not is_packages_mode
+	if _home_mode_spacer != null:
+		_home_mode_spacer.visible = is_packages_mode
 	for cat in _category_buttons.keys():
 		var btn: Button = _category_buttons[cat] as Button
 		if btn != null:
@@ -1163,8 +1239,13 @@ func _update_header_for_view() -> void:
 	_subtitle_label.add_theme_font_size_override("font_size", 12 if is_phone else 14)
 	if _view_mode == "gallery":
 		_back_to_books_btn.visible = true
-		var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
-		_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
+		if _active_pack_id == "hero_studio":
+			_title_label.text = "Chalkin Studio"
+		elif not GameState.get_store_pack_meta(_active_pack_id).is_empty():
+			_title_label.text = str(GameState.get_store_pack_meta(_active_pack_id).get("title", "Pack"))
+		else:
+			var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
+			_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
 		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	elif _view_mode == "daily":
 		_back_to_books_btn.visible = false
@@ -1196,6 +1277,363 @@ func _update_header_for_view() -> void:
 		_create_photo_header_btn.visible = false
 
 
+func _find_continue_painting_item() -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	candidates.append_array(AssetCache.list_all_library_canvases())
+	for w_id in WORLD_ORDER:
+		candidates.append_array(AssetCache.list_atlas_canvases(w_id))
+	candidates.append_array(AssetCache.list_custom_canvases())
+	var best_item: Dictionary = {}
+	var best_progress := 0.0
+	var best_mtime := -1
+	for item in candidates:
+		var cid := str(item.get("id", ""))
+		if cid.is_empty():
+			continue
+		var prog := GameState.get_canvas_completion(cid)
+		if prog <= 0.005 or prog >= 0.999:
+			continue
+		var save_path := "user://saves/%s.json" % cid
+		var mtime := int(FileAccess.get_modified_time(save_path)) if FileAccess.file_exists(save_path) else 0
+		if best_item.is_empty() or mtime > best_mtime or (mtime == best_mtime and prog > best_progress):
+			best_item = item
+			best_progress = prog
+			best_mtime = mtime
+	if best_item.is_empty():
+		return {}
+	return {"item": best_item, "progress": best_progress}
+
+
+func _build_continue_painting_card() -> void:
+	var vbox := $Margin/VBox as VBoxContainer
+	if vbox == null:
+		return
+	if _continue_painting_card == null:
+		_continue_painting_card = PanelContainer.new()
+		_continue_painting_card.name = "ContinuePaintingCard"
+		_continue_painting_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vbox.add_child(_continue_painting_card)
+		var target_idx := _cards_scroll.get_index()
+		vbox.move_child(_continue_painting_card, target_idx)
+
+	for child in _continue_painting_card.get_children():
+		_continue_painting_card.remove_child(child)
+		child.queue_free()
+
+	if _view_mode != "worlds" or _showing_framed_only:
+		_continue_painting_card.visible = false
+		return
+
+	var found := _find_continue_painting_item()
+	if found.is_empty():
+		_continue_painting_card.visible = false
+		return
+
+	var item: Dictionary = found["item"]
+	var progress: float = float(found["progress"])
+	var cid := str(item.get("id", ""))
+	var cdir := str(item.get("dir", ""))
+	var title_text := str(item.get("title", "Untitled"))
+	var pct := clampi(int(round(progress * 100.0)), 1, 99)
+	var is_phone := UITheme.is_phone_portrait(self)
+	var tokens := GameState.get_tokens()
+
+	if _todays_picture_card != null and is_instance_valid(_todays_picture_card):
+		_todays_picture_card.visible = false
+
+	_continue_painting_card.visible = true
+	_continue_painting_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	_continue_painting_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_continue_painting_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	var dir_copy := cdir
+	if not _continue_painting_card.has_meta("wired_click"):
+		_continue_painting_card.set_meta("wired_click", true)
+		_continue_painting_card.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					_continue_painting_card.set_meta("press_pos", event.position)
+				else:
+					var start_v: Variant = _continue_painting_card.get_meta("press_pos", event.position)
+					if event.position.distance_to(start_v as Vector2) < 14.0:
+						var target_dir := str(_continue_painting_card.get_meta("canvas_dir", ""))
+						if not target_dir.is_empty():
+							AudioManager.play_button_tap()
+							_open_canvas(target_dir)
+			elif event is InputEventScreenTouch:
+				if event.pressed:
+					_continue_painting_card.set_meta("press_pos", event.position)
+				else:
+					var start_v: Variant = _continue_painting_card.get_meta("press_pos", event.position)
+					if event.position.distance_to(start_v as Vector2) < 14.0:
+						var target_dir := str(_continue_painting_card.get_meta("canvas_dir", ""))
+						if not target_dir.is_empty():
+							AudioManager.play_button_tap()
+							_open_canvas(target_dir)
+		)
+	_continue_painting_card.set_meta("canvas_dir", dir_copy)
+
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 12 if is_phone else 16)
+	margin.add_theme_constant_override("margin_right", 12 if is_phone else 16)
+	margin.add_theme_constant_override("margin_top", 10 if is_phone else 12)
+	margin.add_theme_constant_override("margin_bottom", 10 if is_phone else 12)
+	_continue_painting_card.add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12 if is_phone else 16)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(row)
+
+	var thumb_sz := 56 if is_phone else 68
+	var thumb_clip := PanelContainer.new()
+	thumb_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	thumb_clip.custom_minimum_size = Vector2(thumb_sz, thumb_sz)
+	thumb_clip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var t_sb := StyleBoxFlat.new()
+	t_sb.bg_color = tokens["surface_muted"] if tokens.has("surface_muted") else Color(0.9, 0.88, 0.84)
+	t_sb.set_corner_radius_all(10)
+	thumb_clip.add_theme_stylebox_override("panel", t_sb)
+	row.add_child(thumb_clip)
+
+	var user_thumb := "user://thumbs/%s.png" % cid
+	var thumb_path := str(item.get("thumb_path", cdir + "/thumb.webp"))
+	var tex: Texture2D = null
+	if FileAccess.file_exists(user_thumb):
+		tex = _load_texture(user_thumb)
+	if tex == null:
+		tex = _load_texture(thumb_path)
+	var thumb_rect := TextureRect.new()
+	thumb_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb_rect.texture = tex
+	thumb_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	thumb_rect.custom_minimum_size = Vector2(thumb_sz, thumb_sz)
+	thumb_clip.add_child(thumb_rect)
+
+	var info := VBoxContainer.new()
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override("separation", 3)
+	row.add_child(info)
+
+	var eyebrow := Label.new()
+	eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eyebrow.text = "CONTINUE PAINTING"
+	eyebrow.add_theme_font_size_override("font_size", 10 if is_phone else 11)
+	eyebrow.add_theme_color_override("font_color", tokens.get("accent", Color("#5B8A78")))
+	info.add_child(eyebrow)
+
+	var title_lbl := Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = title_text
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UITheme.apply_serif_title(title_lbl, 16 if is_phone else 19)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	info.add_child(title_lbl)
+
+	var prog_lbl := Label.new()
+	prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prog_lbl.text = "%d%% complete" % pct
+	prog_lbl.add_theme_font_size_override("font_size", 11 if is_phone else 12)
+	prog_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	info.add_child(prog_lbl)
+
+	var bar_bg := Panel.new()
+	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_bg.custom_minimum_size = Vector2(0, 4)
+	bar_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = Color(tokens["text_muted"].r, tokens["text_muted"].g, tokens["text_muted"].b, 0.22)
+	bg_sb.set_corner_radius_all(2)
+	bar_bg.add_theme_stylebox_override("panel", bg_sb)
+	info.add_child(bar_bg)
+
+	var bar_fill := ColorRect.new()
+	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_fill.color = tokens.get("accent", Color("#5B8A78"))
+	bar_fill.anchor_left = 0.0
+	bar_fill.anchor_top = 0.0
+	bar_fill.anchor_bottom = 1.0
+	bar_fill.anchor_right = clampf(progress, 0.02, 1.0)
+	bar_fill.offset_left = 0.0
+	bar_fill.offset_top = 0.0
+	bar_fill.offset_right = 0.0
+	bar_fill.offset_bottom = 0.0
+	bar_bg.add_child(bar_fill)
+
+	var resume_btn := Button.new()
+	resume_btn.name = "ContinueResumeButton"
+	resume_btn.text = "Resume"
+	resume_btn.custom_minimum_size = Vector2(82 if is_phone else 96, 38 if is_phone else 40)
+	resume_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	resume_btn.focus_mode = Control.FOCUS_NONE
+	resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.apply_pill_button(resume_btn, tokens, true, 19)
+	UITheme.attach_button_feedback(resume_btn)
+	resume_btn.pressed.connect(func() -> void:
+		AudioManager.play_button_tap()
+		_open_canvas(dir_copy)
+	)
+	row.add_child(resume_btn)
+
+
+func _make_library_package_card(
+	pack_id: String,
+	title_text: String,
+	accent: Color,
+	canvases: Array,
+	cover_paths: Array[String],
+	subtitle_override: String,
+	tokens: Dictionary,
+	on_tap: Callable
+) -> PanelContainer:
+	var is_phone := UITheme.is_phone_portrait(self)
+	var card := PanelContainer.new()
+	card.name = "LibraryPackCard_" + pack_id
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
+	card.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				card.set_meta("press_pos", event.position)
+			else:
+				var start_v: Variant = card.get_meta("press_pos", event.position)
+				if event.position.distance_to(start_v as Vector2) < 14.0:
+					on_tap.call()
+		elif event is InputEventScreenTouch:
+			if event.pressed:
+				card.set_meta("press_pos", event.position)
+			else:
+				var start_v: Variant = card.get_meta("press_pos", event.position)
+				if event.position.distance_to(start_v as Vector2) < 14.0:
+					on_tap.call()
+	)
+
+	var pm := MarginContainer.new()
+	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pm.add_theme_constant_override("margin_left", 14 if is_phone else 18)
+	pm.add_theme_constant_override("margin_right", 14 if is_phone else 18)
+	pm.add_theme_constant_override("margin_top", 14 if is_phone else 16)
+	pm.add_theme_constant_override("margin_bottom", 14 if is_phone else 16)
+	card.add_child(pm)
+
+	var pv := VBoxContainer.new()
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_theme_constant_override("separation", 10 if is_phone else 12)
+	pm.add_child(pv)
+
+	var banner_clip := PanelContainer.new()
+	banner_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	banner_clip.custom_minimum_size = Vector2(0, 116 if is_phone else 130)
+	banner_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var b_style := StyleBoxFlat.new()
+	b_style.bg_color = accent.lerp(tokens["surface"], 0.25)
+	b_style.set_corner_radius_all(12)
+	banner_clip.add_theme_stylebox_override("panel", b_style)
+	pv.add_child(banner_clip)
+
+	var triptych := HBoxContainer.new()
+	triptych.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	triptych.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	triptych.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	triptych.add_theme_constant_override("separation", 3)
+	banner_clip.add_child(triptych)
+
+	if not cover_paths.is_empty():
+		for ci in range(mini(3, cover_paths.size())):
+			var c_tex := _load_texture(cover_paths[ci])
+			var slot := TextureRect.new()
+			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.texture = c_tex
+			slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			triptych.add_child(slot)
+	elif canvases.size() > 0:
+		for ci in range(mini(3, canvases.size())):
+			var c_entry: Dictionary = canvases[ci]
+			var c_dir := str(c_entry.get("dir", ""))
+			var c_tex: Texture2D = _load_texture(str(c_entry.get("thumb_path", c_dir + "/thumb.webp")))
+			if c_tex == null:
+				c_tex = _load_texture(c_dir + "/art_color.webp")
+			var slot := TextureRect.new()
+			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.texture = c_tex
+			slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			triptych.add_child(slot)
+
+	var text_row := HBoxContainer.new()
+	text_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_row.add_theme_constant_override("separation", 8)
+	pv.add_child(text_row)
+
+	var title_lbl := Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = title_text
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UITheme.apply_serif_title(title_lbl, 18 if is_phone else 21)
+	title_lbl.add_theme_color_override("font_color", tokens["text"])
+	text_row.add_child(title_lbl)
+
+	var total := canvases.size()
+	var completed := 0
+	for c_item in canvases:
+		var cid := str((c_item as Dictionary).get("id", ""))
+		if not cid.is_empty() and GameState.get_canvas_completion(cid) >= 0.999:
+			completed += 1
+
+	var count_lbl := Label.new()
+	count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not subtitle_override.is_empty():
+		count_lbl.text = subtitle_override
+	elif completed > 0:
+		count_lbl.text = "%d / %d painted" % [completed, total]
+	else:
+		count_lbl.text = "%d paintings" % total
+	count_lbl.add_theme_font_size_override("font_size", 12 if is_phone else 13)
+	count_lbl.add_theme_color_override("font_color", tokens["text_muted"])
+	text_row.add_child(count_lbl)
+
+	if completed > 0 and total > 0:
+		var bar_bg := Panel.new()
+		bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar_bg.custom_minimum_size = Vector2(0, 4)
+		bar_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bg_sb := StyleBoxFlat.new()
+		bg_sb.bg_color = Color(tokens["text_muted"].r, tokens["text_muted"].g, tokens["text_muted"].b, 0.20)
+		bg_sb.set_corner_radius_all(2)
+		bar_bg.add_theme_stylebox_override("panel", bg_sb)
+		pv.add_child(bar_bg)
+
+		var bar_fill := ColorRect.new()
+		bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar_fill.color = accent
+		bar_fill.anchor_left = 0.0
+		bar_fill.anchor_top = 0.0
+		bar_fill.anchor_bottom = 1.0
+		bar_fill.anchor_right = clampf(float(completed) / float(total), 0.03, 1.0)
+		bar_fill.offset_left = 0.0
+		bar_fill.offset_top = 0.0
+		bar_fill.offset_right = 0.0
+		bar_fill.offset_bottom = 0.0
+		bar_bg.add_child(bar_fill)
+
+	return card
+
+
 func _build_world_books() -> void:
 	_view_build_gen += 1
 	var build_gen := _view_build_gen
@@ -1204,10 +1642,74 @@ func _build_world_books() -> void:
 		child.queue_free()
 
 	_world_books_empty = false
-	if _todays_picture_card != null and is_instance_valid(_todays_picture_card) and (_active_category != "All" or _showing_framed_only):
+	_build_continue_painting_card()
+	if _todays_picture_card != null and is_instance_valid(_todays_picture_card) and (_active_category != "All" or _showing_framed_only or _home_browse_mode == "packages"):
 		_todays_picture_card.visible = false
 
 	var tokens := GameState.get_tokens()
+	if _home_browse_mode == "packages" and not _showing_framed_only:
+		var empty_covers: Array[String] = []
+		var hero_canvases := AssetCache.list_hero_canvases()
+		_cards_grid.add_child(_make_library_package_card(
+			"hero_studio",
+			"Chalkin Studio",
+			Color("#5B8A78"),
+			hero_canvases,
+			empty_covers,
+			"",
+			tokens,
+			func() -> void:
+				_open_world_book("hero_studio")
+		))
+		for pack in GameState.get_store_painting_packs():
+			var pid := str(pack.get("id", ""))
+			if pid.is_empty() or not GameState.has_store_pack(pid):
+				continue
+			var p_canvases := AssetCache.list_store_pack_canvases(pid)
+			if p_canvases.is_empty():
+				continue
+			var p_title := str(pack.get("title", pid))
+			var p_accent := Color(str(pack.get("accent_hex", "#5B8A78")))
+			var pid_copy := pid
+			_cards_grid.add_child(_make_library_package_card(
+				pid,
+				p_title,
+				p_accent,
+				p_canvases,
+				empty_covers,
+				"",
+				tokens,
+				func() -> void:
+					_open_world_book(pid_copy)
+			))
+		var classic_covers: Array[String] = []
+		var classic_canvases: Array[Dictionary] = []
+		for w_id in WORLD_ORDER:
+			var w_meta: Dictionary = PACK_META.get(w_id, {})
+			var cp := str(w_meta.get("cover_path", ""))
+			if not cp.is_empty():
+				classic_covers.append(cp)
+			classic_canvases.append_array(AssetCache.list_atlas_canvases(w_id))
+		_cards_grid.add_child(_make_library_package_card(
+			"classic_books",
+			"Classic Books",
+			Color("#B88B44"),
+			classic_canvases,
+			classic_covers,
+			"",
+			tokens,
+			func() -> void:
+				AudioManager.play_button_tap()
+				_home_browse_mode = "all"
+				_active_category = "Classic Books"
+				_showing_framed_only = false
+				_update_category_bar_theme()
+				_build_world_books()
+				_update_grid_columns()
+		))
+		_animate_cards_stagger()
+		return
+
 	if _active_category == "Classic Books" and not _showing_framed_only:
 		for idx in range(WORLD_ORDER.size()):
 			var pack_id: String = WORLD_ORDER[idx]
@@ -1777,9 +2279,13 @@ func _build_shop() -> void:
 		value_lbl.add_theme_color_override("font_color", Color("#F0CD82") if GameState.night_mode else Color("#7A5410"))
 		value_pill.add_child(value_lbl)
 
+	var sp_pack_count := GameState.STORE_PAINTING_PACKS.size()
+	var sp_painting_total := 0
+	for _sp in GameState.STORE_PAINTING_PACKS:
+		sp_painting_total += int(_sp.get("expected_count", 0))
 	var pass_desc := Label.new()
 	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pass_desc.text = "Unlock all 11 packs (121 paintings), unlimited Create from Photo, and 6 daily free hints."
+	pass_desc.text = "Unlock all %d packs (%d paintings), unlimited Create from Photo, and 6 daily free hints." % [sp_pack_count, sp_painting_total]
 	pass_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pass_desc.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 	pass_desc.add_theme_color_override("font_color", tokens["text_muted"])
@@ -2775,15 +3281,9 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	var painting_total := 0
 	for _p in GameState.STORE_PAINTING_PACKS:
 		painting_total += int(_p.get("expected_count", 0))
-	var total_val := GameState.get_studio_pass_total_pack_value()
-	var mult := GameState.get_studio_pass_value_multiplier()
-	var save_pct := int(round((1.0 - (pass_num / maxf(total_val, pass_num))) * 100.0))
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if mult >= 1.5:
-		desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct, pack_count, painting_total]
-	else:
-		desc_lbl.text = "One-time %s purchase. Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, pack_count, painting_total]
+	desc_lbl.text = "One-time %s purchase. Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, pack_count, painting_total]
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)
@@ -4473,7 +4973,9 @@ func _build_cards() -> void:
 	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
 	var newly_id := GameState.newly_completed_canvas_id
 
-	var is_owned := GameState.all_worlds_unlocked_for_preview or GameState.has_pack(_active_pack_id)
+	var is_hero_pack := (_active_pack_id == "hero_studio")
+	var is_store_pack := not GameState.get_store_pack_meta(_active_pack_id).is_empty()
+	var is_owned := GameState.all_worlds_unlocked_for_preview or is_hero_pack or (is_store_pack and GameState.has_store_pack(_active_pack_id)) or GameState.has_pack(_active_pack_id)
 	if not is_owned:
 		var empty_card := _build_pack_empty_card(tokens, false)
 		_cards_grid.add_child(empty_card)
@@ -4488,17 +4990,18 @@ func _build_cards() -> void:
 	for idx in range(canvases.size()):
 		var item: Dictionary = canvases[idx]
 		var cid := str(item["id"])
+		var progress := GameState.get_canvas_completion(cid)
+		var is_completed := progress >= 0.999
 		var thumb_path := str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
 		var user_thumb_path := "user://thumbs/%s.png" % cid
 		var tex: Texture2D = null
-		if FileAccess.file_exists(user_thumb_path):
+		if ((is_hero_pack or is_store_pack) and is_completed or not (is_hero_pack or is_store_pack)) and FileAccess.file_exists(user_thumb_path):
 			tex = _load_texture(user_thumb_path)
 		if tex == null:
 			tex = _load_texture(thumb_path)
-		var progress := GameState.get_canvas_completion(cid)
 		var animate_from_zero := (cid == newly_id and progress > 0.0)
 		var region_count := int(item.get("region_count", 0))
-		var is_locked := GameState.is_canvas_locked(cid, idx)
+		var is_locked := false if (is_hero_pack or is_store_pack) else GameState.is_canvas_locked(cid, idx)
 		var unlock_cost := GameState.get_canvas_unlock_cost(region_count)
 
 		var card := AtlasCard.new()
@@ -4592,6 +5095,9 @@ func _update_grid_columns() -> void:
 		if _world_books_empty:
 			_cards_grid.columns = 1
 			return
+		if _home_browse_mode == "packages" and not _showing_framed_only:
+			_cards_grid.columns = 1 if w < 720.0 else 2
+			return
 		if _active_category == "Classic Books" and not _showing_framed_only:
 			_cards_grid.columns = 1 if w < 780.0 else 3
 		else:
@@ -4601,6 +5107,14 @@ func _update_grid_columns() -> void:
 				_cards_grid.columns = 3
 			else:
 				_cards_grid.columns = 4
+		return
+	if _view_mode == "gallery" and (_active_pack_id == "hero_studio" or not GameState.get_store_pack_meta(_active_pack_id).is_empty()):
+		if w < 720.0:
+			_cards_grid.columns = 2
+		elif w < 1040.0:
+			_cards_grid.columns = 3
+		else:
+			_cards_grid.columns = 4
 		return
 	if w < 720.0:
 		_cards_grid.columns = 1
