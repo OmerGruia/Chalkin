@@ -55,7 +55,7 @@ Every painting begins as a handcrafted watercolor or gouache illustration. Tap n
 Choose any photo from your library or snap one with your camera and turn it into a custom paint-by-number canvas in seconds. All image processing happens strictly on your device — your photos are never uploaded anywhere.
 
 • 31 FREE STARTER PAINTINGS + 11 THEMED PACKS
-Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($1.99–$2.99) or unlock everything forever with the one-time Chalkin Studio Pass ($4.99, no subscription, Family Sharing supported):
+Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($1.99–$2.99) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
   - All 11 painting packages (121 additional paintings)
   - Unlimited Create from Photo
   - 6 daily free hints (up from 3)
@@ -76,7 +76,7 @@ Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celes
 ```
 Welcome to Chalkin v1.0.0!
 • 31 free illustrated watercolor paintings to start right away
-• 11 themed add-on packs & one-time $4.99 Lifetime Studio Pass (no subscription)
+• 11 themed add-on packs & one-time $9.99 Lifetime Studio Pass (no subscription)
 • Universal iPhone (Portrait) and iPad (Landscape) layouts
 • Private on-device Create from Photo studio
 • CoreHaptics feedback, Night Mode, Daily Studio, and timelapse video export
@@ -91,7 +91,7 @@ Create all **12 Non-Consumable** products in App Store Connect with the exact ID
 
 | Product ID | Reference Name | Price | Family Sharing |
 |---|---|---:|---|
-| `com.omergruia.chalkin.studio_pass` | Chalkin Studio Pass | `$4.99` | **ON** |
+| `com.omergruia.chalkin.studio_pass` | Chalkin Studio Pass | `$9.99` | **ON** |
 | `com.omergruia.chalkin.pack.botanical_gardens` | Secret Gardens | `$2.99` | Optional |
 | `com.omergruia.chalkin.pack.cozy_retreats` | Cozy Retreats | `$2.99` | Optional |
 | `com.omergruia.chalkin.pack.wild_wander` | Wildlife & Wanderlust | `$2.99` | Optional |
@@ -120,8 +120,8 @@ Create all **12 Non-Consumable** products in App Store Connect with the exact ID
 ```
 Chalkin is a 100% ad-free, offline watercolor paint-by-number app with no account or login required.
 
-• Free content: 20 full illustrated paintings are playable immediately, plus 1 free custom photo painting and 3 free daily hints.
-• In-App Purchases: All 11 products are Non-Consumable StoreKit 2 purchases (10 themed packs + a one-time $4.99 Chalkin Studio Pass that unlocks all packs, unlimited Create from Photo, and 6 daily free hints). Restore Purchases is available in the top-right corner of the Studio Shop tab.
+• Free content: 31 full illustrated paintings are playable immediately, plus 1 free custom photo painting and 3 free daily hints.
+• In-App Purchases: All 12 products are Non-Consumable StoreKit 2 purchases (11 themed packs + a one-time $9.99 Chalkin Studio Pass that unlocks all packs, unlimited Create from Photo, and 6 daily free hints). Restore Purchases is available in the top-right corner of the Studio Shop tab.
 • Photo & Camera privacy: Create from Photo uses PHPickerViewController / UIImagePickerController strictly for the single photo selected or captured by the user. All segmentation happens locally on-device with zero network uploads.
 • Export compliance: Uses standard OS encryption only (ITSAppUsesNonExemptEncryption = false).
 ```
@@ -136,7 +136,7 @@ Drop raw PNGs into `marketing/raw_screenshots_iphone/`:
 2. `02_coloring.png` — **Coloring canvas** mid-progress (30–60% filled) with a nice warm palette selected.
 3. `03_reveal.png` — **Completed painting** with the finished watercolor reveal + compact bottom celebration banner.
 4. `04_create_photo.png` — **Create Studio** showing your framed custom photo painting (*My luci* black cat looks great!).
-5. `05_shop.png` — **Studio Shop** showing the gilded **$4.99 Chalkin Studio Pass** hero card + top packs.
+5. `05_shop.png` — **Studio Shop** showing the gilded **$9.99 Chalkin Studio Pass** hero card + top packs.
 6. `06_daily.png` — **Daily Studio** with Today's canvas card & monthly calendar.
 
 ### Refreshed iPad Screenshots (Landscape, `Omer’s iPad` Air 11" M3)
@@ -144,7 +144,7 @@ Drop raw PNGs into `marketing/raw_screenshots/` (replacing old Dec 19 shots):
 1. `01_reveal2.png` — Full completed watercolor reveal (maximized 1× painting view!).
 2. `02_coloring.png` — Active coloring view mid-progress showing the larger 1× painting between top corner pills.
 3. `03_library.png` — Library grid showing 4-col watercolor cards & categories.
-4. `04_shop.png` — Studio Shop with the **$4.99 Chalkin Studio Pass** hero card + themed packs.
+4. `04_shop.png` — Studio Shop with the **$9.99 Chalkin Studio Pass** hero card + themed packs.
 5. `05_create_photo.png` — Create Studio with a framed custom photo painting.
 6. `06_daily.png` — Daily Studio & calendar (or a **Night Mode** painting shot!).
 

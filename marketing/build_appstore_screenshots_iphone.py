@@ -63,7 +63,7 @@ SLIDES: list[SlideSpec] = [
         "appstore_iphone_04_studio_pass.png",
         "NO SUBSCRIPTION",
         "One-Time Pass",
-        "Unlock all packs forever for $4.99",
+        "Unlock all packs forever for $9.99",
         "#B08328",
     ),
     SlideSpec(

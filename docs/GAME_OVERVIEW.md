@@ -145,7 +145,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 5. Content Catalog (132 Total Canvases)
+## 5. Content Catalog (182 Total Canvases)
 
 ### Active Library & Add-On Packages (`152` Full-Color Illustrated Canvases)
 
@@ -172,7 +172,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `paid_brass_observatory` | **The Brass Observatory** | Legacy Paid (`$3.99`) | 10 | 9 Tier 1 + 1 Tier 2 |
 | `paid_lantern_archipelago` | **The Lantern Archipelago** | Legacy Paid (`$4.99`) | 10 | 9 Tier 1 + 1 Tier 2 |
 
-*(Total `meta.json` files: `122` inside `client-godot/assets/packs/` + `10` inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `172` inside `client-godot/assets/packs/` + `10` inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 
@@ -214,8 +214,8 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
 - `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
-- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$4.99`**, Family Sharing enabled) unlocks all 10 store packs (`82` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
-- **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore, `Transaction.updates`, and explicit-SKU refund revocation.
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `$27.89` pack value, `2.5× Value` badge) unlocks all 11 store packs (`121` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore (checking local entitlements first and surfacing cancel/error messages, guarded against concurrent calls), `Transaction.updates`, and explicit-SKU refund revocation. `GameState.last_restore_changed` ensures `main.gd` displays `"Purchases restored!"` (and plays wax-seal SFX) even though `GameState._on_iap_restore_result` applies entitlements first.
 - **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 
 ---
@@ -374,7 +374,7 @@ chalkin/
 ## 14. Testing, Build & iPad Deployment
 
 ### Automated Tests
-- **Godot Headless Suite (`353 passed, 0 failed` as of `d9a4848`):**
+- **Godot Headless Suite (`405 passed, 0 failed` as of `5275c0d`):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd
   ```
@@ -405,7 +405,11 @@ chalkin/
 
 ## 15. Known State & Notes
 
-- **Bundle size (`build-ios/Chalkin.pck`):** **`~376 MB`** with all 102 full-color illustrated canvases bundled locally (up from ~140 MB before the 67-image batch). Future expansion can migrate add-on packs to on-demand downloads via Supabase `get-pack-urls` + R2.
+- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~38 MB`** base `.pck` with `hero_studio` (31 paintings) and metadata bundled locally; the 11 store packs (`121` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`~164 MB` in `build-ios/DerivedData/Build/Products/Debug-iphoneos/OnDemandResources/`).
+- **Fast `.pck`-only re-export (preserves custom Xcode project patches like `ODR.xcassets` / orientations):**
+  ```bash
+  /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck
+  ```
 - **v1.0 Monetization & Universal iOS:** `MONETIZATION_ENABLED := true`, 100% ad-free (`FREE_AD_PACK_LIMIT := 0`), Universal `targeted_device_family=2` (`Portrait` on iPhone / `LandscapeLeft`/`Right` on iPad via `scripts/patch_ios_orientations.py`), with StoreKit 2 + `Chalkin.storekit` local testing verified on device.
 - **Raw art folders:** `pipeline-python/batch_input/` and untracked files under `pipeline-python/raw_art/` are intentionally kept out of git; processed runtime assets under `client-godot/assets/packs/` are committed.
 - **Headless exit warning:** Godot prints a benign `ERROR: 1–2 resources still in use at exit` warning during headless test shutdown.
