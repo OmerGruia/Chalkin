@@ -7,6 +7,7 @@ signal iap_purchase_result(status: String, sku_or_error: String)
 signal iap_restore_result(status: String, owned_skus: Array)
 signal iap_entitlements_updated(owned_skus: Array, revoked_skus: Array)
 signal odr_pack_ready(pack_id: String, status: String, error: String)
+signal odr_pack_progress(pack_id: String, fraction: float)
 
 const PHOTO_PICK_REQ_TMP := "user://exports/.photo_pick_request.tmp"
 const PHOTO_PICK_REQ_PATH := "user://exports/.photo_pick_request"
@@ -32,6 +33,7 @@ const IAP_RESTORE_READY_PATH := "user://exports/.iap_restore_ready"
 const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
 const ODR_REQ_TMP := "user://exports/.odr_request.tmp"
 const ODR_REQ_PATH := "user://exports/.odr_request"
+const ODR_PROGRESS_PATH := "user://exports/.odr_progress"
 const ODR_READY_PATH := "user://exports/.odr_ready"
 
 const IPC_TIMEOUT_MS := 30000
@@ -145,9 +147,18 @@ func _process(delta: float) -> void:
 		_waiting_for_iap_restore = false
 		iap_restore_result.emit("error", [])
 
+	if _waiting_for_odr and FileAccess.file_exists(ODR_PROGRESS_PATH):
+		var ptext: String = FileAccess.get_file_as_string(ODR_PROGRESS_PATH).strip_edges()
+		if not ptext.is_empty():
+			var plines := ptext.split("\n")
+			var frac := clampf(float(plines[0].strip_edges()), 0.0, 1.0)
+			odr_pack_progress.emit(_odr_pack_id, frac)
+
 	if _waiting_for_odr and FileAccess.file_exists(ODR_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(ODR_READY_PATH)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_READY_PATH))
+		if FileAccess.file_exists(ODR_PROGRESS_PATH):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
 		_waiting_for_odr = false
 		var lines := text.split("\n")
 		var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"

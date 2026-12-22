@@ -666,18 +666,37 @@ static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSStr
 
 static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString *exportsDir) {
     NSString *readyPath = [exportsDir stringByAppendingPathComponent:@".odr_ready"];
+    NSString *progressPath = [exportsDir stringByAppendingPathComponent:@".odr_progress"];
     NSSet<NSString *> *tags = [NSSet setWithObject:packId];
     NSBundleResourceRequest *req = [[NSBundleResourceRequest alloc] initWithTags:tags];
     req.loadingPriority = NSBundleResourceRequestLoadingPriorityUrgent;
 
+    dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    dispatch_source_t progTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
+    if (progTimer != nil) {
+        dispatch_source_set_timer(progTimer, dispatch_time(DISPATCH_TIME_NOW, 0), (uint64_t)(0.12 * NSEC_PER_SEC), (uint64_t)(0.05 * NSEC_PER_SEC));
+        dispatch_source_set_event_handler(progTimer, ^{
+            double frac = req.progress.fractionCompleted;
+            if (frac < 0.0) frac = 0.0;
+            if (frac > 1.0) frac = 1.0;
+            double scaled = frac * 0.88;
+            chalkin_atomic_write_string(progressPath, [NSString stringWithFormat:@"%.3f\n", scaled]);
+        });
+        dispatch_resume(progTimer);
+    }
+
     [req beginAccessingResourcesWithCompletionHandler:^(NSError * _Nullable error) {
+        if (progTimer != nil) {
+            dispatch_source_cancel(progTimer);
+        }
         if (error != nil) {
             NSString *msg = error.localizedDescription ?: @"Could not download pack.";
             chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, msg]);
             return;
         }
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        dispatch_async(q, ^{
             @autoreleasepool {
+                chalkin_atomic_write_string(progressPath, @"0.920\n");
                 NSDataAsset *asset = [[NSDataAsset alloc] initWithName:packId bundle:req.bundle];
                 if (asset == nil || asset.data == nil || asset.data.length == 0) {
                     [req endAccessingResources];
@@ -688,6 +707,7 @@ static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString
                 BOOL ok = chalkin_extract_ustar_data(asset.data, destDir, &extractErr);
                 [req endAccessingResources];
                 if (ok) {
+                    chalkin_atomic_write_string(progressPath, @"1.000\n");
                     chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", packId]);
                 } else {
                     chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, extractErr ?: @"Extraction failed."]);

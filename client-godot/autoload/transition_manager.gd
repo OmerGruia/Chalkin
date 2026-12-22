@@ -306,6 +306,54 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 	_is_transitioning = false
 
 
+func show_download_overlay(title: String = "Downloading Resources", status_text: String = "Preparing pack...") -> void:
+	if DisplayServer.get_name() == "headless" or _startup_overlay == null:
+		return
+	var tokens := GameState.get_tokens()
+	var vp_size := get_viewport().get_visible_rect().size
+	_layout_startup_content(vp_size)
+	_startup_bg.color = tokens.get("bg", Color(0.960784, 0.941176, 0.901961, 1.0))
+	if _startup_title_lbl != null:
+		_startup_title_lbl.text = title
+		_startup_title_lbl.add_theme_color_override("font_color", tokens.get("text", Color("#2B241E")))
+	if _startup_status_lbl != null:
+		_startup_status_lbl.text = status_text
+		_startup_status_lbl.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6B5F53")))
+	if _startup_logo != null:
+		_startup_logo.modulate.a = 1.0
+	if _startup_progress_bar != null:
+		_startup_progress_bar.value = 6.0
+	_startup_target_progress = 0.06
+	_startup_meta_vbox.modulate.a = 1.0
+	_startup_group.self_modulate.a = 1.0
+	_startup_overlay.modulate.a = 1.0
+	_startup_overlay.visible = true
+	_startup_active = true
+
+
+func set_download_progress(fraction: float, status_text: String = "") -> void:
+	set_launch_progress(fraction, status_text)
+
+
+func hide_download_overlay() -> void:
+	if _startup_overlay == null or not _startup_overlay.visible:
+		_startup_active = false
+		return
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		_startup_overlay.visible = false
+		_startup_active = false
+		if _startup_title_lbl != null:
+			_startup_title_lbl.text = "Chalkin"
+		return
+	var tw := create_tween()
+	tw.tween_property(_startup_group, "self_modulate:a", 0.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	_startup_overlay.visible = false
+	_startup_active = false
+	if _startup_title_lbl != null:
+		_startup_title_lbl.text = "Chalkin"
+
+
 func show_busy_overlay(title: String = "") -> void:
 	if _busy_active:
 		if not title.is_empty():

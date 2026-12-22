@@ -4736,17 +4736,28 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	_odr_download_in_flight = true
 	_odr_pending_pack_id = pack_id
 	_odr_pending_canvas_id = canvas_id
-	if _status_chip != null:
-		_status_chip.text = "Downloading pack..."
-		_status_chip.visible = true
+	IOSBridge.trigger_haptic("selection")
+	TransitionManager.show_download_overlay("Downloading Resources", "Preparing painting pack...")
+	if not IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
+		IOSBridge.odr_pack_progress.connect(_on_odr_pack_progress)
 	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
 		IOSBridge.odr_pack_ready.connect(_on_odr_pack_ready)
 	IOSBridge.request_odr_pack(pack_id)
 
 
+func _on_odr_pack_progress(prog_pack_id: String, fraction: float) -> void:
+	if prog_pack_id != _odr_pending_pack_id:
+		return
+	var pct := clampi(int(round(fraction * 100.0)), 6, 99)
+	var msg := "Extracting paintings..." if fraction >= 0.90 else ("Downloading resources... %d%%" % pct)
+	TransitionManager.set_download_progress(maxf(0.06, fraction), msg)
+
+
 func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> void:
 	if ready_pack_id != _odr_pending_pack_id:
 		return
+	if IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
+		IOSBridge.odr_pack_progress.disconnect(_on_odr_pack_progress)
 	if IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
 		IOSBridge.odr_pack_ready.disconnect(_on_odr_pack_ready)
 	var pack_id := _odr_pending_pack_id
@@ -4757,18 +4768,14 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 	if status == "ok":
 		AssetCache.invalidate_pack_cache(pack_id)
 		var resolved_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
-		if _status_chip != null:
-			_status_chip.text = ""
-			_status_chip.visible = false
+		TransitionManager.set_download_progress(1.0, "Opening painting...")
+		await TransitionManager.hide_download_overlay()
 		if FileAccess.file_exists(resolved_dir + "/meta.json"):
 			_open_canvas(resolved_dir)
-		elif _status_chip != null:
-			_status_chip.text = "Pack downloaded, canvas unavailable."
-			_status_chip.visible = true
 	else:
-		if _status_chip != null:
-			_status_chip.text = "Download failed: %s" % (err if not err.is_empty() else "Try again.")
-			_status_chip.visible = true
+		TransitionManager.set_download_progress(0.0, "Download failed: %s" % (err if not err.is_empty() else "Check connection and try again."))
+		await get_tree().create_timer(1.6).timeout
+		await TransitionManager.hide_download_overlay()
 
 
 func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContainer:
