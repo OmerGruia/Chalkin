@@ -1102,7 +1102,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		var r: Dictionary = _regions_by_id[rid]
 		var target_idx := int(r.get("target_palette_idx", 1))
 		var luma_byte := int(round(clampf(float(r.get("canonical_luma", 0.5)), 0.0, 1.0) * 255.0))
-		_lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color8(target_idx, luma_byte, 0, 255))
+		_lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color.from_rgba8(target_idx, luma_byte, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(_lut_meta_img)
 
 	_paper_grain_tex = GameState.get_paper_grain_texture()

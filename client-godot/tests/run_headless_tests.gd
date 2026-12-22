@@ -1913,10 +1913,10 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 			failed_loads.append(spath)
 		if FileAccess.file_exists(spath):
 			var src := FileAccess.get_file_as_string(spath)
-			if src.find("Image.create(") != -1 or src.find("AudioEffectLimiter") != -1:
+			if src.find("Image.create(") != -1 or src.find("AudioEffectLimiter") != -1 or src.find("Color8(") != -1:
 				bad_deprecated.append(spath)
 	_assert(failed_loads.is_empty(), "All app GDScripts load cleanly", ", ".join(failed_loads))
-	_assert(bad_deprecated.is_empty(), "No deprecated Image.create() or AudioEffectLimiter calls in app scripts", ", ".join(bad_deprecated))
+	_assert(bad_deprecated.is_empty(), "No deprecated Image.create(), AudioEffectLimiter, or Color8() calls in app scripts", ", ".join(bad_deprecated))
 
 	# 4. Verify main.tscn boots and main.gd _ready() completes (catches blank/unstyled startup bug)
 	var main_scene := ResourceLoader.load("res://scenes/main.tscn") as PackedScene

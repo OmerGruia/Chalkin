@@ -162,7 +162,7 @@ func _prepare_canvas_textures(canvas_dir: String) -> void:
 	for r in regions:
 		var rid := int(r.get("id", 0))
 		var target_idx := int(r.get("target_palette_idx", 1))
-		lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color8(target_idx, 0, 0, 255))
+		lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color.from_rgba8(target_idx, 0, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(lut_meta_img)
 
 
