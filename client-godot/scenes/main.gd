@@ -1779,7 +1779,7 @@ func _build_shop() -> void:
 
 	var pass_desc := Label.new()
 	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pass_desc.text = "Unlock all 11 painting packages (121 paintings), unlimited Create from Photo, and 6 daily free hints — forever. No subscription, 100% ad-free."
+	pass_desc.text = "Unlock all 11 packs (121 paintings), unlimited Create from Photo, and 6 daily free hints."
 	pass_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pass_desc.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 	pass_desc.add_theme_color_override("font_color", tokens["text_muted"])
@@ -1847,16 +1847,14 @@ func _build_shop() -> void:
 	)
 	packs_header_row.add_child(restore_btn)
 
-	var packs_sub := Label.new()
-	packs_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	packs_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	packs_sub.add_theme_font_size_override("font_size", 14)
-	packs_sub.add_theme_color_override("font_color", tokens["text_muted"])
 	if GameState.has_studio_pass():
-		packs_sub.text = "All painting packages unlocked with Studio Pass"
-	else:
-		packs_sub.text = "100% ad-free · Unlock individual packs ($1.99–$2.99) or get all 11 with Studio Pass"
-	root_vbox.add_child(packs_sub)
+		var packs_sub := Label.new()
+		packs_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		packs_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		packs_sub.add_theme_font_size_override("font_size", 14)
+		packs_sub.add_theme_color_override("font_color", tokens["text_muted"])
+		packs_sub.text = "All painting packages unlocked"
+		root_vbox.add_child(packs_sub)
 
 	var packs_grid := GridContainer.new()
 	packs_grid.name = "ShopPacksGrid"
@@ -2101,7 +2099,7 @@ func _build_shop() -> void:
 
 	var hints_sub := Label.new()
 	hints_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hints_sub.text = "%d left · %d free today · 3 free daily" % [GameState.get_total_hints_remaining(), GameState.get_free_hints_remaining()]
+	hints_sub.text = "%d left · %d free today" % [GameState.get_total_hints_remaining(), GameState.get_free_hints_remaining()]
 	hints_sub.add_theme_font_size_override("font_size", 13)
 	hints_sub.add_theme_color_override("font_color", tokens["text_muted"])
 	root_vbox.add_child(hints_sub)
@@ -2781,7 +2779,7 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	var save_pct := int(round((1.0 - (pass_num / maxf(total_val, pass_num))) * 100.0))
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct, pack_count, painting_total]
+	desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct, pack_count, painting_total]
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)

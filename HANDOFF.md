@@ -20,7 +20,7 @@
     - [client-godot/tests/run_headless_tests.gd](client-godot/tests/run_headless_tests.gd) (fallback test + multiplier `>= 2.5`)
     - [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md), [docs/GAME_OVERVIEW.md](docs/GAME_OVERVIEW.md), [marketing/build_appstore_screenshots_iphone.py](marketing/build_appstore_screenshots_iphone.py)
   - **Note:** Legacy `client-godot/scenes/store/store_view.gd` and `client-godot/ios_plugins/chalkin_ios/Chalkin.storekit` still list `$4.99` for legacy `paid_lantern_archipelago` — intentionally untouched.
-  - **Note:** Existing rendered PNGs in `marketing/appstore_screenshots_iphone/` still show `$4.99` until `build_appstore_screenshots_iphone.py` is re-run (and raw shop screenshots recaptured at `$9.99`).
+  - **Screenshots:** `marketing/raw_screenshots_iphone/IMG_2322.PNG`, `marketing/appstore_screenshots_iphone/appstore_iphone_04_studio_pass.png`, and `marketing/raw_screenshots/07_shop.png` (clean `$9.99` iPad Shop shot for IAP review) are updated to `$9.99` / `11 painting packages (121 paintings)` / `2.5× Value`.
 
 ---
 
@@ -84,5 +84,5 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 2. Create all **12 Non-Consumable IAPs** under `com.omergruia.chalkin` using the exact IDs and prices in [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md) (`studio_pass` = **`$9.99`**, Family Sharing ON), complete localization + review screenshots so all reach **Ready to Submit**.
 3. Do a clean **Release** Archive (`xcodebuild` / Xcode Organizer) and upload to **TestFlight**.
 4. Test **1 purchase + 1 restore + 1 ODR pack download** end-to-end on TestFlight (with a Sandbox account if needed).
-5. Capture updated Shop screenshots showing `$9.99` and re-run `marketing/build_appstore_screenshots_iphone.py` (and `build_appstore_screenshots.py` for iPad).
+5. Optionally refresh the older Dec 19 iPad App Store slides in `marketing/appstore_screenshots/` (`07_shop.png` is already captured at `$9.99` and ready for IAP review).
 6. Submit app + all 12 IAPs together for App Review.
