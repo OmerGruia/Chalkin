@@ -11,14 +11,14 @@ const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const DAILY_FREE_HINTS := 3
 const STUDIO_PASS_DAILY_HINTS := 6
 const STUDIO_PASS_SKU := "com.omergruia.chalkin.studio_pass"
-const STUDIO_PASS_PRICE_USD := "$4.99"
+const STUDIO_PASS_PRICE_USD := "$9.99"
 const HINT_BUNDLES: Array[Dictionary] = [
 	{"id": "hint_1", "count": 1, "price": 5, "title": "1 Hint", "tagline": "Quick refill"},
 	{"id": "hint_5", "count": 5, "price": 20, "title": "5 Hints", "tagline": "Save 20%"},
 	{"id": "hint_15", "count": 15, "price": 50, "title": "15 Hints", "tagline": "Best value · Save 33%"},
 ]
 const FREE_AD_PACK_LIMIT := 0
-## 100% ad-free monetization model: priced packs + $4.99 Lifetime Studio Pass.
+## 100% ad-free monetization model: priced packs + $9.99 Lifetime Studio Pass.
 const MONETIZATION_ENABLED := true
 const COMING_SOON_TEXT := "Coming Soon"
 const FREE_CUSTOM_PHOTO_LIMIT := 1

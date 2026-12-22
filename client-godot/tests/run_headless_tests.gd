@@ -75,9 +75,9 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 
 	# 2. get_display_price() fallback and override
 	gs.store_prices.clear()
-	_assert(gs.get_display_price(gs.STUDIO_PASS_SKU, "$4.99") == "$4.99", "get_display_price falls back when cache empty")
-	gs.store_prices[gs.STUDIO_PASS_SKU] = "€5.49"
-	_assert(gs.get_display_price(gs.STUDIO_PASS_SKU, "$4.99") == "€5.49", "get_display_price uses StoreKit override")
+	_assert(gs.get_display_price(gs.STUDIO_PASS_SKU, "$9.99") == "$9.99", "get_display_price falls back when cache empty")
+	gs.store_prices[gs.STUDIO_PASS_SKU] = "€10.99"
+	_assert(gs.get_display_price(gs.STUDIO_PASS_SKU, "$9.99") == "€10.99", "get_display_price uses StoreKit override")
 	gs.store_prices.clear()
 
 	# 3. IOSBridge headless purchase_iap / restore_iap signals
@@ -1139,7 +1139,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	await process_frame
 	main_inst.call("_build_shop")
 	await process_frame
-	_assert(gs.get_studio_pass_value_multiplier() >= 5.5, "Studio Pass value multiplier >= 5.5x", str(gs.get_studio_pass_value_multiplier()))
+	_assert(gs.get_studio_pass_value_multiplier() >= 2.5, "Studio Pass value multiplier >= 2.5x", str(gs.get_studio_pass_value_multiplier()))
 	_assert(main_inst.find_child("StudioPassHeroCard", true, false) is PanelContainer, "Shop renders StudioPassHeroCard")
 	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
 	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
