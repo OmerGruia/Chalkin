@@ -88,6 +88,12 @@ private enum ChalkinStoreKitBridge {
         }
     }
 
+    private static func setPurchaseInFlight(_ value: Bool) {
+        lock.lock()
+        purchaseInFlight = value
+        lock.unlock()
+    }
+
     static func purchase(sku: String, exportsDir: String) {
         let readyPath = (exportsDir as NSString).appendingPathComponent(".iap_purchase_ready")
         lock.lock()
@@ -99,9 +105,7 @@ private enum ChalkinStoreKitBridge {
         lock.unlock()
         Task.detached(priority: .userInitiated) {
             defer {
-                lock.lock()
-                purchaseInFlight = false
-                lock.unlock()
+                setPurchaseInFlight(false)
             }
             let trimmed = sku.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
