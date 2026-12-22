@@ -7,6 +7,7 @@ signal unlock_coins_requested(canvas_id: String, region_count: int)
 signal unlock_ad_requested(canvas_id: String)
 
 const ORGANIC_TILTS := [-0.8, 0.5, -0.5]
+static var _coin_dot_icon_cache: ImageTexture = null
 
 var _canvas_dir: String = ""
 var _canvas_id: String = ""
@@ -499,6 +500,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_press_pos = mb.global_position
@@ -538,6 +541,8 @@ func _trigger_open() -> void:
 
 
 func _make_coin_dot_icon() -> ImageTexture:
+	if _coin_dot_icon_cache != null:
+		return _coin_dot_icon_cache
 	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var center := Vector2(5.5, 5.5)
@@ -550,7 +555,8 @@ func _make_coin_dot_icon() -> ImageTexture:
 				img.set_pixel(x, y, gold)
 			elif d <= 5.0:
 				img.set_pixel(x, y, rim)
-	return ImageTexture.create_from_image(img)
+	_coin_dot_icon_cache = ImageTexture.create_from_image(img)
+	return _coin_dot_icon_cache
 
 
 func _on_unlock_early_pressed() -> void:

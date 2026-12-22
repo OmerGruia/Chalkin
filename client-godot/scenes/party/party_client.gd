@@ -483,6 +483,8 @@ func _preview_enter_voting_matchup() -> void:
 func _preview_cast_vote(matchup_id: String, choice: String) -> void:
 	if str(current_state.get("phase", "")) != "VOTING":
 		return
+	if _preview_matchup_idx < 0 or _preview_matchup_idx >= _preview_matchups.size():
+		return
 	var m := _preview_matchups[_preview_matchup_idx]
 	if str(m["matchup_id"]) != matchup_id:
 		return
@@ -531,8 +533,12 @@ func _preview_enter_podium() -> void:
 			"vote_margin": 0,
 		}
 	for r in _preview_results:
-		var l: Dictionary = stats[r["left_player_id"]]
-		var rt: Dictionary = stats[r["right_player_id"]]
+		var lp := str(r.get("left_player_id", ""))
+		var rp := str(r.get("right_player_id", ""))
+		if not stats.has(lp) or not stats.has(rp):
+			continue
+		var l: Dictionary = stats[lp]
+		var rt: Dictionary = stats[rp]
 		l["wins"] += float(r["left_points"])
 		l["votes_for"] += int(r["left_votes"])
 		l["votes_against"] += int(r["right_votes"])

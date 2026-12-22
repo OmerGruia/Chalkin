@@ -644,7 +644,7 @@ static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSStr
                 if (outError) *outError = @"Could not create pack subdirectory.";
                 return NO;
             }
-            NSData *fileData = [NSData dataWithBytes:(bytes + offset) length:(NSUInteger)fileSize];
+            NSData *fileData = [NSData dataWithBytesNoCopy:(void *)(bytes + offset) length:(NSUInteger)fileSize freeWhenDone:NO];
             NSError *writeErr = nil;
             if (![fileData writeToFile:fullPath options:NSDataWritingAtomic error:&writeErr]) {
                 if (outError) *outError = writeErr.localizedDescription ?: @"Could not write pack file.";
@@ -936,4 +936,14 @@ void chalkin_share_deinit(void) {
         s_dir_watcher = nil;
         s_dir_fd = -1;
     }
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    if (s_haptic_bg_observer != nil) {
+        [nc removeObserver:s_haptic_bg_observer];
+        s_haptic_bg_observer = nil;
+    }
+    if (s_haptic_mem_observer != nil) {
+        [nc removeObserver:s_haptic_mem_observer];
+        s_haptic_mem_observer = nil;
+    }
+    chalkin_release_haptic_engine();
 }

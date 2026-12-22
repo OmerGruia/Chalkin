@@ -538,11 +538,22 @@ func _capture_gpu_canvas_image(out_w: int) -> Image:
 		return null
 	if _canvas_sprite == null or _canvas_sprite.texture == null or _shader_mat == null:
 		return null
+	var prev_selected: Variant = _shader_mat.get_shader_parameter("selected_palette_idx")
+	var prev_hovered: Variant = _shader_mat.get_shader_parameter("hovered_region_id")
+	var prev_highlight: Variant = _shader_mat.get_shader_parameter("highlighted_palette_idx")
+	var prev_flash: Variant = _shader_mat.get_shader_parameter("swatch_flash_intensity")
+	var prev_breath: Variant = _shader_mat.get_shader_parameter("living_breath")
+	_shader_mat.set_shader_parameter("selected_palette_idx", -1)
+	_shader_mat.set_shader_parameter("hovered_region_id", 0)
+	_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
+	_shader_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
+	_shader_mat.set_shader_parameter("living_breath", 0.0)
+
 	var aspect := _canvas_size.y / maxf(_canvas_size.x, 1.0)
 	var out_h := maxi(1, int(round(float(out_w) * aspect)))
 	var vp := SubViewport.new()
 	vp.transparent_bg = false
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.size = Vector2i(out_w, out_h)
 	var spr := Sprite2D.new()
 	spr.texture = _canvas_sprite.texture
@@ -553,11 +564,14 @@ func _capture_gpu_canvas_image(out_w: int) -> Image:
 	vp.add_child(spr)
 	add_child(vp)
 	await get_tree().process_frame
-	if not is_inside_tree():
-		if is_instance_valid(vp):
-			vp.queue_free()
-		return null
-	await RenderingServer.frame_post_draw
+	if is_inside_tree():
+		await RenderingServer.frame_post_draw
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("selected_palette_idx", prev_selected)
+		_shader_mat.set_shader_parameter("hovered_region_id", prev_hovered)
+		_shader_mat.set_shader_parameter("highlighted_palette_idx", prev_highlight)
+		_shader_mat.set_shader_parameter("swatch_flash_intensity", prev_flash)
+		_shader_mat.set_shader_parameter("living_breath", prev_breath)
 	if not is_inside_tree():
 		if is_instance_valid(vp):
 			vp.queue_free()
@@ -1319,13 +1333,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_last_swept_region_id = 0
 			_update_loupe(Vector2.ZERO, false)
 			return
-		if te.pressed:
+		if te.pressed and not te.canceled:
 			_pending_touch_id = te.index
 			_pending_touch_pos = te.position
 			_pending_touch_time = _current_time
 		else:
 			if te.index == _pending_touch_id:
-				if te.position.distance_to(_pending_touch_pos) <= TOUCH_DRAG_COMMIT_PX:
+				if not te.canceled and te.position.distance_to(_pending_touch_pos) <= TOUCH_DRAG_COMMIT_PX:
 					_commit_pending_touch()
 				else:
 					_cancel_pending_touch()
@@ -1343,7 +1357,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_loupe(Vector2.ZERO, false)
 			return
 		if _mode == "paint_by_number":
-			if _camera.is_zoomed_in():
+			if _camera.is_zoomed_in() and not _camera.is_stylus_event_index(de.index):
 				if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 					_cancel_pending_touch()
 				_update_loupe(Vector2.ZERO, false)
@@ -1426,7 +1440,11 @@ func _update_hover_at_screen_pos(screen_pos: Vector2) -> void:
 
 
 func _find_nearest_matching_region(screen_pos: Vector2, radius_px: float = 14.0) -> Dictionary:
-	var uv := _screen_to_canvas_uv(screen_pos)
+	var inv_xform := get_viewport().get_canvas_transform().affine_inverse()
+	var inv_canvas_w := 1.0 / maxf(_canvas_size.x, 1.0)
+	var inv_canvas_h := 1.0 / maxf(_canvas_size.y, 1.0)
+	var world_pos := inv_xform * screen_pos
+	var uv := Vector2(world_pos.x * inv_canvas_w, world_pos.y * inv_canvas_h)
 	var rid := _hit_test_region_id(uv)
 	if rid > 0 and _regions_by_id.has(rid):
 		var reg: Dictionary = _regions_by_id[rid]
@@ -1436,7 +1454,8 @@ func _find_nearest_matching_region(screen_pos: Vector2, radius_px: float = 14.0)
 		for k in range(8):
 			var ang := float(k) * (TAU / 8.0)
 			var sample_pos: Vector2 = screen_pos + Vector2(cos(ang), sin(ang)) * r_step
-			var s_uv := _screen_to_canvas_uv(sample_pos)
+			var s_wp := inv_xform * sample_pos
+			var s_uv := Vector2(s_wp.x * inv_canvas_w, s_wp.y * inv_canvas_h)
 			var s_rid := _hit_test_region_id(s_uv)
 			if s_rid <= 0:
 				continue
@@ -1760,11 +1779,18 @@ func _has_active_blooms() -> bool:
 func _push_bloom_uniforms() -> void:
 	if _shader_mat == null:
 		return
-	var active_count := 0
+	# Compact active bloom slots into [0, active_count) so shader loop breaks early.
+	var write_i := 0
 	for i in range(BLOOM_SLOTS):
-		if _bloom_region_ids[i] > 0:
-			active_count += 1
-	_shader_mat.set_shader_parameter("active_bloom_count", active_count)
+		var rid := _bloom_region_ids[i]
+		if rid > 0:
+			if i != write_i:
+				_bloom_region_ids[write_i] = rid
+				_bloom_origins[write_i] = _bloom_origins[i]
+				_bloom_colors[write_i] = _bloom_colors[i]
+				_bloom_region_ids[i] = 0
+			write_i += 1
+	_shader_mat.set_shader_parameter("active_bloom_count", write_i)
 	_shader_mat.set_shader_parameter("bloom_origins", _bloom_origins)
 	_shader_mat.set_shader_parameter("bloom_region_ids", _bloom_region_ids)
 	_shader_mat.set_shader_parameter("bloom_colors", _bloom_colors)
@@ -1839,6 +1865,8 @@ func _on_undo_pressed() -> void:
 
 
 func _on_redo_pressed() -> void:
+	if party_mode and party_modifiers.has("no_undo"):
+		return
 	if _redo_stack.is_empty() or _timelapse_active:
 		return
 	var act: Dictionary = _redo_stack.pop_back()
@@ -1905,7 +1933,7 @@ func _on_clear_pressed() -> void:
 	_set_art_reveal(0.0)
 	_celebration_banner.visible = false
 	_set_celebration_hud_dimmed(false)
-	var thumb_path := "user://thumbs/%s.png" % _canvas_id
+	var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
 	if FileAccess.file_exists(thumb_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
 	_sync_label_overlay()
@@ -1952,7 +1980,6 @@ func _on_mode_pressed() -> void:
 	_sync_art_color_direct_shader()
 	_refresh_hud_labels()
 	_update_edge_cue()
-	_save_state()
 
 
 func _sync_art_color_direct_shader() -> void:
@@ -2183,15 +2210,20 @@ func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
 	if _mode == "paint_by_number" and not _region_state.is_empty():
 		var any_updated := false
 		for rid in _region_state.keys():
+			var rid_i := int(rid)
+			if not _regions_by_id.has(rid_i):
+				continue
 			var st: Variant = _region_state[rid]
 			if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
-				var r_info: Dictionary = _regions_by_id.get(int(rid), {})
+				var r_info: Dictionary = _regions_by_id[rid_i]
 				var target_idx := int(r_info.get("target_palette_idx", 1))
 				st["hex"] = _get_palette_hex(target_idx)
 				any_updated = true
 		for act in _undo_stack:
 			var a_rid := int(act.get("region_id", 0))
-			var a_info: Dictionary = _regions_by_id.get(a_rid, {})
+			if not _regions_by_id.has(a_rid):
+				continue
+			var a_info: Dictionary = _regions_by_id[a_rid]
 			var a_hex := _get_palette_hex(int(a_info.get("target_palette_idx", 1)))
 			if act.get("new_hex", null) != null:
 				act["new_hex"] = a_hex
@@ -2199,7 +2231,9 @@ func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
 				act["prev_hex"] = a_hex
 		for act in _redo_stack:
 			var a_rid := int(act.get("region_id", 0))
-			var a_info: Dictionary = _regions_by_id.get(a_rid, {})
+			if not _regions_by_id.has(a_rid):
+				continue
+			var a_info: Dictionary = _regions_by_id[a_rid]
 			var a_hex := _get_palette_hex(int(a_info.get("target_palette_idx", 1)))
 			if act.get("new_hex", null) != null:
 				act["new_hex"] = a_hex
@@ -2208,14 +2242,16 @@ func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
 		for h in _history:
 			if h.get("hex", null) != null:
 				var h_rid := int(h.get("r", 0))
-				var h_info: Dictionary = _regions_by_id.get(h_rid, {})
+				if not _regions_by_id.has(h_rid):
+					continue
+				var h_info: Dictionary = _regions_by_id[h_rid]
 				h["hex"] = _get_palette_hex(int(h_info.get("target_palette_idx", 1)))
 		if any_updated and not _timelapse_active:
 			_restore_lut_from_region_state()
 			for i in range(BLOOM_SLOTS):
 				var b_rid := _bloom_region_ids[i]
-				if b_rid > 0:
-					var r_info: Dictionary = _regions_by_id.get(b_rid, {})
+				if b_rid > 0 and _regions_by_id.has(b_rid):
+					var r_info: Dictionary = _regions_by_id[b_rid]
 					var target_idx := int(r_info.get("target_palette_idx", 1))
 					var new_col := Color(_get_palette_hex(target_idx))
 					_bloom_colors[i] = Color(new_col.r, new_col.g, new_col.b, _bloom_colors[i].a)
@@ -2726,7 +2762,7 @@ func _save_colored_thumbnail() -> void:
 		return
 	var thumbs_dir := ProjectSettings.globalize_path("user://thumbs")
 	DirAccess.make_dir_recursive_absolute(thumbs_dir)
-	out_img.save_png("user://thumbs/%s.png" % _canvas_id)
+	out_img.save_png("user://thumbs/%s.png" % _canvas_id.validate_filename())
 
 
 func _on_submit_daily_pressed() -> void:
@@ -3131,12 +3167,19 @@ func _sync_label_overlay() -> void:
 func _restore_lut_from_region_state() -> void:
 	_lut_color_img.fill(Color(0, 0, 0, 0))
 	for rid in _region_state.keys():
-		var st: Dictionary = _region_state[rid]
+		var rid_i := int(rid)
+		if rid_i < 0 or rid_i >= 65536:
+			continue
+		var st_v: Variant = _region_state[rid]
+		if typeof(st_v) != TYPE_DICTIONARY:
+			continue
+		var st: Dictionary = st_v
 		var hex: Variant = st.get("hex", null)
 		var tex_id := int(st.get("tex", 0))
 		if hex != null:
-			var c := Color(str(hex))
-			_lut_color_img.set_pixel(int(rid) & 0xFF, int(rid) >> 8, Color(c.r, c.g, c.b, float(clampi(tex_id, 0, 3) + 1) / 255.0))
+			var c := Color.from_string(str(hex), Color(0, 0, 0, 0))
+			if c.a > 0.0:
+				_lut_color_img.set_pixel(rid_i & 0xFF, rid_i >> 8, Color(c.r, c.g, c.b, float(clampi(tex_id, 0, 3) + 1) / 255.0))
 	_lut_color_tex.update(_lut_color_img)
 
 
@@ -3201,8 +3244,9 @@ func _load_saved_state_for_mode(target_mode: String) -> void:
 			if typeof(rs_v) == TYPE_DICTIONARY:
 				var rs := rs_v as Dictionary
 				for k in rs.keys():
-					if typeof(rs[k]) == TYPE_DICTIONARY:
-						_region_state[int(k)] = rs[k]
+					var rid_i := int(k)
+					if rid_i >= 1 and rid_i <= 65535 and typeof(rs[k]) == TYPE_DICTIONARY:
+						_region_state[rid_i] = rs[k]
 			var hist_v: Variant = saved.get("history", [])
 			if typeof(hist_v) == TYPE_ARRAY:
 				for h in (hist_v as Array):

@@ -82,10 +82,13 @@ static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode
 		for item in src_hist:
 			if typeof(item) != TYPE_DICTIONARY:
 				continue
-			var r_val := int(item.get("r", 0))
-			var t_val := int(item.get("t", 0))
+			var r_v: Variant = item.get("r", 0)
+			var t_v: Variant = item.get("t", 0)
+			var tex_v: Variant = item.get("tex", 0)
+			var r_val := 0 if r_v == null else int(r_v)
+			var t_val := 0 if t_v == null else int(t_v)
 			var hex_val: Variant = item.get("hex", null)
-			var tex_val := int(item.get("tex", 0))
+			var tex_val := 0 if tex_v == null else int(tex_v)
 			var sig := "%d|%d|%s|%d" % [r_val, t_val, "null" if hex_val == null else str(hex_val), tex_val]
 			if not dedup.has(sig):
 				dedup[sig] = true

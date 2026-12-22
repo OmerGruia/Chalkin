@@ -467,14 +467,24 @@ func verify_file_sha256(file_path: String, expected_hex: String) -> bool:
 		return false
 	if not FileAccess.file_exists(file_path):
 		return false
-	var bytes := FileAccess.get_file_as_bytes(file_path)
-	if bytes.is_empty():
+	var file := FileAccess.open(file_path, FileAccess.READ)
+	if file == null:
+		return false
+	if file.get_length() <= 0:
+		file.close()
 		return false
 
 	var ctx := HashingContext.new()
 	if ctx.start(HashingContext.HASH_SHA256) != OK:
+		file.close()
 		return false
-	ctx.update(bytes)
+	const CHUNK_SIZE := 65536
+	while file.get_position() < file.get_length():
+		var chunk := file.get_buffer(CHUNK_SIZE)
+		if chunk.is_empty():
+			break
+		ctx.update(chunk)
+	file.close()
 	var digest := ctx.finish()
 	return digest.hex_encode().to_lower() == clean_expected
 

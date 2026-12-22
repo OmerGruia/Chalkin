@@ -308,13 +308,14 @@ func fetch_vote_pair(battle_date: String = "") -> Dictionary:
 			pick_b = eligible[1]
 
 		var left_is_a := (randi() % 2) == 0
-		var ticket_id := "mock_ticket_%d" % Time.get_ticks_msec()
+		var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
+		var ticket_id := "mock_ticket_%d" % now_ms
 		_mock_state["active_ticket"] = {
 			"ticket_id": ticket_id,
 			"sub_a_id": str(pick_a["id"]),
 			"sub_b_id": str(pick_b["id"]),
 			"left_is_a": left_is_a,
-			"issued_ms": Time.get_ticks_msec(),
+			"issued_ms": now_ms,
 			"used": false,
 		}
 		_save_mock_state()
@@ -354,7 +355,8 @@ func cast_vote(ticket_id: String, choice: String) -> Dictionary:
 		ticket["used"] = true
 		_mock_state["active_ticket"] = ticket
 
-		var elapsed_ms := Time.get_ticks_msec() - int(ticket.get("issued_ms", 0))
+		var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
+		var elapsed_ms := now_ms - int(ticket.get("issued_ms", 0))
 		if elapsed_ms < 800:
 			_save_mock_state()
 			return {"ok": true, "accepted": false, "reason": "too_fast", "decision_ms": elapsed_ms}

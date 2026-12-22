@@ -169,7 +169,7 @@ stretch = true
 transparent_bg = true
 handle_input_locally = false
 size = Vector2i(400, 400)
-render_target_update_mode = 4
+render_target_update_mode = 1
 
 [node name="LeftSprite" type="Sprite2D" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/LeftCard/LeftFrame/LeftViewportContainer/LeftViewport"]
 centered = false
@@ -198,7 +198,7 @@ stretch = true
 transparent_bg = true
 handle_input_locally = false
 size = Vector2i(400, 400)
-render_target_update_mode = 4
+render_target_update_mode = 1
 
 [node name="RightSprite" type="Sprite2D" parent="Margin/RootVBox/VoteArenaPanel/PairHBox/RightCard/RightFrame/RightViewportContainer/RightViewport"]
 centered = false

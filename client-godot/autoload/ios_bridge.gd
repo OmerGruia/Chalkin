@@ -51,6 +51,7 @@ var _waiting_for_iap_purchase: bool = false
 var _waiting_for_iap_restore: bool = false
 var _waiting_for_odr: bool = false
 var _odr_pack_id: String = ""
+var _last_odr_progress: float = -1.0
 var _photo_pick_started_ms: int = 0
 var _photo_build_started_ms: int = 0
 var _iap_products_started_ms: int = 0
@@ -151,8 +152,12 @@ func _process(delta: float) -> void:
 		var ptext: String = FileAccess.get_file_as_string(ODR_PROGRESS_PATH).strip_edges()
 		if not ptext.is_empty():
 			var plines := ptext.split("\n")
-			var frac := clampf(float(plines[0].strip_edges()), 0.0, 1.0)
-			odr_pack_progress.emit(_odr_pack_id, frac)
+			var raw_p := plines[0].strip_edges()
+			if raw_p.is_valid_float():
+				var frac := clampf(float(raw_p), 0.0, 1.0)
+				if absf(frac - _last_odr_progress) > 0.002:
+					_last_odr_progress = frac
+					odr_pack_progress.emit(_odr_pack_id, frac)
 
 	if _waiting_for_odr and FileAccess.file_exists(ODR_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(ODR_READY_PATH)
@@ -160,6 +165,7 @@ func _process(delta: float) -> void:
 		if FileAccess.file_exists(ODR_PROGRESS_PATH):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
 		_waiting_for_odr = false
+		_last_odr_progress = -1.0
 		var lines := text.split("\n")
 		var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"
 		var pid := lines[1].strip_edges() if lines.size() > 1 else _odr_pack_id
@@ -172,6 +178,7 @@ func _process(delta: float) -> void:
 	elif _waiting_for_odr and (now_ms - _odr_started_ms) > ODR_TIMEOUT_MS:
 		var timed_out_pack := _odr_pack_id
 		_waiting_for_odr = false
+		_last_odr_progress = -1.0
 		_odr_pack_id = ""
 		odr_pack_ready.emit(timed_out_pack, "error", "Pack download timed out.")
 
@@ -268,6 +275,8 @@ func restore_iap() -> void:
 	if OS.get_name() != "iOS":
 		iap_restore_result.emit("ok", [])
 		return
+	if _waiting_for_iap_restore:
+		return
 	if FileAccess.file_exists(IAP_RESTORE_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_RESTORE_READY_PATH))
 	_waiting_for_iap_restore = true
@@ -291,6 +300,7 @@ func request_odr_pack(pack_id: String) -> void:
 	var dest_dir := ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR)
 	DirAccess.make_dir_recursive_absolute(dest_dir)
 	_waiting_for_odr = true
+	_last_odr_progress = -1.0
 	_odr_pack_id = pack_id
 	_odr_started_ms = Time.get_ticks_msec()
 	var payload := "%s\n%s\n" % [pack_id, dest_dir]
@@ -364,6 +374,8 @@ func request_photo_pick(source: String) -> bool:
 		call_deferred("emit_signal", "photo_picked", "error", "Photo import is only available on iPad/iOS.")
 		return false
 
+	if _waiting_for_photo_pick:
+		return false
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	if FileAccess.file_exists(PHOTO_PICK_READY_PATH):
@@ -396,6 +408,8 @@ func request_photo_build(params: Dictionary) -> bool:
 			call_deferred("emit_signal", "photo_built", "error", "Custom photo segmentation is only available on iPad/iOS.")
 		return true
 
+	if _waiting_for_photo_build:
+		return false
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	if FileAccess.file_exists(PHOTO_BUILD_READY_PATH):

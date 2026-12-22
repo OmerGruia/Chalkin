@@ -1,7 +1,6 @@
 #import "chalkin_photo_seg.h"
 #import <UIKit/UIKit.h>
 #import <CoreGraphics/CoreGraphics.h>
-#import <CommonCrypto/CommonDigest.h>
 
 #include <vector>
 #include <queue>
@@ -438,16 +437,6 @@ static void bilateral_smooth_rgb(const std::vector<uint8_t> &srcRGBA, int w, int
             dstRGB[idx3 + 2] = (uint8_t)std::min(255.0f, sb / sw + 0.5f);
         }
     }
-}
-
-static NSString *sha256_hex(NSData *data) {
-    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
-    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
-        [hex appendFormat:@"%02x", digest[i]];
-    }
-    return hex;
 }
 
 } // namespace
@@ -1121,6 +1110,7 @@ extern "C" BOOL chalkin_build_custom_canvas(
 
         NSDictionary *meta = @{
             @"schema_version": @1,
+            @"pipeline_version": @2,
             @"canvas_id": canvasId,
             @"title": title.length > 0 ? title : @"My Photo",
             @"subtitle": [NSString stringWithFormat:@"My Photo · %@", difficulty.length > 0 ? difficulty : @"Relaxing"],
@@ -1146,7 +1136,6 @@ extern "C" BOOL chalkin_build_custom_canvas(
         if (seedsData != nil) {
             [seedsData writeToFile:[outDir stringByAppendingPathComponent:@"seeds.json"] atomically:YES];
         }
-        (void)sha256_hex(metaData);
         return YES;
     }
 }

@@ -73,6 +73,7 @@ var _target_biome_stream: AudioStream = null
 var _ambience_crossfading: bool = false
 var _next_zen_phrase_in: float = 5.0
 var _ambience_tween: Tween
+var _app_paused: bool = false
 
 
 func _ensure_audio_buses() -> void:
@@ -142,6 +143,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_app_paused = true
 			_voice_count = 0
 			if _ambience_tween != null and _ambience_tween.is_valid():
 				_ambience_tween.kill()
@@ -160,6 +162,7 @@ func _notification(what: int) -> void:
 				if fp != null and is_instance_valid(fp) and fp.playing:
 					fp.stop()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			_app_paused = false
 			if _player != null and is_instance_valid(_player):
 				_player.stream_paused = false
 				if not _player.playing:
@@ -208,6 +211,8 @@ func _load_audio_stream(res_path: String) -> AudioStream:
 
 
 func _process(delta: float) -> void:
+	if _app_paused:
+		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_note_time > STREAK_RESET_SEC:
 		_streak_idx = 0
@@ -434,10 +439,11 @@ func _sync_ambience_state() -> void:
 	if not _ambience_player.playing:
 		_ambience_player.volume_db = SILENT_DB
 		_ambience_player.play()
+	var target_db := AMBIENCE_DUCK_DB if _duck_timer > 0.0 else AMBIENCE_TARGET_DB
 	if DisplayServer.get_name() == "headless":
-		_ambience_player.volume_db = AMBIENCE_TARGET_DB
+		_ambience_player.volume_db = target_db
 	else:
-		_fade_ambience_to(AMBIENCE_TARGET_DB, 0.65)
+		_fade_ambience_to(target_db, 0.65)
 
 
 func _fade_ambience_to(target_db: float, duration: float, on_done: Callable = Callable()) -> void:

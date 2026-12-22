@@ -14,7 +14,7 @@ const PAN_DEADZONE_PX := 20.0
 const MIN_PINCH_DIST_PX := 24.0
 const MAX_PINCH_STEP_FACTOR := 1.35
 const MIN_PINCH_STEP_FACTOR := 0.75
-const STALE_TOUCH_MS := 2500
+const STALE_TOUCH_MS := 15000
 
 var _touches: Dictionary = {}
 var _touch_times: Dictionary = {}
@@ -59,6 +59,7 @@ func reset_touches() -> void:
 	_pan_locked = false
 	_panning_mouse = false
 	_last_tap_time_ms = 0
+	_last_drag_time_ms = 0
 	_pan_velocity = Vector2.ZERO
 	_double_tap_touch_idx = -1
 	_stylus_active_idx = -1
@@ -71,6 +72,10 @@ func cancel_double_tap() -> void:
 
 func is_stylus_active() -> bool:
 	return _stylus_active_idx >= 0
+
+
+func is_stylus_event_index(idx: int) -> bool:
+	return _stylus_active_idx >= 0 and idx == _stylus_active_idx
 
 
 func _erase_touch(idx: int) -> void:
@@ -109,7 +114,8 @@ func _process(delta: float) -> void:
 		_pan_velocity = Vector2.ZERO
 		return
 	if _touches.is_empty():
-		if _pan_velocity.length() > 28.0:
+		var stop_speed := 28.0 / maxf(zoom.x, MIN_ZOOM_FLOOR)
+		if _pan_velocity.length() > stop_speed:
 			position += _pan_velocity * delta
 			_clamp_position()
 			camera_moved.emit()
@@ -228,6 +234,7 @@ func handle_input_event(event: InputEvent) -> bool:
 			if _touches.size() == 1:
 				_single_touch_start_pos = te.position
 				_pan_locked = false
+				_last_drag_time_ms = 0
 				_multi_touch_suppress_single = false
 				if _last_tap_time_ms > 0 and (now_ms - _last_tap_time_ms) <= DOUBLE_TAP_MS and te.position.distance_to(_last_tap_pos) <= DOUBLE_TAP_DIST:
 					_last_tap_time_ms = 0
@@ -278,6 +285,8 @@ func handle_input_event(event: InputEvent) -> bool:
 					if de.position.distance_to(_single_touch_start_pos) < PAN_DEADZONE_PX:
 						return false
 					_pan_locked = true
+					_last_drag_time_ms = now_ms
+					return true
 				_kill_tween()
 				var dt_ms := maxi(now_ms - _last_drag_time_ms, 8) if _last_drag_time_ms > 0 else int(maxf(get_process_delta_time(), 0.008) * 1000.0)
 				var dt := clampf(float(dt_ms) / 1000.0, 0.008, 0.1)

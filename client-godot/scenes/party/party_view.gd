@@ -64,6 +64,7 @@ var _canvas_choices: Array[Dictionary] = []
 var _syncing_ui: bool = false
 var _last_phase: String = ""
 var _last_matchup_id: String = ""
+var _last_coloring_timer_sec: int = -1
 var _active_canvas_ctrl: Control = null
 var _warning_toast: PanelContainer = null
 var _warning_label: Label = null
@@ -76,6 +77,7 @@ var _id_map_tex: ImageTexture
 var _lineart_tex: ImageTexture
 var _lut_meta_tex: ImageTexture
 var _canvas_size: Vector2 = Vector2(512, 512)
+var _pipeline_version: int = 1
 
 
 func _ready() -> void:
@@ -123,11 +125,14 @@ func _process(_delta: float) -> void:
 	if phase == "VOTING":
 		_vote_timer_label.text = "%ds" % int(ceil(rem_s))
 	elif phase == "COLORING":
-		var timer_str := "%ds" % int(ceil(rem_s))
-		_phase_chip.text = "COLORING · %s" % timer_str
-		if _active_canvas_ctrl != null and is_instance_valid(_active_canvas_ctrl):
-			var theme_str := str(_client.current_state.get("theme_prompt", ""))
-			_active_canvas_ctrl.call("set_party_banner", theme_str, timer_str)
+		var sec := int(ceil(rem_s))
+		if sec != _last_coloring_timer_sec:
+			_last_coloring_timer_sec = sec
+			var timer_str := "%ds" % sec
+			_phase_chip.text = "COLORING · %s" % timer_str
+			if _active_canvas_ctrl != null and is_instance_valid(_active_canvas_ctrl):
+				var theme_str := str(_client.current_state.get("theme_prompt", ""))
+				_active_canvas_ctrl.call("set_party_banner", theme_str, timer_str)
 	elif phase == "COUNTDOWN":
 		_countdown_sub.text = "Starting in %ds..." % maxi(1, int(ceil(rem_s)))
 
@@ -310,6 +315,7 @@ func _on_room_state_updated(state: Dictionary) -> void:
 		"COLORING":
 			_show_only_panel(_coloring_host)
 			if prev_phase != "COLORING":
+				_last_coloring_timer_sec = -1
 				_mount_coloring_canvas(state)
 		"SUBMITTING":
 			_show_only_panel(_countdown_panel)
@@ -537,11 +543,14 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 		return
 	var canvas_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
 	var meta_f := FileAccess.open(canvas_dir + "/meta.json", FileAccess.READ)
+	var regions: Array = []
 	if meta_f != null:
 		var parsed: Variant = JSON.parse_string(meta_f.get_as_text())
 		meta_f.close()
 		if typeof(parsed) == TYPE_DICTIONARY:
 			_canvas_size = Vector2(float(parsed.get("width", 512)), float(parsed.get("height", 512)))
+			_pipeline_version = int(parsed.get("pipeline_version", 1))
+			regions = parsed.get("regions", [])
 
 	var id_img := _load_png(canvas_dir + "/id_map.png")
 	var line_img := _load_png(canvas_dir + "/lineart.png")
@@ -552,7 +561,14 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 	_lineart_tex = ImageTexture.create_from_image(line_img)
 
 	var lut_meta_img := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
-	lut_meta_img.fill(Color(0, 0, 0, 0))
+	lut_meta_img.fill(Color(0, 0, 0, 1))
+	for r in regions:
+		var rid := int(r.get("id", 0))
+		if rid < 0 or rid >= 65536:
+			continue
+		var target_idx := int(r.get("target_palette_idx", 1))
+		var luma_byte := int(round(clampf(float(r.get("canonical_luma", 0.5)), 0.0, 1.0) * 255.0))
+		lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color.from_rgba8(target_idx, luma_byte, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(lut_meta_img)
 	_loaded_canvas_id = canvas_id
 
@@ -586,6 +602,7 @@ func _fit_sprite_to_viewport(viewport: SubViewport, sprite: Sprite2D) -> void:
 	var s := minf(vp_size.x / _canvas_size.x, vp_size.y / _canvas_size.y)
 	sprite.scale = Vector2(s, s)
 	sprite.position = (vp_size - _canvas_size * s) * 0.5
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state_json: Dictionary) -> void:
@@ -617,6 +634,7 @@ func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state
 	mat.set_shader_parameter("lut_meta_tex", _lut_meta_tex)
 	mat.set_shader_parameter("paper_grain_tex", _paper_grain_tex)
 	mat.set_shader_parameter("is_base_layer", true)
+	mat.set_shader_parameter("soft_lineart", _pipeline_version >= 2)
 	mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	mat.set_shader_parameter("reduced_motion", true)
 	mat.set_shader_parameter("highlighted_palette_idx", -1)

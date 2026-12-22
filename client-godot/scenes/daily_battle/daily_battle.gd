@@ -51,6 +51,7 @@ var _lineart_tex: ImageTexture
 var _lut_meta_tex: ImageTexture
 var _paper_grain_tex: Texture2D
 var _canvas_size: Vector2 = Vector2(512, 512)
+var _pipeline_version: int = 1
 var _fill_shader: Shader
 
 
@@ -146,6 +147,7 @@ func _prepare_canvas_textures(canvas_dir: String) -> void:
 		meta_file.close()
 		if typeof(parsed) == TYPE_DICTIONARY:
 			_canvas_size = Vector2(float(parsed.get("width", 512)), float(parsed.get("height", 512)))
+			_pipeline_version = int(parsed.get("pipeline_version", 1))
 			regions = parsed.get("regions", [])
 
 	var lineart_img := _load_png_image(canvas_dir + "/lineart.png")
@@ -161,8 +163,11 @@ func _prepare_canvas_textures(canvas_dir: String) -> void:
 	lut_meta_img.fill(Color(0, 0, 0, 1))
 	for r in regions:
 		var rid := int(r.get("id", 0))
+		if rid < 0 or rid >= 65536:
+			continue
 		var target_idx := int(r.get("target_palette_idx", 1))
-		lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color.from_rgba8(target_idx, 0, 0, 255))
+		var luma_byte := int(round(clampf(float(r.get("canonical_luma", 0.5)), 0.0, 1.0) * 255.0))
+		lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color.from_rgba8(target_idx, luma_byte, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(lut_meta_img)
 
 
@@ -208,6 +213,7 @@ func _fit_sprite_to_viewport(viewport: SubViewport, sprite: Sprite2D) -> void:
 	var s := minf(vp_size.x / _canvas_size.x, vp_size.y / _canvas_size.y)
 	sprite.scale = Vector2(s, s)
 	sprite.position = (vp_size - _canvas_size * s) * 0.5
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state_json: Dictionary) -> void:
@@ -220,6 +226,8 @@ func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state
 	var region_state: Dictionary = state_json.get("region_state", {})
 	for k in region_state.keys():
 		var rid := int(k)
+		if rid < 1 or rid > 65535:
+			continue
 		var entry: Variant = region_state[k]
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
@@ -239,6 +247,7 @@ func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state
 	mat.set_shader_parameter("lut_meta_tex", _lut_meta_tex)
 	mat.set_shader_parameter("paper_grain_tex", _paper_grain_tex)
 	mat.set_shader_parameter("is_base_layer", true)
+	mat.set_shader_parameter("soft_lineart", _pipeline_version >= 2)
 	mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	mat.set_shader_parameter("reduced_motion", true)
 	mat.set_shader_parameter("highlighted_palette_idx", -1)

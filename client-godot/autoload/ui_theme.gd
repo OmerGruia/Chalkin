@@ -456,9 +456,16 @@ static func get_safe_insets(control: Control) -> Dictionary:
 				bottom = maxf(0.0, (win_rect.end.y - inter.end.y) * scale_y)
 
 	if OS.get_name() == "iOS":
-		if is_phone_portrait(control):
-			top = maxf(top, 44.0)
-			bottom = maxf(bottom, 24.0)
+		var screen_px := Vector2(DisplayServer.screen_get_size())
+		var dpi_scale := maxf(1.0, DisplayServer.screen_get_scale())
+		var short_pt := minf(screen_px.x, screen_px.y) / dpi_scale
+		if short_pt < 600.0 and is_phone_portrait(control):
+			top = maxf(top, 59.0)
+			bottom = maxf(bottom, 34.0)
+		elif short_pt < 600.0:
+			left = maxf(left, 44.0)
+			right = maxf(right, 44.0)
+			bottom = maxf(bottom, 21.0)
 		else:
 			top = maxf(top, 18.0)
 			bottom = maxf(bottom, 16.0)

@@ -17,8 +17,8 @@ Deno.serve(async (req: Request) => {
     const packId: string = body?.pack_id ?? "";
     const canvasId: string | null = body?.canvas_id ?? null;
 
-    if (!packId) {
-      return jsonResponse({ error: "Missing pack_id" }, 400);
+    if (!packId || typeof packId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(packId)) {
+      return jsonResponse({ error: "Invalid or missing pack_id" }, 400);
     }
     if (canvasId !== null && (typeof canvasId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(canvasId))) {
       return jsonResponse({ error: "Invalid canvas_id" }, 400);
@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const expiresSeconds = 900; // 15 minutes
-    const prefix = pack.r2_prefix.replace(/\/+$/, "");
+    const prefix = pack.r2_prefix.replace(/^\/+|\/+$/g, "");
 
     if (dailyCanvasBypass && canvasId) {
       const files: Record<string, string> = {};

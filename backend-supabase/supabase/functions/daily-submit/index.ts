@@ -12,6 +12,9 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json();
     const battleDate: string = body?.battle_date ?? new Date().toISOString().slice(0, 10);
+    if (typeof battleDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(battleDate)) {
+      return jsonResponse({ error: "Invalid battle_date format (expected YYYY-MM-DD)" }, 400);
+    }
     const stateJson = body?.state_json;
 
     if (!stateJson || typeof stateJson !== "object") {
@@ -117,11 +120,13 @@ Deno.serve(async (req: Request) => {
       submissionId = inserted.id;
 
       // Award +1 Palette Stamp atomically on first submission for this battle
-      await admin.rpc("increment_palette_stamps", {
+      const { error: stampErr } = await admin.rpc("increment_palette_stamps", {
         p_user_id: userId,
         p_delta: 1,
       });
-      firstSubmitStamp = 1;
+      if (!stampErr) {
+        firstSubmitStamp = 1;
+      }
     }
 
     return jsonResponse({

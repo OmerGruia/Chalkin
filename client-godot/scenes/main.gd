@@ -356,6 +356,10 @@ func _exit_tree() -> void:
 		IOSBridge.iap_purchase_result.disconnect(_on_ios_iap_purchase_result)
 	if IOSBridge.iap_restore_result.is_connected(_on_ios_iap_restore_result):
 		IOSBridge.iap_restore_result.disconnect(_on_ios_iap_restore_result)
+	if IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
+		IOSBridge.odr_pack_progress.disconnect(_on_odr_pack_progress)
+	if IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
+		IOSBridge.odr_pack_ready.disconnect(_on_odr_pack_ready)
 	_close_store_pack_preview()
 
 
@@ -2760,11 +2764,16 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	vbox.add_child(title_lbl)
 
 	var pass_price := GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
+	var pass_num := maxf(0.01, GameState._parse_usd_price(GameState.STUDIO_PASS_PRICE_USD))
+	var pack_count := GameState.STORE_PAINTING_PACKS.size()
+	var painting_total := 0
+	for _p in GameState.STORE_PAINTING_PACKS:
+		painting_total += int(_p.get("expected_count", 0))
 	var total_val := GameState.get_studio_pass_total_pack_value()
-	var save_pct := int(round((1.0 - (4.99 / maxf(total_val, 4.99))) * 100.0))
+	var save_pct := int(round((1.0 - (pass_num / maxf(total_val, pass_num))) * 100.0))
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all 11 painting packages (121 paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct]
+	desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever. 100%% ad-free." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct, pack_count, painting_total]
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)
@@ -3989,7 +3998,10 @@ func _on_save_picture_pressed(cid: String, fallback_thumb: String, btn: Button) 
 
 
 func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
-	var out_path := "user://exports/%s_framed.png" % cid
+	var safe_cid := cid.validate_filename()
+	if safe_cid.is_empty():
+		return ""
+	var out_path := "user://exports/%s_framed.png" % safe_cid
 	var src_img := Image.new()
 	var err := ERR_FILE_NOT_FOUND
 	# Prefer the full-resolution finished watercolor artwork over thumbnails or stale cached exports.
@@ -4020,7 +4032,7 @@ func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
 	if err != OK:
 		if FileAccess.file_exists(out_path):
 			return out_path
-		var src_path := "user://thumbs/%s.png" % cid
+		var src_path := "user://thumbs/%s.png" % safe_cid
 		if FileAccess.file_exists(src_path):
 			err = src_img.load(src_path)
 		elif fallback_thumb.begins_with("res://") and ResourceLoader.exists(fallback_thumb):
@@ -4038,27 +4050,33 @@ func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
 			else:
 				return ""
 		else:
-			return ""
-	else:
-		var bytes := FileAccess.get_file_as_bytes(fallback_thumb)
-		if bytes.is_empty():
-			return ""
-		err = src_img.load_webp_from_buffer(bytes) if fallback_thumb.ends_with(".webp") else src_img.load_png_from_buffer(bytes)
+			var bytes := FileAccess.get_file_as_bytes(fallback_thumb)
+			if bytes.is_empty():
+				return ""
+			err = src_img.load_webp_from_buffer(bytes) if fallback_thumb.to_lower().ends_with(".webp") else src_img.load_png_from_buffer(bytes)
 	if err != OK or src_img.is_empty():
 		return ""
 	if src_img.get_format() != Image.FORMAT_RGB8:
 		src_img.convert(Image.FORMAT_RGB8)
-	src_img.resize(864, 864, Image.INTERPOLATE_BILINEAR)
+	var src_w := maxi(1, src_img.get_width())
+	var src_h := maxi(1, src_img.get_height())
+	var fit_scale := 864.0 / float(maxi(src_w, src_h))
+	var draw_w := maxi(1, int(round(float(src_w) * fit_scale)))
+	var draw_h := maxi(1, int(round(float(src_h) * fit_scale)))
+	var ox := (1024 - draw_w) / 2
+	var oy := (1024 - draw_h) / 2
+	src_img.resize(draw_w, draw_h, Image.INTERPOLATE_BILINEAR)
 
 	var framed := Image.create_empty(1024, 1024, false, Image.FORMAT_RGB8)
 	framed.fill(Color("#FAF7F2"))
 	var bevel := Color("#DFD5C5")
-	for i in range(868):
-		framed.set_pixel(78 + i, 78, bevel)
-		framed.set_pixel(78 + i, 945, bevel)
-		framed.set_pixel(78, 78 + i, bevel)
-		framed.set_pixel(945, 78 + i, bevel)
-	framed.blit_rect(src_img, Rect2i(0, 0, 864, 864), Vector2i(80, 80))
+	for x in range(ox - 2, ox + draw_w + 2):
+		framed.set_pixel(x, oy - 2, bevel)
+		framed.set_pixel(x, oy + draw_h + 1, bevel)
+	for y in range(oy - 2, oy + draw_h + 2):
+		framed.set_pixel(ox - 2, y, bevel)
+		framed.set_pixel(ox + draw_w + 1, y, bevel)
+	framed.blit_rect(src_img, Rect2i(0, 0, draw_w, draw_h), Vector2i(ox, oy))
 
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
@@ -4789,6 +4807,8 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 	else:
 		TransitionManager.set_download_progress(0.0, "Download failed: %s" % (err if not err.is_empty() else "Check connection and try again."))
 		await get_tree().create_timer(1.6).timeout
+		if not is_inside_tree():
+			return
 		await TransitionManager.hide_download_overlay()
 
 
@@ -5930,13 +5950,17 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 			if mb.button_index == MOUSE_BUTTON_LEFT:
 				crop_state["dragging"] = mb.pressed
 		elif ev is InputEventScreenTouch:
-			crop_state["dragging"] = (ev as InputEventScreenTouch).pressed
+			var st := ev as InputEventScreenTouch
+			crop_state["dragging"] = st.pressed and not st.canceled
 		elif ev is InputEventMouseMotion and bool(crop_state["dragging"]):
 			crop_state["pan"] = (crop_state["pan"] as Vector2) + (ev as InputEventMouseMotion).relative
 			update_crop.call()
-		elif ev is InputEventScreenDrag:
+		elif ev is InputEventScreenDrag and bool(crop_state["dragging"]):
 			crop_state["pan"] = (crop_state["pan"] as Vector2) + (ev as InputEventScreenDrag).relative
 			update_crop.call()
+	)
+	crop_frame.mouse_exited.connect(func() -> void:
+		crop_state["dragging"] = false
 	)
 
 	var zoom_row := HBoxContainer.new()
@@ -6128,7 +6152,19 @@ func _start_custom_photo_build(
 		"max_regions": max_regions,
 	}
 	TransitionManager.show_busy_overlay(painting_title if not painting_title.is_empty() else "Preparing your photo...")
-	IOSBridge.request_photo_build(params)
+	if not IOSBridge.request_photo_build(params):
+		TransitionManager.hide_busy_overlay()
+		_pending_custom_photo_meta.clear()
+		for ctrl in _photo_prep_controls:
+			if is_instance_valid(ctrl):
+				if ctrl is Button:
+					(ctrl as Button).disabled = false
+				elif ctrl is LineEdit:
+					(ctrl as LineEdit).editable = true
+		if _photo_prep_status_lbl != null and is_instance_valid(_photo_prep_status_lbl):
+			_photo_prep_status_lbl.text = "Could not start photo processing. Please try again."
+			_photo_prep_status_lbl.visible = true
+		_show_shop_toast("Could not start photo processing.")
 
 
 func _on_ios_photo_built(status: String, out_dir_or_error: String) -> void:
@@ -6138,6 +6174,13 @@ func _on_ios_photo_built(status: String, out_dir_or_error: String) -> void:
 		if str(entry.get("id", "")).is_empty():
 			entry["id"] = open_dir.get_file()
 			entry["dir"] = open_dir
+		var meta_path := open_dir + "/meta.json"
+		if FileAccess.file_exists(meta_path):
+			var meta_parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+			if typeof(meta_parsed) == TYPE_DICTIONARY:
+				var actual_rc := int((meta_parsed as Dictionary).get("region_count", 0))
+				if actual_rc > 0:
+					entry["region_count"] = actual_rc
 		var cid := str(entry.get("id", ""))
 		_invalidate_tex_cache_for_canvas(cid)
 		AssetCache.register_custom_canvas(entry)
@@ -6182,8 +6225,9 @@ func _confirm_delete_custom_photo(canvas_id: String, title: String) -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_photo_modal_layer.add_child(center)
 
+	var del_vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(400, 0)
+	card.custom_minimum_size = Vector2(minf(del_vp_w - 32.0, 400.0), 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)

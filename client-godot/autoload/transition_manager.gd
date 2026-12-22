@@ -23,6 +23,7 @@ var _startup_status_lbl: Label = null
 var _startup_target_progress: float = 0.0
 var _startup_bar_tween: Tween = null
 var _download_fade_tween: Tween = null
+var _busy_tween: Tween = null
 var _download_overlay_gen: int = 0
 var _startup_meta_visible: bool = false
 var _startup_active: bool = false
@@ -398,6 +399,9 @@ func hide_download_overlay() -> void:
 
 
 func show_busy_overlay(title: String = "") -> void:
+	if _busy_tween != null and _busy_tween.is_valid():
+		_busy_tween.kill()
+		_busy_tween = null
 	if _busy_active:
 		if not title.is_empty():
 			_loading_title_lbl.visible = true
@@ -413,10 +417,10 @@ func show_busy_overlay(title: String = "") -> void:
 	_loading_overlay.modulate.a = 0.0
 	_loading_overlay.visible = true
 
-	var tw_in := create_tween()
-	tw_in.set_parallel(true)
-	tw_in.tween_method(_set_progress, 0.0, 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw_in.tween_property(_loading_overlay, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_busy_tween = create_tween()
+	_busy_tween.set_parallel(true)
+	_busy_tween.tween_method(_set_progress, 0.0, 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_busy_tween.tween_property(_loading_overlay, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func hide_busy_overlay() -> void:
@@ -425,11 +429,13 @@ func hide_busy_overlay() -> void:
 	_busy_active = false
 	if _is_transitioning:
 		return
-	var tw_out := create_tween()
-	tw_out.set_parallel(true)
-	tw_out.tween_method(_set_progress, 1.0, 0.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_out.tween_property(_loading_overlay, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	await tw_out.finished
+	if _busy_tween != null and _busy_tween.is_valid():
+		_busy_tween.kill()
+	_busy_tween = create_tween()
+	_busy_tween.set_parallel(true)
+	_busy_tween.tween_method(_set_progress, 1.0, 0.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_busy_tween.tween_property(_loading_overlay, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	await _busy_tween.finished
 	if not _busy_active and not _is_transitioning:
 		if _loading_anim != null:
 			_loading_anim.stop()
@@ -441,6 +447,9 @@ func hide_busy_overlay() -> void:
 func transition_to_scene(scene_path: String, loading_title: String = "") -> void:
 	if scene_path.is_empty() or _is_transitioning:
 		return
+	if _busy_tween != null and _busy_tween.is_valid():
+		_busy_tween.kill()
+		_busy_tween = null
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless" or _mat == null:
 		_busy_active = false
 		var err_fast := get_tree().change_scene_to_file(scene_path)

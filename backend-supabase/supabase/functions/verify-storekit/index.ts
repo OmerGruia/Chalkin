@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
       if (!Array.isArray(header.x5c) || header.x5c.length === 0) {
         return jsonResponse({ error: "Missing Apple x5c certificate chain in JWS header" }, 400);
       }
-      const expectedBundleId = Deno.env.get("APPLE_BUNDLE_ID") ?? "app.chalkin.ios";
+      const expectedBundleId = Deno.env.get("APPLE_BUNDLE_ID") ?? "com.omergruia.chalkin";
       if (typeof payload.bundleId !== "string" || payload.bundleId !== expectedBundleId) {
         return jsonResponse({ error: "Bundle ID missing or mismatch" }, 403);
       }
