@@ -2776,10 +2776,14 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	for _p in GameState.STORE_PAINTING_PACKS:
 		painting_total += int(_p.get("expected_count", 0))
 	var total_val := GameState.get_studio_pass_total_pack_value()
+	var mult := GameState.get_studio_pass_value_multiplier()
 	var save_pct := int(round((1.0 - (pass_num / maxf(total_val, pass_num))) * 100.0))
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct, pack_count, painting_total]
+	if mult >= 1.5:
+		desc_lbl.text = "One-time %s purchase ($%.2f pack value · %s · Save %d%%). Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, total_val, GameState.get_studio_pass_value_label(), save_pct, pack_count, painting_total]
+	else:
+		desc_lbl.text = "One-time %s purchase. Unlocks all %d painting packages (%d paintings), unlimited Create from Photo, and 6 daily free hints forever." % [pass_price, pack_count, painting_total]
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)

@@ -31,7 +31,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Botanical Watercolor",
 		"accent_hex": "#5A8A68",
 		"iap_sku": "com.omergruia.chalkin.pack.botanical_gardens",
-		"price_usd": "$2.99",
+		"price_usd": "$0.99",
 		"expected_count": 13,
 	},
 	{
@@ -42,7 +42,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Warm Studio Gouache",
 		"accent_hex": "#B87A52",
 		"iap_sku": "com.omergruia.chalkin.pack.cozy_retreats",
-		"price_usd": "$2.99",
+		"price_usd": "$0.99",
 		"expected_count": 19,
 	},
 	{
@@ -53,7 +53,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Fieldbook Watercolor",
 		"accent_hex": "#4B7A8C",
 		"iap_sku": "com.omergruia.chalkin.pack.wild_wander",
-		"price_usd": "$2.99",
+		"price_usd": "$0.99",
 		"expected_count": 13,
 	},
 	{
@@ -64,7 +64,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Luminous Ink & Wash",
 		"accent_hex": "#6A5B8E",
 		"iap_sku": "com.omergruia.chalkin.pack.starlight_reverie",
-		"price_usd": "$2.99",
+		"price_usd": "$0.99",
 		"expected_count": 11,
 	},
 	{
@@ -75,7 +75,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Storybook Gouache",
 		"accent_hex": "#D97B54",
 		"iap_sku": "com.omergruia.chalkin.pack.pets",
-		"price_usd": "$1.99",
+		"price_usd": "$0.99",
 		"expected_count": 5,
 	},
 	{
@@ -86,7 +86,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Sea-Glass Watercolor",
 		"accent_hex": "#2D7A8C",
 		"iap_sku": "com.omergruia.chalkin.pack.marine",
-		"price_usd": "$1.99",
+		"price_usd": "$0.99",
 		"expected_count": 8,
 	},
 	{
@@ -97,7 +97,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Gilded Storybook",
 		"accent_hex": "#6D5B97",
 		"iap_sku": "com.omergruia.chalkin.pack.fantasy",
-		"price_usd": "$1.99",
+		"price_usd": "$0.99",
 		"expected_count": 5,
 	},
 	{
@@ -108,7 +108,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Brass Watercolor",
 		"accent_hex": "#B8843E",
 		"iap_sku": "com.omergruia.chalkin.pack.clockwork",
-		"price_usd": "$2.99",
+		"price_usd": "$0.99",
 		"expected_count": 12,
 	},
 	{
@@ -119,7 +119,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Sun-Bleached Gouache",
 		"accent_hex": "#C9784E",
 		"iap_sku": "com.omergruia.chalkin.pack.desert_modern",
-		"price_usd": "$1.99",
+		"price_usd": "$0.99",
 		"expected_count": 5,
 	},
 	{
@@ -130,7 +130,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Fireside Watercolor",
 		"accent_hex": "#3E6B5C",
 		"iap_sku": "com.omergruia.chalkin.pack.winter_wonder",
-		"price_usd": "$1.99",
+		"price_usd": "$0.99",
 		"expected_count": 8,
 	},
 	{
@@ -141,7 +141,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"style_tag": "Nocturnal Watercolor",
 		"accent_hex": "#3B4A5E",
 		"iap_sku": "com.omergruia.chalkin.pack.twilight_academia",
-		"price_usd": "$2.99",
+		"price_usd": "$0.99",
 		"expected_count": 22,
 	},
 ]
@@ -909,6 +909,8 @@ func get_studio_pass_value_multiplier() -> float:
 
 func get_studio_pass_value_label() -> String:
 	var mult := get_studio_pass_value_multiplier()
+	if mult < 1.5:
+		return "Best Value"
 	if absf(mult - round(mult)) < 0.01:
 		return "%d× Value" % int(round(mult))
 	return "%.1f× Value" % mult

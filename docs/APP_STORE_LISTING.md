@@ -55,7 +55,7 @@ Every painting begins as a handcrafted watercolor or gouache illustration. Tap n
 Choose any photo from your library or snap one with your camera and turn it into a custom paint-by-number canvas in seconds. All image processing happens strictly on your device — your photos are never uploaded anywhere.
 
 • 31 FREE STARTER PAINTINGS + 11 THEMED PACKS
-Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($1.99–$2.99) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
+Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($0.99 each) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
   - All 11 painting packages (121 additional paintings)
   - Unlimited Create from Photo
   - 6 daily free hints (up from 3)
@@ -92,17 +92,17 @@ Create all **12 Non-Consumable** products in App Store Connect with the exact ID
 | Product ID | Reference Name | Price | Family Sharing |
 |---|---|---:|---|
 | `com.omergruia.chalkin.studio_pass` | Chalkin Studio Pass | `$9.99` | **ON** |
-| `com.omergruia.chalkin.pack.botanical_gardens` | Secret Gardens | `$2.99` | Optional |
-| `com.omergruia.chalkin.pack.cozy_retreats` | Cozy Retreats | `$2.99` | Optional |
-| `com.omergruia.chalkin.pack.wild_wander` | Wildlife & Wanderlust | `$2.99` | Optional |
-| `com.omergruia.chalkin.pack.starlight_reverie` | Starlight & Reverie | `$2.99` | Optional |
-| `com.omergruia.chalkin.pack.twilight_academia` | Twilight & Lanterns | `$2.99` | Optional |
-| `com.omergruia.chalkin.pack.pets` | Paws & Mischief | `$1.99` | Optional |
-| `com.omergruia.chalkin.pack.marine` | Deep Blue Sanctuary | `$1.99` | Optional |
-| `com.omergruia.chalkin.pack.fantasy` | Mythic Realms | `$1.99` | Optional |
-| `com.omergruia.chalkin.pack.clockwork` | Brass & Clockwork | `$2.99` | Optional |
-| `com.omergruia.chalkin.pack.desert_modern` | Desert Modern | `$1.99` | Optional |
-| `com.omergruia.chalkin.pack.winter_wonder` | Winter Hearth | `$1.99` | Optional |
+| `com.omergruia.chalkin.pack.botanical_gardens` | Secret Gardens | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.cozy_retreats` | Cozy Retreats | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.wild_wander` | Wildlife & Wanderlust | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.starlight_reverie` | Starlight & Reverie | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.twilight_academia` | Twilight & Lanterns | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.pets` | Paws & Mischief | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.marine` | Deep Blue Sanctuary | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.fantasy` | Mythic Realms | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.clockwork` | Brass & Clockwork | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.desert_modern` | Desert Modern | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.winter_wonder` | Winter Hearth | `$0.99` | Optional |
 
 ---
 

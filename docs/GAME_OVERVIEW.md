@@ -152,17 +152,17 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
 | `hero_studio` | **Chalkin Studio** | Free | Free | **31** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
-| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$2.99` | **13** | 105–210 | Botanical & conservatory watercolor scenes |
-| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$2.99` | **19** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
-| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$2.99` | **13** | 105–210 | Woodland wildlife & iconic travel scenes |
-| `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$2.99` | **11** | 105–210 | Celestial nights, portraits & courtyards |
-| `pack_pets` | **Paws & Mischief** | Store Pack | `$1.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
-| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$1.99` | **8** | 136–200 | Marine · Breeze, Relaxing & Masterpiece |
-| `pack_fantasy` | **Mythic Realms** | Store Pack | `$1.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
-| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$2.99` | **12** | 190–210 | Clockwork · Relaxing & Masterpiece |
-| `pack_desert_modern` | **Desert Modern** | Store Pack | `$1.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
-| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$1.99` | **8** | 190–210 | Winter · Relaxing & Masterpiece |
-| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$2.99` | **22** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
+| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$0.99` | **13** | 105–210 | Botanical & conservatory watercolor scenes |
+| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$0.99` | **19** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
+| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$0.99` | **13** | 105–210 | Woodland wildlife & iconic travel scenes |
+| `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$0.99` | **11** | 105–210 | Celestial nights, portraits & courtyards |
+| `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
+| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **8** | 136–200 | Marine · Breeze, Relaxing & Masterpiece |
+| `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
+| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **12** | 190–210 | Clockwork · Relaxing & Masterpiece |
+| `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
+| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 190–210 | Winter · Relaxing & Masterpiece |
+| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **22** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
 
 ### Legacy Atlas Books (`30` Classic Canvases)
 
@@ -214,7 +214,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
 - `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
-- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `$27.89` pack value, `2.5× Value` badge) unlocks all 11 store packs (`121` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `$10.89` pack value at `$0.99` each, `Best Value` badge — switches automatically to `1.5× Value`+ as more packs are added) unlocks all 11 store packs (`121` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
 - **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore (checking local entitlements first and surfacing cancel/error messages, guarded against concurrent calls), `Transaction.updates`, and explicit-SKU refund revocation. `GameState.last_restore_changed` ensures `main.gd` displays `"Purchases restored!"` (and plays wax-seal SFX) even though `GameState._on_iap_restore_result` applies entitlements first.
 - **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 

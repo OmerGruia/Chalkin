@@ -1139,7 +1139,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	await process_frame
 	main_inst.call("_build_shop")
 	await process_frame
-	_assert(gs.get_studio_pass_value_multiplier() >= 2.5, "Studio Pass value multiplier >= 2.5x", str(gs.get_studio_pass_value_multiplier()))
+	_assert(gs.get_studio_pass_value_multiplier() >= 1.0, "Studio Pass value multiplier >= 1.0x", str(gs.get_studio_pass_value_multiplier()))
 	_assert(main_inst.find_child("StudioPassHeroCard", true, false) is PanelContainer, "Shop renders StudioPassHeroCard")
 	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
 	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
@@ -1783,7 +1783,7 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	await process_frame
 
 	# IapPackConfirmModal
-	main_inst.call("_show_iap_pack_confirm", {"id": "test_pack", "title": "Test Pack", "subtitle": "Test", "price_usd": "$1.99", "expected_count": 5})
+	main_inst.call("_show_iap_pack_confirm", {"id": "test_pack", "title": "Test Pack", "subtitle": "Test", "price_usd": "$0.99", "expected_count": 5})
 	await process_frame
 	var iap_modal := main_inst.get("_iap_modal_layer") as CanvasLayer
 	if iap_modal != null:
