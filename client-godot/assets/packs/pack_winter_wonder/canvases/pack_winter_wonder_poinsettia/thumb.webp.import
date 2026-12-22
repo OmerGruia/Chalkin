@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2fnuuwaty1tb"
-path="res://.godot/imported/thumb.webp-5af43b472e2cb9273a9cc6c5bf54f84d.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-5af43b472e2cb9273a9cc6c5bf54f84d.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-5af43b472e2cb9273a9cc6c5bf54f84d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_winter_wonder/canvases/pack_winter_wonder_poinsettia/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-5af43b472e2cb9273a9cc6c5bf54f84d.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-5af43b472e2cb9273a9cc6c5bf54f84d.s3tc.ctex", "res://.godot/imported/thumb.webp-5af43b472e2cb9273a9cc6c5bf54f84d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

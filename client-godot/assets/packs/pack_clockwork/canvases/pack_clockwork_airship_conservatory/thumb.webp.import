@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://plf4sj6nn23"
-path="res://.godot/imported/thumb.webp-96745f69422dec1cde0e0a4ee7cb082c.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-96745f69422dec1cde0e0a4ee7cb082c.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-96745f69422dec1cde0e0a4ee7cb082c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_clockwork/canvases/pack_clockwork_airship_conservatory/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-96745f69422dec1cde0e0a4ee7cb082c.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-96745f69422dec1cde0e0a4ee7cb082c.s3tc.ctex", "res://.godot/imported/thumb.webp-96745f69422dec1cde0e0a4ee7cb082c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

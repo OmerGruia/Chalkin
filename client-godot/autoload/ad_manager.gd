@@ -31,7 +31,8 @@ func show_rewarded_ad(reason_label: String, on_rewarded: Callable) -> void:
 	scrim.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(440, 250)
+	var vp_w := get_tree().root.get_visible_rect().size.x if get_tree() != null and get_tree().root != null else 440.0
+	card.custom_minimum_size = Vector2(minf(440.0, maxf(260.0, vp_w - 32.0)), 250)
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 20))
 	center.add_child(card)
 
@@ -50,6 +51,7 @@ func show_rewarded_ad(reason_label: String, on_rewarded: Callable) -> void:
 	var title_lbl := Label.new()
 	title_lbl.text = "Optional Short Video"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UITheme.apply_serif_title(title_lbl, 24)
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	vbox.add_child(title_lbl)
@@ -57,6 +59,7 @@ func show_rewarded_ad(reason_label: String, on_rewarded: Callable) -> void:
 	var reason_lbl := Label.new()
 	reason_lbl.text = reason_label if not reason_label.is_empty() else "Preparing your studio reward..."
 	reason_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reason_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reason_lbl.add_theme_font_size_override("font_size", 15)
 	reason_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 	vbox.add_child(reason_lbl)

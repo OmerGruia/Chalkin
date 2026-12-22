@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ns2ncob68dce"
-path="res://.godot/imported/thumb.webp-0a63ab4b420f9b8273160f8abdc93457.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-0a63ab4b420f9b8273160f8abdc93457.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-0a63ab4b420f9b8273160f8abdc93457.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_wild_wander/canvases/hero_savanna_cheetah/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-0a63ab4b420f9b8273160f8abdc93457.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-0a63ab4b420f9b8273160f8abdc93457.s3tc.ctex", "res://.godot/imported/thumb.webp-0a63ab4b420f9b8273160f8abdc93457.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

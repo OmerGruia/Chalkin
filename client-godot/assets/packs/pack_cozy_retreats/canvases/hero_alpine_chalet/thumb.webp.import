@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xh36pobe44ey"
-path="res://.godot/imported/thumb.webp-1f0bcb956fecc05fe872f5bc8a6769b2.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-1f0bcb956fecc05fe872f5bc8a6769b2.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-1f0bcb956fecc05fe872f5bc8a6769b2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_cozy_retreats/canvases/hero_alpine_chalet/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-1f0bcb956fecc05fe872f5bc8a6769b2.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-1f0bcb956fecc05fe872f5bc8a6769b2.s3tc.ctex", "res://.godot/imported/thumb.webp-1f0bcb956fecc05fe872f5bc8a6769b2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cs3a0i38ltvmc"
-path="res://.godot/imported/thumb.webp-7abef8c9efc1f62759a0e970e71d6557.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-7abef8c9efc1f62759a0e970e71d6557.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-7abef8c9efc1f62759a0e970e71d6557.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/hero_studio/canvases/hero_jade_dragon_portrait/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-7abef8c9efc1f62759a0e970e71d6557.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-7abef8c9efc1f62759a0e970e71d6557.s3tc.ctex", "res://.godot/imported/thumb.webp-7abef8c9efc1f62759a0e970e71d6557.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

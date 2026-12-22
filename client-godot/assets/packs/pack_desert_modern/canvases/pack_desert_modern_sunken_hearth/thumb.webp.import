@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cen34ux7cg3vn"
-path="res://.godot/imported/thumb.webp-46f910d93b212b4b3457295093b5a8d5.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-46f910d93b212b4b3457295093b5a8d5.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-46f910d93b212b4b3457295093b5a8d5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_desert_modern/canvases/pack_desert_modern_sunken_hearth/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-46f910d93b212b4b3457295093b5a8d5.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-46f910d93b212b4b3457295093b5a8d5.s3tc.ctex", "res://.godot/imported/thumb.webp-46f910d93b212b4b3457295093b5a8d5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

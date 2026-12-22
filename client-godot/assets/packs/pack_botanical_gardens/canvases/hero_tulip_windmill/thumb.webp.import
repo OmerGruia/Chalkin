@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjwkbm83evgn3"
-path="res://.godot/imported/thumb.webp-a619215a35fd9d3515201d24f0558f28.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-a619215a35fd9d3515201d24f0558f28.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-a619215a35fd9d3515201d24f0558f28.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_botanical_gardens/canvases/hero_tulip_windmill/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-a619215a35fd9d3515201d24f0558f28.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-a619215a35fd9d3515201d24f0558f28.s3tc.ctex", "res://.godot/imported/thumb.webp-a619215a35fd9d3515201d24f0558f28.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

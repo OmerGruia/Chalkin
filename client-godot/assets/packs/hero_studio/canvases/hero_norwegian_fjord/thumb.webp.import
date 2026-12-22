@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://un8gaexwb43b"
-path="res://.godot/imported/thumb.webp-87ea269e47efa24c5646115cfd9a7c1b.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-87ea269e47efa24c5646115cfd9a7c1b.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-87ea269e47efa24c5646115cfd9a7c1b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/hero_studio/canvases/hero_norwegian_fjord/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-87ea269e47efa24c5646115cfd9a7c1b.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-87ea269e47efa24c5646115cfd9a7c1b.s3tc.ctex", "res://.godot/imported/thumb.webp-87ea269e47efa24c5646115cfd9a7c1b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

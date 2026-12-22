@@ -84,6 +84,7 @@ var _regions_list: Array[Dictionary] = []
 
 var _id_map_img: Image
 var _lineart_img: Image
+var _lineart_tex: Texture2D = null
 var _lut_color_img: Image
 var _lut_color_tex: ImageTexture
 var _lut_meta_img: Image
@@ -91,6 +92,7 @@ var _lut_meta_tex: ImageTexture
 var _paper_grain_tex: Texture2D
 var _has_art_color: bool = false
 var _art_color_img: Image = null
+var _art_color_tex: Texture2D = null
 var _shader_mat: ShaderMaterial
 
 var _bloom_origins: Array[Vector3] = []
@@ -237,6 +239,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not _canvas_id.is_empty() and not party_mode:
 			_save_state(true)
+	elif what == NOTIFICATION_OS_MEMORY_WARNING:
+		# Drop optional CPU copies; GPU textures remain valid and re-decompress lazily if exporting
+		_lineart_img = null
+		_art_color_img = null
 
 
 func _ready() -> void:
@@ -961,6 +967,30 @@ func _load_image_any(res_or_user_path: String) -> Image:
 	return img
 
 
+func _get_cpu_image_from_tex(tex: Texture2D) -> Image:
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		if img.decompress() != OK:
+			return null
+	if img.has_mipmaps():
+		img.clear_mipmaps()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+func _load_texture_direct(res_or_user_path: String) -> Texture2D:
+	if res_or_user_path.begins_with("res://") and ResourceLoader.exists(res_or_user_path):
+		var res := ResourceLoader.load(res_or_user_path)
+		if res is Texture2D:
+			return res as Texture2D
+	return null
+
+
 func _load_canvas_bundle(canvas_dir: String) -> void:
 	var meta_path := canvas_dir + "/meta.json"
 	var meta_file := FileAccess.open(meta_path, FileAccess.READ)
@@ -1001,17 +1031,23 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_regions_by_id[rid] = r
 		_regions_list.append(r)
 
-	# Load lineart.png via buffer (works in editor and exported iOS .pck) and generate mipmaps
-	_lineart_img = _load_png_image(canvas_dir + "/lineart.png")
-	if _lineart_img == null:
-		_canvas_id = ""
-		_regions_by_id.clear()
-		_regions_list.clear()
-		_palette.clear()
-		return
-	var lineart_mip := _lineart_img.duplicate() as Image
-	lineart_mip.generate_mipmaps()
-	var lineart_tex := ImageTexture.create_from_image(lineart_mip)
+	# Load lineart.png directly as imported Texture2D when bundled (avoids CPU RGBA8 duplicate);
+	# fall back to raw buffer + mipmaps for custom user photos.
+	_lineart_img = null
+	_lineart_tex = _load_texture_direct(canvas_dir + "/lineart.png")
+	var lineart_tex: Texture2D = _lineart_tex
+	if lineart_tex == null:
+		_lineart_img = _load_png_image(canvas_dir + "/lineart.png")
+		if _lineart_img == null:
+			_canvas_id = ""
+			_regions_by_id.clear()
+			_regions_list.clear()
+			_palette.clear()
+			return
+		var lineart_mip := _lineart_img.duplicate() as Image
+		lineart_mip.generate_mipmaps()
+		lineart_tex = ImageTexture.create_from_image(lineart_mip)
+		_lineart_tex = lineart_tex
 
 	# Load id_map.png (no mipmaps, kept in RAM for O(1) hit-testing)
 	_id_map_img = _load_png_image(canvas_dir + "/id_map.png")
@@ -1021,6 +1057,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_regions_list.clear()
 		_palette.clear()
 		_lineart_img = null
+		_lineart_tex = null
 		return
 	var id_map_tex := ImageTexture.create_from_image(_id_map_img)
 
@@ -1063,20 +1100,28 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 
 	_has_art_color = false
 	_art_color_img = null
+	_art_color_tex = null
 	var art_path := ""
 	for candidate in [canvas_dir + "/art_color.webp", canvas_dir + "/art_color.jpg", canvas_dir + "/art_color.png"]:
 		if (candidate.begins_with("res://") and ResourceLoader.exists(candidate)) or FileAccess.file_exists(candidate):
 			art_path = candidate
 			break
 	if not art_path.is_empty():
-		var art_img := _load_image_any(art_path)
-		if art_img != null and not art_img.is_empty():
-			_art_color_img = art_img
-			var art_mip := art_img.duplicate() as Image
-			art_mip.generate_mipmaps()
-			var art_tex := ImageTexture.create_from_image(art_mip)
-			_shader_mat.set_shader_parameter("art_color_tex", art_tex)
+		var direct_art_tex := _load_texture_direct(art_path)
+		if direct_art_tex != null:
+			_art_color_tex = direct_art_tex
+			_shader_mat.set_shader_parameter("art_color_tex", direct_art_tex)
 			_has_art_color = true
+		else:
+			var art_img := _load_image_any(art_path)
+			if art_img != null and not art_img.is_empty():
+				_art_color_img = art_img
+				var art_mip := art_img.duplicate() as Image
+				art_mip.generate_mipmaps()
+				var art_tex := ImageTexture.create_from_image(art_mip)
+				_art_color_tex = art_tex
+				_shader_mat.set_shader_parameter("art_color_tex", art_tex)
+				_has_art_color = true
 	_shader_mat.set_shader_parameter("has_art_color", _has_art_color)
 	_set_art_reveal(0.0)
 	_sync_art_color_direct_shader()
@@ -2594,7 +2639,11 @@ func _render_colored_image(out_w: int) -> Image:
 
 
 func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Image:
-	if _id_map_img == null or _lineart_img == null or _canvas_id.is_empty():
+	if _id_map_img == null or _canvas_id.is_empty():
+		return null
+	if _lineart_img == null and _lineart_tex != null:
+		_lineart_img = _get_cpu_image_from_tex(_lineart_tex)
+	if _lineart_img == null:
 		return null
 	var aspect := _canvas_size.y / maxf(_canvas_size.x, 1.0)
 	var out_h := maxi(1, int(round(float(out_w) * aspect)))
@@ -2603,9 +2652,12 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 	var line_small := _lineart_img.duplicate() as Image
 	line_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
 	var art_small: Image = null
-	if _has_art_color and _art_color_img != null and not _art_color_img.is_empty():
-		art_small = _art_color_img.duplicate() as Image
-		art_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
+	if _has_art_color:
+		if _art_color_img == null and _art_color_tex != null:
+			_art_color_img = _get_cpu_image_from_tex(_art_color_tex)
+		if _art_color_img != null and not _art_color_img.is_empty():
+			art_small = _art_color_img.duplicate() as Image
+			art_small.resize(out_w, out_h, Image.INTERPOLATE_BILINEAR)
 
 	var is_fully_painted := _regions_list.size() > 0 and fill_colors.size() >= _regions_list.size()
 	var show_final_art := not (_has_art_color and _soften_lines)

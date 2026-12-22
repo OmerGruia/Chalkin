@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjwtacuoev6sb"
-path="res://.godot/imported/thumb.webp-52d6e029ff65d3f74c31ab35dc16e96c.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-52d6e029ff65d3f74c31ab35dc16e96c.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-52d6e029ff65d3f74c31ab35dc16e96c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_winter_wonder/canvases/pack_winter_wonder_library/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-52d6e029ff65d3f74c31ab35dc16e96c.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-52d6e029ff65d3f74c31ab35dc16e96c.s3tc.ctex", "res://.godot/imported/thumb.webp-52d6e029ff65d3f74c31ab35dc16e96c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

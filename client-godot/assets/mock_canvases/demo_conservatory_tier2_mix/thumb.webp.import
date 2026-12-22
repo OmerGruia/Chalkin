@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqlmwxluwa5yg"
-path="res://.godot/imported/thumb.webp-1eeb517fbc5cabc2298124ed40d49b27.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-1eeb517fbc5cabc2298124ed40d49b27.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-1eeb517fbc5cabc2298124ed40d49b27.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/mock_canvases/demo_conservatory_tier2_mix/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-1eeb517fbc5cabc2298124ed40d49b27.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-1eeb517fbc5cabc2298124ed40d49b27.s3tc.ctex", "res://.godot/imported/thumb.webp-1eeb517fbc5cabc2298124ed40d49b27.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

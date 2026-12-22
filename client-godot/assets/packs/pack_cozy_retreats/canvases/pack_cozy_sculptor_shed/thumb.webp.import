@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dw0c2fr3aev6j"
-path="res://.godot/imported/thumb.webp-c3fb59f8fcd27335668bd83a9edb2426.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-c3fb59f8fcd27335668bd83a9edb2426.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-c3fb59f8fcd27335668bd83a9edb2426.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_cozy_retreats/canvases/pack_cozy_sculptor_shed/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-c3fb59f8fcd27335668bd83a9edb2426.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-c3fb59f8fcd27335668bd83a9edb2426.s3tc.ctex", "res://.godot/imported/thumb.webp-c3fb59f8fcd27335668bd83a9edb2426.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

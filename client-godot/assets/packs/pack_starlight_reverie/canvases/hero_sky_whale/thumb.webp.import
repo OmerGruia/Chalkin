@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://q48wonj1g1ip"
-path="res://.godot/imported/thumb.webp-2ae3bb2b80cae5f88f1c1282ce28d408.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-2ae3bb2b80cae5f88f1c1282ce28d408.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-2ae3bb2b80cae5f88f1c1282ce28d408.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_starlight_reverie/canvases/hero_sky_whale/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-2ae3bb2b80cae5f88f1c1282ce28d408.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-2ae3bb2b80cae5f88f1c1282ce28d408.s3tc.ctex", "res://.godot/imported/thumb.webp-2ae3bb2b80cae5f88f1c1282ce28d408.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjuy20cihj4p7"
-path="res://.godot/imported/thumb.webp-f7fbe8fdcbd7415eb757b7665c77ddcf.ctex"
+path.s3tc="res://.godot/imported/thumb.webp-f7fbe8fdcbd7415eb757b7665c77ddcf.s3tc.ctex"
+path.etc2="res://.godot/imported/thumb.webp-f7fbe8fdcbd7415eb757b7665c77ddcf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_twilight_academia/canvases/pack_twilight_raven_loft/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-f7fbe8fdcbd7415eb757b7665c77ddcf.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-f7fbe8fdcbd7415eb757b7665c77ddcf.s3tc.ctex", "res://.godot/imported/thumb.webp-f7fbe8fdcbd7415eb757b7665c77ddcf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -4004,7 +4004,10 @@ func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
 			if r_img != null and not r_img.is_empty():
 				src_img = r_img
 				if src_img.is_compressed():
-					src_img.decompress()
+					if src_img.decompress() != OK:
+						return ""
+				if src_img.has_mipmaps():
+					src_img.clear_mipmaps()
 			else:
 				return ""
 		else:
