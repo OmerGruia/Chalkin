@@ -4730,6 +4730,19 @@ func _open_canvas(canvas_dir: String) -> void:
 	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", title)
 
 
+func _resolve_pack_display_title(pack_id: String) -> String:
+	for p in GameState.get_store_painting_packs():
+		if str(p.get("id", "")) == pack_id:
+			var t := str(p.get("title", "")).strip_edges()
+			if not t.is_empty():
+				return t
+	if PACK_META.has(pack_id):
+		var pt := str(PACK_META[pack_id].get("title", "")).strip_edges()
+		if not pt.is_empty():
+			return pt
+	return "Painting Pack"
+
+
 func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	if _odr_download_in_flight:
 		return
@@ -4737,7 +4750,8 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	_odr_pending_pack_id = pack_id
 	_odr_pending_canvas_id = canvas_id
 	IOSBridge.trigger_haptic("selection")
-	TransitionManager.show_download_overlay("Downloading Resources", "Preparing painting pack...")
+	var pack_title := _resolve_pack_display_title(pack_id)
+	TransitionManager.show_download_overlay(pack_title, "Preparing download...", "DOWNLOADING RESOURCES")
 	if not IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
 		IOSBridge.odr_pack_progress.connect(_on_odr_pack_progress)
 	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
@@ -4749,7 +4763,7 @@ func _on_odr_pack_progress(prog_pack_id: String, fraction: float) -> void:
 	if prog_pack_id != _odr_pending_pack_id:
 		return
 	var pct := clampi(int(round(fraction * 100.0)), 6, 99)
-	var msg := "Extracting paintings..." if fraction >= 0.90 else ("Downloading resources... %d%%" % pct)
+	var msg := "Extracting paintings..." if fraction >= 0.90 else ("Downloading... %d%%" % pct)
 	TransitionManager.set_download_progress(maxf(0.06, fraction), msg)
 
 

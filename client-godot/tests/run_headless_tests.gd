@@ -1934,3 +1934,37 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 		_assert(asset_cache.list_hero_canvases().size() == 31, "All 31 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
 		main_inst.queue_free()
 		await process_frame
+
+	# 5. Verify download overlay stays centered and unclipped across iPhone & iPad form factors
+	var tm := root.get_node_or_null("TransitionManager")
+	if tm != null:
+		for vp_spec in [
+			{"label": "iPhone SE 375x667", "size": Vector2(375, 667)},
+			{"label": "iPhone portrait 393x852", "size": Vector2(393, 852)},
+			{"label": "iPad 4:3 1024x768", "size": Vector2(1024, 768)},
+			{"label": "iPad landscape 1180x820", "size": Vector2(1180, 820)},
+			{"label": "iPad portrait 820x1180", "size": Vector2(820, 1180)},
+		]:
+			var vp_sz: Vector2 = vp_spec["size"]
+			var lbl: String = vp_spec["label"]
+			tm.call("show_download_overlay", "Twilight Academia & Curiosities", "Downloading... 42%", "DOWNLOADING RESOURCES")
+			tm.call("_layout_startup_content", vp_sz)
+			await process_frame
+			var title_node := tm.get("_startup_title_lbl") as Label
+			var sub_node := tm.get("_startup_sub_lbl") as Label
+			if title_node != null and sub_node != null:
+				_assert(title_node.text == "Twilight Academia & Curiosities", "Download overlay sets pack title on %s" % lbl)
+				_assert(sub_node.text == "DOWNLOADING RESOURCES", "Download overlay sets subtitle on %s" % lbl)
+			var meta_box := tm.get("_startup_meta_vbox") as Control
+			var logo_node := tm.get("_startup_logo") as Control
+			if meta_box != null and logo_node != null:
+				var left_x := meta_box.position.x
+				var right_x := meta_box.position.x + meta_box.size.x
+				var center_err := absf((left_x + right_x) * 0.5 - vp_sz.x * 0.5)
+				_assert(left_x >= 16.0 and right_x <= vp_sz.x - 16.0, "Download overlay fits horizontally on %s" % lbl, "left=%.1f right=%.1f vp=%.1f" % [left_x, right_x, vp_sz.x])
+				_assert(center_err <= 2.0, "Download overlay centered horizontally on %s" % lbl, "center_err=%.1f" % center_err)
+				_assert(meta_box.position.y >= logo_node.position.y + logo_node.size.y, "Download overlay text below logo on %s" % lbl, "meta_y=%.1f logo_end=%.1f" % [meta_box.position.y, logo_node.position.y + logo_node.size.y])
+				_assert(meta_box.position.y + meta_box.size.y <= vp_sz.y - 24.0, "Download overlay fits vertically on %s" % lbl, "bottom=%.1f vp_h=%.1f" % [meta_box.position.y + meta_box.size.y, vp_sz.y])
+			await tm.call("hide_download_overlay")
+			if title_node != null and sub_node != null:
+				_assert(title_node.text == "Chalkin" and sub_node.text == "WATERCOLOR STUDIO", "Download overlay resets title/subtitle on hide (%s)" % lbl)

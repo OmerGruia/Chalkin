@@ -17,10 +17,13 @@ var _startup_bg: ColorRect = null
 var _startup_logo: TextureRect = null
 var _startup_meta_vbox: VBoxContainer = null
 var _startup_title_lbl: Label = null
+var _startup_sub_lbl: Label = null
 var _startup_progress_bar: ProgressBar = null
 var _startup_status_lbl: Label = null
 var _startup_target_progress: float = 0.0
 var _startup_bar_tween: Tween = null
+var _download_fade_tween: Tween = null
+var _download_overlay_gen: int = 0
 var _startup_meta_visible: bool = false
 var _startup_active: bool = false
 var _is_transitioning: bool = false
@@ -50,6 +53,13 @@ func _ready() -> void:
 	_layer.add_child(_curtain)
 	_build_loading_overlay()
 	_build_startup_overlay()
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
+		get_viewport().size_changed.connect(_on_viewport_size_changed)
+
+
+func _on_viewport_size_changed() -> void:
+	if _startup_active and get_viewport() != null:
+		_layout_startup_content(get_viewport().get_visible_rect().size)
 
 
 func _build_loading_overlay() -> void:
@@ -127,6 +137,8 @@ func _build_startup_overlay() -> void:
 	var title_lbl := Label.new()
 	title_lbl.text = "Chalkin"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_serif_title(title_lbl, 34)
 	title_lbl.add_theme_color_override("font_color", Color("#2B241E"))
@@ -136,10 +148,13 @@ func _build_startup_overlay() -> void:
 	var sub_lbl := Label.new()
 	sub_lbl.text = "WATERCOLOR STUDIO"
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_lbl.add_theme_font_size_override("font_size", 11)
 	sub_lbl.add_theme_color_override("font_color", Color("#7D7266"))
 	_startup_meta_vbox.add_child(sub_lbl)
+	_startup_sub_lbl = sub_lbl
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 6)
@@ -169,6 +184,8 @@ func _build_startup_overlay() -> void:
 	_startup_status_lbl.name = "StartupStatusLabel"
 	_startup_status_lbl.text = "Opening studio..."
 	_startup_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_startup_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_startup_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_startup_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_startup_status_lbl.add_theme_font_size_override("font_size", 13)
 	_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
@@ -187,21 +204,25 @@ func _layout_startup_content(vp_size: Vector2) -> void:
 	if _startup_bg != null:
 		_startup_bg.position = Vector2.ZERO
 		_startup_bg.size = vp_size
-	var logo_sz := 180.0 if is_phone else 256.0
-	var logo_top := (vp_size.y * 0.43 - logo_sz * 0.5) if is_phone else (vp_size.y - logo_sz) * 0.5
+	var logo_sz := minf(172.0, vp_size.y * 0.24) if is_phone else minf(220.0, vp_size.y * 0.28)
+	var logo_top := (vp_size.y * 0.39 - logo_sz * 0.5) if is_phone else (vp_size.y * 0.37 - logo_sz * 0.5)
 	if _startup_logo != null:
 		_startup_logo.custom_minimum_size = Vector2(logo_sz, logo_sz)
 		_startup_logo.size = Vector2(logo_sz, logo_sz)
 		_startup_logo.position = Vector2((vp_size.x - logo_sz) * 0.5, logo_top)
 	if _startup_title_lbl != null:
-		UITheme.apply_serif_title(_startup_title_lbl, 28 if is_phone else 34)
+		UITheme.apply_serif_title(_startup_title_lbl, 24 if is_phone else 32)
 	if _startup_status_lbl != null:
-		_startup_status_lbl.add_theme_font_size_override("font_size", 13)
+		_startup_status_lbl.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 	if _startup_meta_vbox != null:
-		var meta_w := minf(260.0, maxf(180.0, vp_size.x - 64.0)) if is_phone else minf(170.0, maxf(130.0, vp_size.x * 0.42)) * 2.0
-		var meta_y := (logo_top + logo_sz + 20.0) if is_phone else (vp_size.y * 0.5 + 112.0)
+		var meta_w := minf(310.0, maxf(220.0, vp_size.x - 56.0)) if is_phone else minf(400.0, maxf(300.0, vp_size.x * 0.42))
+		var meta_y := (logo_top + logo_sz + 8.0) if is_phone else (logo_top + logo_sz + 14.0)
+		for lbl_node in [_startup_title_lbl, _startup_sub_lbl, _startup_status_lbl]:
+			if lbl_node != null:
+				lbl_node.custom_minimum_size = Vector2(meta_w, 0.0)
+		_startup_meta_vbox.custom_minimum_size = Vector2(meta_w, 0.0)
 		_startup_meta_vbox.position = Vector2((vp_size.x - meta_w) * 0.5, meta_y)
-		_startup_meta_vbox.size = Vector2(meta_w, 148.0)
+		_startup_meta_vbox.size = Vector2(meta_w, 0.0)
 
 
 func set_launch_progress(fraction: float, status_text: String = "") -> void:
@@ -306,19 +327,28 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 	_is_transitioning = false
 
 
-func show_download_overlay(title: String = "Downloading Resources", status_text: String = "Preparing pack...") -> void:
-	if DisplayServer.get_name() == "headless" or _startup_overlay == null:
+func show_download_overlay(title: String = "Painting Pack", status_text: String = "Preparing pack...", subtitle: String = "DOWNLOADING RESOURCES") -> void:
+	if _startup_overlay == null:
 		return
+	_download_overlay_gen += 1
+	if _startup_bar_tween != null and _startup_bar_tween.is_valid():
+		_startup_bar_tween.kill()
+	if _download_fade_tween != null and _download_fade_tween.is_valid():
+		_download_fade_tween.kill()
 	var tokens := GameState.get_tokens()
 	var vp_size := get_viewport().get_visible_rect().size
-	_layout_startup_content(vp_size)
-	_startup_bg.color = tokens.get("bg", Color(0.960784, 0.941176, 0.901961, 1.0))
 	if _startup_title_lbl != null:
 		_startup_title_lbl.text = title
 		_startup_title_lbl.add_theme_color_override("font_color", tokens.get("text", Color("#2B241E")))
+	if _startup_sub_lbl != null:
+		_startup_sub_lbl.text = subtitle
+		_startup_sub_lbl.visible = not subtitle.is_empty()
+		_startup_sub_lbl.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6B5F53")))
 	if _startup_status_lbl != null:
 		_startup_status_lbl.text = status_text
 		_startup_status_lbl.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6B5F53")))
+	_layout_startup_content(vp_size)
+	_startup_bg.color = tokens.get("bg", Color(0.960784, 0.941176, 0.901961, 1.0))
 	if _startup_logo != null:
 		_startup_logo.modulate.a = 1.0
 	if _startup_progress_bar != null:
@@ -335,23 +365,36 @@ func set_download_progress(fraction: float, status_text: String = "") -> void:
 	set_launch_progress(fraction, status_text)
 
 
-func hide_download_overlay() -> void:
-	if _startup_overlay == null or not _startup_overlay.visible:
-		_startup_active = false
-		return
-	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
-		_startup_overlay.visible = false
-		_startup_active = false
-		if _startup_title_lbl != null:
-			_startup_title_lbl.text = "Chalkin"
-		return
-	var tw := create_tween()
-	tw.tween_property(_startup_group, "self_modulate:a", 0.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	await tw.finished
+func _reset_startup_overlay_defaults() -> void:
 	_startup_overlay.visible = false
 	_startup_active = false
 	if _startup_title_lbl != null:
 		_startup_title_lbl.text = "Chalkin"
+		_startup_title_lbl.add_theme_color_override("font_color", Color("#2B241E"))
+	if _startup_sub_lbl != null:
+		_startup_sub_lbl.text = "WATERCOLOR STUDIO"
+		_startup_sub_lbl.visible = true
+		_startup_sub_lbl.add_theme_color_override("font_color", Color("#7D7266"))
+	if _startup_status_lbl != null:
+		_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
+
+
+func hide_download_overlay() -> void:
+	if _startup_overlay == null or not _startup_overlay.visible:
+		_startup_active = false
+		return
+	var gen := _download_overlay_gen
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		_reset_startup_overlay_defaults()
+		return
+	if _download_fade_tween != null and _download_fade_tween.is_valid():
+		_download_fade_tween.kill()
+	_download_fade_tween = create_tween()
+	_download_fade_tween.tween_property(_startup_group, "self_modulate:a", 0.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await _download_fade_tween.finished
+	if _download_overlay_gen != gen:
+		return
+	_reset_startup_overlay_defaults()
 
 
 func show_busy_overlay(title: String = "") -> void:
