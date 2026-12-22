@@ -22,27 +22,27 @@ const PENTATONIC_HZ := [
 ]
 
 const BIOME_AMBIENCE_PATHS := {
-	"starter_conservatory": "res://assets/audio/ambience_conservatory.wav",
-	"paid_brass_observatory": "res://assets/audio/ambience_observatory.wav",
-	"paid_lantern_archipelago": "res://assets/audio/ambience_archipelago.wav",
-	"pack_pets": "res://assets/audio/ambience_conservatory.wav",
-	"pack_marine": "res://assets/audio/ambience_archipelago.wav",
-	"pack_fantasy": "res://assets/audio/ambience_observatory.wav",
-	"pack_clockwork": "res://assets/audio/ambience_observatory.wav",
-	"pack_desert_modern": "res://assets/audio/ambience_conservatory.wav",
-	"pack_winter_wonder": "res://assets/audio/ambience_conservatory.wav",
+	"starter_conservatory": "res://assets/audio/ambience_conservatory.ogg",
+	"paid_brass_observatory": "res://assets/audio/ambience_observatory.ogg",
+	"paid_lantern_archipelago": "res://assets/audio/ambience_archipelago.ogg",
+	"pack_pets": "res://assets/audio/ambience_conservatory.ogg",
+	"pack_marine": "res://assets/audio/ambience_archipelago.ogg",
+	"pack_fantasy": "res://assets/audio/ambience_observatory.ogg",
+	"pack_clockwork": "res://assets/audio/ambience_observatory.ogg",
+	"pack_desert_modern": "res://assets/audio/ambience_conservatory.ogg",
+	"pack_winter_wonder": "res://assets/audio/ambience_conservatory.ogg",
 }
 
 const ZEN_PHRASE_PATHS := [
-	"res://assets/audio/zen_phrase_1.wav",
-	"res://assets/audio/zen_phrase_2.wav",
-	"res://assets/audio/zen_phrase_3.wav",
+	"res://assets/audio/zen_phrase_1.ogg",
+	"res://assets/audio/zen_phrase_2.ogg",
+	"res://assets/audio/zen_phrase_3.ogg",
 ]
 
 const FOLEY_PAGE_TURN_PATH := "res://assets/audio/foley_page_turn.wav"
 const FOLEY_BUTTON_TAP_PATH := "res://assets/audio/foley_button_tap.wav"
 const FOLEY_WAX_SEAL_PATH := "res://assets/audio/foley_wax_seal.wav"
-const STINGER_COMPLETE_PATH := "res://assets/audio/stinger_complete.wav"
+const STINGER_COMPLETE_PATH := "res://assets/audio/stinger_complete.ogg"
 
 var _player: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
@@ -376,6 +376,8 @@ func set_world_biome(biome_id: String) -> void:
 	_current_biome_id = biome_id
 	var path := str(BIOME_AMBIENCE_PATHS.get(biome_id, BIOME_AMBIENCE_PATHS["starter_conservatory"]))
 	var next_stream := _load_audio_stream(path)
+	if next_stream is AudioStreamOggVorbis:
+		(next_stream as AudioStreamOggVorbis).loop = true
 	_target_biome_stream = next_stream
 	if _ambience_player == null:
 		return

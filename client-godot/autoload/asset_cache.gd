@@ -94,7 +94,55 @@ func get_canvas_dir(pack_id: String, canvas_id: String) -> String:
 	for dir_path in candidates:
 		if FileAccess.file_exists(dir_path + "/meta.json"):
 			return dir_path
+	if not pack_id.is_empty():
+		var res_pack_canvas := "%s%s/canvases/%s" % [RES_PACKS_DIR, pack_id, canvas_id]
+		if ResourceLoader.exists(res_pack_canvas + "/thumb.webp") or FileAccess.file_exists(res_pack_canvas + "/thumb.webp"):
+			return res_pack_canvas
 	return "%s%s" % [MOCK_CANVASES_DIR, canvas_id]
+
+
+func is_canvas_available(pack_id: String, canvas_id: String) -> bool:
+	var user_meta := "%s%s/canvases/%s/meta.json" % [USER_PACKS_DIR, pack_id, canvas_id]
+	if FileAccess.file_exists(user_meta):
+		return true
+	var res_meta := "%s%s/canvases/%s/meta.json" % [RES_PACKS_DIR, pack_id, canvas_id]
+	return FileAccess.file_exists(res_meta)
+
+
+func is_pack_downloaded(pack_id: String) -> bool:
+	if pack_id.is_empty():
+		return false
+	var manifest := get_pack_manifest(pack_id)
+	if manifest.is_empty() or typeof(manifest.get("canvases")) != TYPE_ARRAY:
+		return false
+	var canvases: Array = manifest.get("canvases", [])
+	if canvases.is_empty():
+		return false
+	var first_entry: Variant = canvases[0]
+	if typeof(first_entry) != TYPE_DICTIONARY:
+		return false
+	var cid := str((first_entry as Dictionary).get("canvas_id", ""))
+	if cid.is_empty():
+		return false
+	return is_canvas_available(pack_id, cid)
+
+
+func clear_downloaded_packs() -> int:
+	var base_abs := ProjectSettings.globalize_path(USER_PACKS_DIR).simplify_path()
+	var da := DirAccess.open(base_abs)
+	if da == null:
+		return 0
+	var removed := 0
+	da.list_dir_begin()
+	var entry := da.get_next()
+	while not entry.is_empty():
+		if entry != "." and entry != ".." and da.current_is_dir():
+			_remove_dir_recursive(base_abs.path_join(entry))
+			removed += 1
+		entry = da.get_next()
+	da.list_dir_end()
+	invalidate_pack_cache()
+	return removed
 
 
 func invalidate_pack_cache(pack_id: String = "") -> void:

@@ -3,23 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://boxfgwgfnvi20"
-path.s3tc="res://.godot/imported/thumb.webp-b175fdf56aa77867c1f0d3917786fa62.s3tc.ctex"
-path.etc2="res://.godot/imported/thumb.webp-b175fdf56aa77867c1f0d3917786fa62.etc2.ctex"
+path="res://.godot/imported/thumb.webp-b175fdf56aa77867c1f0d3917786fa62.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/packs/pack_starlight_reverie/canvases/hero_amalfi_terrace/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-b175fdf56aa77867c1f0d3917786fa62.s3tc.ctex", "res://.godot/imported/thumb.webp-b175fdf56aa77867c1f0d3917786fa62.etc2.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-b175fdf56aa77867c1f0d3917786fa62.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

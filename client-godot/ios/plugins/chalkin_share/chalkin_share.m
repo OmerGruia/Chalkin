@@ -560,6 +560,143 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
     }
 }
 
+static unsigned long long chalkin_parse_tar_octal(const char *buf, size_t len) {
+    unsigned long long val = 0;
+    for (size_t i = 0; i < len; i++) {
+        char c = buf[i];
+        if (c == '\0' || c == ' ') {
+            if (val > 0) break;
+            continue;
+        }
+        if (c >= '0' && c <= '7') {
+            val = (val << 3) | (unsigned long long)(c - '0');
+        }
+    }
+    return val;
+}
+
+static BOOL chalkin_is_safe_tar_path(NSString *relPath) {
+    if (relPath.length == 0 || [relPath hasPrefix:@"/"]) {
+        return NO;
+    }
+    NSArray<NSString *> *parts = [relPath pathComponents];
+    for (NSString *part in parts) {
+        if ([part isEqualToString:@".."] || [part isEqualToString:@"."]) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSString **outError) {
+    const uint8_t *bytes = (const uint8_t *)tarData.bytes;
+    NSUInteger totalLen = tarData.length;
+    NSUInteger offset = 0;
+    NSFileManager *fm = [NSFileManager defaultManager];
+
+    if (![fm createDirectoryAtPath:destDir withIntermediateDirectories:YES attributes:nil error:nil]) {
+        if (outError) *outError = @"Could not create destination packs directory.";
+        return NO;
+    }
+
+    while (offset + 512 <= totalLen) {
+        const uint8_t *hdr = bytes + offset;
+        BOOL allZero = YES;
+        for (int i = 0; i < 512; i++) {
+            if (hdr[i] != 0) {
+                allZero = NO;
+                break;
+            }
+        }
+        if (allZero) {
+            break;
+        }
+
+        char nameBuf[101];
+        memcpy(nameBuf, hdr, 100);
+        nameBuf[100] = '\0';
+
+        char prefixBuf[156];
+        memcpy(prefixBuf, hdr + 345, 155);
+        prefixBuf[155] = '\0';
+
+        unsigned long long fileSize = chalkin_parse_tar_octal((const char *)(hdr + 124), 12);
+        char typeflag = (char)hdr[156];
+        offset += 512;
+
+        if (offset + fileSize > totalLen) {
+            if (outError) *outError = @"Corrupted pack archive (truncated entry).";
+            return NO;
+        }
+
+        NSString *name = [NSString stringWithUTF8String:nameBuf] ?: @"";
+        NSString *prefix = [NSString stringWithUTF8String:prefixBuf] ?: @"";
+        NSString *relPath = (prefix.length > 0) ? [NSString stringWithFormat:@"%@/%@", prefix, name] : name;
+
+        if (typeflag == '0' || typeflag == '\0') {
+            if (!chalkin_is_safe_tar_path(relPath)) {
+                if (outError) *outError = @"Unsafe path in pack archive.";
+                return NO;
+            }
+            NSString *fullPath = [destDir stringByAppendingPathComponent:relPath];
+            NSString *parentDir = [fullPath stringByDeletingLastPathComponent];
+            if (![fm createDirectoryAtPath:parentDir withIntermediateDirectories:YES attributes:nil error:nil]) {
+                if (outError) *outError = @"Could not create pack subdirectory.";
+                return NO;
+            }
+            NSData *fileData = [NSData dataWithBytes:(bytes + offset) length:(NSUInteger)fileSize];
+            NSError *writeErr = nil;
+            if (![fileData writeToFile:fullPath options:NSDataWritingAtomic error:&writeErr]) {
+                if (outError) *outError = writeErr.localizedDescription ?: @"Could not write pack file.";
+                return NO;
+            }
+        } else if (typeflag == '5') {
+            if (chalkin_is_safe_tar_path(relPath)) {
+                NSString *fullDir = [destDir stringByAppendingPathComponent:relPath];
+                [fm createDirectoryAtPath:fullDir withIntermediateDirectories:YES attributes:nil error:nil];
+            }
+        }
+
+        NSUInteger padded = (NSUInteger)(((fileSize + 511ULL) / 512ULL) * 512ULL);
+        offset += padded;
+    }
+
+    return YES;
+}
+
+static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString *exportsDir) {
+    NSString *readyPath = [exportsDir stringByAppendingPathComponent:@".odr_ready"];
+    NSSet<NSString *> *tags = [NSSet setWithObject:packId];
+    NSBundleResourceRequest *req = [[NSBundleResourceRequest alloc] initWithTags:tags];
+    req.loadingPriority = NSBundleResourceRequestLoadingPriorityUrgent;
+
+    [req beginAccessingResourcesWithCompletionHandler:^(NSError * _Nullable error) {
+        if (error != nil) {
+            NSString *msg = error.localizedDescription ?: @"Could not download pack.";
+            chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, msg]);
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            @autoreleasepool {
+                NSDataAsset *asset = [[NSDataAsset alloc] initWithName:packId bundle:req.bundle];
+                if (asset == nil || asset.data == nil || asset.data.length == 0) {
+                    [req endAccessingResources];
+                    chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\nPack asset not found in bundle.\n", packId]);
+                    return;
+                }
+                NSString *extractErr = nil;
+                BOOL ok = chalkin_extract_ustar_data(asset.data, destDir, &extractErr);
+                [req endAccessingResources];
+                if (ok) {
+                    chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", packId]);
+                } else {
+                    chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, extractErr ?: @"Extraction failed."]);
+                }
+            }
+        });
+    }];
+}
+
 static void chalkin_check_share_request(NSString *exportsDir) {
     NSFileManager *fm = [NSFileManager defaultManager];
 
@@ -712,6 +849,24 @@ static void chalkin_check_share_request(NSString *exportsDir) {
     if ([fm fileExistsAtPath:iapRestoreReqPath]) {
         [fm removeItemAtPath:iapRestoreReqPath error:nil];
         chalkin_sk_restore(exportsDir.UTF8String);
+    }
+
+    // 11. Check On-Demand Resource (ODR) pack download request ("<pack_id>\n<dest_dir>")
+    NSString *odrReqPath = [exportsDir stringByAppendingPathComponent:@".odr_request"];
+    if ([fm fileExistsAtPath:odrReqPath]) {
+        NSString *content = [[NSString stringWithContentsOfFile:odrReqPath
+                                                      encoding:NSUTF8StringEncoding
+                                                         error:nil]
+                             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:odrReqPath error:nil];
+        NSArray<NSString *> *lines = [content componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+        if (lines.count >= 2) {
+            NSString *packId = [lines[0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            NSString *destDir = [lines[1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (packId.length > 0 && destDir.length > 0) {
+                chalkin_fetch_odr_pack(packId, destDir, exportsDir);
+            }
+        }
     }
 }
 

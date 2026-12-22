@@ -6,6 +6,7 @@ signal iap_products_loaded(prices: Dictionary)
 signal iap_purchase_result(status: String, sku_or_error: String)
 signal iap_restore_result(status: String, owned_skus: Array)
 signal iap_entitlements_updated(owned_skus: Array, revoked_skus: Array)
+signal odr_pack_ready(pack_id: String, status: String, error: String)
 
 const PHOTO_PICK_REQ_TMP := "user://exports/.photo_pick_request.tmp"
 const PHOTO_PICK_REQ_PATH := "user://exports/.photo_pick_request"
@@ -29,11 +30,15 @@ const IAP_RESTORE_REQ_TMP := "user://exports/.iap_restore_request.tmp"
 const IAP_RESTORE_REQ_PATH := "user://exports/.iap_restore_request"
 const IAP_RESTORE_READY_PATH := "user://exports/.iap_restore_ready"
 const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
+const ODR_REQ_TMP := "user://exports/.odr_request.tmp"
+const ODR_REQ_PATH := "user://exports/.odr_request"
+const ODR_READY_PATH := "user://exports/.odr_ready"
 
 const IPC_TIMEOUT_MS := 30000
 const INTERACTIVE_IAP_TIMEOUT_MS := 180000
 const PHOTO_PICK_TIMEOUT_MS := 600000
 const PHOTO_BUILD_TIMEOUT_MS := 120000
+const ODR_TIMEOUT_MS := 180000
 const IAP_POLL_INTERVAL_SEC := 1.5
 
 var _plugin: Object = null
@@ -42,11 +47,14 @@ var _waiting_for_photo_build: bool = false
 var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
 var _waiting_for_iap_restore: bool = false
+var _waiting_for_odr: bool = false
+var _odr_pack_id: String = ""
 var _photo_pick_started_ms: int = 0
 var _photo_build_started_ms: int = 0
 var _iap_products_started_ms: int = 0
 var _iap_purchase_started_ms: int = 0
 var _iap_restore_started_ms: int = 0
+var _odr_started_ms: int = 0
 var _iap_poll_accum: float = 0.0
 var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
@@ -136,6 +144,25 @@ func _process(delta: float) -> void:
 	elif _waiting_for_iap_restore and (now_ms - _iap_restore_started_ms) > INTERACTIVE_IAP_TIMEOUT_MS:
 		_waiting_for_iap_restore = false
 		iap_restore_result.emit("error", [])
+
+	if _waiting_for_odr and FileAccess.file_exists(ODR_READY_PATH):
+		var text: String = FileAccess.get_file_as_string(ODR_READY_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_READY_PATH))
+		_waiting_for_odr = false
+		var lines := text.split("\n")
+		var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"
+		var pid := lines[1].strip_edges() if lines.size() > 1 else _odr_pack_id
+		var err_msg := lines[2].strip_edges() if lines.size() > 2 else ""
+		_odr_pack_id = ""
+		if code == "OK":
+			odr_pack_ready.emit(pid, "ok", "")
+		else:
+			odr_pack_ready.emit(pid, "error", err_msg if not err_msg.is_empty() else "Could not download pack.")
+	elif _waiting_for_odr and (now_ms - _odr_started_ms) > ODR_TIMEOUT_MS:
+		var timed_out_pack := _odr_pack_id
+		_waiting_for_odr = false
+		_odr_pack_id = ""
+		odr_pack_ready.emit(timed_out_pack, "error", "Pack download timed out.")
 
 	if OS.get_name() == "iOS":
 		_iap_poll_accum += delta
@@ -237,6 +264,29 @@ func restore_iap() -> void:
 	if not _write_ipc_request(IAP_RESTORE_REQ_TMP, IAP_RESTORE_REQ_PATH, "1"):
 		_waiting_for_iap_restore = false
 		iap_restore_result.emit("error", [])
+
+
+func request_odr_pack(pack_id: String) -> void:
+	if pack_id.is_empty():
+		call_deferred("emit_signal", "odr_pack_ready", "", "error", "Missing pack identifier.")
+		return
+	if OS.get_name() != "iOS":
+		call_deferred("emit_signal", "odr_pack_ready", pack_id, "ok", "")
+		return
+	if _waiting_for_odr:
+		return
+	if FileAccess.file_exists(ODR_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_READY_PATH))
+	var dest_dir := ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR)
+	DirAccess.make_dir_recursive_absolute(dest_dir)
+	_waiting_for_odr = true
+	_odr_pack_id = pack_id
+	_odr_started_ms = Time.get_ticks_msec()
+	var payload := "%s\n%s\n" % [pack_id, dest_dir]
+	if not _write_ipc_request(ODR_REQ_TMP, ODR_REQ_PATH, payload):
+		_waiting_for_odr = false
+		_odr_pack_id = ""
+		call_deferred("emit_signal", "odr_pack_ready", pack_id, "error", "Failed to dispatch pack download request.")
 
 
 func is_pencil_active() -> bool:

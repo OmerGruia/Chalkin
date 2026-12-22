@@ -3,23 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rx61yegk7t02"
-path.s3tc="res://.godot/imported/thumb.webp-f1c83371b3c60740182d1155def9e78d.s3tc.ctex"
-path.etc2="res://.godot/imported/thumb.webp-f1c83371b3c60740182d1155def9e78d.etc2.ctex"
+path="res://.godot/imported/thumb.webp-f1c83371b3c60740182d1155def9e78d.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/packs/paid_brass_observatory/canvases/brass_sundial/thumb.webp"
-dest_files=["res://.godot/imported/thumb.webp-f1c83371b3c60740182d1155def9e78d.s3tc.ctex", "res://.godot/imported/thumb.webp-f1c83371b3c60740182d1155def9e78d.etc2.ctex"]
+dest_files=["res://.godot/imported/thumb.webp-f1c83371b3c60740182d1155def9e78d.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

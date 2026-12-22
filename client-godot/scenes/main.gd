@@ -4674,12 +4674,26 @@ func _load_texture(res_path: String) -> Texture2D:
 	return tex
 
 
+var _odr_download_in_flight: bool = false
+var _odr_pending_pack_id: String = ""
+var _odr_pending_canvas_id: String = ""
+
+
 func _open_canvas(canvas_dir: String) -> void:
+	var meta_path := canvas_dir + "/meta.json"
+	if not FileAccess.file_exists(meta_path) and canvas_dir.begins_with(AssetCache.RES_PACKS_DIR):
+		var rel := canvas_dir.substr(AssetCache.RES_PACKS_DIR.length())
+		var parts := rel.split("/", false)
+		if parts.size() >= 3 and parts[1] == "canvases":
+			var pack_id := parts[0]
+			var canvas_id := parts[2]
+			if pack_id != "hero_studio" and pack_id != "starter_conservatory":
+				_download_and_open_odr_pack(pack_id, canvas_id)
+				return
 	GameState.active_daily_mode = false
 	if _view_mode != "daily":
 		GameState.active_daily_calendar_date = ""
 	GameState.selected_canvas_dir = canvas_dir
-	var meta_path := canvas_dir + "/meta.json"
 	var title := ""
 	if FileAccess.file_exists(meta_path):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
@@ -4687,6 +4701,43 @@ func _open_canvas(canvas_dir: String) -> void:
 			title = str(parsed.get("title", ""))
 	GameState.set_last_canvas(canvas_dir, title)
 	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", title)
+
+
+func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
+	if _odr_download_in_flight:
+		return
+	_odr_download_in_flight = true
+	_odr_pending_pack_id = pack_id
+	_odr_pending_canvas_id = canvas_id
+	if _status_chip != null:
+		_status_chip.text = "Downloading pack..."
+	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
+		IOSBridge.odr_pack_ready.connect(_on_odr_pack_ready)
+	IOSBridge.request_odr_pack(pack_id)
+
+
+func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> void:
+	if ready_pack_id != _odr_pending_pack_id:
+		return
+	if IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
+		IOSBridge.odr_pack_ready.disconnect(_on_odr_pack_ready)
+	var pack_id := _odr_pending_pack_id
+	var canvas_id := _odr_pending_canvas_id
+	_odr_download_in_flight = false
+	_odr_pending_pack_id = ""
+	_odr_pending_canvas_id = ""
+	if status == "ok":
+		AssetCache.invalidate_pack_cache(pack_id)
+		var resolved_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
+		if _status_chip != null:
+			_status_chip.text = ""
+		if FileAccess.file_exists(resolved_dir + "/meta.json"):
+			_open_canvas(resolved_dir)
+		elif _status_chip != null:
+			_status_chip.text = "Pack downloaded, canvas unavailable."
+	else:
+		if _status_chip != null:
+			_status_chip.text = "Download failed: %s" % (err if not err.is_empty() else "Try again.")
 
 
 func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContainer:
