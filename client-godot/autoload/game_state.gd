@@ -311,6 +311,7 @@ const REVIEW_PROMPT_MILESTONES: Array[int] = [2, 5]
 
 var studio_pass_owned: bool = false
 var store_prices: Dictionary = {}
+var last_restore_changed: bool = false
 var custom_photos_created_count: int = 0
 var last_review_prompt_count: int = 0
 var active_swatch_tray: String = "conservatory"
@@ -388,7 +389,9 @@ func _on_iap_entitlements_updated(owned_skus: Array, revoked_skus: Array = []) -
 
 func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
 	if status == "ok":
-		apply_storekit_entitlements(owned_skus, false)
+		last_restore_changed = apply_storekit_entitlements(owned_skus, false)
+	else:
+		last_restore_changed = false
 
 
 ## Erases all local progress (saves, custom photos, thumbnails, coins, unlocks, settings)

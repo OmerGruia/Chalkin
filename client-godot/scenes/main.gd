@@ -1839,6 +1839,7 @@ func _build_shop() -> void:
 		if _iap_restore_pending:
 			return
 		AudioManager.play_button_tap()
+		GameState.last_restore_changed = false
 		_iap_restore_pending = true
 		restore_btn.disabled = true
 		restore_btn.text = "Restoring..."
@@ -2989,7 +2990,8 @@ func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
 		_show_shop_toast(err_msg if not err_msg.is_empty() else "Could not restore purchases. Please try again.")
 		return
 	if OS.get_name() == "iOS":
-		var changed := GameState.apply_storekit_entitlements(owned_skus, false)
+		var changed := GameState.apply_storekit_entitlements(owned_skus, false) or GameState.last_restore_changed
+		GameState.last_restore_changed = false
 		if changed:
 			AudioManager.play_wax_seal()
 			_show_shop_toast("Purchases restored!")
