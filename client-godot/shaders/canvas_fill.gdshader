@@ -14,8 +14,9 @@ uniform bool use_art_color_direct = false;
 uniform vec3 paper_base_rgb = vec3(0.988, 0.980, 0.969);
 
 uniform highp vec3 bloom_origins[32];
-uniform int bloom_region_ids[32];
+uniform highp int bloom_region_ids[32];
 uniform vec4 bloom_colors[32];
+uniform int active_bloom_count = 0;
 uniform float bloom_duration = 0.52;
 uniform bool reduced_motion = false;
 uniform int swatch_flash_palette_idx = -1;
@@ -23,7 +24,7 @@ uniform float swatch_flash_intensity : hint_range(0.0, 1.0) = 0.0;
 
 uniform int highlighted_palette_idx = -1;
 uniform int selected_palette_idx = -1;
-uniform int hovered_region_id = 0;
+uniform highp int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
 uniform float living_breath : hint_range(0.0, 1.0) = 0.0;
 uniform float lineart_opacity : hint_range(0.0, 1.0) = 1.0;
@@ -56,15 +57,7 @@ vec3 apply_soft_volume(vec3 flat_rgb, vec3 art_rgb, float canonical_luma) {
 	return clamp(mix(flat_rgb, flat_rgb * ratio, 0.45), vec3(0.0), vec3(1.0));
 }
 
-vec3 shade_ink(vec3 rgb, vec2 uv) {
-	vec3 cotton = texture(paper_grain_tex, uv * 4.0).rgb;
-	vec3 cotton_detail = texture(paper_grain_tex, uv * 8.5).rgb;
-	float grain_fine = mix(cotton.r, cotton_detail.b, 0.35);
-	float grain_coarse = cotton.g;
-	float micro_fiber = cotton_detail.b;
-
-	// Smooth Watercolor — clean velvety wash with subtle organic edge settling
-	float mod_wc = mix(0.94, 1.04, grain_coarse * 0.62 + grain_fine * 0.28 + micro_fiber * 0.10);
+vec3 apply_wc_mod(vec3 rgb, float mod_wc) {
 	return clamp(rgb * mod_wc, vec3(0.0), vec3(1.0));
 }
 
@@ -72,6 +65,8 @@ void fragment() {
 	float layer_alpha = v_layer_alpha;
 
 	ivec2 sz = textureSize(id_map_tex, 0);
+	float aspect_x = float(sz.x) / max(float(sz.y), 1.0);
+	vec2 grain_uv = UV * vec2(aspect_x, 1.0);
 	ivec2 px = clamp(ivec2(UV * vec2(sz)), ivec2(0), sz - ivec2(1));
 	vec4 id_px = texelFetch(id_map_tex, px, 0);
 	highp int id = int(round(id_px.r * 255.0)) + (int(round(id_px.g * 255.0)) << 8);
@@ -85,7 +80,7 @@ void fragment() {
 		ink_a = smoothstep(0.48 - ink_fw, 0.48 + ink_fw, raw_ink.a);
 	}
 	vec4 ink = vec4(raw_ink.rgb, ink_a);
-	vec3 paper_sample = texture(paper_grain_tex, UV * 4.0).rgb;
+	vec3 paper_sample = texture(paper_grain_tex, grain_uv * 4.0).rgb;
 	float paper_grain = paper_sample.r * 0.50 + paper_sample.g * 0.32 + paper_sample.b * 0.18;
 	float paper_grain_mod = mix(0.955, 1.025, paper_grain);
 	float eff_ink_a = ink.a * lineart_opacity;
@@ -99,54 +94,64 @@ void fragment() {
 			COLOR = vec4(ink.rgb, eff_ink_a * layer_alpha);
 		}
 	} else {
-		ivec2 lut_coord = ivec2(id & 255, id >> 8);
+		ivec2 lut_sz = textureSize(lut_color_tex, 0);
+		ivec2 lut_coord = clamp(ivec2(id & 255, id >> 8), ivec2(0), lut_sz - ivec2(1));
 		vec4 committed = texelFetch(lut_color_tex, lut_coord, 0);
 		vec4 meta_px = texelFetch(lut_meta_tex, lut_coord, 0);
-		vec3 art_rgb = has_art_color ? texture(art_color_tex, UV).rgb : vec3(1.0);
+		bool need_art_color = has_art_color && (soft_lineart || reveal_progress > 0.001);
+		vec3 art_rgb = need_art_color ? texture(art_color_tex, UV).rgb : vec3(1.0);
 		float canonical_luma = meta_px.g > 0.01 ? meta_px.g : 0.5;
+
+		// Single pair of grain fetches reused across committed, bloom, and reveal paths
+		vec3 cotton_detail = texture(paper_grain_tex, grain_uv * 8.5).rgb;
+		float grain_fine = mix(paper_sample.r, cotton_detail.b, 0.35);
+		float mod_wc = mix(0.94, 1.04, paper_sample.g * 0.62 + grain_fine * 0.28 + cotton_detail.b * 0.10);
 
 		int prev_a = int(round(committed.a * 255.0));
 		vec3 prev_rgb = (prev_a == 0)
 			? (paper_base_rgb * paper_grain_mod)
-			: shade_ink(apply_soft_volume(committed.rgb, art_rgb, canonical_luma), UV);
+			: apply_wc_mod(apply_soft_volume(committed.rgb, art_rgb, canonical_luma), mod_wc);
 
 		vec3 fill_rgb = prev_rgb;
 		float bloom_cov = 0.0;
 
-		for (int i = 0; i < 32; i++) {
-			if (bloom_region_ids[i] == id) {
-				float elapsed = max(0.0, current_time - bloom_origins[i].z);
-				float t = clamp(elapsed / max(bloom_duration, 0.001), 0.0, 1.0);
-				vec3 target_rgb = shade_ink(apply_soft_volume(bloom_colors[i].rgb, art_rgb, canonical_luma), UV);
+		if (active_bloom_count > 0) {
+			for (int i = 0; i < 32; i++) {
+				if (bloom_region_ids[i] == id) {
+					float elapsed = max(0.0, current_time - bloom_origins[i].z);
+					float t = clamp(elapsed / max(bloom_duration, 0.001), 0.0, 1.0);
+					vec3 target_rgb = apply_wc_mod(apply_soft_volume(bloom_colors[i].rgb, art_rgb, canonical_luma), mod_wc);
 
-				if (reduced_motion) {
-					bloom_cov = t;
-					fill_rgb = mix(prev_rgb, target_rgb, t);
-				} else {
-					float wave = 0.22 * t + 0.98 * t * t * t;
-					float grain_hi = texture(paper_grain_tex, UV * 11.5).g;
-					float wave_noise = paper_grain * 0.65 + grain_hi * 0.35;
-					float warp_amp = 0.055 * smoothstep(0.0, 0.14, t);
-					float noise_warp = (wave_noise - 0.5) * warp_amp;
-					float dist = distance(UV, bloom_origins[i].xy) + noise_warp;
-					float bloom_mask = 1.0 - smoothstep(wave - 0.032, wave + 0.018, dist);
-					if (t >= 0.999) {
-						bloom_mask = 1.0;
+					if (reduced_motion) {
+						bloom_cov = t;
+						fill_rgb = mix(prev_rgb, target_rgb, t);
+					} else {
+						float wave = 0.22 * t + 0.98 * t * t * t;
+						float grain_hi = textureLod(paper_grain_tex, grain_uv * 11.5, 0.0).g;
+						float wave_noise = paper_grain * 0.65 + grain_hi * 0.35;
+						float warp_amp = 0.055 * smoothstep(0.0, 0.14, t);
+						float noise_warp = (wave_noise - 0.5) * warp_amp;
+						vec2 bdelta = (UV - bloom_origins[i].xy) * vec2(aspect_x, 1.0);
+						float dist = length(bdelta) + noise_warp;
+						float bloom_mask = 1.0 - smoothstep(wave - 0.032, wave + 0.018, dist);
+						if (t >= 0.999) {
+							bloom_mask = 1.0;
+						}
+						bloom_cov = bloom_mask;
+						float ring_d = (dist - (wave - 0.008)) / 0.016;
+						float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t * 0.65) * 0.28;
+						fill_rgb = mix(prev_rgb, target_rgb, bloom_mask) * (1.0 - wet_ring);
 					}
-					bloom_cov = bloom_mask;
-					float ring_d = (dist - (wave - 0.008)) / 0.016;
-					float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t * 0.65) * 0.28;
-					fill_rgb = mix(prev_rgb, target_rgb, bloom_mask) * (1.0 - wet_ring);
+					break;
 				}
-				break;
 			}
 		}
 
-		// High-contrast diagonal hatch highlight on unfilled regions matching the currently selected swatch
+		// High-contrast diagonal hatch highlight on unfilled regions matching the currently selected swatch (UV-space for Retina consistency)
 		int target_palette_idx = int(round(meta_px.r * 255.0));
 		float unfilled_vis = 1.0 - bloom_cov;
 		if (selected_palette_idx >= 1 && target_palette_idx == selected_palette_idx && prev_a == 0 && unfilled_vis > 0.001) {
-			float diag_a = abs(fract((FRAGCOORD.x + FRAGCOORD.y) / 14.0) - 0.5);
+			float diag_a = abs(fract((grain_uv.x + grain_uv.y) * 56.0) - 0.5);
 			float hatch_line = 1.0 - smoothstep(0.10, 0.18, diag_a);
 			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 3.0));
 			vec3 target_base = mix(vec3(0.68, 0.71, 0.76), vec3(0.60, 0.64, 0.71), sel_pulse);
@@ -194,7 +199,7 @@ void fragment() {
 			}
 			vec3 reveal_target = resolve_reveal_rgb(committed.rgb, art_rgb, canonical_luma);
 			if (!use_art_color_direct) {
-				reveal_target = shade_ink(reveal_target, UV);
+				reveal_target = apply_wc_mod(reveal_target, mod_wc);
 			}
 			fill_rgb = mix(fill_rgb, reveal_target, reveal_mask);
 		}

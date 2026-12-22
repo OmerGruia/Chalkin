@@ -30,12 +30,22 @@ const IAP_RESTORE_REQ_PATH := "user://exports/.iap_restore_request"
 const IAP_RESTORE_READY_PATH := "user://exports/.iap_restore_ready"
 const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
 
+const IPC_TIMEOUT_MS := 30000
+const PHOTO_BUILD_TIMEOUT_MS := 120000
+const IAP_POLL_INTERVAL_SEC := 1.5
+
 var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
 var _waiting_for_photo_build: bool = false
 var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
 var _waiting_for_iap_restore: bool = false
+var _photo_pick_started_ms: int = 0
+var _photo_build_started_ms: int = 0
+var _iap_products_started_ms: int = 0
+var _iap_purchase_started_ms: int = 0
+var _iap_restore_started_ms: int = 0
+var _iap_poll_accum: float = 0.0
 var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
 
@@ -45,7 +55,8 @@ func _ready() -> void:
 		_plugin = Engine.get_singleton("ChalkinIOS")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var now_ms := Time.get_ticks_msec()
 	if _waiting_for_photo_pick and FileAccess.file_exists(PHOTO_PICK_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(PHOTO_PICK_READY_PATH)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PHOTO_PICK_READY_PATH))
@@ -59,6 +70,9 @@ func _process(_delta: float) -> void:
 			photo_picked.emit("cancel", "")
 		else:
 			photo_picked.emit("error", payload if not payload.is_empty() else "Could not load photo.")
+	elif _waiting_for_photo_pick and (now_ms - _photo_pick_started_ms) > IPC_TIMEOUT_MS:
+		_waiting_for_photo_pick = false
+		photo_picked.emit("error", "Photo picker timed out.")
 
 	if _waiting_for_photo_build and FileAccess.file_exists(PHOTO_BUILD_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(PHOTO_BUILD_READY_PATH)
@@ -71,6 +85,9 @@ func _process(_delta: float) -> void:
 			photo_built.emit("ok", payload)
 		else:
 			photo_built.emit("error", payload if not payload.is_empty() else "Could not create custom painting.")
+	elif _waiting_for_photo_build and (now_ms - _photo_build_started_ms) > PHOTO_BUILD_TIMEOUT_MS:
+		_waiting_for_photo_build = false
+		photo_built.emit("error", "Photo processing timed out.")
 
 	if _waiting_for_iap_products and FileAccess.file_exists(IAP_PRODUCTS_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(IAP_PRODUCTS_READY_PATH)
@@ -81,6 +98,8 @@ func _process(_delta: float) -> void:
 			var prices: Variant = (parsed as Dictionary).get("prices", {})
 			if typeof(prices) == TYPE_DICTIONARY:
 				iap_products_loaded.emit(prices)
+	elif _waiting_for_iap_products and (now_ms - _iap_products_started_ms) > IPC_TIMEOUT_MS:
+		_waiting_for_iap_products = false
 
 	if _waiting_for_iap_purchase and FileAccess.file_exists(IAP_PURCHASE_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(IAP_PURCHASE_READY_PATH)
@@ -97,6 +116,9 @@ func _process(_delta: float) -> void:
 			iap_purchase_result.emit("pending", "")
 		else:
 			iap_purchase_result.emit("error", payload if not payload.is_empty() else "Purchase could not be completed.")
+	elif _waiting_for_iap_purchase and (now_ms - _iap_purchase_started_ms) > 180000:
+		_waiting_for_iap_purchase = false
+		iap_purchase_result.emit("error", "Purchase request timed out.")
 
 	if _waiting_for_iap_restore and FileAccess.file_exists(IAP_RESTORE_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(IAP_RESTORE_READY_PATH)
@@ -109,17 +131,24 @@ func _process(_delta: float) -> void:
 			iap_restore_result.emit(status, skus if typeof(skus) == TYPE_ARRAY else [])
 		else:
 			iap_restore_result.emit("error", [])
+	elif _waiting_for_iap_restore and (now_ms - _iap_restore_started_ms) > IPC_TIMEOUT_MS:
+		_waiting_for_iap_restore = false
+		iap_restore_result.emit("error", [])
 
-	if OS.get_name() == "iOS" and FileAccess.file_exists(IAP_ENTITLEMENTS_UPDATE_PATH):
-		var text: String = FileAccess.get_file_as_string(IAP_ENTITLEMENTS_UPDATE_PATH)
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH))
-		var parsed: Variant = JSON.parse_string(text)
-		if typeof(parsed) == TYPE_DICTIONARY:
-			var d := parsed as Dictionary
-			var skus: Variant = d.get("skus", [])
-			var revoked: Variant = d.get("revoked", [])
-			if typeof(skus) == TYPE_ARRAY:
-				iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
+	if OS.get_name() == "iOS":
+		_iap_poll_accum += delta
+		if _iap_poll_accum >= IAP_POLL_INTERVAL_SEC:
+			_iap_poll_accum = 0.0
+			if FileAccess.file_exists(IAP_ENTITLEMENTS_UPDATE_PATH):
+				var text: String = FileAccess.get_file_as_string(IAP_ENTITLEMENTS_UPDATE_PATH)
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH))
+				var parsed: Variant = JSON.parse_string(text)
+				if typeof(parsed) == TYPE_DICTIONARY:
+					var d := parsed as Dictionary
+					var skus: Variant = d.get("skus", [])
+					var revoked: Variant = d.get("revoked", [])
+					if typeof(skus) == TYPE_ARRAY:
+						iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
 
 
 func is_ios_plugin_available() -> bool:
@@ -172,6 +201,7 @@ func fetch_iap_products(skus: Array[String]) -> void:
 	if FileAccess.file_exists(IAP_PRODUCTS_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PRODUCTS_READY_PATH))
 	_waiting_for_iap_products = true
+	_iap_products_started_ms = Time.get_ticks_msec()
 	if not _write_ipc_request(IAP_FETCH_REQ_TMP, IAP_FETCH_REQ_PATH, JSON.stringify(skus)):
 		_waiting_for_iap_products = false
 
@@ -183,9 +213,12 @@ func purchase_iap(sku: String) -> void:
 	if OS.get_name() != "iOS":
 		iap_purchase_result.emit("ok", sku)
 		return
+	if _waiting_for_iap_purchase:
+		return
 	if FileAccess.file_exists(IAP_PURCHASE_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PURCHASE_READY_PATH))
 	_waiting_for_iap_purchase = true
+	_iap_purchase_started_ms = Time.get_ticks_msec()
 	if not _write_ipc_request(IAP_PURCHASE_REQ_TMP, IAP_PURCHASE_REQ_PATH, sku):
 		_waiting_for_iap_purchase = false
 		iap_purchase_result.emit("error", "Failed to dispatch purchase request.")
@@ -198,6 +231,7 @@ func restore_iap() -> void:
 	if FileAccess.file_exists(IAP_RESTORE_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_RESTORE_READY_PATH))
 	_waiting_for_iap_restore = true
+	_iap_restore_started_ms = Time.get_ticks_msec()
 	if not _write_ipc_request(IAP_RESTORE_REQ_TMP, IAP_RESTORE_REQ_PATH, "1"):
 		_waiting_for_iap_restore = false
 		iap_restore_result.emit("error", [])
@@ -272,6 +306,7 @@ func request_photo_pick(source: String) -> bool:
 	if FileAccess.file_exists(PHOTO_PICK_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PHOTO_PICK_READY_PATH))
 	_waiting_for_photo_pick = true
+	_photo_pick_started_ms = Time.get_ticks_msec()
 	var req := FileAccess.open(PHOTO_PICK_REQ_TMP, FileAccess.WRITE)
 	if req == null:
 		_waiting_for_photo_pick = false
@@ -303,6 +338,7 @@ func request_photo_build(params: Dictionary) -> bool:
 	if FileAccess.file_exists(PHOTO_BUILD_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PHOTO_BUILD_READY_PATH))
 	_waiting_for_photo_build = true
+	_photo_build_started_ms = Time.get_ticks_msec()
 	var req := FileAccess.open(PHOTO_BUILD_REQ_TMP, FileAccess.WRITE)
 	if req == null:
 		_waiting_for_photo_build = false

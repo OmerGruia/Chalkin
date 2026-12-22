@@ -37,6 +37,7 @@ const PACK_META := {
 class BotanicalSwayOverlay extends Control:
 	var _time: float = 0.0
 	var _redraw_accum: float = 0.0
+	var _leaf_pts: PackedVector2Array = PackedVector2Array()
 	var is_night: bool = false
 	var reduced_motion: bool = false:
 		set(v):
@@ -90,13 +91,13 @@ class BotanicalSwayOverlay extends Control:
 				var leaf_tip := base + leaf_dir * leaf_len
 				var mid := base + leaf_dir * (leaf_len * 0.52)
 				var width_vec := Vector2(-leaf_dir.y, leaf_dir.x) * (leaf_len * 0.28)
-				var pts := PackedVector2Array([
-					base,
-					mid + width_vec,
-					leaf_tip,
-					mid - width_vec,
-				])
-				draw_colored_polygon(pts, leaf_col)
+				if _leaf_pts.size() != 4:
+					_leaf_pts.resize(4)
+				_leaf_pts[0] = base
+				_leaf_pts[1] = mid + width_vec
+				_leaf_pts[2] = leaf_tip
+				_leaf_pts[3] = mid - width_vec
+				draw_colored_polygon(_leaf_pts, leaf_col)
 
 
 @onready var _bg_rect: ColorRect = $Background
@@ -336,6 +337,12 @@ func _launch_first_time_welcome() -> void:
 	_open_canvas("res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_MEMORY_WARNING:
+		_tex_cache.clear()
+		_tex_cache_order.clear()
+
+
 func _exit_tree() -> void:
 	if GameState.theme_changed.is_connected(_on_theme_changed):
 		GameState.theme_changed.disconnect(_on_theme_changed)
@@ -345,6 +352,10 @@ func _exit_tree() -> void:
 		IOSBridge.photo_picked.disconnect(_on_ios_photo_picked)
 	if IOSBridge.photo_built.is_connected(_on_ios_photo_built):
 		IOSBridge.photo_built.disconnect(_on_ios_photo_built)
+	if IOSBridge.iap_purchase_result.is_connected(_on_ios_iap_purchase_result):
+		IOSBridge.iap_purchase_result.disconnect(_on_ios_iap_purchase_result)
+	if IOSBridge.iap_restore_result.is_connected(_on_ios_iap_restore_result):
+		IOSBridge.iap_restore_result.disconnect(_on_ios_iap_restore_result)
 	_close_store_pack_preview()
 
 
@@ -3986,6 +3997,18 @@ func _save_framed_picture(cid: String, fallback_thumb: String) -> String:
 	var err := OK
 	if FileAccess.file_exists(src_path):
 		err = src_img.load(src_path)
+	elif fallback_thumb.begins_with("res://") and ResourceLoader.exists(fallback_thumb):
+		var res := ResourceLoader.load(fallback_thumb)
+		if res is Texture2D:
+			var r_img := (res as Texture2D).get_image()
+			if r_img != null and not r_img.is_empty():
+				src_img = r_img
+				if src_img.is_compressed():
+					src_img.decompress()
+			else:
+				return ""
+		else:
+			return ""
 	else:
 		var bytes := FileAccess.get_file_as_bytes(fallback_thumb)
 		if bytes.is_empty():
@@ -5066,6 +5089,9 @@ func _on_about_credits_pressed() -> void:
 		+ "Copyright (c) 2014-present Godot Engine contributors.\n"
 		+ "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.\n"
 		+ "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies.\n\n"
+		+ "Typography (SIL Open Font License 1.1)\n"
+		+ "Lora — Copyright (c) The Lora Project Authors.\n"
+		+ "Plus Jakarta Sans — Copyright (c) The Plus Jakarta Sans Project Authors.\n\n"
 		+ "Thank you for painting with Chalkin."
 	)
 	_show_info_modal("Credits & Licenses", body)

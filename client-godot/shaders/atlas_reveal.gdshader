@@ -30,7 +30,7 @@ void fragment() {
 	} else {
 		float dist = distance(UV, vec2(0.5, 0.5));
 		float noise_offset = (grain_coarse - 0.5) * 0.16 + (grain_fine - 0.5) * 0.06;
-		float radius = p * 0.88;
+		float radius = p * 1.02;
 
 		float mask = 0.0;
 		if (p >= 0.999) {

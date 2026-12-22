@@ -381,11 +381,9 @@ func _on_iap_products_loaded(prices: Dictionary) -> void:
 
 
 func _on_iap_entitlements_updated(owned_skus: Array, revoked_skus: Array = []) -> void:
+	apply_storekit_entitlements(owned_skus, false)
 	if not revoked_skus.is_empty():
-		apply_storekit_entitlements(owned_skus, false)
 		revoke_storekit_skus(revoked_skus)
-	else:
-		apply_storekit_entitlements(owned_skus, true)
 
 
 func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
@@ -400,16 +398,20 @@ func reset_all_progress() -> void:
 	_wipe_user_dir("user://", ["packs", "logs", "shader_cache", "vulkan"])
 	var scr: Script = get_script()
 	var fresh: Object = scr.new()
+	_is_loading_settings = true
 	for p in scr.get_script_property_list():
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var n: String = str(p["name"])
+		if n == "_is_loading_settings" or n == "_paper_grain_texture":
+			continue
 		var d: Variant = fresh.get(n)
 		if d == null and typeof(get(n)) != TYPE_NIL and typeof(get(n)) != TYPE_OBJECT:
 			continue
 		if d is Array or d is Dictionary:
 			d = d.duplicate(true)
 		set(n, d)
+	_is_loading_settings = false
 	if fresh is Node:
 		(fresh as Node).free()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
@@ -1101,6 +1103,7 @@ func save_settings() -> void:
 	if _is_loading_settings:
 		return
 	var data := {
+		"schema_version": 1,
 		"night_mode": night_mode,
 		"reduced_motion": reduced_motion,
 		"colorblind_symbols": colorblind_symbols,
@@ -1158,7 +1161,7 @@ func load_settings() -> void:
 	ftue_seen = bool(parsed.get("ftue_seen", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
 	display_name = str(parsed.get("display_name", "Botanist"))
-	palette_stamps = int(parsed.get("palette_stamps", 0))
+	palette_stamps = maxi(0, int(parsed.get("palette_stamps", 0)))
 	var cc: Variant = parsed.get("completed_canvases", {})
 	if typeof(cc) == TYPE_DICTIONARY:
 		completed_canvases = cc

@@ -16,11 +16,13 @@ void vertex() {
 }
 
 void fragment() {
-	float t = reduced_motion ? 0.0 : TIME;
+	highp float t = reduced_motion ? 0.0 : mod(TIME, 6283.1853);
+	vec2 vp_aspect = vec2(1.0, SCREEN_PIXEL_SIZE.x / max(SCREEN_PIXEL_SIZE.y, 1e-5));
+	vec2 grain_uv = UV * vp_aspect;
 
 	// Shared cold-press cotton paper tooth (~0.14 subtle modulation)
-	float grain_fine = texture(paper_grain_tex, UV * paper_scale).r;
-	float grain_coarse = texture(paper_grain_tex, UV * (paper_scale * 0.45)).g;
+	float grain_fine = texture(paper_grain_tex, grain_uv * paper_scale).r;
+	float grain_coarse = texture(paper_grain_tex, grain_uv * (paper_scale * 0.45)).g;
 	float paper_mod = (grain_fine - 0.5) * 0.10 + (grain_coarse - 0.5) * 0.06;
 
 	// Angled sunlit window caustics drifting gently from upper-left

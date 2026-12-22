@@ -13,6 +13,9 @@ var _well_b_idx: int = 0
 var _well_b_hex: String = ""
 var _is_swirling: bool = false
 var _swirl_tween: Tween = null
+var _hint_tween: Tween = null
+var _well_a_style: StyleBoxFlat = null
+var _well_b_style: StyleBoxFlat = null
 
 var _title_label: Label
 var _close_btn: Button
@@ -186,7 +189,7 @@ func clear_wells() -> void:
 	_well_b_idx = 0
 	_well_b_hex = ""
 	if _swirl_label != null:
-		_swirl_label.text = "Tap 2 colors"
+		_swirl_label.text = "Tap 2 pigments"
 	_refresh_wells()
 
 
@@ -194,11 +197,16 @@ func show_recipe_hint(recipe: Array) -> void:
 	if recipe.size() >= 2 and _swirl_label != null:
 		_swirl_label.text = "Mix %d + %d" % [int(recipe[0]), int(recipe[1])]
 	if not GameState.reduced_motion:
-		var tween := create_tween()
-		scale = Vector2(1.0, 1.0)
-		pivot_offset = size * 0.5
-		tween.tween_property(self, "scale", Vector2(1.06, 1.06), 0.13)
-		tween.tween_property(self, "scale", Vector2(1.0, 1.0), 0.13)
+		if _hint_tween != null and _hint_tween.is_valid():
+			_hint_tween.kill()
+		scale = Vector2.ONE
+		var pivot := size * 0.5
+		if pivot == Vector2.ZERO:
+			pivot = get_combined_minimum_size() * 0.5
+		pivot_offset = pivot
+		_hint_tween = create_tween()
+		_hint_tween.tween_property(self, "scale", Vector2(1.06, 1.06), 0.13)
+		_hint_tween.tween_property(self, "scale", Vector2.ONE, 0.13)
 
 
 func apply_theme(tokens: Dictionary) -> void:
@@ -265,35 +273,40 @@ func _finish_mix(matched_idx: int) -> void:
 
 
 func _on_well_a_pressed() -> void:
+	if _is_swirling:
+		return
 	_well_a_idx = 0
 	_well_a_hex = ""
 	_refresh_wells()
 
 
 func _on_well_b_pressed() -> void:
+	if _is_swirling:
+		return
 	_well_b_idx = 0
 	_well_b_hex = ""
 	_refresh_wells()
 
 
+func _make_well_style() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.set_corner_radius_all(23)
+	s.set_border_width_all(2)
+	return s
+
+
 func _refresh_wells() -> void:
 	if _well_a_btn == null or _well_b_btn == null:
 		return
-	_style_well_button(_well_a_btn, _well_a_idx, _well_a_hex)
-	_style_well_button(_well_b_btn, _well_b_idx, _well_b_hex)
+	if _well_a_style == null:
+		_well_a_style = _make_well_style()
+	if _well_b_style == null:
+		_well_b_style = _make_well_style()
+	_style_well_button(_well_a_btn, _well_a_style, _well_a_idx, _well_a_hex)
+	_style_well_button(_well_b_btn, _well_b_style, _well_b_idx, _well_b_hex)
 
 
-func _style_well_button(btn: Button, idx: int, hex: String) -> void:
-	var style := StyleBoxFlat.new()
-	style.corner_radius_top_left = 23
-	style.corner_radius_top_right = 23
-	style.corner_radius_bottom_left = 23
-	style.corner_radius_bottom_right = 23
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-
+func _style_well_button(btn: Button, style: StyleBoxFlat, idx: int, hex: String) -> void:
 	if idx > 0 and not hex.is_empty():
 		var col := Color(hex)
 		style.bg_color = col

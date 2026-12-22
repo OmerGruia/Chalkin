@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform vec2 focus_uv = vec2(0.5, 0.5);
 uniform vec2 viewport_size = vec2(1280.0, 720.0);
 uniform float zoom_factor = 1.85;
@@ -9,6 +9,9 @@ uniform float loupe_diameter = 168.0;
 void fragment() {
 	vec2 p = UV - vec2(0.5);
 	float r = length(p);
+	if (r > 0.5) {
+		discard;
+	}
 	float outer_mask = 1.0 - smoothstep(0.475, 0.495, r);
 
 	float lens = 1.0 + 0.14 * (1.0 - clamp(r / 0.475, 0.0, 1.0));

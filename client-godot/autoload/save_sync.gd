@@ -1,6 +1,14 @@
 extends RefCounted
 class_name SaveSync
 
+const MAX_HISTORY_ENTRIES := 2500
+
+
+static func _pick_tie(local_entry: Dictionary, remote_entry: Dictionary) -> Dictionary:
+	var l_sig := "%s|%d" % [str(local_entry.get("hex", "")), int(local_entry.get("tex", 0))]
+	var r_sig := "%s|%d" % [str(remote_entry.get("hex", "")), int(remote_entry.get("tex", 0))]
+	return remote_entry.duplicate(true) if r_sig > l_sig else local_entry.duplicate(true)
+
 
 static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode: String) -> Dictionary:
 	if local_state.is_empty():
@@ -8,8 +16,10 @@ static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode
 	if remote_state.is_empty():
 		return local_state.duplicate(true)
 
-	var raw_local: Dictionary = local_state.get("region_state", {})
-	var raw_remote: Dictionary = remote_state.get("region_state", {})
+	var raw_local_v: Variant = local_state.get("region_state", {})
+	var raw_remote_v: Variant = remote_state.get("region_state", {})
+	var raw_local: Dictionary = raw_local_v if typeof(raw_local_v) == TYPE_DICTIONARY else {}
+	var raw_remote: Dictionary = raw_remote_v if typeof(raw_remote_v) == TYPE_DICTIONARY else {}
 	var local_regions: Dictionary = {}
 	var remote_regions: Dictionary = {}
 	for k in raw_local.keys():
@@ -50,14 +60,18 @@ static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode
 					merged_regions[key] = local_entry.duplicate(true)
 				elif remote_ts > local_ts:
 					merged_regions[key] = remote_entry.duplicate(true)
-				else:
+				elif local_ts > remote_ts:
 					merged_regions[key] = local_entry.duplicate(true)
+				else:
+					merged_regions[key] = _pick_tie(local_entry, remote_entry)
 			else:
 				# "free_expression": per region_id resolution strictly by highest UTC ts (including explicit hex: null erasures).
 				if remote_ts > local_ts:
 					merged_regions[key] = remote_entry.duplicate(true)
-				else:
+				elif local_ts > remote_ts:
 					merged_regions[key] = local_entry.duplicate(true)
+				else:
+					merged_regions[key] = _pick_tie(local_entry, remote_entry)
 
 	# Merge history deduplicated by (r, t, hex, tex), sorted ascending by t.
 	var dedup: Dictionary = {}
@@ -80,6 +94,8 @@ static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode
 	merged_history.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("t", 0)) < int(b.get("t", 0))
 	)
+	if merged_history.size() > MAX_HISTORY_ENTRIES:
+		merged_history = merged_history.slice(merged_history.size() - MAX_HISTORY_ENTRIES)
 
 	var updated_at := maxi(
 		int(local_state.get("updated_at_ms", 0)),
@@ -87,6 +103,7 @@ static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode
 	)
 
 	var merged := {
+		"schema_version": 1,
 		"canvas_id": str(local_state.get("canvas_id", remote_state.get("canvas_id", ""))),
 		"mode": mode,
 		"updated_at_ms": updated_at,

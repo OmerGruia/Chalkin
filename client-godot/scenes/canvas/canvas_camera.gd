@@ -33,6 +33,9 @@ var _pan_velocity: Vector2 = Vector2.ZERO
 var _last_drag_time_ms: int = 0
 var _single_touch_start_pos: Vector2 = Vector2.ZERO
 var _pan_locked: bool = false
+var _double_tap_touch_idx: int = -1
+var _stylus_active_idx: int = -1
+var _multi_touch_suppress_single: bool = false
 
 
 func _notification(what: int) -> void:
@@ -57,19 +60,37 @@ func reset_touches() -> void:
 	_panning_mouse = false
 	_last_tap_time_ms = 0
 	_pan_velocity = Vector2.ZERO
+	_double_tap_touch_idx = -1
+	_stylus_active_idx = -1
+	_multi_touch_suppress_single = false
 
 
 func cancel_double_tap() -> void:
 	_last_tap_time_ms = 0
 
 
+func is_stylus_active() -> bool:
+	return _stylus_active_idx >= 0
+
+
 func _erase_touch(idx: int) -> void:
+	if idx == _stylus_active_idx:
+		_stylus_active_idx = -1
+	if idx == _double_tap_touch_idx:
+		_double_tap_touch_idx = -1
 	_touches.erase(idx)
 	_touch_times.erase(idx)
-	if _touches.size() < 2:
-		_prev_pinch_dist = 0.0
-	if _touches.is_empty():
+	# Always reset pinch baseline whenever touch count changes (prevents 3->2 finger pair teleport)
+	_prev_pinch_dist = 0.0
+	if _touches.size() == 1:
+		# Re-anchor single-touch start to the surviving finger and suppress immediate pan jump
+		var remaining_pos: Vector2 = _touches.values()[0]
+		_single_touch_start_pos = remaining_pos
 		_pan_locked = false
+		_multi_touch_suppress_single = true
+	elif _touches.is_empty():
+		_pan_locked = false
+		_multi_touch_suppress_single = false
 		if (Time.get_ticks_msec() - _last_drag_time_ms) > 65:
 			_pan_velocity = Vector2.ZERO
 
@@ -134,6 +155,7 @@ func reset_zoom() -> void:
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = _home_center
 		_set_zoom_scalar(_home_zoom)
+		camera_moved.emit()
 		return
 	_tween = create_tween()
 	_tween.set_parallel(true)
@@ -171,6 +193,7 @@ func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = clamped_pos
 		_set_zoom_scalar(clamped_zoom)
+		camera_moved.emit()
 		return
 
 	_tween = create_tween()
@@ -183,6 +206,8 @@ func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 
 
 func is_multi_touch_active() -> bool:
+	if _stylus_active_idx >= 0:
+		return false
 	return _touches.size() >= 2
 
 
@@ -192,47 +217,74 @@ func handle_input_event(event: InputEvent) -> bool:
 		var now_ms := Time.get_ticks_msec()
 		if te.pressed and not te.canceled:
 			_prune_stale_touches(now_ms)
+			# Palm rejection: ignore concurrent touches while Apple Pencil is actively down
+			if _stylus_active_idx >= 0 and te.index != _stylus_active_idx:
+				return true
+			if te.index == _stylus_active_idx:
+				return false
 			_pan_velocity = Vector2.ZERO
 			_touches[te.index] = te.position
 			_touch_times[te.index] = now_ms
 			if _touches.size() == 1:
 				_single_touch_start_pos = te.position
 				_pan_locked = false
+				_multi_touch_suppress_single = false
 				if _last_tap_time_ms > 0 and (now_ms - _last_tap_time_ms) <= DOUBLE_TAP_MS and te.position.distance_to(_last_tap_pos) <= DOUBLE_TAP_DIST:
 					_last_tap_time_ms = 0
+					_double_tap_touch_idx = te.index
 					_handle_double_tap(te.position)
 					return true
 				_last_tap_time_ms = now_ms
 				_last_tap_pos = te.position
-			elif _touches.size() == 2:
+			elif _touches.size() >= 2:
 				_last_tap_time_ms = 0
 				_pan_locked = false
+				_multi_touch_suppress_single = true
+				_prev_pinch_dist = 0.0
 				var pts := _touches.values()
 				_prev_pinch_dist = pts[0].distance_to(pts[1])
 				_prev_pinch_center = (pts[0] + pts[1]) * 0.5
 		else:
 			_erase_touch(te.index)
-		return _touches.size() >= 2
+		return is_multi_touch_active()
 
 	if event is InputEventScreenDrag:
 		var de := event as InputEventScreenDrag
+		# Detect Apple Pencil / stylus via pressure or tilt metadata
+		var is_stylus_event := (de.pressure > 0.0 and de.pressure != 1.0) or de.tilt != Vector2.ZERO or IOSBridge.is_pencil_active()
+		if is_stylus_event and _stylus_active_idx < 0:
+			_stylus_active_idx = de.index
+			_touches.clear()
+			_touch_times.clear()
+			_prev_pinch_dist = 0.0
+			_pan_locked = false
+			return false
+		if _stylus_active_idx >= 0:
+			return de.index != _stylus_active_idx
+		if de.index == _double_tap_touch_idx:
+			return false
 		if not _touches.has(de.index):
 			return false
+		var now_ms := Time.get_ticks_msec()
 		_touches[de.index] = de.position
-		_touch_times[de.index] = Time.get_ticks_msec()
+		_touch_times[de.index] = now_ms
 		if _touches.size() == 1:
+			if _multi_touch_suppress_single:
+				return false
 			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
 				_last_tap_time_ms = 0
-			if zoom.x > _home_zoom * 1.04:
+			if is_zoomed_in():
 				if not _pan_locked:
 					if de.position.distance_to(_single_touch_start_pos) < PAN_DEADZONE_PX:
 						return false
 					_pan_locked = true
 				_kill_tween()
-				var dt := maxf(get_process_delta_time(), 0.008)
-				var inst_vel := ((-de.relative / zoom.x) / dt).limit_length(950.0)
+				var dt_ms := maxi(now_ms - _last_drag_time_ms, 8) if _last_drag_time_ms > 0 else int(maxf(get_process_delta_time(), 0.008) * 1000.0)
+				var dt := clampf(float(dt_ms) / 1000.0, 0.008, 0.1)
+				var screen_vel := (-de.relative / dt).limit_length(2200.0)
+				var inst_vel := screen_vel / maxf(zoom.x, MIN_ZOOM_FLOOR)
 				_pan_velocity = _pan_velocity.lerp(inst_vel, 0.45)
-				_last_drag_time_ms = Time.get_ticks_msec()
+				_last_drag_time_ms = now_ms
 				position -= de.relative / zoom.x
 				_clamp_position()
 				camera_moved.emit()
@@ -249,6 +301,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				_zoom_around_screen_point(center, zoom.x * factor)
 				position -= (center - _prev_pinch_center) / zoom.x
 				_clamp_position()
+				camera_moved.emit()
 			_prev_pinch_dist = dist
 			_prev_pinch_center = center
 			return true
@@ -289,6 +342,7 @@ func _handle_double_tap(screen_pos: Vector2) -> void:
 	if GameState.reduced_motion:
 		position = target_cam_pos
 		_set_zoom_scalar(target_z)
+		camera_moved.emit()
 		return
 	_tween = create_tween()
 	_tween.set_parallel(true)
@@ -296,6 +350,7 @@ func _handle_double_tap(screen_pos: Vector2) -> void:
 	_tween.set_ease(Tween.EASE_OUT)
 	_tween.tween_property(self, "position", target_cam_pos, HINT_DURATION)
 	_tween.tween_method(_set_zoom_scalar, zoom.x, target_z, HINT_DURATION)
+	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
 
 
 func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:
@@ -310,12 +365,23 @@ func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:
 	_set_zoom_scalar(new_zoom)
 	position = world_before - offset_from_center / new_zoom
 	_clamp_position()
+	camera_moved.emit()
 
 
 func _clamp_world_point(pt: Vector2) -> Vector2:
 	if _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
 		return pt
-	return pt.clamp(-_canvas_size * 0.15, _canvas_size * 1.15)
+	var margin := _canvas_size * 0.15
+	var min_pt := -margin
+	var max_pt := _canvas_size + margin
+	var vp := get_viewport_rect().size
+	var z := maxf(zoom.x, MIN_ZOOM_FLOOR)
+	if vp.x > 0.0 and vp.y > 0.0 and _visible_rect.size.x > 0.0 and _visible_rect.size.y > 0.0:
+		# Offset camera center bounds so all plate edges can be panned into the unobstructed visible rect
+		var hud_offset := (_visible_rect.get_center() - vp * 0.5) / z
+		min_pt -= hud_offset
+		max_pt -= hud_offset
+	return pt.clamp(min_pt, max_pt)
 
 
 func _clamp_position() -> void:

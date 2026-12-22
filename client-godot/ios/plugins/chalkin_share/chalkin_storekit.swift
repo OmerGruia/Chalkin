@@ -5,18 +5,17 @@ import StoreKit
 private enum ChalkinStoreKitBridge {
     private static let lock = NSLock()
     private static var updatesTask: Task<Void, Never>?
+    private static var purchaseInFlight: Bool = false
 
     static func atomicWrite(path: String, content: String) {
         let tmpPath = path + ".tmp"
-        let fm = FileManager.default
         do {
             try content.write(toFile: tmpPath, atomically: true, encoding: .utf8)
-            if fm.fileExists(atPath: path) {
-                try? fm.removeItem(atPath: path)
+            if rename(tmpPath, path) != 0 {
+                try? FileManager.default.removeItem(atPath: tmpPath)
             }
-            try fm.moveItem(atPath: tmpPath, toPath: path)
         } catch {
-            try? fm.removeItem(atPath: tmpPath)
+            try? FileManager.default.removeItem(atPath: tmpPath)
         }
     }
 
@@ -91,7 +90,19 @@ private enum ChalkinStoreKitBridge {
 
     static func purchase(sku: String, exportsDir: String) {
         let readyPath = (exportsDir as NSString).appendingPathComponent(".iap_purchase_ready")
+        lock.lock()
+        if purchaseInFlight {
+            lock.unlock()
+            return
+        }
+        purchaseInFlight = true
+        lock.unlock()
         Task.detached(priority: .userInitiated) {
+            defer {
+                lock.lock()
+                purchaseInFlight = false
+                lock.unlock()
+            }
             let trimmed = sku.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 atomicWrite(path: readyPath, content: "ERR\nMissing product identifier.\n")

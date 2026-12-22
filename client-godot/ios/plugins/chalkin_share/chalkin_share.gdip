@@ -19,4 +19,3 @@ linker_flags=[]
 [plist]
 NSPhotoLibraryAddUsageDescription:string="Save your finished Chalkin paintings to Photos."
 NSCameraUsageDescription:string="Take a photo to turn into a custom Chalkin watercolor painting."
-ITSAppUsesNonExemptEncryption:boolean=false

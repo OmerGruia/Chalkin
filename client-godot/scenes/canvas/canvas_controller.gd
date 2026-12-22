@@ -7,6 +7,8 @@ const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.52
 const BLOOM_DURATION_TIMELAPSE := 0.14
 const MAX_UNDO_ACTIONS := 100
+const MAX_HISTORY_ENTRIES := 2500
+const SAVE_DEBOUNCE_SEC := 0.6
 const MAX_SAVE_BYTES := 64000
 const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
 
@@ -234,7 +236,7 @@ class SwatchRingButton extends Button:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not _canvas_id.is_empty() and not party_mode:
-			_save_state()
+			_save_state(true)
 
 
 func _ready() -> void:
@@ -594,12 +596,12 @@ func _on_save_picture_pressed() -> void:
 
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
-	var out_path := "user://exports/%s_framed.png" % _canvas_id
+	var safe_export_id := _canvas_id.validate_filename()
+	var out_path := "user://exports/%s_framed.png" % safe_export_id
 	if framed.save_png(out_path) == OK:
 		IOSBridge.share_image(out_path)
 		AudioManager.play_button_tap()
 		IOSBridge.trigger_haptic("success")
-		UITheme.trigger_haptic(14, 0.45)
 		if _save_picture_btn != null:
 			_save_picture_btn.text = "Saved!"
 			UITheme.set_button_icon(_save_picture_btn, "check", GameState.get_tokens(), false, false)
@@ -671,7 +673,7 @@ func _on_share_video_pressed() -> void:
 			final_img.save_png("%s/frame_%03d.png" % [frames_user_dir, frame_idx])
 			frame_idx += 1
 
-	var out_mp4 := "user://exports/%s_timelapse.mp4" % _canvas_id
+	var out_mp4 := "user://exports/%s_timelapse.mp4" % _canvas_id.validate_filename()
 	IOSBridge.share_timelapse_video(frames_user_dir, out_mp4, 12)
 	AudioManager.play_button_tap()
 
@@ -866,12 +868,14 @@ func _connect_ui() -> void:
 	)
 	_camera.zoom_changed.connect(_on_camera_zoom_changed)
 	_camera.camera_moved.connect(_update_edge_cue)
+	_camera.camera_moved.connect(_label_overlay.queue_redraw)
 	resized.connect(_on_viewport_resized)
 	GameState.theme_changed.connect(_on_theme_changed)
 	GameState.settings_changed.connect(_on_game_state_settings_changed)
 
 
 func _exit_tree() -> void:
+	_flush_pending_save()
 	IOSBridge.set_edge_defer(false)
 	_close_out_of_hints_modal()
 	if GameState.theme_changed.is_connected(_on_theme_changed):
@@ -1000,6 +1004,10 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	# Load lineart.png via buffer (works in editor and exported iOS .pck) and generate mipmaps
 	_lineart_img = _load_png_image(canvas_dir + "/lineart.png")
 	if _lineart_img == null:
+		_canvas_id = ""
+		_regions_by_id.clear()
+		_regions_list.clear()
+		_palette.clear()
 		return
 	var lineart_mip := _lineart_img.duplicate() as Image
 	lineart_mip.generate_mipmaps()
@@ -1008,6 +1016,11 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	# Load id_map.png (no mipmaps, kept in RAM for O(1) hit-testing)
 	_id_map_img = _load_png_image(canvas_dir + "/id_map.png")
 	if _id_map_img == null:
+		_canvas_id = ""
+		_regions_by_id.clear()
+		_regions_list.clear()
+		_palette.clear()
+		_lineart_img = null
 		return
 	var id_map_tex := ImageTexture.create_from_image(_id_map_img)
 
@@ -1019,6 +1032,8 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_lut_meta_img = Image.create(256, 256, false, Image.FORMAT_RGBA8)
 	_lut_meta_img.fill(Color(0, 0, 0, 1))
 	for rid in _regions_by_id.keys():
+		if rid < 0 or rid >= 65536:
+			continue
 		var r: Dictionary = _regions_by_id[rid]
 		var target_idx := int(r.get("target_palette_idx", 1))
 		var luma_byte := int(round(clampf(float(r.get("canonical_luma", 0.5)), 0.0, 1.0) * 255.0))
@@ -1118,8 +1133,14 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 
 func _process(delta: float) -> void:
 	_current_time += delta
-	if _shader_mat != null:
+	var has_active_blooms := _has_active_blooms()
+	if _shader_mat != null and (has_active_blooms or _living_motes != null or _highlighted_palette_idx >= 1 or _active_palette_idx >= 1):
 		_shader_mat.set_shader_parameter("current_time", _current_time)
+
+	if _save_dirty:
+		_save_debounce_timer -= delta
+		if _save_debounce_timer <= 0.0:
+			_flush_pending_save()
 
 	# Commit single-finger touch after 0.055s grace window in Free Expression mode only
 	# (In Paint-by-Number mode, regions only fill on deliberate tap release so swiping never cheats)
@@ -1312,8 +1333,12 @@ func _hit_test_region_id(uv: Vector2) -> int:
 		return 0
 	if uv.x < 0.0 or uv.x >= 1.0 or uv.y < 0.0 or uv.y >= 1.0:
 		return 0
-	var px := clampi(int(uv.x * _canvas_size.x), 0, int(_canvas_size.x) - 1)
-	var py := clampi(int(uv.y * _canvas_size.y), 0, int(_canvas_size.y) - 1)
+	var img_w := _id_map_img.get_width()
+	var img_h := _id_map_img.get_height()
+	if img_w <= 0 or img_h <= 0:
+		return 0
+	var px := clampi(int(uv.x * float(img_w)), 0, img_w - 1)
+	var py := clampi(int(uv.y * float(img_h)), 0, img_h - 1)
 	var c := _id_map_img.get_pixel(px, py)
 	return int(round(c.r * 255.0)) + (int(round(c.g * 255.0)) << 8)
 
@@ -1442,7 +1467,6 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		_spawn_pigment_sparkles(world_pos, fill_col)
 		AudioManager.play_fill_note()
 		IOSBridge.trigger_haptic("light")
-		UITheme.trigger_haptic(10, 0.35)
 
 	_history.append({
 		"r": rid,
@@ -1450,6 +1474,8 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		"tex": new_tex,
 		"t": ts,
 	})
+	if _history.size() > MAX_HISTORY_ENTRIES:
+		_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
 
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
@@ -1458,7 +1484,7 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_save_state()
 
 	var filled_count := _count_filled_regions()
-	if _mode == "paint_by_number" and not _regions_list.is_empty():
+	if _mode == "paint_by_number" and not _regions_list.is_empty() and not party_mode and not GameState.active_daily_mode:
 		var pct := float(filled_count) / float(_regions_list.size())
 		GameState.set_canvas_completion(_canvas_id, pct)
 
@@ -1526,9 +1552,9 @@ func _handle_canvas_completed() -> void:
 	var earned_coins := GameState.award_completion_coins(_canvas_id, _regions_list.size())
 
 	_save_colored_thumbnail()
+	_flush_pending_save()
 	AudioManager.play_canvas_complete()
 	IOSBridge.trigger_haptic("success")
-	UITheme.trigger_haptic(28, 0.75)
 	_spawn_completion_confetti()
 	_start_living_breath()
 	_hide_edge_cue()
@@ -1606,7 +1632,7 @@ func _on_next_canvas_pressed() -> void:
 	if next_dir.is_empty():
 		_on_back_pressed()
 		return
-	_save_state()
+	_save_state(true)
 	_save_colored_thumbnail()
 	GameState.active_daily_mode = false
 	GameState.selected_canvas_dir = next_dir
@@ -1661,12 +1687,19 @@ func _has_active_blooms() -> bool:
 func _push_bloom_uniforms() -> void:
 	if _shader_mat == null:
 		return
+	var active_count := 0
+	for i in range(BLOOM_SLOTS):
+		if _bloom_region_ids[i] > 0:
+			active_count += 1
+	_shader_mat.set_shader_parameter("active_bloom_count", active_count)
 	_shader_mat.set_shader_parameter("bloom_origins", _bloom_origins)
 	_shader_mat.set_shader_parameter("bloom_region_ids", _bloom_region_ids)
 	_shader_mat.set_shader_parameter("bloom_colors", _bloom_colors)
 
 
 func _write_lut_color(rid: int, hex: Variant, tex_id: int) -> void:
+	if rid < 0 or rid >= 65536 or _lut_color_img == null or _lut_color_tex == null:
+		return
 	if hex == null:
 		_lut_color_img.set_pixel(rid & 0xFF, rid >> 8, Color(0, 0, 0, 0))
 	else:
@@ -1707,6 +1740,8 @@ func _on_undo_pressed() -> void:
 		"tex": prev_tex,
 		"t": ts,
 	})
+	if _history.size() > MAX_HISTORY_ENTRIES:
+		_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
 
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
@@ -1716,8 +1751,9 @@ func _on_undo_pressed() -> void:
 
 	if _mode == "paint_by_number" and not _regions_list.is_empty():
 		var filled_count := _count_filled_regions()
-		var pct := float(filled_count) / float(_regions_list.size())
-		GameState.set_canvas_completion(_canvas_id, pct)
+		if not party_mode and not GameState.active_daily_mode:
+			var pct := float(filled_count) / float(_regions_list.size())
+			GameState.set_canvas_completion(_canvas_id, pct)
 		if filled_count < _regions_list.size():
 			_stop_living_breath()
 			_reset_soften_lines()
@@ -1753,6 +1789,8 @@ func _on_redo_pressed() -> void:
 		"tex": new_tex,
 		"t": ts,
 	})
+	if _history.size() > MAX_HISTORY_ENTRIES:
+		_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
 
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
@@ -1761,10 +1799,10 @@ func _on_redo_pressed() -> void:
 	_save_state()
 
 	var filled_count := _count_filled_regions()
-	if _mode == "paint_by_number" and not _regions_list.is_empty():
+	if _mode == "paint_by_number" and not _regions_list.is_empty() and not party_mode and not GameState.active_daily_mode:
 		var pct := float(filled_count) / float(_regions_list.size())
 		GameState.set_canvas_completion(_canvas_id, pct)
-		if filled_count >= _regions_list.size() and not _completed_this_session and not party_mode and not GameState.active_daily_mode:
+		if filled_count >= _regions_list.size() and not _completed_this_session:
 			_handle_canvas_completed()
 
 
@@ -1785,7 +1823,7 @@ func _on_clear_pressed() -> void:
 	_lut_color_img.fill(Color(0, 0, 0, 0))
 	_lut_color_tex.update(_lut_color_img)
 
-	if _mode == "paint_by_number" and not party_mode:
+	if _mode == "paint_by_number" and not party_mode and not GameState.active_daily_mode:
 		GameState.set_canvas_completion(_canvas_id, 0.0)
 	_completed_this_session = false
 	_wax_seal_stamped = false
@@ -1811,7 +1849,7 @@ func _on_mode_pressed() -> void:
 	for i in range(BLOOM_SLOTS):
 		_bloom_region_ids[i] = 0
 	_push_bloom_uniforms()
-	_save_state()
+	_save_state(true)
 	_mode = "free_expression" if _mode == "paint_by_number" else "paint_by_number"
 	if _mode == "paint_by_number":
 		_erase_tool = false
@@ -2537,7 +2575,7 @@ func _on_back_pressed() -> void:
 	if party_mode:
 		party_back_requested.emit()
 		return
-	_save_state()
+	_save_state(true)
 	_save_colored_thumbnail()
 	GameState.active_daily_calendar_date = ""
 	if GameState.active_daily_mode:
@@ -3041,11 +3079,32 @@ func _build_state_payload() -> Dictionary:
 	return payload
 
 
-func _save_state() -> void:
+var _save_dirty: bool = false
+var _save_debounce_timer: float = 0.0
+
+
+func _flush_pending_save() -> void:
+	if not _save_dirty:
+		return
+	_save_dirty = false
+	_save_debounce_timer = 0.0
 	if party_mode or _canvas_id.is_empty():
 		return
 	var payload := _build_state_payload()
 	GameState.save_submission_state(_canvas_id, payload, _mode)
+
+
+func _save_state(immediate: bool = false) -> void:
+	if party_mode or _canvas_id.is_empty():
+		return
+	if immediate or DisplayServer.get_name() == "headless":
+		_save_dirty = false
+		_save_debounce_timer = 0.0
+		var payload := _build_state_payload()
+		GameState.save_submission_state(_canvas_id, payload, _mode)
+	else:
+		_save_dirty = true
+		_save_debounce_timer = SAVE_DEBOUNCE_SEC
 
 
 func _load_saved_state() -> void:
@@ -3058,12 +3117,19 @@ func _load_saved_state_for_mode(target_mode: String) -> void:
 	if not party_mode:
 		var saved := GameState.load_submission_state(_canvas_id, target_mode)
 		if not saved.is_empty():
-			var rs: Dictionary = saved.get("region_state", {})
-			for k in rs.keys():
-				_region_state[int(k)] = rs[k]
-			var hist: Array = saved.get("history", [])
-			for h in hist:
-				_history.append(h)
+			var rs_v: Variant = saved.get("region_state", {})
+			if typeof(rs_v) == TYPE_DICTIONARY:
+				var rs := rs_v as Dictionary
+				for k in rs.keys():
+					if typeof(rs[k]) == TYPE_DICTIONARY:
+						_region_state[int(k)] = rs[k]
+			var hist_v: Variant = saved.get("history", [])
+			if typeof(hist_v) == TYPE_ARRAY:
+				for h in (hist_v as Array):
+					if typeof(h) == TYPE_DICTIONARY:
+						_history.append(h)
+				if _history.size() > MAX_HISTORY_ENTRIES:
+					_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
 	_restore_lut_from_region_state()
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 
@@ -3676,10 +3742,15 @@ func _update_loupe(screen_pos: Vector2, active: bool) -> void:
 		_loupe_ctrl.visible = false
 		return
 	var is_phone := UITheme.is_phone_portrait(self)
+	var insets := UITheme.get_safe_insets(self)
+	var pad_l := 8.0 + float(insets.get("left", 0.0))
+	var pad_r := 8.0 + float(insets.get("right", 0.0))
+	var pad_t := 8.0 + float(insets.get("top", 0.0))
+	var pad_b := 8.0 + float(insets.get("bottom", 0.0))
 	var loupe_sz := _loupe_ctrl.size
 	var lift := 96.0 if is_phone else 124.0
-	var pos_x := clampf(screen_pos.x - loupe_sz.x * 0.5, 8.0, maxf(8.0, vp_size.x - loupe_sz.x - 8.0))
-	var pos_y := clampf(screen_pos.y - lift - loupe_sz.y * 0.5, 8.0, maxf(8.0, vp_size.y - loupe_sz.y - 8.0))
+	var pos_x := clampf(screen_pos.x - loupe_sz.x * 0.5, pad_l, maxf(pad_l, vp_size.x - loupe_sz.x - pad_r))
+	var pos_y := clampf(screen_pos.y - lift - loupe_sz.y * 0.5, pad_t, maxf(pad_t, vp_size.y - loupe_sz.y - pad_b))
 	_loupe_ctrl.position = Vector2(pos_x, pos_y)
 	if _loupe_mat != null:
 		_loupe_mat.set_shader_parameter("focus_uv", screen_pos / vp_size)

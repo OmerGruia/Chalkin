@@ -170,13 +170,11 @@ static func trigger_haptic(duration_ms: int = 12, amplitude: float = 0.35) -> vo
 	var gs := _get_game_state()
 	if gs == null or not bool(gs.get("haptics_enabled")):
 		return
-	var tree := Engine.get_main_loop() as SceneTree
-	if tree != null and tree.root != null:
-		var bridge := tree.root.get_node_or_null("IOSBridge")
-		if bridge != null and bridge.has_method("is_ios_plugin_available") and bool(bridge.call("is_ios_plugin_available")):
-			return
 	var os_name := OS.get_name()
-	if os_name == "iOS" or os_name == "Android":
+	# On iOS, CoreHaptics is handled exclusively via IOSBridge (chalkin_share) to avoid double-buzz.
+	if os_name == "iOS":
+		return
+	if os_name == "Android":
 		Input.vibrate_handheld(duration_ms, amplitude)
 
 
@@ -443,16 +441,19 @@ static func get_safe_insets(control: Control) -> Dictionary:
 
 	if control != null and control.is_inside_tree():
 		var vp_size := control.get_viewport_rect().size
-		var screen_size := Vector2(DisplayServer.screen_get_size())
+		var win_size := Vector2(DisplayServer.window_get_size())
+		var win_pos := Vector2(DisplayServer.window_get_position())
 		var safe_rect := DisplayServer.get_display_safe_area()
-		if vp_size.x > 0.0 and vp_size.y > 0.0 and screen_size.x > 0.0 and screen_size.y > 0.0 and safe_rect.size.x > 0 and safe_rect.size.y > 0:
-			var scale_x := vp_size.x / screen_size.x
-			var scale_y := vp_size.y / screen_size.y
-			var screen_pos := Vector2(DisplayServer.screen_get_position())
-			left = maxf(0.0, (float(safe_rect.position.x) - screen_pos.x) * scale_x)
-			top = maxf(0.0, (float(safe_rect.position.y) - screen_pos.y) * scale_y)
-			right = maxf(0.0, (screen_size.x - (float(safe_rect.end.x) - screen_pos.x)) * scale_x)
-			bottom = maxf(0.0, (screen_size.y - (float(safe_rect.end.y) - screen_pos.y)) * scale_y)
+		if vp_size.x > 0.0 and vp_size.y > 0.0 and win_size.x > 0.0 and win_size.y > 0.0 and safe_rect.size.x > 0 and safe_rect.size.y > 0:
+			var win_rect := Rect2(win_pos, win_size)
+			var inter := win_rect.intersection(Rect2(Vector2(safe_rect.position), Vector2(safe_rect.size)))
+			if inter.size.x > 0.0 and inter.size.y > 0.0:
+				var scale_x := vp_size.x / win_size.x
+				var scale_y := vp_size.y / win_size.y
+				left = maxf(0.0, (inter.position.x - win_rect.position.x) * scale_x)
+				top = maxf(0.0, (inter.position.y - win_rect.position.y) * scale_y)
+				right = maxf(0.0, (win_rect.end.x - inter.end.x) * scale_x)
+				bottom = maxf(0.0, (win_rect.end.y - inter.end.y) * scale_y)
 
 	if OS.get_name() == "iOS":
 		if is_phone_portrait(control):

@@ -27,17 +27,23 @@ static BOOL s_defer_bottom_edge = NO;
 static UIRectEdge (*s_orig_preferred_edges)(id, SEL) = NULL;
 static Class s_swizzled_vc_class = Nil;
 static CHHapticEngine *s_haptic_engine = nil;
+static BOOL s_haptic_engine_running = NO;
 static BOOL s_haptic_engine_checked = NO;
 static BOOL s_supports_core_haptics = NO;
+static CFTimeInterval s_last_haptic_time = 0.0;
+static id s_haptic_bg_observer = nil;
+static id s_haptic_mem_observer = nil;
 static UIViewController *chalkin_top_view_controller(void);
 static UIViewController *chalkin_root_view_controller(void);
 
 static void chalkin_atomic_write_string(NSString *path, NSString *content) {
     NSString *tmpPath = [path stringByAppendingString:@".tmp"];
-    [content writeToFile:tmpPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    NSFileManager *fm = [NSFileManager defaultManager];
-    [fm removeItemAtPath:path error:nil];
-    [fm moveItemAtPath:tmpPath toPath:path error:nil];
+    if (![content writeToFile:tmpPath atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
+        return;
+    }
+    if (rename(tmpPath.fileSystemRepresentation, path.fileSystemRepresentation) != 0) {
+        [[NSFileManager defaultManager] removeItemAtPath:tmpPath error:nil];
+    }
 }
 
 static UIImage *chalkin_downscale_oriented_image(UIImage *img, CGFloat maxDim) {
@@ -252,12 +258,31 @@ static void chalkin_request_review(void) {
     });
 }
 
+static void chalkin_release_haptic_engine(void) {
+    if (@available(iOS 13.0, *)) {
+        if (s_haptic_engine != nil) {
+            [s_haptic_engine stopWithCompletionHandler:nil];
+            s_haptic_engine = nil;
+        }
+    }
+    s_haptic_engine_running = NO;
+}
+
 static CHHapticEngine *chalkin_ensure_haptic_engine(void) {
     if (!s_haptic_engine_checked) {
         s_haptic_engine_checked = YES;
         if (@available(iOS 13.0, *)) {
             s_supports_core_haptics = [CHHapticEngine capabilitiesForHardware].supportsHaptics;
         }
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        s_haptic_bg_observer = [nc addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
+            (void)note;
+            chalkin_release_haptic_engine();
+        }];
+        s_haptic_mem_observer = [nc addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
+            (void)note;
+            chalkin_release_haptic_engine();
+        }];
     }
     if (!s_supports_core_haptics) {
         return nil;
@@ -268,27 +293,34 @@ static CHHapticEngine *chalkin_ensure_haptic_engine(void) {
             s_haptic_engine = [[CHHapticEngine alloc] initAndReturnError:&err];
             if (err != nil || s_haptic_engine == nil) {
                 s_haptic_engine = nil;
+                s_haptic_engine_running = NO;
                 return nil;
             }
             s_haptic_engine.playsHapticsOnly = YES;
             s_haptic_engine.resetHandler = ^{
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (s_haptic_engine != nil) {
-                        [s_haptic_engine startWithCompletionHandler:nil];
+                        NSError *rErr = nil;
+                        s_haptic_engine_running = [s_haptic_engine startAndReturnError:&rErr] && rErr == nil;
                     }
                 });
             };
             s_haptic_engine.stoppedHandler = ^(CHHapticEngineStoppedReason reason) {
                 (void)reason;
                 dispatch_async(dispatch_get_main_queue(), ^{
+                    s_haptic_engine_running = NO;
                     s_haptic_engine = nil;
                 });
             };
+            s_haptic_engine_running = NO;
         }
-        NSError *startErr = nil;
-        [s_haptic_engine startAndReturnError:&startErr];
-        if (startErr != nil) {
-            return nil;
+        if (!s_haptic_engine_running) {
+            NSError *startErr = nil;
+            if (![s_haptic_engine startAndReturnError:&startErr] || startErr != nil) {
+                s_haptic_engine_running = NO;
+                return nil;
+            }
+            s_haptic_engine_running = YES;
         }
         return s_haptic_engine;
     }
@@ -326,6 +358,11 @@ static CHHapticEvent *chalkin_transient_event(NSTimeInterval time, float intensi
 static void chalkin_trigger_haptic(NSString *kind) {
     NSString *k = kind.lowercaseString ?: @"tap";
     dispatch_async(dispatch_get_main_queue(), ^{
+        CFTimeInterval now = CACurrentMediaTime();
+        if (now - s_last_haptic_time < 0.04) {
+            return;
+        }
+        s_last_haptic_time = now;
         CHHapticEngine *engine = chalkin_ensure_haptic_engine();
         BOOL played = NO;
 
@@ -554,10 +591,14 @@ static void chalkin_check_share_request(NSString *exportsDir) {
         [fm removeItemAtPath:vidReqPath error:nil];
         NSArray<NSString *> *lines = [content componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
         if (lines.count >= 2) {
-            NSString *framesDir = lines[0];
-            NSString *outMp4 = lines[1];
+            NSString *framesDir = [lines[0] copy];
+            NSString *outMp4 = [lines[1] copy];
             int fps = (lines.count >= 3) ? [lines[2] intValue] : 12;
-            chalkin_export_and_share_video(framesDir, outMp4, fps);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                @autoreleasepool {
+                    chalkin_export_and_share_video(framesDir, outMp4, fps);
+                }
+            });
         }
     }
 

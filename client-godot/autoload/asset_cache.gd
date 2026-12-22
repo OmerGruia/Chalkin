@@ -309,28 +309,34 @@ func register_custom_canvas(entry: Dictionary) -> void:
 
 
 func delete_custom_canvas(canvas_id: String) -> bool:
-	if canvas_id.is_empty():
+	var safe_id := canvas_id.validate_filename()
+	if safe_id.is_empty():
 		return false
 	var existing := _read_custom_index()
 	var kept: Array = []
 	var found_in_index := false
-	var target_dir := CUSTOM_CANVASES_DIR + canvas_id
+	var base_abs := ProjectSettings.globalize_path(CUSTOM_CANVASES_DIR).simplify_path()
+	if not base_abs.ends_with("/"):
+		base_abs += "/"
+	var target_dir := CUSTOM_CANVASES_DIR + safe_id
 	for item in existing:
 		if typeof(item) == TYPE_DICTIONARY:
 			var d := item as Dictionary
 			var did := str(d.get("id", d.get("canvas_id", "")))
-			if did == canvas_id:
+			if did == canvas_id or did == safe_id:
 				found_in_index = true
 				var d_dir := str(d.get("dir", ""))
 				if not d_dir.is_empty():
-					target_dir = d_dir
+					var cand_abs := ProjectSettings.globalize_path(d_dir).simplify_path()
+					if cand_abs.begins_with(base_abs):
+						target_dir = d_dir
 				continue
 			kept.append(d)
 	if found_in_index:
 		_write_custom_index(kept)
 
-	var abs_dir := ProjectSettings.globalize_path(target_dir)
-	var dir_existed := DirAccess.dir_exists_absolute(abs_dir)
+	var abs_dir := ProjectSettings.globalize_path(target_dir).simplify_path()
+	var dir_existed := abs_dir.begins_with(base_abs) and DirAccess.dir_exists_absolute(abs_dir)
 	if dir_existed:
 		_remove_dir_recursive(abs_dir)
 
@@ -340,12 +346,12 @@ func delete_custom_canvas(canvas_id: String) -> bool:
 		saves_da.list_dir_begin()
 		var fname := saves_da.get_next()
 		while not fname.is_empty():
-			if not saves_da.current_is_dir() and fname.begins_with(canvas_id) and fname.ends_with(".json"):
+			if not saves_da.current_is_dir() and (fname.begins_with(safe_id + "__") or fname == safe_id + ".json") and fname.ends_with(".json"):
 				DirAccess.remove_absolute(saves_abs.path_join(fname))
 			fname = saves_da.get_next()
 		saves_da.list_dir_end()
 
-	var thumb_user := "user://thumbs/%s.png" % canvas_id
+	var thumb_user := "user://thumbs/%s.png" % safe_id
 	if FileAccess.file_exists(thumb_user):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_user))
 
@@ -373,10 +379,20 @@ func _read_custom_index() -> Array:
 
 func _write_custom_index(entries: Array) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CUSTOM_CANVASES_DIR))
-	var file := FileAccess.open(CUSTOM_INDEX_PATH, FileAccess.WRITE)
+	var tmp_path := CUSTOM_INDEX_PATH + ".tmp"
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify(entries))
+		file.flush()
+		var err := file.get_error()
 		file.close()
+		if err == OK:
+			DirAccess.rename_absolute(
+				ProjectSettings.globalize_path(tmp_path),
+				ProjectSettings.globalize_path(CUSTOM_INDEX_PATH)
+			)
+		else:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
 
 
 func _remove_dir_recursive(abs_dir: String) -> void:

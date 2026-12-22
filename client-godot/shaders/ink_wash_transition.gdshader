@@ -13,15 +13,17 @@ void vertex() {
 
 void fragment() {
 	float p = clamp(progress, 0.0, 1.0);
-	float grain_fine = texture(paper_grain_tex, UV * 3.2).r;
-	float grain_coarse = texture(paper_grain_tex, UV * 1.4).g;
+	vec2 vp_aspect = vec2(1.0, SCREEN_PIXEL_SIZE.x / max(SCREEN_PIXEL_SIZE.y, 1e-5));
+	vec2 grain_uv = UV * vp_aspect;
+	float grain_fine = texture(paper_grain_tex, grain_uv * 3.2).r;
+	float grain_coarse = texture(paper_grain_tex, grain_uv * 1.4).g;
 
 	vec2 d = UV - vec2(0.5, 0.5);
 	float radial = sqrt(dot(d, d)) * 0.85;
 	float organic = radial + (grain_coarse - 0.5) * 0.34 + (grain_fine - 0.5) * 0.14;
 
-	// Map p in [0, 1] so 0 is fully transparent and 1 is fully opaque
-	float threshold = p * 1.35 - 0.15;
+	// Map p in [0, 1] so 0 is fully transparent and 1 is fully opaque without center pop
+	float threshold = p * 1.35 - 0.30;
 	float fill_alpha = 1.0 - smoothstep(threshold - 0.09, threshold + 0.04, organic);
 	if (p <= 0.001) {
 		fill_alpha = 0.0;

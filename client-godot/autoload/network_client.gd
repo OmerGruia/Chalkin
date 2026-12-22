@@ -563,6 +563,7 @@ func _http_json(
 	extra_headers: Dictionary = {}
 ) -> Dictionary:
 	var req := HTTPRequest.new()
+	req.timeout = 15.0
 	add_child(req)
 	var headers := PackedStringArray([
 		"Content-Type: application/json",
@@ -592,17 +593,32 @@ func _http_json(
 	return {"ok": false, "status": resp_code, "error": resp_text, "data": parsed}
 
 
+func _write_json_atomic(path: String, data: Variant) -> void:
+	var tmp_path := path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	if err == OK:
+		DirAccess.rename_absolute(
+			ProjectSettings.globalize_path(tmp_path),
+			ProjectSettings.globalize_path(path)
+		)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+
+
 func _save_session() -> void:
-	var f := FileAccess.open(SESSION_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify({
-			"access_token": access_token,
-			"refresh_token": refresh_token,
-			"expires_at_unix": expires_at_unix,
-			"user_id": user_id,
-			"is_anonymous": is_anonymous,
-		}))
-		f.close()
+	_write_json_atomic(SESSION_PATH, {
+		"access_token": access_token,
+		"refresh_token": refresh_token,
+		"expires_at_unix": expires_at_unix,
+		"user_id": user_id,
+		"is_anonymous": is_anonymous,
+	})
 
 
 func _load_session() -> void:
@@ -622,10 +638,7 @@ func _load_session() -> void:
 
 
 func _save_mock_state() -> void:
-	var f := FileAccess.open(MOCK_DAILY_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(_mock_state))
-		f.close()
+	_write_json_atomic(MOCK_DAILY_PATH, _mock_state)
 
 
 func _load_mock_state() -> void:
