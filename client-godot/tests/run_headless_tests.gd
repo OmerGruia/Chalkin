@@ -22,7 +22,6 @@ func _run_all() -> void:
 	_test_mixing_dish(game_state)
 	await _test_network_client(game_state, network_client)
 	await _test_canvas_view_loads(game_state)
-	await _test_store_view_loads()
 	await _test_party_view_loads()
 	_test_pass1_pass2(game_state)
 	_test_pass6_typography_icons_haptics(game_state)
@@ -500,14 +499,14 @@ func _test_canvas_view_loads(gs: Node) -> void:
 
 func _test_asset_cache(ac: Node) -> void:
 	var canvases: Array = ac.list_atlas_canvases("starter_conservatory")
-	_assert(canvases.size() == 10, "AssetCache.list_atlas_canvases returns 10 starter canvases (got %d)" % canvases.size())
-	if canvases.size() >= 10:
+	_assert(canvases.size() == 5, "AssetCache.list_atlas_canvases returns 5 fallback starter canvases (got %d)" % canvases.size())
+	if canvases.size() >= 5:
 		_assert(
 			str(canvases[0].get("id", "")) == "ftue_sunlit_fern"
 			and str(canvases[1].get("id", "")) == "conservatory_teacup"
-			and str(canvases[8].get("id", "")) == "demo_conservatory_60"
-			and str(canvases[9].get("id", "")) == "demo_conservatory_tier2_mix",
-			"AssetCache.list_atlas_canvases returns ordered starter canvas IDs"
+			and str(canvases[3].get("id", "")) == "demo_conservatory_60"
+			and str(canvases[4].get("id", "")) == "demo_conservatory_tier2_mix",
+			"AssetCache.list_atlas_canvases returns ordered fallback starter canvas IDs"
 		)
 		var first_dir := str(canvases[0].get("dir", ""))
 		_assert(FileAccess.file_exists(first_dir + "/meta.json"), "AssetCache resolved canvas dir has meta.json")
@@ -552,19 +551,6 @@ func _test_ink_unions_and_trays(gs: Node) -> void:
 	gs.gilded_explorer = orig_gilded
 	gs._is_loading_settings = false
 	gs.save_settings()
-
-
-func _test_store_view_loads() -> void:
-	var store_scene := load("res://scenes/store/store_view.tscn") as PackedScene
-	_assert(store_scene != null, "StoreView scene loads as PackedScene")
-	if store_scene == null:
-		return
-	var inst := store_scene.instantiate()
-	root.add_child(inst)
-	await process_frame
-	_assert(inst != null and is_instance_valid(inst), "StoreView instantiates cleanly")
-	inst.queue_free()
-	await process_frame
 
 
 func _test_party_view_loads() -> void:
@@ -683,13 +669,10 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
 	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Main starts in 'packages' browse mode")
 	_assert(main_inst.find_child("LibraryPackCard_hero_studio", true, false) != null, "Packages view renders LibraryPackCard_hero_studio")
-	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) != null, "Packages view renders LibraryPackCard_classic_books")
+	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) == null, "Packages view does NOT render LibraryPackCard_classic_books")
 	main_inst.call("_on_home_browse_mode_selected", "all")
 	await process_frame
 	_assert(cards_grid != null and cards_grid.get_child_count() == 31, "Main displays 31 Hero Studio canvases on Home All mode")
-	main_inst.call("_on_category_selected", "Classic Books")
-	await process_frame
-	_assert(cards_grid != null and cards_grid.get_child_count() == 3, "Main displays 3 World Books when Classic Books selected")
 
 	var nav_pill := main_inst.get_node_or_null("NavPill")
 	_assert(nav_pill != null and not (nav_pill as Control).visible, "NavPill hidden when daily/party/packs flags are false")
@@ -699,10 +682,10 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	for lbl in main_inst.find_children("*", "Label", true, false):
 		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
 			has_ftue_text = true
-	await main_inst.call("_open_world_book", "starter_conservatory")
+	await main_inst.call("_open_world_book", "hero_studio")
 	await process_frame
-	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening World Book switches Main to 'gallery' view mode")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 10, "Glass Conservatory gallery shows 10 AtlasCard plates")
+	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening hero_studio switches Main to 'gallery' view mode")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 31, "Chalkin Studio gallery shows 31 AtlasCard plates")
 	for lbl in main_inst.find_children("*", "Label", true, false):
 		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
 			has_ftue_text = true
@@ -721,14 +704,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 
 
 func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
-	for pack_id in ["starter_conservatory", "paid_brass_observatory", "paid_lantern_archipelago"]:
-		var canvases: Array = ac.list_atlas_canvases(pack_id)
-		_assert(canvases.size() == 10, "World Book '%s' has 10 canvases (got %d)" % [pack_id, canvases.size()])
-
-	for cover_name in ["cover_conservatory.webp", "cover_observatory.webp", "cover_archipelago.webp"]:
-		var cover_path := "res://assets/covers/%s" % cover_name
-		var tex := ResourceLoader.load(cover_path)
-		_assert(tex is Texture2D, "Book cover '%s' loads as Texture2D" % cover_name)
+	_assert(ac.list_hero_canvases().size() == 31, "Hero Studio has 31 canvases")
 
 	var am := root.get_node_or_null("AudioManager")
 	_assert(am != null and am.has_method("play_wax_seal"), "AudioManager has play_wax_seal")
@@ -791,7 +767,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	var todays_card := main_inst.get_node_or_null("Margin/VBox/TodaysPictureCard") as Control
 	_assert(todays_card == null or not todays_card.visible, "Main keeps TodaysPictureCard removed/hidden in 'worlds' view")
 
-	await main_inst.call("_open_world_book", "starter_conservatory")
+	await main_inst.call("_open_world_book", "hero_studio")
 	await process_frame
 	_assert(todays_card == null or not todays_card.visible, "Main keeps TodaysPictureCard hidden in 'gallery' view")
 
@@ -1508,13 +1484,13 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	await process_frame
 	_assert(bool(main_inst.get("_showing_framed_only")) == false, "Category tap exits Framed view")
 
-	# 7. Classic Books -> Framed uses painting grid columns
+	# 7. Packages -> Framed uses painting grid columns
 	main_inst.set("size", Vector2(1000, 800))
-	main_inst.call("_on_category_selected", "Classic Books")
+	main_inst.call("_on_home_browse_mode_selected", "packages")
 	await process_frame
 	(framed_btn as Button).emit_signal("pressed")
 	await process_frame
-	_assert(grid.columns == 3, "Framed view from Classic Books uses painting grid columns (got %d, size=%s, cat=%s)" % [grid.columns, str(main_inst.size), str(main_inst.get("_active_category"))])
+	_assert(grid.columns == 3, "Framed view from Packages uses painting grid columns (got %d, size=%s, cat=%s)" % [grid.columns, str(main_inst.size), str(main_inst.get("_active_category"))])
 
 	# 8. Empty states
 	gs.completed_canvases.clear()
@@ -1554,14 +1530,29 @@ func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
 	root.add_child(main_inst)
 	await process_frame
 
-	# 1. Default packages mode shows Chalkin Studio + Classic Books cards and hides category scroll
+	# 1. Default packages mode shows Chalkin Studio + all 17 owned store packs and NO Classic Books card
 	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Library defaults to 'packages' mode")
 	var cat_bar := main_inst.find_child("CategoryBar", true, false) as Control
 	_assert(cat_bar != null and not cat_bar.visible, "CategoryBar hidden in 'packages' mode")
 	_assert(main_inst.find_child("HomeModePackagesButton", true, false) is Button, "HomeModePackagesButton exists")
 	_assert(main_inst.find_child("HomeModeAllButton", true, false) is Button, "HomeModeAllButton exists")
 	_assert(main_inst.find_child("LibraryPackCard_hero_studio", true, false) != null, "LibraryPackCard_hero_studio rendered")
-	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) != null, "LibraryPackCard_classic_books rendered")
+	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) == null, "LibraryPackCard_classic_books does NOT exist")
+	var orig_studio_pass: bool = bool(gs.studio_pass_owned)
+	gs.studio_pass_owned = true
+	main_inst.call("_build_world_books")
+	await process_frame
+	var store_packs: Array = gs.get_store_painting_packs()
+	_assert(store_packs.size() == 17, "Store has 17 packs for Library package check")
+	var missing_packs: Array[String] = []
+	for p in store_packs:
+		var pid := str((p as Dictionary).get("id", ""))
+		if main_inst.find_child("LibraryPackCard_%s" % pid, true, false) == null:
+			missing_packs.append(pid)
+	_assert(missing_packs.is_empty(), "All 17 store pack cards render in Packages mode", ", ".join(missing_packs))
+	gs.studio_pass_owned = orig_studio_pass
+	main_inst.call("_build_world_books")
+	await process_frame
 
 	# 2. ContinuePaintingCard hidden when no canvas is in progress
 	var cont_card := main_inst.find_child("ContinuePaintingCard", true, false) as Control
@@ -1817,6 +1808,17 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	_assert(ui_theme.is_phone_portrait(main_inst), "is_phone_portrait returns true at 393x852")
 
 	# 2. Shell & Tab Bar bounds at 393x852
+	var cat_row := main_inst.find_child("CategoryBarRow", true, false) as Control
+	var mode_group := main_inst.find_child("HomeModeGroup", true, false) as Control
+	var util_cluster := main_inst.find_child("CategoryUtilityCluster", true, false) as Control
+	var framed_pill := main_inst.find_child("FramedCounterPill", true, false) as Button
+	_assert(cat_row != null and mode_group != null and util_cluster != null, "CategoryBarRow, HomeModeGroup, CategoryUtilityCluster exist on iPhone portrait")
+	if cat_row != null and mode_group != null and util_cluster != null:
+		_assert(mode_group.get_parent() == cat_row, "HomeModeGroup is inside CategoryBarRow on iPhone portrait")
+		_assert(util_cluster.get_parent() == cat_row, "CategoryUtilityCluster stays inside CategoryBarRow on iPhone portrait")
+	if framed_pill != null:
+		_assert(not framed_pill.text.contains("Framed"), "FramedCounterPill omits 'Framed' on iPhone portrait (got '%s')" % framed_pill.text)
+
 	var tab_bar := main_inst.get("_studio_tab_bar") as Control
 	_assert(tab_bar != null, "StudioTabBar exists at 393x852")
 	if tab_bar != null:
@@ -1997,7 +1999,6 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 		"res://scenes/main.gd",
 		"res://scenes/party/party_client.gd",
 		"res://scenes/party/party_view.gd",
-		"res://scenes/store/store_view.gd",
 		"res://ui/loading_canvas_anim.gd",
 	]
 	var bad_deprecated: Array[String] = []

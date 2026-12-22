@@ -164,7 +164,7 @@ func _clone_entries(src: Array[Dictionary]) -> Array[Dictionary]:
 	return out
 
 
-func list_atlas_canvases(pack_id: String = "starter_conservatory") -> Array[Dictionary]:
+func list_atlas_canvases(pack_id: String = "hero_studio") -> Array[Dictionary]:
 	if _atlas_cache.has(pack_id):
 		return _clone_entries(_atlas_cache[pack_id])
 

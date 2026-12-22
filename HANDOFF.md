@@ -11,9 +11,9 @@
 
 ## 1. Current State
 
-- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **434/434** Godot headless tests pass.
+- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **432/432** Godot headless tests pass.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
-- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **17 store packs (`pack_*`, 165 paintings)** are **`$0.99` each** (`$16.83` total pack value; **196 active paintings** with `hero_studio` free 31, **226 total** with 30 Classic Books).
+- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **17 store packs (`pack_*`, 165 paintings)** are **`$0.99` each** (`$16.83` total pack value; **196 total canvases** with `hero_studio` free 31, **196** `meta.json` files in `packs/`, **17** ODR datasets).
   - Updated in:
     - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 17 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)
     - [client-godot/ios/Chalkin.storekit](client-godot/ios/Chalkin.storekit) (18 Non-Consumable products: `"9.99"` / `"0.99"`)
@@ -21,8 +21,7 @@
     - [client-godot/tests/run_headless_tests.gd](client-godot/tests/run_headless_tests.gd) (18 SKUs, 17 packs, `"Best Value"` badge, Library navigation tests)
     - [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md), [docs/GAME_OVERVIEW.md](docs/GAME_OVERVIEW.md), [marketing/build_appstore_screenshots_iphone.py](marketing/build_appstore_screenshots_iphone.py)
   - **6 new packs added (`pipeline-python/raw_art/` → `client-godot/assets/packs/` + `ODR.xcassets`):**
-    - `pack_sunlit_hilltowns` (8), `pack_grand_alpine_hotel` (8, border auto-cropped), `pack_cloudbound_isles` (7), `pack_hollow_creek` (7), `pack_coral_kingdom` (7), `pack_starlight_express` (7) — **44 new paintings**, `19 ODR datasets (205.32 MB total)`.
-  - **Note:** Legacy `client-godot/scenes/store/store_view.gd` and `client-godot/ios_plugins/chalkin_ios/Chalkin.storekit` still list `$4.99` for legacy `paid_lantern_archipelago` — intentionally untouched.
+    - `pack_sunlit_hilltowns` (8), `pack_grand_alpine_hotel` (8, border auto-cropped), `pack_cloudbound_isles` (7), `pack_hollow_creek` (7), `pack_coral_kingdom` (7), `pack_starlight_express` (7) — **44 new paintings**, `17 ODR datasets`.
   - **Screenshots:** `marketing/raw_screenshots_iphone/IMG_2322.PNG`, `marketing/appstore_screenshots_iphone/appstore_iphone_04_studio_pass.png`, and `marketing/raw_screenshots/07_shop.png` show `$9.99` / `$0.99` / `Best Value` (note: captured before the 6 new packs so they show `11 packs (121 paintings)` — refresh before submission if desired).
   - **Pre-launch checks verified:** Support & Privacy URLs return HTTP `200`, `PrivacyInfo.xcprivacy` bundled, `icon.png` is `1024×1024` RGB (no alpha), `ITSAppUsesNonExemptEncryption = false`, and `Release` build passed `-validate-for-store`.
 

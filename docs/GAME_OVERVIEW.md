@@ -55,7 +55,6 @@
 - **Daily Studio (`daily_battle.tscn`):** Daily featured painting seeded deterministically by date (`year * 372 + month * 31 + day`), a monthly calendar tracking completed days, and community pairwise voting/submission hooks backed by Supabase.
 - **Create Studio (`main.gd` + `chalkin_photo_seg.mm`):** Turn any personal photo from the iPad/iPhone photo library or camera into a private paint-by-number canvas processed **100% on-device**.
 - **Studio Party (`party_view.tscn` + `party-server/`):** Real-time multiplayer WebSocket rooms supporting 60/120/180/240s timed rounds, blind voting, gallery reveal, podium, and House Rules modifiers (`limited_4_palette`, `speed_60s`, `blind_theme`, `mystery_ink`, `no_undo`). *(UI for `mystery_ink` was stripped on the client alongside ink finishes; server/schemas remain intact for wire compatibility.)*
-- **Classic Books / Legacy Store View (`store_view.tscn`):** Reached via the Profile Drawer, housing the three legacy Tier 1/2 atlas books (`starter_conservatory`, `paid_brass_observatory`, `paid_lantern_archipelago`) and the **Swatch Tray Switcher**.
 
 ---
 
@@ -140,12 +139,12 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 - Unlock Early (`unlock_early`)
 - Ambient Sound (`ambient_enabled`)
 - Haptics (`haptics_enabled`)
-- Navigation shortcuts: Daily Battle, Studio Party, Legacy Packs (`store_view.tscn`)
+- Navigation shortcuts: Daily Battle, Studio Party
 - **Reset All Progress** (two-tap confirm): wipes saves, custom photos, thumbnails, coins, unlocks, settings, and invalidates caches.
 
 ---
 
-## 5. Content Catalog (226 Total Canvases)
+## 5. Content Catalog (196 Total Canvases)
 
 ### Active Library & Add-On Packages (`196` Full-Color Illustrated Canvases)
 
@@ -170,15 +169,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_coral_kingdom` | **Coral Tea Kingdom** | Store Pack | `$0.99` | **7** | 171–206 | Undersea · Relaxing & Masterpiece |
 | `pack_starlight_express` | **Starlight Express** | Store Pack | `$0.99` | **7** | 152–193 | Starlight · Relaxing & Masterpiece |
 
-### Legacy Atlas Books (`30` Classic Canvases)
-
-| Pack ID | Title | Access | Count | Notes |
-|---|---|---|---:|---|
-| `starter_conservatory` | **The Glass Conservatory** | Free | 10 | 9 Tier 1 + 1 Tier 2 (`meta.json` fallback assets in `mock_canvases/`) |
-| `paid_brass_observatory` | **The Brass Observatory** | Legacy Paid (`$3.99`) | 10 | 9 Tier 1 + 1 Tier 2 |
-| `paid_lantern_archipelago` | **The Lantern Archipelago** | Legacy Paid (`$4.99`) | 10 | 9 Tier 1 + 1 Tier 2 |
-
-*(Total `meta.json` files: `216` inside `client-godot/assets/packs/` + `10` inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `196` inside `client-godot/assets/packs/` — `31` free + `165` across `17` store packs / `17` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 

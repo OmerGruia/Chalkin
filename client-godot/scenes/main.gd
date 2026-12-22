@@ -1,37 +1,7 @@
 extends Control
 
-const WORLD_ORDER := [
-	"starter_conservatory",
-	"paid_brass_observatory",
-	"paid_lantern_archipelago",
-]
-
 const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
 const TAB_ORDER := {"worlds": 0, "daily": 1, "create": 2, "shop": 3, "my_art": 4}
-
-const PACK_META := {
-	"starter_conservatory": {
-		"title": "The Glass Conservatory",
-		"accent": Color("#5B8A78"),
-		"thumb_id": "ftue_sunlit_fern",
-		"cover_path": "res://assets/covers/cover_conservatory.webp",
-		"subtitle": "10 Pictures",
-	},
-	"paid_brass_observatory": {
-		"title": "The Brass Observatory",
-		"accent": Color("#B88B44"),
-		"thumb_id": "brass_crescent_moon",
-		"cover_path": "res://assets/covers/cover_observatory.webp",
-		"subtitle": "10 Pictures",
-	},
-	"paid_lantern_archipelago": {
-		"title": "The Lantern Archipelago",
-		"accent": Color("#C97252"),
-		"thumb_id": "lantern_lotus",
-		"cover_path": "res://assets/covers/cover_archipelago.webp",
-		"subtitle": "10 Pictures",
-	},
-}
 
 
 class BotanicalSwayOverlay extends Control:
@@ -150,7 +120,7 @@ var _atmosphere_mat: ShaderMaterial
 var _dust_motes: CPUParticles2D
 var _botanical_overlay: BotanicalSwayOverlay
 var _syncing_drawer: bool = false
-var _active_pack_id: String = "starter_conservatory"
+var _active_pack_id: String = "hero_studio"
 var _view_mode: String = "worlds"
 var _transitioning_view: bool = false
 var _switch_gen: int = 0
@@ -237,10 +207,6 @@ func _ready() -> void:
 	_close_drawer_btn.pressed.connect(func(): _set_profile_drawer_open(false))
 	_drawer_scrim.gui_input.connect(_on_drawer_scrim_gui_input)
 
-	_conservatory_btn.pressed.connect(func(): _open_world_book("starter_conservatory"))
-	_observatory_btn.pressed.connect(func(): _open_world_book("paid_brass_observatory"))
-	_archipelago_btn.pressed.connect(func(): _open_world_book("paid_lantern_archipelago"))
-
 	_night_check.toggled.connect(_on_night_toggled)
 	_reduced_motion_check.toggled.connect(_on_reduced_motion_toggled)
 	_colorblind_check.toggled.connect(_on_colorblind_toggled)
@@ -257,7 +223,6 @@ func _ready() -> void:
 
 	if not GameState.last_home_pack_id.is_empty() and (
 		GameState.last_home_pack_id == "hero_studio"
-		or PACK_META.has(GameState.last_home_pack_id)
 		or not GameState.get_store_pack_meta(GameState.last_home_pack_id).is_empty()
 	):
 		_active_pack_id = GameState.last_home_pack_id
@@ -494,6 +459,8 @@ func _build_current_view() -> void:
 	_ensure_studio_tab_bar()
 	if _category_bar_row != null:
 		_category_bar_row.visible = (_view_mode == "worlds")
+		if _category_bar != null and _category_bar.get_parent() != _category_bar_row:
+			_category_bar.visible = _category_bar_row.visible and (_home_browse_mode != "packages")
 	if _create_photo_studio_card != null:
 		_create_photo_studio_card.visible = (_view_mode == "my_art")
 	if _my_studio_bar != null:
@@ -530,9 +497,9 @@ func _ensure_category_bar() -> void:
 	var is_phone := UITheme.is_phone_portrait(self)
 	_category_bar_row = HBoxContainer.new()
 	_category_bar_row.name = "CategoryBarRow"
-	_category_bar_row.add_theme_constant_override("separation", 6 if is_phone else 8)
+	_category_bar_row.add_theme_constant_override("separation", 4 if is_phone else 8)
 	_category_bar_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar_row.custom_minimum_size = Vector2(0, 44 if is_phone else 42)
+	_category_bar_row.custom_minimum_size = Vector2(0, 40 if is_phone else 42)
 	vbox.add_child(_category_bar_row)
 	vbox.move_child(_category_bar_row, _cards_scroll.get_index())
 
@@ -546,11 +513,11 @@ func _ensure_category_bar() -> void:
 	_home_mode_packages_btn = Button.new()
 	_home_mode_packages_btn.name = "HomeModePackagesButton"
 	_home_mode_packages_btn.text = "Packages"
-	_home_mode_packages_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 38)
+	_home_mode_packages_btn.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
 	_home_mode_packages_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_home_mode_packages_btn.focus_mode = Control.FOCUS_NONE
 	_home_mode_packages_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_home_mode_packages_btn.add_theme_font_size_override("font_size", 13)
+	_home_mode_packages_btn.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 	UITheme.attach_button_feedback(_home_mode_packages_btn)
 	_home_mode_packages_btn.pressed.connect(func() -> void:
 		_on_home_browse_mode_selected("packages")
@@ -560,11 +527,11 @@ func _ensure_category_bar() -> void:
 	_home_mode_all_btn = Button.new()
 	_home_mode_all_btn.name = "HomeModeAllButton"
 	_home_mode_all_btn.text = "All"
-	_home_mode_all_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 38)
+	_home_mode_all_btn.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
 	_home_mode_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_home_mode_all_btn.focus_mode = Control.FOCUS_NONE
 	_home_mode_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_home_mode_all_btn.add_theme_font_size_override("font_size", 13)
+	_home_mode_all_btn.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 	UITheme.attach_button_feedback(_home_mode_all_btn)
 	_home_mode_all_btn.pressed.connect(func() -> void:
 		_on_home_browse_mode_selected("all")
@@ -580,7 +547,7 @@ func _ensure_category_bar() -> void:
 	_category_bar = ScrollContainer.new()
 	_category_bar.name = "CategoryBar"
 	_category_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar.custom_minimum_size = Vector2(0, 44 if is_phone else 42)
+	_category_bar.custom_minimum_size = Vector2(0, 40 if is_phone else 42)
 	_category_bar.scroll_deadzone = 12
 	_category_bar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_category_bar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -592,8 +559,9 @@ func _ensure_category_bar() -> void:
 
 	var utility_cluster := HBoxContainer.new()
 	utility_cluster.name = "CategoryUtilityCluster"
-	utility_cluster.add_theme_constant_override("separation", 8 if is_phone else 6)
+	utility_cluster.add_theme_constant_override("separation", 5 if is_phone else 6)
 	utility_cluster.size_flags_horizontal = Control.SIZE_SHRINK_END
+	utility_cluster.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_category_bar_row.add_child(utility_cluster)
 
 	_hide_completed_btn = Button.new()
@@ -602,6 +570,7 @@ func _ensure_category_bar() -> void:
 	_hide_completed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hide_completed_btn.focus_mode = Control.FOCUS_NONE
 	_hide_completed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_hide_completed_btn.add_theme_font_size_override("font_size", 12 if is_phone else 13)
 	UITheme.attach_button_feedback(_hide_completed_btn)
 	_hide_completed_btn.pressed.connect(_on_hide_completed_btn_pressed)
 	utility_cluster.add_child(_hide_completed_btn)
@@ -628,23 +597,33 @@ func _sync_category_bar_layout() -> void:
 	if vbox == null:
 		return
 	var utility_cluster := _category_bar_row.get_node_or_null("CategoryUtilityCluster") as HBoxContainer
-	if utility_cluster == null:
-		utility_cluster = vbox.get_node_or_null("CategoryUtilityRow") as HBoxContainer
 	if is_phone:
-		_category_bar_row.custom_minimum_size = Vector2(0, 44)
-		_category_bar.custom_minimum_size = Vector2(0, 44)
+		_category_bar_row.custom_minimum_size = Vector2(0, 40)
+		_category_bar_row.add_theme_constant_override("separation", 4)
+		_category_bar.custom_minimum_size = Vector2(0, 40)
 		_category_hbox.add_theme_constant_override("separation", 6)
+		if _category_bar.get_parent() == _category_bar_row:
+			_category_bar_row.remove_child(_category_bar)
+			vbox.add_child(_category_bar)
+		vbox.move_child(_category_bar, _category_bar_row.get_index() + 1)
+		_category_bar.visible = _category_bar_row.visible and (_home_browse_mode != "packages")
+		if _home_mode_group != null:
+			_home_mode_group.add_theme_constant_override("separation", 4)
+		if _home_mode_packages_btn != null:
+			_home_mode_packages_btn.custom_minimum_size = Vector2(0, 36)
+			_home_mode_packages_btn.add_theme_font_size_override("font_size", 12)
+		if _home_mode_all_btn != null:
+			_home_mode_all_btn.custom_minimum_size = Vector2(0, 36)
+			_home_mode_all_btn.add_theme_font_size_override("font_size", 12)
+		if _home_mode_spacer != null:
+			_home_mode_spacer.visible = true
 		if utility_cluster != null:
-			if utility_cluster.get_parent() == _category_bar_row:
-				_category_bar_row.remove_child(utility_cluster)
-				utility_cluster.name = "CategoryUtilityRow"
-				utility_cluster.alignment = BoxContainer.ALIGNMENT_END
-				utility_cluster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				utility_cluster.custom_minimum_size = Vector2(0, 38)
-				utility_cluster.add_theme_constant_override("separation", 8)
-				vbox.add_child(utility_cluster)
-				vbox.move_child(utility_cluster, _category_bar_row.get_index() + 1)
-			utility_cluster.visible = _category_bar_row.visible
+			utility_cluster.alignment = BoxContainer.ALIGNMENT_BEGIN
+			utility_cluster.size_flags_horizontal = Control.SIZE_SHRINK_END
+			utility_cluster.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			utility_cluster.custom_minimum_size = Vector2.ZERO
+			utility_cluster.add_theme_constant_override("separation", 5)
+			utility_cluster.visible = true
 		if _hide_completed_btn != null:
 			_hide_completed_btn.custom_minimum_size = Vector2(0, 36)
 			_hide_completed_btn.add_theme_font_size_override("font_size", 12)
@@ -653,29 +632,47 @@ func _sync_category_bar_layout() -> void:
 			_framed_counter_pill.add_theme_font_size_override("font_size", 12)
 		for btn in _category_buttons.values():
 			if is_instance_valid(btn):
-				(btn as Button).custom_minimum_size = Vector2(0, 40)
+				(btn as Button).custom_minimum_size = Vector2(0, 38)
 				(btn as Button).add_theme_font_size_override("font_size", 13)
 	else:
 		_category_bar_row.custom_minimum_size = Vector2(0, 42)
+		_category_bar_row.add_theme_constant_override("separation", 8)
 		_category_bar.custom_minimum_size = Vector2(0, 42)
 		_category_hbox.add_theme_constant_override("separation", 8)
-		if utility_cluster != null and utility_cluster.get_parent() == vbox:
-			vbox.remove_child(utility_cluster)
-			utility_cluster.name = "CategoryUtilityCluster"
+		if _category_bar.get_parent() == vbox:
+			vbox.remove_child(_category_bar)
+			_category_bar_row.add_child(_category_bar)
+			var target_idx := utility_cluster.get_index() if utility_cluster != null else _category_bar_row.get_child_count() - 1
+			_category_bar_row.move_child(_category_bar, target_idx)
+		_category_bar.visible = _category_bar_row.visible and (_home_browse_mode != "packages")
+		if _home_mode_group != null:
+			_home_mode_group.add_theme_constant_override("separation", 4)
+		if _home_mode_packages_btn != null:
+			_home_mode_packages_btn.custom_minimum_size = Vector2(0, 38)
+			_home_mode_packages_btn.add_theme_font_size_override("font_size", 13)
+		if _home_mode_all_btn != null:
+			_home_mode_all_btn.custom_minimum_size = Vector2(0, 38)
+			_home_mode_all_btn.add_theme_font_size_override("font_size", 13)
+		if _home_mode_spacer != null:
+			_home_mode_spacer.visible = (_home_browse_mode == "packages")
+		if utility_cluster != null:
 			utility_cluster.alignment = BoxContainer.ALIGNMENT_BEGIN
 			utility_cluster.size_flags_horizontal = Control.SIZE_SHRINK_END
+			utility_cluster.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			utility_cluster.custom_minimum_size = Vector2.ZERO
 			utility_cluster.add_theme_constant_override("separation", 6)
 			utility_cluster.visible = true
-			_category_bar_row.add_child(utility_cluster)
 		if _hide_completed_btn != null:
 			_hide_completed_btn.custom_minimum_size = Vector2(0, 38)
+			_hide_completed_btn.add_theme_font_size_override("font_size", 13)
 		if _framed_counter_pill != null:
 			_framed_counter_pill.custom_minimum_size = Vector2(0, 38)
 			_framed_counter_pill.add_theme_font_size_override("font_size", 13)
 		for btn in _category_buttons.values():
 			if is_instance_valid(btn):
 				(btn as Button).custom_minimum_size = Vector2(0, 38)
+	_update_framed_counter()
+	_update_category_bar_theme()
 
 
 func _refresh_category_bar() -> void:
@@ -732,7 +729,10 @@ func _update_framed_counter() -> void:
 	for h in library_canvases:
 		if GameState.get_canvas_completion(str((h as Dictionary).get("id", ""))) >= 0.999:
 			done += 1
-	_framed_counter_pill.text = "★ %d / %d Framed" % [done, library_canvases.size()]
+	if UITheme.is_phone_portrait(self):
+		_framed_counter_pill.text = "★ %d/%d" % [done, library_canvases.size()]
+	else:
+		_framed_counter_pill.text = "★ %d / %d Framed" % [done, library_canvases.size()]
 
 
 func _on_home_browse_mode_selected(mode: String) -> void:
@@ -987,21 +987,36 @@ func _update_my_studio_bar_theme() -> void:
 
 func _update_category_bar_theme() -> void:
 	var tokens := GameState.get_tokens()
+	var is_phone := UITheme.is_phone_portrait(self)
 	var is_packages_mode := (_home_browse_mode == "packages")
-	if _home_mode_packages_btn != null:
-		UITheme.apply_pill_button(_home_mode_packages_btn, tokens, is_packages_mode and not _showing_framed_only, 19)
-	if _home_mode_all_btn != null:
-		UITheme.apply_pill_button(_home_mode_all_btn, tokens, (not is_packages_mode) and not _showing_framed_only, 19)
+	var pad_x := 10 if is_phone else 14
+	var pad_y := 5 if is_phone else 7
+	var compact_font := 12 if is_phone else 13
+	var apply_row_pill := func(btn: Button, primary: bool) -> void:
+		if btn == null:
+			return
+		UITheme.apply_pill_button(btn, tokens, primary, 18 if is_phone else 19)
+		btn.add_theme_font_size_override("font_size", compact_font)
+		if is_phone:
+			for sb_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+				var sb := btn.get_theme_stylebox(sb_name) as StyleBoxFlat
+				if sb != null:
+					sb.content_margin_left = pad_x
+					sb.content_margin_right = pad_x
+					sb.content_margin_top = pad_y
+					sb.content_margin_bottom = pad_y
+	apply_row_pill.call(_home_mode_packages_btn, is_packages_mode and not _showing_framed_only)
+	apply_row_pill.call(_home_mode_all_btn, (not is_packages_mode) and not _showing_framed_only)
 	if _category_bar != null:
-		_category_bar.visible = not is_packages_mode
+		_category_bar.visible = (not is_packages_mode) and (_category_bar_row == null or _category_bar_row.visible)
 	if _home_mode_spacer != null:
-		_home_mode_spacer.visible = is_packages_mode
+		_home_mode_spacer.visible = true if is_phone else is_packages_mode
 	for cat in _category_buttons.keys():
 		var btn: Button = _category_buttons[cat] as Button
 		if btn != null:
 			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 19)
 	if _hide_completed_btn != null:
-		UITheme.apply_pill_button(_hide_completed_btn, tokens, GameState.hide_completed_canvases, 19)
+		apply_row_pill.call(_hide_completed_btn, GameState.hide_completed_canvases)
 		_update_hide_completed_btn_text()
 	if _framed_counter_pill != null:
 		var is_night := GameState.night_mode
@@ -1010,11 +1025,11 @@ func _update_category_bar_theme() -> void:
 			sb.bg_color = bg
 			sb.border_color = border
 			sb.set_border_width_all(1)
-			sb.set_corner_radius_all(19)
-			sb.content_margin_left = 12
-			sb.content_margin_right = 12
-			sb.content_margin_top = 6
-			sb.content_margin_bottom = 6
+			sb.set_corner_radius_all(18 if is_phone else 19)
+			sb.content_margin_left = 10 if is_phone else 12
+			sb.content_margin_right = 10 if is_phone else 12
+			sb.content_margin_top = 5 if is_phone else 6
+			sb.content_margin_bottom = 5 if is_phone else 6
 			return sb
 		var normal_sb: StyleBoxFlat
 		var hover_sb: StyleBoxFlat
@@ -1046,7 +1061,7 @@ func _update_category_bar_theme() -> void:
 		_framed_counter_pill.add_theme_color_override("font_hover_color", font_col)
 		_framed_counter_pill.add_theme_color_override("font_pressed_color", font_col)
 		_framed_counter_pill.add_theme_color_override("font_focus_color", font_col)
-		_framed_counter_pill.add_theme_font_size_override("font_size", 13)
+		_framed_counter_pill.add_theme_font_size_override("font_size", compact_font)
 
 
 func _get_daily_canvas_for_date(year: int, month: int, day: int, preloaded_heroes: Array = []) -> Dictionary:
@@ -1054,19 +1069,7 @@ func _get_daily_canvas_for_date(year: int, month: int, day: int, preloaded_heroe
 	if not heroes.is_empty():
 		var seed_idx := (year * 372 + month * 31 + day) % heroes.size()
 		return heroes[seed_idx]
-	var easy_canvases: Array[Dictionary] = []
-	for pack_id in WORLD_ORDER:
-		var canvases := AssetCache.list_atlas_canvases(pack_id)
-		for idx in range(canvases.size()):
-			var item: Dictionary = canvases[idx]
-			var cid := str(item.get("id", ""))
-			if int(item.get("region_count", 999)) <= 48 and not GameState.is_canvas_locked(cid, idx):
-				easy_canvases.append(item)
-	if easy_canvases.is_empty():
-		var fallback := AssetCache.list_atlas_canvases(WORLD_ORDER[0])
-		return fallback[0] if not fallback.is_empty() else {}
-	var seed_idx := (year * 372 + month * 31 + day) % easy_canvases.size()
-	return easy_canvases[seed_idx]
+	return {}
 
 
 func _get_todays_picture() -> Dictionary:
@@ -1244,8 +1247,7 @@ func _update_header_for_view() -> void:
 		elif not GameState.get_store_pack_meta(_active_pack_id).is_empty():
 			_title_label.text = str(GameState.get_store_pack_meta(_active_pack_id).get("title", "Pack"))
 		else:
-			var pack_info: Dictionary = PACK_META.get(_active_pack_id, PACK_META["starter_conservatory"])
-			_title_label.text = str(pack_info.get("title", "The Glass Conservatory"))
+			_title_label.text = "Chalkin Studio"
 		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
 	elif _view_mode == "daily":
 		_back_to_books_btn.visible = false
@@ -1280,8 +1282,6 @@ func _update_header_for_view() -> void:
 func _find_continue_painting_item() -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	candidates.append_array(AssetCache.list_all_library_canvases())
-	for w_id in WORLD_ORDER:
-		candidates.append_array(AssetCache.list_atlas_canvases(w_id))
 	candidates.append_array(AssetCache.list_custom_canvases())
 	var best_item: Dictionary = {}
 	var best_progress := 0.0
@@ -1682,39 +1682,7 @@ func _build_world_books() -> void:
 				func() -> void:
 					_open_world_book(pid_copy)
 			))
-		var classic_covers: Array[String] = []
-		var classic_canvases: Array[Dictionary] = []
-		for w_id in WORLD_ORDER:
-			var w_meta: Dictionary = PACK_META.get(w_id, {})
-			var cp := str(w_meta.get("cover_path", ""))
-			if not cp.is_empty():
-				classic_covers.append(cp)
-			classic_canvases.append_array(AssetCache.list_atlas_canvases(w_id))
-		_cards_grid.add_child(_make_library_package_card(
-			"classic_books",
-			"Classic Books",
-			Color("#B88B44"),
-			classic_canvases,
-			classic_covers,
-			"",
-			tokens,
-			func() -> void:
-				AudioManager.play_button_tap()
-				_home_browse_mode = "all"
-				_active_category = "Classic Books"
-				_showing_framed_only = false
-				_update_category_bar_theme()
-				_build_world_books()
-				_update_grid_columns()
-		))
 		_animate_cards_stagger()
-		return
-
-	if _active_category == "Classic Books" and not _showing_framed_only:
-		for idx in range(WORLD_ORDER.size()):
-			var pack_id: String = WORLD_ORDER[idx]
-			var card := _make_world_book_card(pack_id, tokens, idx)
-			_cards_grid.add_child(card)
 		return
 
 	var heroes := AssetCache.list_all_library_canvases()
@@ -1951,17 +1919,17 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 
 func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int) -> PanelContainer:
-	var info: Dictionary = PACK_META.get(pack_id, {})
-	var book_title := str(info.get("title", pack_id))
-	var book_accent: Color = info.get("accent", tokens.get("accent", Color("#5B8A78")))
-	var thumb_id := str(info.get("thumb_id", ""))
+	var store_meta := GameState.get_store_pack_meta(pack_id)
+	var book_title := str(store_meta.get("title", pack_id))
+	var book_accent: Color = store_meta.get("accent", tokens.get("accent", Color("#5B8A78")))
+	var thumb_id := str(store_meta.get("thumb_id", ""))
 	var canvases := AssetCache.list_atlas_canvases(pack_id)
 	var done_count := 0
 	for item in canvases:
 		if GameState.get_canvas_completion(str(item.get("id", ""))) >= 0.999:
 			done_count += 1
 
-	var subtitle_text := str(info.get("subtitle", "%d Pictures" % canvases.size()))
+	var subtitle_text := "%d Pictures" % canvases.size()
 	if done_count > 0 and not canvases.is_empty():
 		subtitle_text = "%d of %d Done" % [done_count, canvases.size()]
 
@@ -2023,7 +1991,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	var cover_path := str(info.get("cover_path", ""))
+	var cover_path := str(store_meta.get("cover_path", ""))
 	var tex: Texture2D = _load_texture(cover_path) if not cover_path.is_empty() else null
 	if tex == null:
 		var thumb_dir := AssetCache.get_canvas_dir(pack_id, thumb_id)
@@ -4131,8 +4099,6 @@ func _build_my_art() -> void:
 	var all_candidates: Array[Dictionary] = []
 	all_candidates.append_array(AssetCache.list_custom_canvases())
 	all_candidates.append_array(AssetCache.list_hero_canvases())
-	for pack_id in WORLD_ORDER:
-		all_candidates.append_array(AssetCache.list_atlas_canvases(pack_id))
 
 	for item in all_candidates:
 		var cid := str(item.get("id", ""))
@@ -5098,15 +5064,12 @@ func _update_grid_columns() -> void:
 		if _home_browse_mode == "packages" and not _showing_framed_only:
 			_cards_grid.columns = 1 if w < 720.0 else 2
 			return
-		if _active_category == "Classic Books" and not _showing_framed_only:
-			_cards_grid.columns = 1 if w < 780.0 else 3
+		if w < 720.0:
+			_cards_grid.columns = 2
+		elif w < 1040.0:
+			_cards_grid.columns = 3
 		else:
-			if w < 720.0:
-				_cards_grid.columns = 2
-			elif w < 1040.0:
-				_cards_grid.columns = 3
-			else:
-				_cards_grid.columns = 4
+			_cards_grid.columns = 4
 		return
 	if _view_mode == "gallery" and (_active_pack_id == "hero_studio" or not GameState.get_store_pack_meta(_active_pack_id).is_empty()):
 		if w < 720.0:
@@ -5266,7 +5229,7 @@ func _open_canvas(canvas_dir: String) -> void:
 		if parts.size() >= 3 and parts[1] == "canvases":
 			var pack_id := parts[0]
 			var canvas_id := parts[2]
-			if pack_id != "hero_studio" and pack_id != "starter_conservatory":
+			if pack_id != "hero_studio":
 				_download_and_open_odr_pack(pack_id, canvas_id)
 				return
 	GameState.active_daily_mode = false
@@ -5288,10 +5251,6 @@ func _resolve_pack_display_title(pack_id: String) -> String:
 			var t := str(p.get("title", "")).strip_edges()
 			if not t.is_empty():
 				return t
-	if PACK_META.has(pack_id):
-		var pt := str(PACK_META[pack_id].get("title", "")).strip_edges()
-		if not pt.is_empty():
-			return pt
 	return "Painting Pack"
 
 
@@ -5401,8 +5360,7 @@ func _on_party_pressed() -> void:
 
 
 func _on_packs_pressed() -> void:
-	_set_profile_drawer_open(false)
-	TransitionManager.transition_to_scene("res://scenes/store/store_view.tscn", "Atlas Store")
+	_on_shop_pressed()
 
 
 func _on_profile_pressed() -> void:
