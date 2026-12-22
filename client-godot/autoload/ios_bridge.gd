@@ -31,6 +31,8 @@ const IAP_RESTORE_READY_PATH := "user://exports/.iap_restore_ready"
 const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
 
 const IPC_TIMEOUT_MS := 30000
+const INTERACTIVE_IAP_TIMEOUT_MS := 180000
+const PHOTO_PICK_TIMEOUT_MS := 600000
 const PHOTO_BUILD_TIMEOUT_MS := 120000
 const IAP_POLL_INTERVAL_SEC := 1.5
 
@@ -70,7 +72,7 @@ func _process(delta: float) -> void:
 			photo_picked.emit("cancel", "")
 		else:
 			photo_picked.emit("error", payload if not payload.is_empty() else "Could not load photo.")
-	elif _waiting_for_photo_pick and (now_ms - _photo_pick_started_ms) > IPC_TIMEOUT_MS:
+	elif _waiting_for_photo_pick and (now_ms - _photo_pick_started_ms) > PHOTO_PICK_TIMEOUT_MS:
 		_waiting_for_photo_pick = false
 		photo_picked.emit("error", "Photo picker timed out.")
 
@@ -116,7 +118,7 @@ func _process(delta: float) -> void:
 			iap_purchase_result.emit("pending", "")
 		else:
 			iap_purchase_result.emit("error", payload if not payload.is_empty() else "Purchase could not be completed.")
-	elif _waiting_for_iap_purchase and (now_ms - _iap_purchase_started_ms) > 180000:
+	elif _waiting_for_iap_purchase and (now_ms - _iap_purchase_started_ms) > INTERACTIVE_IAP_TIMEOUT_MS:
 		_waiting_for_iap_purchase = false
 		iap_purchase_result.emit("error", "Purchase request timed out.")
 
@@ -131,7 +133,7 @@ func _process(delta: float) -> void:
 			iap_restore_result.emit(status, skus if typeof(skus) == TYPE_ARRAY else [])
 		else:
 			iap_restore_result.emit("error", [])
-	elif _waiting_for_iap_restore and (now_ms - _iap_restore_started_ms) > IPC_TIMEOUT_MS:
+	elif _waiting_for_iap_restore and (now_ms - _iap_restore_started_ms) > INTERACTIVE_IAP_TIMEOUT_MS:
 		_waiting_for_iap_restore = false
 		iap_restore_result.emit("error", [])
 
