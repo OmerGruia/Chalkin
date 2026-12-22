@@ -4738,6 +4738,7 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	_odr_pending_canvas_id = canvas_id
 	if _status_chip != null:
 		_status_chip.text = "Downloading pack..."
+		_status_chip.visible = true
 	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
 		IOSBridge.odr_pack_ready.connect(_on_odr_pack_ready)
 	IOSBridge.request_odr_pack(pack_id)
@@ -4758,13 +4759,16 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 		var resolved_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
 		if _status_chip != null:
 			_status_chip.text = ""
+			_status_chip.visible = false
 		if FileAccess.file_exists(resolved_dir + "/meta.json"):
 			_open_canvas(resolved_dir)
 		elif _status_chip != null:
 			_status_chip.text = "Pack downloaded, canvas unavailable."
+			_status_chip.visible = true
 	else:
 		if _status_chip != null:
 			_status_chip.text = "Download failed: %s" % (err if not err.is_empty() else "Try again.")
+			_status_chip.visible = true
 
 
 func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContainer:
