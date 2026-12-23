@@ -2643,145 +2643,6 @@ func _build_shop() -> void:
 		)
 		h_layout.add_child(buy_btn)
 
-	# Section 1: Lighting Moods
-	var mood_header := Label.new()
-	mood_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mood_header.text = "Lighting Moods"
-	UITheme.apply_serif_title(mood_header, 24)
-	mood_header.add_theme_color_override("font_color", tokens["text"])
-	root_vbox.add_child(mood_header)
-
-	var mood_grid := GridContainer.new()
-	mood_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mood_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mood_grid.columns = 1 if size.x < 720.0 else 2
-	mood_grid.add_theme_constant_override("h_separation", 18)
-	mood_grid.add_theme_constant_override("v_separation", 18)
-	root_vbox.add_child(mood_grid)
-
-	# Resolve miniature artwork texture for Lighting Mood previews
-	var preview_art_tex: Texture2D = null
-	var heroes := AssetCache.list_hero_canvases()
-	var kumquat_thumb := "res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai/thumb.webp"
-	preview_art_tex = _load_texture(kumquat_thumb)
-	if preview_art_tex == null:
-		preview_art_tex = _load_texture("res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai/art_color.webp")
-	if preview_art_tex == null and not heroes.is_empty():
-		var first_item := heroes[0] as Dictionary
-		var first_dir := str(first_item.get("dir", ""))
-		if not first_dir.is_empty():
-			preview_art_tex = _load_texture(str(first_item.get("thumb_path", first_dir + "/thumb.webp")))
-			if preview_art_tex == null:
-				preview_art_tex = _load_texture(first_dir + "/art_color.webp")
-
-	for mood_id in ["morning", "golden", "autumn", "moonlit"]:
-		var m_info: Dictionary = GameState.MOOD_PALETTES.get(mood_id, {})
-		var price := int(GameState.MOOD_PRICES.get(mood_id, 30))
-		var owned := GameState.has_mood(mood_id)
-
-		var card := PanelContainer.new()
-		card.mouse_filter = Control.MOUSE_FILTER_PASS
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
-		mood_grid.add_child(card)
-
-		var cm := MarginContainer.new()
-		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cm.add_theme_constant_override("margin_left", 14 if is_phone else 20)
-		cm.add_theme_constant_override("margin_right", 14 if is_phone else 20)
-		cm.add_theme_constant_override("margin_top", 14 if is_phone else 18)
-		cm.add_theme_constant_override("margin_bottom", 14 if is_phone else 18)
-		card.add_child(cm)
-
-		var cv := VBoxContainer.new()
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_theme_constant_override("separation", 10 if is_phone else 12)
-		cm.add_child(cv)
-
-		# Live miniature artwork preview tinted with mood's paper_tint & swatch blend
-		var preview_clip := PanelContainer.new()
-		preview_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		preview_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		preview_clip.custom_minimum_size = Vector2(0, 110 if is_phone else 130)
-		preview_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var clip_style := StyleBoxFlat.new()
-		var paper_tint: Color = m_info.get("paper_tint", Color.WHITE)
-		var swatch_col: Color = m_info.get("swatch", Color.WHITE)
-		var preview_tint := paper_tint.lerp(swatch_col, 0.14)
-		clip_style.bg_color = preview_tint
-		clip_style.corner_radius_top_left = 12
-		clip_style.corner_radius_top_right = 12
-		clip_style.corner_radius_bottom_left = 12
-		clip_style.corner_radius_bottom_right = 12
-		preview_clip.add_theme_stylebox_override("panel", clip_style)
-		cv.add_child(preview_clip)
-
-		if preview_art_tex != null:
-			var preview_rect := TextureRect.new()
-			preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			preview_rect.clip_contents = true
-			preview_rect.texture = preview_art_tex
-			preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			preview_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			preview_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			preview_rect.modulate = preview_tint
-			preview_clip.add_child(preview_rect)
-
-		var title_row := HBoxContainer.new()
-		title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title_row.add_theme_constant_override("separation", 10)
-		cv.add_child(title_row)
-
-		var m_title := Label.new()
-		m_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		m_title.text = str(m_info.get("label", mood_id.capitalize()))
-		UITheme.apply_serif_title(m_title, 19 if is_phone else 22)
-		m_title.add_theme_color_override("font_color", tokens["text"])
-		title_row.add_child(m_title)
-
-		var strip := HBoxContainer.new()
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		strip.add_theme_constant_override("separation", 6)
-		title_row.add_child(strip)
-		var colors: Array = m_info.get("colors", [])
-		for ci in range(mini(4, colors.size())):
-			var dot := PanelContainer.new()
-			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			dot.custom_minimum_size = Vector2(18, 18)
-			var dot_style := StyleBoxFlat.new()
-			dot_style.bg_color = Color.html(str(colors[ci]))
-			dot_style.corner_radius_top_left = 9
-			dot_style.corner_radius_top_right = 9
-			dot_style.corner_radius_bottom_left = 9
-			dot_style.corner_radius_bottom_right = 9
-			dot.add_theme_stylebox_override("panel", dot_style)
-			strip.add_child(dot)
-
-		var buy_btn := Button.new()
-		buy_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		buy_btn.custom_minimum_size = Vector2(0, 44)
-		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UITheme.attach_button_feedback(buy_btn)
-		if owned:
-			buy_btn.text = "Owned"
-			buy_btn.disabled = true
-			UITheme.set_button_icon(buy_btn, "check", tokens, false, false)
-			UITheme.apply_pill_button(buy_btn, tokens, false, 18)
-		else:
-			buy_btn.text = "Unlock · %d" % price
-			buy_btn.disabled = GameState.coins < price
-			UITheme.apply_pill_button(buy_btn, tokens, true, 18)
-			var mid: String = str(mood_id)
-			buy_btn.pressed.connect(func() -> void:
-				if GameState.buy_mood(mid):
-					AudioManager.play_wax_seal()
-			)
-		cv.add_child(buy_btn)
-
-	# Section 2: Optional Bonus Card
 	_animate_cards_stagger()
 
 
@@ -4649,79 +4510,16 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	img_rect.texture = tex
 	vbox.add_child(img_rect)
 
-	var current_mood := GameState.get_canvas_mood(cid)
-	var mood_hint_lbl := Label.new()
-	mood_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mood_hint_lbl.add_theme_font_size_override("font_size", 13)
-	mood_hint_lbl.add_theme_color_override("font_color", tokens["text_muted"])
-	mood_hint_lbl.text = ""
-	mood_hint_lbl.visible = false
-
-	var mood_row := HFlowContainer.new()
-	mood_row.add_theme_constant_override("h_separation", 8)
-	mood_row.add_theme_constant_override("v_separation", 8)
-	mood_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	vbox.add_child(mood_row)
-	vbox.add_child(mood_hint_lbl)
-
-	var mood_buttons: Dictionary = {}
-	var _apply_lightbox_mood := func(m_id: String, breath_mult: float) -> void:
-		var m_info: Dictionary = GameState.MOOD_PALETTES.get(m_id, GameState.MOOD_PALETTES["original"])
-		var tint: Color = m_info.get("paper_tint", Color(1.0, 1.0, 1.0))
-		var swatch: Color = m_info.get("swatch", Color("#7A9E7E"))
-		var base_mod := Color.WHITE if m_id == "original" else Color.WHITE.lerp(swatch, 0.14) * tint
-		img_rect.modulate = Color(base_mod.r * breath_mult, base_mod.g * breath_mult, base_mod.b * breath_mult, 1.0)
-
-	var _refresh_mood_pills := func(selected_id: String) -> void:
-		for m_id in mood_buttons.keys():
-			var b: Button = mood_buttons[m_id]
-			var is_unlocked := GameState.has_mood(m_id)
-			UITheme.apply_pill_button(b, tokens, is_unlocked and m_id == selected_id, 16)
-			if not is_unlocked:
-				b.modulate.a = 0.65
-
-	for m_id in GameState.MOOD_ORDER:
-		var m_info: Dictionary = GameState.MOOD_PALETTES[m_id]
-		var is_unlocked := GameState.has_mood(m_id)
-		var m_btn := Button.new()
-		var m_label := str(m_info.get("label", m_id.capitalize()))
-		if is_unlocked:
-			m_btn.text = m_label
-		else:
-			var m_price := int(GameState.MOOD_PRICES.get(m_id, 30))
-			m_btn.text = "%s · %d" % [m_label, m_price]
-			m_btn.icon = _make_coin_dot_icon()
-		m_btn.custom_minimum_size = Vector2(0, 38)
-		UITheme.attach_button_feedback(m_btn)
-		mood_buttons[m_id] = m_btn
-		mood_row.add_child(m_btn)
-		m_btn.pressed.connect(func() -> void:
-			if not GameState.has_mood(m_id):
-				mood_hint_lbl.text = "Unlock in Shop"
-				mood_hint_lbl.visible = true
-				AudioManager.play_button_tap()
-				return
-			mood_hint_lbl.visible = false
-			current_mood = m_id
-			GameState.set_canvas_mood(cid, m_id)
-			_refresh_mood_pills.call(m_id)
-			_apply_lightbox_mood.call(m_id, 1.0)
-			AudioManager.play_button_tap()
-		)
-
-	_refresh_mood_pills.call(current_mood)
-	_apply_lightbox_mood.call(current_mood, 1.0)
-
 	if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
 		var breath_tween := overlay.create_tween().set_loops()
 		breath_tween.tween_method(
 			func(v: float) -> void:
-				_apply_lightbox_mood.call(GameState.get_canvas_mood(cid), v),
+				img_rect.modulate = Color(v, v, v, 1.0),
 			0.96, 1.02, 2.8
 		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		breath_tween.tween_method(
 			func(v: float) -> void:
-				_apply_lightbox_mood.call(GameState.get_canvas_mood(cid), v),
+				img_rect.modulate = Color(v, v, v, 1.0),
 			1.02, 0.96, 2.8
 		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 

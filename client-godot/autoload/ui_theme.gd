@@ -7,6 +7,7 @@ static var _sans_font: Font = null
 static var _sans_semibold_font: Font = null
 static var _serif_font: Font = null
 static var _icon_cache: Dictionary = {}
+static var _toggle_icon_cache: Dictionary = {}
 
 
 static func _make_font_variation(path: String, wght: int) -> Font:
@@ -346,6 +347,20 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 	var empty_sb := StyleBoxEmpty.new()
 	for st_name in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
 		theme.set_stylebox(st_name, "CheckButton", empty_sb)
+	var tog_on := _make_toggle_icon(true, false, tokens)
+	var tog_off := _make_toggle_icon(false, false, tokens)
+	var tog_on_dis := _make_toggle_icon(true, true, tokens)
+	var tog_off_dis := _make_toggle_icon(false, true, tokens)
+	theme.set_icon("checked", "CheckButton", tog_on)
+	theme.set_icon("unchecked", "CheckButton", tog_off)
+	theme.set_icon("checked_disabled", "CheckButton", tog_on_dis)
+	theme.set_icon("unchecked_disabled", "CheckButton", tog_off_dis)
+	theme.set_icon("checked_mirrored", "CheckButton", tog_on)
+	theme.set_icon("unchecked_mirrored", "CheckButton", tog_off)
+	theme.set_icon("checked_disabled_mirrored", "CheckButton", tog_on_dis)
+	theme.set_icon("unchecked_disabled_mirrored", "CheckButton", tog_off_dis)
+	for ic_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_disabled_color"]:
+		theme.set_color(ic_name, "CheckButton", Color.WHITE)
 	theme.set_color("font_color", "CheckButton", text_col)
 	theme.set_color("font_hover_color", "CheckButton", text_col)
 	theme.set_color("font_pressed_color", "CheckButton", text_col)
@@ -394,6 +409,100 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 		theme.set_stylebox("grabber_pressed", sb_type, sb_grab_hi)
 
 	root.theme = theme
+
+
+static func _make_toggle_icon(is_on: bool, is_disabled: bool, tokens: Dictionary) -> ImageTexture:
+	var bg_col: Color = tokens.get("bg", Color("#F5F0E6"))
+	var is_dark := bg_col.get_luminance() < 0.5
+	var accent: Color = tokens.get("accent", Color("#6F9FC9") if is_dark else Color("#2C4E75"))
+	var track_col: Color
+	var border_col: Color
+	if is_on:
+		track_col = Color(accent.r, accent.g, accent.b, 1.0)
+		border_col = track_col.darkened(0.18)
+	elif is_dark:
+		track_col = Color("#4A423B")
+		border_col = Color("#62584E")
+	else:
+		track_col = Color("#CFC5B7")
+		border_col = Color("#B5A897")
+
+	var cache_key := "%d|%d|%s|%s" % [1 if is_on else 0, 1 if is_disabled else 0, track_col.to_html(false), border_col.to_html(false)]
+	if _toggle_icon_cache.has(cache_key):
+		return _toggle_icon_cache[cache_key] as ImageTexture
+
+	var w := 104
+	var h := 56
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	var cy := float(h) * 0.5
+	var pill_r := 25.0
+	var border_w := 2.0
+	var left_cx := 28.0
+	var right_cx := float(w) - 28.0
+	var knob_cx := right_cx if is_on else left_cx
+	var knob_cy := cy
+	var knob_r := 19.5
+	var knob_col := Color("#FAF7F2")
+	var shadow_col := Color(0.0, 0.0, 0.0, 0.20 if is_dark else 0.14)
+	var rim_col := Color(0.0, 0.0, 0.0, 0.10)
+	var opacity := 0.5 if is_disabled else 1.0
+
+	for y in range(h):
+		var py := float(y) + 0.5
+		for x in range(w):
+			var px := float(x) + 0.5
+			# Capsule SDF for track
+			var clamped_x := clampf(px, left_cx, right_cx)
+			var track_dist := Vector2(px - clamped_x, py - cy).length() - pill_r
+			var track_alpha := clampf(0.5 - track_dist, 0.0, 1.0)
+			if track_alpha <= 0.0:
+				img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+				continue
+
+			# Subtle 1px (2px at 2x) border inside the capsule edge
+			var inner_border := clampf(0.5 - (track_dist + border_w), 0.0, 1.0)
+			var col := border_col.lerp(track_col, inner_border)
+			col.a = track_alpha
+
+			# Soft drop shadow under knob
+			var sh_dist := Vector2(px - knob_cx, py - (knob_cy + 1.8)).length() - (knob_r + 1.0)
+			var sh_a := clampf(0.5 - sh_dist, 0.0, 1.0) * shadow_col.a
+			if sh_a > 0.0:
+				col = Color(
+					col.r * (1.0 - sh_a) + shadow_col.r * sh_a,
+					col.g * (1.0 - sh_a) + shadow_col.g * sh_a,
+					col.b * (1.0 - sh_a) + shadow_col.b * sh_a,
+					col.a
+				)
+
+			# Knob with crisp hairline rim
+			var k_dist := Vector2(px - knob_cx, py - knob_cy).length() - knob_r
+			var k_outer_a := clampf(0.5 - (k_dist - 0.8), 0.0, 1.0)
+			if k_outer_a > 0.0:
+				var k_inner_a := clampf(0.5 - k_dist, 0.0, 1.0)
+				var rim_a := (k_outer_a - k_inner_a) * rim_col.a
+				if rim_a > 0.0:
+					col = Color(
+						col.r * (1.0 - rim_a) + rim_col.r * rim_a,
+						col.g * (1.0 - rim_a) + rim_col.g * rim_a,
+						col.b * (1.0 - rim_a) + rim_col.b * rim_a,
+						maxf(col.a, rim_a)
+					)
+				if k_inner_a > 0.0:
+					col = Color(
+						col.r * (1.0 - k_inner_a) + knob_col.r * k_inner_a,
+						col.g * (1.0 - k_inner_a) + knob_col.g * k_inner_a,
+						col.b * (1.0 - k_inner_a) + knob_col.b * k_inner_a,
+						maxf(col.a, k_inner_a)
+					)
+
+			col.a *= opacity
+			img.set_pixel(x, y, col)
+
+	img.resize(52, 28, Image.INTERPOLATE_LANCZOS)
+	var tex := ImageTexture.create_from_image(img)
+	_toggle_icon_cache[cache_key] = tex
+	return tex
 
 
 static func is_phone_portrait(control: Control = null) -> bool:

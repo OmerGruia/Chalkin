@@ -232,12 +232,6 @@ layout_mode = 2
 alignment = 0
 text = "Mode: Paint-by-Number"
 
-[node name="MenuMoodButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(236, 44)
-layout_mode = 2
-alignment = 0
-text = "Mood: Original"
-
 [node name="MenuSep1" type="HSeparator" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 layout_mode = 2
 

@@ -22,6 +22,7 @@ func _run_all() -> void:
 	_test_mixing_dish(game_state)
 	await _test_network_client(game_state, network_client)
 	await _test_canvas_view_loads(game_state)
+	await _test_stale_save_reconciliation(game_state)
 	await _test_party_view_loads()
 	_test_pass1_pass2(game_state)
 	_test_pass6_typography_icons_haptics(game_state)
@@ -281,6 +282,99 @@ func _test_save_sync() -> void:
 	_assert(rs_free.get("1", {}).get("hex") == null, "SaveSync Free remote null tombstone overrides older fill")
 	_assert(rs_free.get("2", {}).get("hex") == null, "SaveSync Free local null tombstone overrides older remote fill")
 
+	# 1c. compute_meta_sig()
+	_assert(SaveSync.compute_meta_sig({}) == "", "SaveSync.compute_meta_sig empty dict returns empty string")
+	var meta_a := {
+		"pipeline_version": 1,
+		"region_count": 2,
+		"palette": [{"idx": 2, "hex": "#aabbcc"}, {"idx": 1, "hex": "#112233"}],
+		"regions": [{"id": 2, "target_palette_idx": 2}, {"id": 1, "target_palette_idx": 1}],
+	}
+	var meta_b := {
+		"regions": [{"target_palette_idx": 1, "id": 1}, {"target_palette_idx": 2, "id": 2}],
+		"palette": [{"hex": "#112233", "idx": 1}, {"hex": "#AABBCC", "idx": 2}],
+		"region_count": 2,
+		"pipeline_version": 1,
+	}
+	var sig_a := SaveSync.compute_meta_sig(meta_a)
+	var sig_b := SaveSync.compute_meta_sig(meta_b)
+	_assert(sig_a.length() == 16 and sig_a == sig_b, "SaveSync.compute_meta_sig deterministic across key/array order")
+	var meta_pv := meta_a.duplicate(true)
+	meta_pv["pipeline_version"] = 2
+	_assert(SaveSync.compute_meta_sig(meta_pv) != sig_a, "SaveSync.compute_meta_sig changes on pipeline_version")
+	var meta_rc := meta_a.duplicate(true)
+	meta_rc["region_count"] = 3
+	_assert(SaveSync.compute_meta_sig(meta_rc) != sig_a, "SaveSync.compute_meta_sig changes on region_count")
+	var meta_pal := meta_a.duplicate(true)
+	meta_pal["palette"][0]["hex"] = "#DDEEFF"
+	_assert(SaveSync.compute_meta_sig(meta_pal) != sig_a, "SaveSync.compute_meta_sig changes on palette hex")
+	var meta_reg := meta_a.duplicate(true)
+	meta_reg["regions"][0]["target_palette_idx"] = 1
+	_assert(SaveSync.compute_meta_sig(meta_reg) != sig_a, "SaveSync.compute_meta_sig changes on region target_palette_idx")
+
+	# 1d. merge_states() meta_sig handling
+	var l_match := {
+		"canvas_id": "c_sig",
+		"pipeline_version": 2,
+		"region_count": 2,
+		"meta_sig": sig_a,
+		"updated_at_ms": 100,
+		"region_state": {"1": {"hex": "#111111", "tex": 0, "ts": 100}},
+		"history": [],
+	}
+	var r_match := {
+		"canvas_id": "c_sig",
+		"pipeline_version": 2,
+		"region_count": 2,
+		"meta_sig": sig_a,
+		"updated_at_ms": 200,
+		"region_state": {"2": {"hex": "#222222", "tex": 0, "ts": 200}},
+		"history": [],
+	}
+	var merged_match := SaveSync.merge_states(l_match, r_match, "paint_by_number")
+	_assert(
+		int(merged_match.get("pipeline_version", 0)) == 2
+		and int(merged_match.get("region_count", 0)) == 2
+		and str(merged_match.get("meta_sig", "")) == sig_a
+		and (merged_match.get("region_state", {}) as Dictionary).size() == 2,
+		"SaveSync matching meta_sig unions regions and preserves metadata"
+	)
+
+	var r_diff := r_match.duplicate(true)
+	r_diff["meta_sig"] = SaveSync.compute_meta_sig(meta_pv)
+	r_diff["updated_at_ms"] = 300
+	var merged_diff := SaveSync.merge_states(l_match, r_diff, "paint_by_number")
+	_assert(
+		str(merged_diff.get("meta_sig", "")) == str(r_diff["meta_sig"])
+		and (merged_diff.get("region_state", {}) as Dictionary).size() == 1
+		and (merged_diff.get("region_state", {}) as Dictionary).has("2"),
+		"SaveSync mismatched meta_sig does not union and picks newer updated_at_ms"
+	)
+
+	var untagged_older := {
+		"canvas_id": "c_sig",
+		"updated_at_ms": 100,
+		"region_state": {"9": {"hex": "#999999", "tex": 0, "ts": 100}},
+		"history": [],
+	}
+	var merged_tag_newer := SaveSync.merge_states(untagged_older, l_match, "paint_by_number")
+	_assert(
+		str(merged_tag_newer.get("meta_sig", "")) == sig_a
+		and (merged_tag_newer.get("region_state", {}) as Dictionary).size() == 1
+		and (merged_tag_newer.get("region_state", {}) as Dictionary).has("1"),
+		"SaveSync tagged vs older untagged prefers tagged without unioning"
+	)
+	var untagged_newer := untagged_older.duplicate(true)
+	untagged_newer["updated_at_ms"] = 500
+	var merged_untag_newer := SaveSync.merge_states(untagged_newer, l_match, "paint_by_number")
+	_assert(
+		not merged_untag_newer.has("meta_sig")
+		and (merged_untag_newer.get("region_state", {}) as Dictionary).size() == 1
+		and (merged_untag_newer.get("region_state", {}) as Dictionary).has("9"),
+		"SaveSync newer untagged vs older tagged prefers untagged without unioning"
+	)
+	_assert(not merged_pbn.has("meta_sig"), "SaveSync legacy untagged merge does not inject meta_sig")
+
 
 func _test_game_state(gs: Node) -> void:
 	# Save isolation by (canvas_id, mode)
@@ -497,6 +591,237 @@ func _test_canvas_view_loads(gs: Node) -> void:
 	gs.selected_canvas_dir = orig_dir
 
 
+func _test_stale_save_reconciliation(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_daily: bool = gs.active_daily_mode
+	var canvas_dir := "res://assets/mock_canvases/ftue_sunlit_fern"
+	var cid := "ftue_sunlit_fern"
+	var pbn_path: String = gs.get_save_path(cid, "paint_by_number")
+	var free_path: String = gs.get_save_path(cid, "free_expression")
+	var thumb_path := "user://thumbs/%s.png" % cid.validate_filename()
+	var backup_paths: Array[String] = [pbn_path, pbn_path + ".bak", free_path, free_path + ".bak", thumb_path]
+	var backups := {}
+	for bp in backup_paths:
+		var exists := FileAccess.file_exists(bp)
+		backups[bp] = {
+			"exists": exists,
+			"bytes": FileAccess.get_file_as_bytes(bp) if exists else PackedByteArray(),
+		}
+
+	var canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	if canvas_scene == null:
+		_assert(false, "Stale save reconciliation: CanvasView loads")
+		return
+
+	gs.active_daily_mode = false
+	gs.selected_canvas_dir = canvas_dir
+	gs.completed_canvases.erase(cid)
+	for bp in backup_paths:
+		if FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(bp))
+
+	var inst := canvas_scene.instantiate()
+	root.add_child(inst)
+	await process_frame
+
+	var regions: Array = inst.get("_regions_list")
+	var meta: Dictionary = inst.get("_meta")
+	var meta_sig: String = str(inst.get("_meta_sig"))
+	var expected_pv := int(meta.get("pipeline_version", 1))
+	var expected_rc := regions.size()
+
+	# 1. _build_state_payload() includes pipeline_version, region_count, meta_sig
+	var payload: Dictionary = inst.call("_build_state_payload")
+	_assert(
+		int(payload.get("pipeline_version", -1)) == expected_pv
+		and int(payload.get("region_count", -1)) == expected_rc
+		and str(payload.get("meta_sig", "")) == meta_sig
+		and not meta_sig.is_empty(),
+		"Reconcile: _build_state_payload includes metadata signature fields"
+	)
+
+	# 2. Mismatched/legacy completed PBN save migrates all current regions & clears history
+	var legacy_completed_rs := {}
+	for i in range(expected_rc):
+		var r: Dictionary = regions[i]
+		legacy_completed_rs[str(int(r["id"]))] = {"hex": "#010203", "tex": 0, "ts": 10}
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"region_state": legacy_completed_rs,
+		"history": [{"r": 1, "hex": "#010203", "tex": 0, "t": 10}],
+	}, "paint_by_number")
+	gs.set_canvas_completion(cid, 1.0)
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	var rs_comp: Dictionary = inst.get("_region_state")
+	var hist_comp: Array = inst.get("_history")
+	var first_r: Dictionary = regions[0]
+	var first_rid := int(first_r["id"])
+	var first_hex: String = str(inst.call("_get_palette_hex", int(first_r.get("target_palette_idx", 1))))
+	var resaved_comp: Dictionary = gs.load_submission_state(cid, "paint_by_number")
+	_assert(
+		rs_comp.size() == expected_rc
+		and str((rs_comp.get(first_rid, {}) as Dictionary).get("hex", "")).to_upper() == first_hex.to_upper()
+		and hist_comp.is_empty()
+		and str(resaved_comp.get("meta_sig", "")) == meta_sig,
+		"Reconcile: legacy completed PBN migrates all regions, clears history, resaves meta_sig"
+	)
+
+	# 3. Shrinking mismatched in-progress PBN save resets to 0 (no false completed detection)
+	var shrink_saved_rc := expected_rc + 20
+	var shrink_filled := expected_rc + 5
+	var shrink_rs := {}
+	for i in range(shrink_filled):
+		shrink_rs[str(i + 1)] = {"hex": "#112233", "tex": 0, "ts": 20}
+	gs.completed_canvases.erase(cid)
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"pipeline_version": expected_pv,
+		"region_count": shrink_saved_rc,
+		"meta_sig": "deadbeef00000000",
+		"region_state": shrink_rs,
+		"history": [{"r": 1, "hex": "#112233", "tex": 0, "t": 20}],
+	}, "paint_by_number")
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	_assert(
+		(inst.get("_region_state") as Dictionary).is_empty()
+		and (inst.get("_history") as Array).is_empty()
+		and gs.get_canvas_completion(cid) == 0.0,
+		"Reconcile: shrinking mismatched in-progress PBN resets to 0 silently"
+	)
+
+	# 4. Mismatched in-progress PBN with matching region_count remaps palette hexes & clears history
+	var shift_rs := {str(first_rid): {"hex": "#000000", "tex": 1, "ts": 30}}
+	gs.completed_canvases.erase(cid)
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"pipeline_version": expected_pv,
+		"region_count": expected_rc,
+		"meta_sig": "cafebabe00000000",
+		"region_state": shift_rs,
+		"history": [{"r": first_rid, "hex": "#000000", "tex": 1, "t": 30}],
+	}, "paint_by_number")
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	var rs_shift: Dictionary = inst.get("_region_state")
+	_assert(
+		rs_shift.size() == 1
+		and str((rs_shift.get(first_rid, {}) as Dictionary).get("hex", "")).to_upper() == first_hex.to_upper()
+		and (inst.get("_history") as Array).is_empty(),
+		"Reconcile: palette-only shift remaps filled region hex and clears history"
+	)
+
+	# 4b. Mismatched pipeline_version with matching region_count resets instead of remapping
+	gs.completed_canvases.erase(cid)
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"pipeline_version": expected_pv + 1,
+		"region_count": expected_rc,
+		"meta_sig": "facefeed00000000",
+		"region_state": shift_rs,
+		"history": [{"r": first_rid, "hex": "#000000", "tex": 1, "t": 35}],
+	}, "paint_by_number")
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	_assert(
+		(inst.get("_region_state") as Dictionary).is_empty()
+		and (inst.get("_history") as Array).is_empty()
+		and gs.get_canvas_completion(cid) == 0.0,
+		"Reconcile: mismatched pipeline_version with same region_count resets to 0"
+	)
+
+	# 5. Matching meta_sig repairs corrupted hex; valid hex is preserved without unnecessary resave
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"pipeline_version": expected_pv,
+		"region_count": expected_rc,
+		"meta_sig": meta_sig,
+		"region_state": {str(first_rid): {"hex": "#010101", "tex": 0, "ts": 40}},
+		"history": [{"r": first_rid, "hex": "#010101", "tex": 0, "t": 40}],
+	}, "paint_by_number")
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	var rs_repaired: Dictionary = inst.get("_region_state")
+	_assert(
+		str((rs_repaired.get(first_rid, {}) as Dictionary).get("hex", "")).to_upper() == first_hex.to_upper()
+		and (inst.get("_history") as Array).size() == 1,
+		"Reconcile: matching meta_sig repairs corrupted hex and preserves history"
+	)
+
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"pipeline_version": expected_pv,
+		"region_count": expected_rc,
+		"meta_sig": meta_sig,
+		"updated_at_ms": 50,
+		"region_state": {str(first_rid): {"hex": first_hex.to_lower(), "tex": 0, "ts": 50}},
+		"history": [{"r": first_rid, "hex": first_hex.to_lower(), "tex": 0, "t": 50}],
+	}, "paint_by_number")
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	var rs_valid: Dictionary = inst.get("_region_state")
+	var resaved_valid: Dictionary = gs.load_submission_state(cid, "paint_by_number")
+	_assert(
+		str((rs_valid.get(first_rid, {}) as Dictionary).get("hex", "")).to_upper() == first_hex.to_upper()
+		and int(resaved_valid.get("updated_at_ms", 0)) == 50,
+		"Reconcile: valid canonical hex (case-insensitive) is preserved without unnecessary resave"
+	)
+
+	# 6. Blank untagged save stays empty cleanly
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "paint_by_number",
+		"region_state": {},
+		"history": [],
+	}, "paint_by_number")
+	inst.call("_load_saved_state_for_mode", "paint_by_number")
+	_assert(
+		(inst.get("_region_state") as Dictionary).is_empty()
+		and (inst.get("_history") as Array).is_empty(),
+		"Reconcile: blank untagged save stays empty cleanly"
+	)
+
+	# 7. Mismatched free_expression save clears stale strokes, clears history, and resaves meta_sig
+	gs.save_submission_state(cid, {
+		"canvas_id": cid,
+		"mode": "free_expression",
+		"pipeline_version": expected_pv,
+		"region_count": expected_rc + 3,
+		"meta_sig": "1111222233334444",
+		"region_state": {str(first_rid): {"hex": "#AA5500", "tex": 1, "ts": 60}},
+		"history": [{"r": first_rid, "hex": "#AA5500", "tex": 1, "t": 60}],
+	}, "free_expression")
+	inst.set("_mode", "free_expression")
+	inst.call("_load_saved_state_for_mode", "free_expression")
+	var resaved_free: Dictionary = gs.load_submission_state(cid, "free_expression")
+	_assert(
+		(inst.get("_region_state") as Dictionary).is_empty()
+		and (inst.get("_history") as Array).is_empty()
+		and str(resaved_free.get("meta_sig", "")) == meta_sig
+		and (resaved_free.get("region_state", {}) as Dictionary).is_empty(),
+		"Reconcile: mismatched free_expression clears stale strokes, clears history, and resaves meta_sig"
+	)
+
+	inst.queue_free()
+	await process_frame
+
+	# Restore original user saves, .bak files, thumbnail, and settings
+	for bp in backup_paths:
+		var b_info: Dictionary = backups[bp]
+		if bool(b_info["exists"]):
+			var fw := FileAccess.open(bp, FileAccess.WRITE)
+			if fw != null:
+				fw.store_buffer(b_info["bytes"] as PackedByteArray)
+				fw.close()
+		elif FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(bp))
+	gs.completed_canvases = orig_completed
+	gs.active_daily_mode = orig_daily
+	gs.selected_canvas_dir = orig_dir
+
+
 func _test_asset_cache(ac: Node) -> void:
 	var canvases: Array = ac.list_atlas_canvases("starter_conservatory")
 	_assert(canvases.size() == 5, "AssetCache.list_atlas_canvases returns 5 fallback starter canvases (got %d)" % canvases.size())
@@ -636,6 +961,11 @@ func _test_pass6_typography_icons_haptics(gs: Node) -> void:
 	_assert(UITheme.load_icon("undo") != null, "UITheme.load_icon('undo') returns non-null Texture2D")
 	_assert(typeof(gs.haptics_enabled) == TYPE_BOOL and gs.haptics_enabled == true, "GameState.haptics_enabled defaults to true")
 	UITheme.trigger_haptic(10, 0.35)
+	var theme_host := Control.new()
+	UITheme.apply_global_theme(theme_host, gs.get_tokens())
+	_assert(theme_host.theme != null and theme_host.theme.get_icon("checked", "CheckButton") != null and theme_host.theme.get_icon("unchecked", "CheckButton") != null, "UITheme registers custom CheckButton checked/unchecked icons")
+	_assert(theme_host.theme != null and theme_host.theme.get_color("icon_normal_color", "CheckButton") == Color.WHITE, "UITheme sets CheckButton icon_normal_color to Color.WHITE")
+	theme_host.queue_free()
 
 
 func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
@@ -731,32 +1061,7 @@ func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
 
 
 func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
-	# 1. MOOD_PALETTES & resolve_mood_hex
-	var expected_moods := ["original", "morning", "golden", "autumn", "moonlit"]
-	var has_all := true
-	for m in expected_moods:
-		if not gs.MOOD_PALETTES.has(m):
-			has_all = false
-	_assert(has_all and gs.MOOD_PALETTES.size() == 5, "GameState.MOOD_PALETTES has all 5 curated moods")
-
-	var moonlit_hex: String = gs.resolve_mood_hex("moonlit", 1, "#FFFFFF")
-	_assert(moonlit_hex.begins_with("#") and moonlit_hex.length() == 7 and moonlit_hex != "#FFFFFF", "GameState.resolve_mood_hex('moonlit', 1, '#FFFFFF') returns valid hex (%s)" % moonlit_hex)
-
-	# 2. set_canvas_mood / get_canvas_mood persistence
-	var test_cid := "__headless_mood_test__"
-	var orig_moods: Dictionary = gs.canvas_moods.duplicate(true)
-	var orig_unlocked_moods_persist: Array[String] = gs.unlocked_moods.duplicate()
-	if not gs.unlocked_moods.has("golden"):
-		gs.unlocked_moods.append("golden")
-	gs.set_canvas_mood(test_cid, "golden")
-	_assert(gs.get_canvas_mood(test_cid) == "golden", "GameState.set_canvas_mood persists 'golden' in memory")
-	gs.load_settings()
-	_assert(gs.get_canvas_mood(test_cid) == "golden", "GameState.set_canvas_mood persists 'golden' to settings.json")
-	gs.canvas_moods = orig_moods
-	gs.unlocked_moods.assign(orig_unlocked_moods_persist)
-	gs.save_settings()
-
-	# 3. Main keeps Library free of TodaysPictureCard banner in 'worlds' and 'gallery' views
+	# 1. Main keeps Library free of TodaysPictureCard banner in 'worlds' and 'gallery' views
 	var orig_last_pack: String = gs.last_home_pack_id
 	gs.last_home_pack_id = ""
 	var main_packed := load("res://scenes/main.tscn") as PackedScene
@@ -775,7 +1080,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	main_inst.queue_free()
 	await process_frame
 
-	# 4. CanvasView has _mood_btn and cycles moods cleanly without errors
+	# 2. CanvasView creates _zoom_pill in HUD
 	var orig_dir: String = gs.selected_canvas_dir
 	gs.selected_canvas_dir = "res://assets/mock_canvases/ftue_sunlit_fern"
 	var canvas_scene := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
@@ -783,31 +1088,17 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	root.add_child(canvas_inst)
 	await process_frame
 
-	var mood_btn: Variant = canvas_inst.get("_mood_btn")
-	_assert(mood_btn is Button, "CanvasView creates _mood_btn in HUD")
 	var zoom_pill: Variant = canvas_inst.get("_zoom_pill")
 	_assert(zoom_pill is PanelContainer, "CanvasView creates _zoom_pill in HUD")
 	_assert(canvas_inst.get("_zoom_out_btn") is Button and canvas_inst.get("_zoom_in_btn") is Button and canvas_inst.get("_zoom_fit_btn") is Button, "CanvasView _zoom_pill has -, Fit, + buttons")
 
-	var orig_unlocked_moods: Array[String] = gs.unlocked_moods.duplicate()
-	gs.unlocked_moods.assign(["original"])
-	canvas_inst.call("_on_mood_pressed")
-	_assert(str(canvas_inst.get("_active_mood_id")) == "original", "CanvasView._on_mood_pressed stays on original when no extra moods unlocked")
+	gs.selected_canvas_dir = orig_dir
 
-	gs.unlocked_moods.assign(["original", "morning"])
-	var initial_mood := str(canvas_inst.get("_active_mood_id"))
-	canvas_inst.call("_on_mood_pressed")
-	var next_mood := str(canvas_inst.get("_active_mood_id"))
-	_assert(next_mood != initial_mood, "CanvasView._on_mood_pressed cycles mood (%s -> %s)" % [initial_mood, next_mood])
-
-	# Reset mood so we don't leave test state in settings.json
-	gs.set_canvas_mood("ftue_sunlit_fern", "original")
-	gs.unlocked_moods.assign(orig_unlocked_moods)
 	gs.selected_canvas_dir = orig_dir
 	canvas_inst.queue_free()
 	await process_frame
 
-	# 5. Pass 11: Coins Economy, Studio Shop, Rewarded Ad & Locked #7-#10
+	# 3. Pass 11: Coins Economy, Studio Shop, Rewarded Ad & Locked #7-#10
 	var ad_mgr: Node = root.get_node_or_null("AdManager")
 	_assert(ad_mgr != null, "AdManager autoload exists")
 	var ad_called := {"ok": false}
@@ -817,7 +1108,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(bool(ad_called["ok"]), "AdManager.show_rewarded_ad invokes callback immediately in headless mode")
 
 	var saved_coins: int = gs.coins
-	var saved_moods: Array[String] = gs.unlocked_moods.duplicate()
 	var saved_canvases: Dictionary = gs.unlocked_canvases.duplicate()
 	var saved_claimed: Dictionary = gs.coin_reward_claimed.duplicate()
 	var saved_stamps: int = gs.palette_stamps
@@ -826,7 +1116,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	gs.palette_stamps = 0
 	gs.owned_packs.assign(["starter_conservatory"])
 	gs.coins = 20
-	gs.unlocked_moods.assign(["original"])
 	gs.unlocked_canvases = {}
 	gs.coin_reward_claimed = {}
 	_assert(gs.coins == 20, "GameState.coins starts at 20")
@@ -836,8 +1125,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(gs.award_completion_coins("__test_med__", 70) == 25, "award_completion_coins awards 25 for <=95 regions")
 	_assert(gs.award_completion_coins("__test_det__", 120) == 40, "award_completion_coins awards 40 for >95 regions")
 	_assert(gs.coins == 100, "GameState.coins accumulated to 100 (20+15+25+40)")
-
-	_assert(gs.buy_mood("morning") and gs.has_mood("morning") and gs.coins == 70, "buy_mood('morning') deducts 30 coins and unlocks morning")
 
 	_assert(not gs.is_canvas_locked("__test_c5__", 5), "is_canvas_locked false for order_index < 6")
 	_assert(gs.is_canvas_locked("__test_c6__", 6), "is_canvas_locked true for order_index >= 6 initially")
@@ -1060,7 +1347,6 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# Restore economy state
 	gs.palette_stamps = saved_stamps
 	gs.owned_packs.assign(saved_packs)
-	gs.unlocked_moods.assign(saved_moods)
 	gs.unlocked_canvases = saved_canvases
 	gs.coin_reward_claimed = saved_claimed
 	gs.coins = saved_coins

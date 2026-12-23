@@ -6,8 +6,6 @@ signal settings_changed
 const SAVES_DIR := "user://saves/"
 const SETTINGS_PATH := "user://settings.json"
 const TIER1_CANVAS_IDS := ["ftue_sunlit_fern", "demo_conservatory_60"]
-const MOOD_ORDER: Array[String] = ["original", "morning", "golden", "autumn", "moonlit"]
-const MOOD_PRICES := {"morning": 30, "golden": 35, "autumn": 40, "moonlit": 50}
 const DAILY_FREE_HINTS := 3
 const STUDIO_PASS_DAILY_HINTS := 6
 const STUDIO_PASS_SKU := "com.omergruia.chalkin.studio_pass"
@@ -211,38 +209,6 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 		"expected_count": 7,
 	},
 ]
-const MOOD_PALETTES := {
-	"original": {
-		"label": "Original",
-		"paper_tint": Color(1.0, 1.0, 1.0),
-		"swatch": Color("#7A9E7E"),
-		"colors": [],
-	},
-	"morning": {
-		"label": "Morning",
-		"paper_tint": Color(0.98, 1.00, 1.02),
-		"swatch": Color("#9EC5D6"),
-		"colors": ["#B8D8E8", "#E6EFEA", "#F2DFB6", "#6D94B0", "#8FB5A3", "#4F7A68", "#A7C49B", "#D9A38A", "#C47D6A", "#EDE5D6", "#D2DEC8", "#90A8B8"],
-	},
-	"golden": {
-		"label": "Golden",
-		"paper_tint": Color(1.02, 0.98, 0.92),
-		"swatch": Color("#E3A84B"),
-		"colors": ["#F2C97D", "#F5E2B8", "#E3A84B", "#B86B43", "#C99E52", "#6E7A4E", "#A6934B", "#D97C54", "#9E4F38", "#F0DEC0", "#D6B272", "#8C6342"],
-	},
-	"autumn": {
-		"label": "Autumn",
-		"paper_tint": Color(1.00, 0.96, 0.91),
-		"swatch": Color("#B8583B"),
-		"colors": ["#C97C5D", "#E8D4B8", "#D49B4B", "#6B4E5E", "#7D8C6B", "#425947", "#9E844A", "#B8583B", "#7A342B", "#DEC9AC", "#A86C4C", "#5C4742"],
-	},
-	"moonlit": {
-		"label": "Moonlit",
-		"paper_tint": Color(0.92, 0.94, 0.99),
-		"swatch": Color("#465B80"),
-		"colors": ["#3A4F73", "#586E94", "#D9C382", "#283854", "#4E787D", "#2E5259", "#6E8594", "#9E6D75", "#70485C", "#CBD2DE", "#8F9BB0", "#B89E68"],
-	},
-}
 
 const LIGHT_TOKENS := {
 	"bg": Color("#F5F0E6"),
@@ -356,7 +322,6 @@ var unlock_early: bool = false:
 var completed_canvases: Dictionary = {}
 var completed_reward_claimed: Dictionary = {}
 var unlocked_mixes_by_canvas: Dictionary = {}
-var canvas_moods: Dictionary = {}
 var newly_completed_canvas_id: String = ""
 var selected_canvas_dir: String = "res://assets/mock_canvases/ftue_sunlit_fern"
 var last_home_pack_id: String = ""
@@ -394,7 +359,6 @@ var daily_free_hints_used: int = 0
 var extra_hints: int = 0
 var pending_open_shop: bool = false
 var _debug_date_override: String = ""
-var unlocked_moods: Array[String] = ["original"]
 var unlocked_canvases: Dictionary = {}
 var coin_reward_claimed: Dictionary = {}
 var daily_completed_dates: Dictionary = {}
@@ -516,46 +480,6 @@ func get_tokens() -> Dictionary:
 
 func get_paper_base_rgb() -> Vector3:
 	return get_tokens()["paper_rgb"]
-
-
-func get_mood_paper_rgb(mood_id: String) -> Vector3:
-	var base := get_paper_base_rgb()
-	var entry: Dictionary = MOOD_PALETTES.get(mood_id, MOOD_PALETTES["original"])
-	var tint: Color = entry.get("paper_tint", Color(1.0, 1.0, 1.0))
-	return Vector3(
-		clampf(base.x * tint.r, 0.0, 1.0),
-		clampf(base.y * tint.g, 0.0, 1.0),
-		clampf(base.z * tint.b, 0.0, 1.0)
-	)
-
-
-func get_canvas_mood(canvas_id: String) -> String:
-	var mood_id := str(canvas_moods.get(canvas_id, "original"))
-	return mood_id if (MOOD_PALETTES.has(mood_id) and has_mood(mood_id)) else "original"
-
-
-func set_canvas_mood(canvas_id: String, mood_id: String) -> void:
-	if canvas_id.is_empty():
-		return
-	var valid_id := mood_id if (MOOD_PALETTES.has(mood_id) and has_mood(mood_id)) else "original"
-	var prev := get_canvas_mood(canvas_id)
-	if valid_id == "original":
-		canvas_moods.erase(canvas_id)
-	else:
-		canvas_moods[canvas_id] = valid_id
-	if prev != valid_id:
-		settings_changed.emit()
-		save_settings()
-
-
-func resolve_mood_hex(mood_id: String, palette_idx: int, original_hex: String) -> String:
-	if mood_id == "original" or not MOOD_PALETTES.has(mood_id):
-		return original_hex
-	var colors: Array = MOOD_PALETTES[mood_id].get("colors", [])
-	if colors.is_empty():
-		return original_hex
-	var idx := posmod(palette_idx - 1, colors.size())
-	return str(colors[idx])
 
 
 func get_paper_grain_texture() -> Texture2D:
@@ -745,29 +669,6 @@ func award_completion_coins(canvas_id: String, region_count: int) -> int:
 	var reward := get_canvas_completion_reward(region_count)
 	coins += reward
 	return reward
-
-
-func has_mood(mood_id: String) -> bool:
-	return mood_id == "original" or unlocked_moods.has(mood_id)
-
-
-func get_unlocked_mood_order() -> Array[String]:
-	var res: Array[String] = []
-	for m in MOOD_ORDER:
-		if has_mood(m):
-			res.append(m)
-	return res
-
-
-func buy_mood(mood_id: String) -> bool:
-	if has_mood(mood_id) or not MOOD_PRICES.has(mood_id):
-		return false
-	var price := int(MOOD_PRICES[mood_id])
-	if coins < price:
-		return false
-	unlocked_moods.append(mood_id)
-	coins -= price
-	return true
 
 
 func get_local_date_string() -> String:
@@ -1187,7 +1088,6 @@ func save_settings() -> void:
 		"completed_canvases": completed_canvases,
 		"completed_reward_claimed": completed_reward_claimed,
 		"unlocked_mixes_by_canvas": unlocked_mixes_by_canvas,
-		"canvas_moods": canvas_moods,
 		"owned_packs": owned_packs,
 		"ad_unlocked_pack_ids": ad_unlocked_pack_ids,
 		"studio_pass_owned": studio_pass_owned,
@@ -1199,7 +1099,6 @@ func save_settings() -> void:
 		"daily_free_hints_date": daily_free_hints_date,
 		"daily_free_hints_used": daily_free_hints_used,
 		"extra_hints": extra_hints,
-		"unlocked_moods": unlocked_moods,
 		"unlocked_canvases": unlocked_canvases,
 		"coin_reward_claimed": coin_reward_claimed,
 		"daily_completed_dates": daily_completed_dates,
@@ -1237,9 +1136,6 @@ func load_settings() -> void:
 	var um: Variant = parsed.get("unlocked_mixes_by_canvas", {})
 	if typeof(um) == TYPE_DICTIONARY:
 		unlocked_mixes_by_canvas = um
-	var cm: Variant = parsed.get("canvas_moods", {})
-	if typeof(cm) == TYPE_DICTIONARY:
-		canvas_moods = cm
 	var op: Variant = parsed.get("owned_packs", ["starter_conservatory"])
 	if typeof(op) == TYPE_ARRAY:
 		owned_packs = []
@@ -1265,15 +1161,6 @@ func load_settings() -> void:
 	daily_free_hints_date = str(parsed.get("daily_free_hints_date", ""))
 	daily_free_hints_used = maxi(0, int(parsed.get("daily_free_hints_used", 0)))
 	extra_hints = maxi(0, int(parsed.get("extra_hints", 0)))
-	var umoods: Variant = parsed.get("unlocked_moods", ["original"])
-	if typeof(umoods) == TYPE_ARRAY:
-		unlocked_moods = []
-		for m in umoods:
-			var ms := str(m)
-			if MOOD_PALETTES.has(ms) and not unlocked_moods.has(ms):
-				unlocked_moods.append(ms)
-		if not unlocked_moods.has("original"):
-			unlocked_moods.insert(0, "original")
 	var ucanv: Variant = parsed.get("unlocked_canvases", {})
 	if typeof(ucanv) == TYPE_DICTIONARY:
 		unlocked_canvases = ucanv

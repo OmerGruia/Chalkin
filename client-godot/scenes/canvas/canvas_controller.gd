@@ -53,7 +53,6 @@ const TOUCH_DRAG_COMMIT_PX := 6.0
 
 @onready var _studio_menu: PanelContainer = $HUDLayer/StudioMenu
 @onready var _mode_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ModeButton
-@onready var _menu_mood_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuMoodButton
 @onready var _timelapse_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/TimelapseButton
 @onready var _zoom_reset_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/ZoomResetButton
 @onready var _night_btn: Button = $HUDLayer/StudioMenu/MenuMargin/MenuVBox/NightButton
@@ -78,6 +77,7 @@ var party_modifier_state: Dictionary = {}
 var _canvas_id: String = ""
 var _canvas_size: Vector2 = Vector2(512, 512)
 var _meta: Dictionary = {}
+var _meta_sig: String = ""
 var _palette: Array[Dictionary] = []
 var _regions_by_id: Dictionary = {}
 var _regions_list: Array[Dictionary] = []
@@ -146,8 +146,6 @@ var _art_reveal_progress: float = 0.0
 var _swatch_scroll_tween: Tween = null
 var _wax_seal_stamped: bool = false
 
-var _active_mood_id: String = "original"
-var _mood_btn: Button = null
 var _living_breath_tween: Tween = null
 var _living_motes: CPUParticles2D = null
 var _zoom_pill: PanelContainer = null
@@ -252,7 +250,6 @@ func _ready() -> void:
 	_init_bloom_arrays()
 	_setup_mixing_dish()
 	_setup_wax_seal_ritual()
-	_setup_mood_button()
 	_setup_zoom_pill()
 	_setup_edge_cue()
 	_setup_calm_toast()
@@ -615,7 +612,7 @@ func _on_save_picture_pressed() -> void:
 	var art_img: Image = null
 	# When viewing the finished watercolor reveal, export the crisp full-resolution artwork
 	# directly instead of risking a flat SubViewport/CPU fallback on iOS Metal.
-	if _has_art_color and _art_reveal_progress >= 0.5 and _active_mood_id == "original":
+	if _has_art_color and _art_reveal_progress >= 0.5:
 		art_img = _extract_art_color_image()
 	if art_img == null and DisplayServer.get_name() != "headless":
 		art_img = await _capture_gpu_canvas_image(1200)
@@ -869,17 +866,12 @@ func _connect_ui() -> void:
 	_undo_btn.pressed.connect(_on_undo_pressed)
 	_redo_btn.pressed.connect(_on_redo_pressed)
 	_hint_btn.pressed.connect(_on_hint_pressed)
-	if _mood_btn != null:
-		_mood_btn.pressed.connect(_on_mood_pressed)
 	_menu_btn.pressed.connect(_on_menu_pressed)
 	_mix_btn.pressed.connect(_on_mix_btn_pressed)
 
 	_mode_btn.pressed.connect(func():
 		_studio_menu.visible = false
 		_on_mode_pressed()
-	)
-	_menu_mood_btn.pressed.connect(func():
-		_on_mood_pressed()
 	)
 	_timelapse_btn.pressed.connect(func():
 		_studio_menu.visible = false
@@ -1047,7 +1039,6 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 
 	_meta = parsed
 	_canvas_id = str(_meta.get("canvas_id", "unknown"))
-	_active_mood_id = GameState.get_canvas_mood(_canvas_id)
 	_canvas_size = Vector2(float(_meta.get("width", 512)), float(_meta.get("height", 512)))
 	if not party_mode and not GameState.active_daily_mode:
 		GameState.set_last_canvas(canvas_dir, str(_meta.get("title", "")))
@@ -1072,6 +1063,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		var rid := int(r.get("id", 0))
 		_regions_by_id[rid] = r
 		_regions_list.append(r)
+	_meta_sig = SaveSync.compute_meta_sig(_meta)
 
 	# Load lineart.png directly as imported Texture2D when bundled (avoids CPU RGBA8 duplicate);
 	# fall back to raw buffer + mipmaps for custom user photos.
@@ -1082,6 +1074,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_lineart_img = _load_png_image(canvas_dir + "/lineart.png")
 		if _lineart_img == null:
 			_canvas_id = ""
+			_meta_sig = ""
 			_regions_by_id.clear()
 			_regions_list.clear()
 			_palette.clear()
@@ -1095,6 +1088,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_id_map_img = _load_png_image(canvas_dir + "/id_map.png")
 	if _id_map_img == null:
 		_canvas_id = ""
+		_meta_sig = ""
 		_regions_by_id.clear()
 		_regions_list.clear()
 		_palette.clear()
@@ -1132,7 +1126,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_shader_mat.set_shader_parameter("paper_grain_tex", _paper_grain_tex)
 	_shader_mat.set_shader_parameter("is_base_layer", true)
 	_shader_mat.set_shader_parameter("soft_lineart", int(_meta.get("pipeline_version", 1)) >= 2)
-	_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_mood_paper_rgb(_active_mood_id))
+	_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	_shader_mat.set_shader_parameter("living_breath", 0.0)
 	_reset_soften_lines()
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
@@ -1182,8 +1176,6 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_label_overlay.set_zoom(_camera.zoom.x)
 
 	_load_saved_state()
-	if _active_mood_id != "original":
-		_apply_active_mood_to_canvas(false)
 	_mixing_dish.configure(_palette, GameState.unlocked_mixes_by_canvas.get(_canvas_id, []))
 	_mixing_dish.visible = false
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
@@ -1984,65 +1976,7 @@ func _on_mode_pressed() -> void:
 
 func _sync_art_color_direct_shader() -> void:
 	if _shader_mat != null:
-		_shader_mat.set_shader_parameter("use_art_color_direct", _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original")
-
-
-var _mood_dot_cache: Dictionary = {}
-
-
-func _setup_mood_button() -> void:
-	if _menu_btn == null or _menu_btn.get_parent() == null:
-		return
-	var right_hbox := _menu_btn.get_parent()
-	_mood_btn = Button.new()
-	_mood_btn.name = "MoodButton"
-	_mood_btn.visible = false
-	_mood_btn.custom_minimum_size = Vector2(0, 44)
-	_mood_btn.focus_mode = Control.FOCUS_NONE
-	_mood_btn.text = "Original"
-	_mood_btn.add_theme_color_override("icon_normal_color", Color.WHITE)
-	_mood_btn.add_theme_color_override("icon_hover_color", Color.WHITE)
-	_mood_btn.add_theme_color_override("icon_pressed_color", Color.WHITE)
-	_mood_btn.add_theme_color_override("icon_focus_color", Color.WHITE)
-	_mood_btn.add_theme_color_override("icon_disabled_color", Color(1.0, 1.0, 1.0, 0.45))
-	right_hbox.add_child(_mood_btn)
-	right_hbox.move_child(_mood_btn, _menu_btn.get_index())
-	UITheme.attach_button_feedback(_mood_btn)
-
-
-func _make_mood_dot_icon(mood_id: String, col: Color) -> ImageTexture:
-	if _mood_dot_cache.has(mood_id):
-		return _mood_dot_cache[mood_id] as ImageTexture
-	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var center := Vector2(5.5, 5.5)
-	for y in range(12):
-		for x in range(12):
-			var d := Vector2(x, y).distance_to(center)
-			if d <= 4.8:
-				img.set_pixel(x, y, col)
-			elif d <= 5.5:
-				img.set_pixel(x, y, Color(col.r, col.g, col.b, 0.45))
-	var tex := ImageTexture.create_from_image(img)
-	_mood_dot_cache[mood_id] = tex
-	return tex
-
-
-func _on_mood_pressed() -> void:
-	if _timelapse_active:
-		return
-	var unlocked := GameState.get_unlocked_mood_order()
-	if unlocked.size() <= 1:
-		_show_calm_toast("Unlock more moods in the Shop")
-		return
-	var idx := unlocked.find(_active_mood_id)
-	_active_mood_id = unlocked[(idx + 1) % unlocked.size()]
-	GameState.set_canvas_mood(_canvas_id, _active_mood_id)
-	_apply_active_mood_to_canvas(true)
-	AudioManager.play_button_tap()
-	UITheme.trigger_haptic(8, 0.25)
-	var mood_tint: Color = GameState.get_tokens().get("accent", Color("#C46B50"))
-	_play_atmospheric_sweep(mood_tint)
+		_shader_mat.set_shader_parameter("use_art_color_direct", _has_art_color and _mode == "paint_by_number")
 
 
 func _setup_zoom_pill() -> void:
@@ -2204,66 +2138,6 @@ func _position_zoom_pill() -> void:
 		_zoom_pill.offset_left = -right_pad - pill_size.x
 		_zoom_pill.offset_top = -pill_size.y * 0.5
 		_zoom_pill.offset_bottom = pill_size.y * 0.5
-
-
-func _apply_active_mood_to_canvas(save_after: bool = true) -> void:
-	if _mode == "paint_by_number" and not _region_state.is_empty():
-		var any_updated := false
-		for rid in _region_state.keys():
-			var rid_i := int(rid)
-			if not _regions_by_id.has(rid_i):
-				continue
-			var st: Variant = _region_state[rid]
-			if typeof(st) == TYPE_DICTIONARY and st.get("hex", null) != null:
-				var r_info: Dictionary = _regions_by_id[rid_i]
-				var target_idx := int(r_info.get("target_palette_idx", 1))
-				st["hex"] = _get_palette_hex(target_idx)
-				any_updated = true
-		for act in _undo_stack:
-			var a_rid := int(act.get("region_id", 0))
-			if not _regions_by_id.has(a_rid):
-				continue
-			var a_info: Dictionary = _regions_by_id[a_rid]
-			var a_hex := _get_palette_hex(int(a_info.get("target_palette_idx", 1)))
-			if act.get("new_hex", null) != null:
-				act["new_hex"] = a_hex
-			if act.get("prev_hex", null) != null:
-				act["prev_hex"] = a_hex
-		for act in _redo_stack:
-			var a_rid := int(act.get("region_id", 0))
-			if not _regions_by_id.has(a_rid):
-				continue
-			var a_info: Dictionary = _regions_by_id[a_rid]
-			var a_hex := _get_palette_hex(int(a_info.get("target_palette_idx", 1)))
-			if act.get("new_hex", null) != null:
-				act["new_hex"] = a_hex
-			if act.get("prev_hex", null) != null:
-				act["prev_hex"] = a_hex
-		for h in _history:
-			if h.get("hex", null) != null:
-				var h_rid := int(h.get("r", 0))
-				if not _regions_by_id.has(h_rid):
-					continue
-				var h_info: Dictionary = _regions_by_id[h_rid]
-				h["hex"] = _get_palette_hex(int(h_info.get("target_palette_idx", 1)))
-		if any_updated and not _timelapse_active:
-			_restore_lut_from_region_state()
-			for i in range(BLOOM_SLOTS):
-				var b_rid := _bloom_region_ids[i]
-				if b_rid > 0 and _regions_by_id.has(b_rid):
-					var r_info: Dictionary = _regions_by_id[b_rid]
-					var target_idx := int(r_info.get("target_palette_idx", 1))
-					var new_col := Color(_get_palette_hex(target_idx))
-					_bloom_colors[i] = Color(new_col.r, new_col.g, new_col.b, _bloom_colors[i].a)
-			_push_bloom_uniforms()
-		if any_updated and save_after:
-			_save_state()
-
-	if _shader_mat != null:
-		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_mood_paper_rgb(_active_mood_id))
-	_sync_art_color_direct_shader()
-	_rebuild_palette_buttons()
-	_refresh_hud_labels()
 
 
 func _start_living_breath() -> void:
@@ -2725,7 +2599,7 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 
 	var is_fully_painted := _regions_list.size() > 0 and fill_colors.size() >= _regions_list.size()
 	var show_final_art := not (_has_art_color and _soften_lines)
-	var use_direct := show_final_art and is_fully_painted and _has_art_color and _mode == "paint_by_number" and _active_mood_id == "original"
+	var use_direct := show_final_art and is_fully_painted and _has_art_color and _mode == "paint_by_number"
 	var use_shaded_art := show_final_art and is_fully_painted and _has_art_color and not use_direct
 	var paper_col := Color("#FCFAF7")
 	var out_img := Image.create_empty(out_w, out_h, false, Image.FORMAT_RGB8)
@@ -2920,17 +2794,7 @@ func _get_effective_palette() -> Array[Dictionary]:
 					"is_mix": false,
 				})
 
-	if _active_mood_id == "original":
-		return base_palette
-
-	var mapped: Array[Dictionary] = []
-	for p in base_palette:
-		var entry := p.duplicate()
-		var idx := int(entry.get("idx", 1))
-		var orig_hex := str(entry.get("hex", "#E07A5F"))
-		entry["hex"] = GameState.resolve_mood_hex(_active_mood_id, idx, orig_hex)
-		mapped.append(entry)
-	return mapped
+	return base_palette
 
 
 func _get_palette_entry(palette_idx: int) -> Dictionary:
@@ -3192,6 +3056,9 @@ func _build_state_payload() -> Dictionary:
 		"canvas_id": _canvas_id,
 		"mode": _mode,
 		"updated_at_ms": _now_utc_ms(),
+		"pipeline_version": int(_meta.get("pipeline_version", 1)),
+		"region_count": _regions_list.size(),
+		"meta_sig": _meta_sig,
 		"region_state": serialized_regions,
 		"history": _history,
 	}
@@ -3234,26 +3101,115 @@ func _load_saved_state() -> void:
 	_load_saved_state_for_mode(_mode)
 
 
+func _remove_stale_thumbnail() -> void:
+	var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
+	if FileAccess.file_exists(thumb_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
+
+
+func _reconcile_loaded_state(saved: Dictionary, target_mode: String) -> void:
+	var saved_pv := int(saved.get("pipeline_version", 0))
+	var saved_rc := int(saved.get("region_count", 0))
+	var saved_sig := str(saved.get("meta_sig", ""))
+	var expected_pv := int(_meta.get("pipeline_version", 1))
+	var expected_rc := _regions_list.size()
+
+	var parsed_rs: Dictionary = {}
+	var saved_filled_count := 0
+	var rs_v: Variant = saved.get("region_state", {})
+	if typeof(rs_v) == TYPE_DICTIONARY:
+		var rs := rs_v as Dictionary
+		for k in rs.keys():
+			var rid_i := int(k)
+			if rid_i >= 1 and rid_i <= 65535 and typeof(rs[k]) == TYPE_DICTIONARY:
+				var entry := (rs[k] as Dictionary).duplicate(true)
+				parsed_rs[rid_i] = entry
+				if entry.get("hex", null) != null:
+					saved_filled_count += 1
+
+	if saved_filled_count == 0:
+		return
+
+	var is_match := (
+		not _meta_sig.is_empty()
+		and saved_pv == expected_pv
+		and saved_rc == expected_rc
+		and saved_sig == _meta_sig
+	)
+
+	if is_match:
+		var needs_save := false
+		for rid_i in parsed_rs.keys():
+			var st: Dictionary = parsed_rs[rid_i]
+			if target_mode == "paint_by_number":
+				if not _regions_by_id.has(rid_i):
+					needs_save = true
+					continue
+				if st.get("hex", null) != null:
+					var expected_hex := _get_palette_hex(int(_regions_by_id[rid_i].get("target_palette_idx", 1)))
+					if str(st["hex"]).to_upper() != expected_hex.to_upper():
+						st["hex"] = expected_hex
+						needs_save = true
+			_region_state[rid_i] = st
+		var hist_v: Variant = saved.get("history", [])
+		if typeof(hist_v) == TYPE_ARRAY:
+			for h in (hist_v as Array):
+				if typeof(h) == TYPE_DICTIONARY:
+					_history.append(h)
+			if _history.size() > MAX_HISTORY_ENTRIES:
+				_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
+		if needs_save and target_mode == _mode:
+			_save_state(true)
+		return
+
+	if target_mode == "paint_by_number":
+		var completion_full := GameState.get_canvas_completion(_canvas_id) >= 0.999
+		var saved_full := saved_rc > 0 and saved_filled_count >= saved_rc
+		var was_completed := completion_full or saved_full
+		_remove_stale_thumbnail()
+		if was_completed:
+			var ts := _now_utc_ms()
+			for r in _regions_list:
+				var rid_i := int(r["id"])
+				_region_state[rid_i] = {
+					"hex": _get_palette_hex(int(r.get("target_palette_idx", 1))),
+					"tex": 0,
+					"ts": ts,
+				}
+			if not GameState.active_daily_mode and GameState.get_canvas_completion(_canvas_id) < 0.999:
+				GameState.set_canvas_completion(_canvas_id, 1.0)
+			if target_mode == _mode:
+				_save_state(true)
+		elif saved_pv == expected_pv and saved_rc == expected_rc:
+			for rid_i in parsed_rs.keys():
+				var st: Dictionary = parsed_rs[rid_i]
+				if st.get("hex", null) != null and _regions_by_id.has(rid_i):
+					st["hex"] = _get_palette_hex(int(_regions_by_id[rid_i].get("target_palette_idx", 1)))
+					_region_state[rid_i] = st
+			if not GameState.active_daily_mode and expected_rc > 0:
+				GameState.set_canvas_completion(_canvas_id, float(_count_filled_regions()) / float(expected_rc))
+			if target_mode == _mode:
+				_save_state(true)
+		else:
+			if not GameState.active_daily_mode:
+				GameState.set_canvas_completion(_canvas_id, 0.0)
+			if target_mode == _mode:
+				_save_state(true)
+	else:
+		_remove_stale_thumbnail()
+		if target_mode == _mode:
+			_save_state(true)
+
+
 func _load_saved_state_for_mode(target_mode: String) -> void:
 	_region_state.clear()
 	_history.clear()
+	_undo_stack.clear()
+	_redo_stack.clear()
 	if not party_mode:
 		var saved := GameState.load_submission_state(_canvas_id, target_mode)
 		if not saved.is_empty():
-			var rs_v: Variant = saved.get("region_state", {})
-			if typeof(rs_v) == TYPE_DICTIONARY:
-				var rs := rs_v as Dictionary
-				for k in rs.keys():
-					var rid_i := int(k)
-					if rid_i >= 1 and rid_i <= 65535 and typeof(rs[k]) == TYPE_DICTIONARY:
-						_region_state[rid_i] = rs[k]
-			var hist_v: Variant = saved.get("history", [])
-			if typeof(hist_v) == TYPE_ARRAY:
-				for h in (hist_v as Array):
-					if typeof(h) == TYPE_DICTIONARY:
-						_history.append(h)
-				if _history.size() > MAX_HISTORY_ENTRIES:
-					_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
+			_reconcile_loaded_state(saved, target_mode)
 	_restore_lut_from_region_state()
 	_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 
@@ -3534,17 +3490,6 @@ func _on_clear_requested() -> void:
 
 func _refresh_hud_labels() -> void:
 	_mode_btn.text = "Mode: Paint-by-Number" if _mode == "paint_by_number" else "Mode: Free Expression"
-	var mood_info: Dictionary = GameState.MOOD_PALETTES.get(_active_mood_id, GameState.MOOD_PALETTES["original"])
-	var mood_label := str(mood_info.get("label", "Original"))
-	if _menu_mood_btn != null:
-		_menu_mood_btn.text = "Mood: %s" % mood_label
-		_menu_mood_btn.disabled = _timelapse_active
-	if _mood_btn != null:
-		_mood_btn.text = "" if _is_compact_layout else mood_label
-		_mood_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if _is_compact_layout else HORIZONTAL_ALIGNMENT_LEFT
-		_mood_btn.icon = _make_mood_dot_icon(_active_mood_id, mood_info.get("swatch", Color("#7A9E7E")))
-		_mood_btn.tooltip_text = "Lighting Mood: %s" % mood_label
-		_mood_btn.disabled = _timelapse_active
 	_hint_btn.visible = (_mode == "paint_by_number")
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	_night_btn.text = "Night Mode: On" if GameState.night_mode else "Night Mode: Off"
@@ -3601,7 +3546,6 @@ func _apply_theme() -> void:
 		UITheme.apply_pill_button(btn, tokens, false, 16)
 	var menu_btn_icons := {
 		_mode_btn: "swap",
-		_menu_mood_btn: "daily",
 		_zoom_reset_btn: "atlas",
 		_timelapse_btn: "redo",
 		_night_btn: "hint",
@@ -3636,8 +3580,6 @@ func _apply_theme() -> void:
 			if child is HSeparator:
 				(child as HSeparator).add_theme_stylebox_override("separator", menu_sep_style)
 	_resize_studio_menu()
-	if _mood_btn != null:
-		UITheme.apply_pill_button(_mood_btn, tokens, false, 16)
 	if _zoom_pill != null:
 		_zoom_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
 		for zbtn in [_zoom_out_btn, _zoom_fit_btn, _zoom_in_btn]:
@@ -3697,7 +3639,7 @@ func _apply_theme() -> void:
 		UITheme.apply_pill_button(_submit_party_btn, tokens, true, 16)
 
 	if _shader_mat != null:
-		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_mood_paper_rgb(_active_mood_id))
+		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	if _mixing_dish != null:
 		_mixing_dish.apply_theme(tokens)
 	_update_palette_buttons_in_place()

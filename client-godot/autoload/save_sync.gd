@@ -10,11 +10,61 @@ static func _pick_tie(local_entry: Dictionary, remote_entry: Dictionary) -> Dict
 	return remote_entry.duplicate(true) if r_sig > l_sig else local_entry.duplicate(true)
 
 
+static func compute_meta_sig(meta: Dictionary) -> String:
+	if meta.is_empty():
+		return ""
+	var pal: Array = []
+	var raw_pal: Variant = meta.get("palette", [])
+	if typeof(raw_pal) == TYPE_ARRAY:
+		for p in (raw_pal as Array):
+			if typeof(p) == TYPE_DICTIONARY:
+				var pd := p as Dictionary
+				pal.append([int(pd.get("idx", 0)), str(pd.get("hex", "")).to_upper()])
+	pal.sort_custom(func(a: Array, b: Array) -> bool:
+		return int(a[0]) < int(b[0])
+	)
+
+	var reg: Array = []
+	var raw_reg: Variant = meta.get("regions", [])
+	if typeof(raw_reg) == TYPE_ARRAY:
+		for r in (raw_reg as Array):
+			if typeof(r) == TYPE_DICTIONARY:
+				var rd := r as Dictionary
+				reg.append([int(rd.get("id", 0)), int(rd.get("target_palette_idx", 0))])
+	reg.sort_custom(func(a: Array, b: Array) -> bool:
+		return int(a[0]) < int(b[0])
+	)
+
+	var canonical := {
+		"pv": int(meta.get("pipeline_version", 1)),
+		"rc": int(meta.get("region_count", reg.size())),
+		"pal": pal,
+		"reg": reg,
+	}
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(JSON.stringify(canonical).to_utf8_buffer())
+	return ctx.finish().hex_encode().substr(0, 16)
+
+
 static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode: String) -> Dictionary:
 	if local_state.is_empty():
 		return remote_state.duplicate(true)
 	if remote_state.is_empty():
 		return local_state.duplicate(true)
+
+	var local_sig := str(local_state.get("meta_sig", ""))
+	var remote_sig := str(remote_state.get("meta_sig", ""))
+	var local_updated := int(local_state.get("updated_at_ms", 0))
+	var remote_updated := int(remote_state.get("updated_at_ms", 0))
+
+	if not local_sig.is_empty() and not remote_sig.is_empty() and local_sig != remote_sig:
+		return remote_state.duplicate(true) if remote_updated > local_updated else local_state.duplicate(true)
+	if local_sig.is_empty() != remote_sig.is_empty():
+		var local_tagged := not local_sig.is_empty()
+		if local_tagged:
+			return local_state.duplicate(true) if local_updated >= remote_updated else remote_state.duplicate(true)
+		return remote_state.duplicate(true) if remote_updated >= local_updated else local_state.duplicate(true)
 
 	var raw_local_v: Variant = local_state.get("region_state", {})
 	var raw_remote_v: Variant = remote_state.get("region_state", {})
@@ -116,5 +166,11 @@ static func merge_states(local_state: Dictionary, remote_state: Dictionary, mode
 
 	if local_state.has("user_id") or remote_state.has("user_id"):
 		merged["user_id"] = str(local_state.get("user_id", remote_state.get("user_id", "local")))
+	if local_state.has("pipeline_version") or remote_state.has("pipeline_version"):
+		merged["pipeline_version"] = int(local_state.get("pipeline_version", remote_state.get("pipeline_version", 1)))
+	if local_state.has("region_count") or remote_state.has("region_count"):
+		merged["region_count"] = int(local_state.get("region_count", remote_state.get("region_count", 0)))
+	if not local_sig.is_empty() or not remote_sig.is_empty():
+		merged["meta_sig"] = local_sig if not local_sig.is_empty() else remote_sig
 
 	return merged

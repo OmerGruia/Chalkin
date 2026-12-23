@@ -64,7 +64,7 @@ Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celes
   - Day & cozy Night Mode palettes
   - Gentle CoreHaptics tactile feedback
   - Optional magnifying loupe for tiny details
-  - Curated lighting moods & wax-seal gallery framing
+  - Wax-seal gallery framing
   - Save finished art or share smooth timelapse videos
   - Daily Studio canvas & streak calendar
 ```

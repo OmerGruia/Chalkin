@@ -14,7 +14,7 @@
 3. [Canvas & Coloring Engine](#3-canvas--coloring-engine)
 4. [App Navigation & Screens](#4-app-navigation--screens)
 5. [Content Catalog (132 Total Canvases)](#5-content-catalog-132-total-canvases)
-6. [Economy, Hints, Moods & Monetization](#6-economy-hints-moods--monetization)
+6. [Economy, Hints & Monetization](#6-economy-hints--monetization)
 7. [Transitions, Loading Screens & Atmosphere](#7-transitions-loading-screens--atmosphere)
 8. [Audio, Typography, Icons & Accessibility](#8-audio-typography-icons--accessibility)
 9. [Create From Photo (On-Device iOS Pipeline)](#9-create-from-photo-on-device-ios-pipeline)
@@ -32,7 +32,7 @@
 **Chalkin** is a cozy, tactile **illustrated watercolor paint-by-number studio** designed for iPad and iPhone. Rather than rendering harsh flat vector coloring pages, every illustration starts as a full-color watercolor or gouache artwork that is processed into numbered, tap-friendly regions (`id_map.png` + `lineart.png` + `seeds.json`). As the player finishes a painting, a bottom-up shimmer reveal transforms the colored regions into the **authentic original full-color painting**.
 
 - **Visual Direction:** Warm linen paper (`#F5F0E6` day / `#1E1B18` night), serif editorial titles (`Lora-Variable.ttf`), clean UI sans (`PlusJakartaSans-Variable.ttf`), frosted paper pills, botanical sway overlays, drifting dust motes, and subtle cotton paper grain modulated across every surface.
-- **Tactile Rituals:** Ink-wash page transitions, wax-seal completion stamp, celebratory timelapse replay, **Final / Painted** toggle on completed works, and customizable **Lighting Moods** that shift the paper tint and palette feel.
+- **Tactile Rituals:** Ink-wash page transitions, wax-seal completion stamp, celebratory timelapse replay, and **Final / Painted** toggle on completed works.
 - **No Ink Finishes (Removed):** Synthetic ink texture modes (Smooth, Cold-Press, Metallic Foil, Stained Glass) were completely removed from the Godot client (`7ea82d8`) in favor of a clean, authentic watercolor finish. Legacy saves with `tex` values `1–3` automatically render cleanly as smooth watercolor.
 
 ---
@@ -51,7 +51,7 @@
    - Saved thumbnail written to `user://thumbs/<canvas_id>.png` and canvas marked completed (`>= 0.999`).
 
 ### Additional Modes
-- **Free Paint / Mode Toggle:** Inside the Studio Menu (`•••`), users can toggle modes, Lighting Moods, Night Mode, Colorblind Symbols, Audio Mute, Timelapse Replay, Zoom Reset, and Clear Canvas (with `"Start Fresh?"` confirmation).
+- **Free Paint / Mode Toggle:** Inside the Studio Menu (`•••`), users can toggle modes, Night Mode, Colorblind Symbols, Audio Mute, Timelapse Replay, Zoom Reset, and Clear Canvas (with `"Start Fresh?"` confirmation).
 - **Daily Studio (`daily_battle.tscn`):** Daily featured painting seeded deterministically by date (`year * 372 + month * 31 + day`), a monthly calendar tracking completed days, and community pairwise voting/submission hooks backed by Supabase.
 - **Create Studio (`main.gd` + `chalkin_photo_seg.mm`):** Turn any personal photo from the iPad/iPhone photo library or camera into a private paint-by-number canvas processed **100% on-device**.
 - **Studio Party (`party_view.tscn` + `party-server/`):** Real-time multiplayer WebSocket rooms supporting 60/120/180/240s timed rounds, blind voting, gallery reveal, podium, and House Rules modifiers (`limited_4_palette`, `speed_60s`, `blind_theme`, `mystery_ink`, `no_undo`). *(UI for `mystery_ink` was stripped on the client alongside ink finishes; server/schemas remain intact for wire compatibility.)*
@@ -74,7 +74,7 @@ Key files:
 - Supports multi-slot **animated watercolor bloom** (`BLOOM_SLOTS`) expanding from tap coordinates.
 - Highlights the currently selected swatch's unfilled regions and dims locked Tier 2 mix swatches.
 - Applies bottom-up **original artwork reveal** (`reveal_progress` in `[0, 1]`) with a warm golden shimmer band along the wave edge, suppressing synthetic outlines once revealed (`use_art_color_direct`).
-- Supports **living breath** subtle post-completion shimmer and **Lighting Mood** paper/shade tinting.
+- Supports **living breath** subtle post-completion shimmer.
 
 ### Maximized 1× Home-Zoom Camera Fit (`386c004`)
 - Implemented in `_compute_home_fit_rect()` (`canvas_controller.gd`) + `configure_bounds(..., fit_padding)` (`canvas_camera.gd`).
@@ -104,8 +104,8 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `0` | `"worlds"` | **Library** | Main painting gallery (`hero_studio` + unlocked store packs), category bar, Hide Completed toggle, clickable **Framed** pill, optional Today's Picture card |
 | `1` | `"daily"` | **Daily** | Daily featured painting, monthly completion calendar, Daily Battle entry |
 | `2` | `"create"` | **+ Create** | Create painting from personal photo / camera + list of custom photo paintings |
-| `3` | `"shop"` | **Shop** | Painting Packages (with full-pack preview modal), **Hints** coin bundles, **Lighting Moods**, Restore Purchases |
-| `4` | `"my_art"` | **My Studio** | `Completed` and `In Progress` sub-tabs, lightbox preview with mood switcher, Save Picture, **Paint Again** (with `"Start Fresh?"` confirmation warning) |
+| `3` | `"shop"` | **Shop** | Painting Packages (with full-pack preview modal), **Hints** coin bundles, Restore Purchases |
+| `4` | `"my_art"` | **My Studio** | `Completed` and `In Progress` sub-tabs, lightbox preview, Save Picture, **Paint Again** (with `"Start Fresh?"` confirmation warning) |
 
 ### Key UX Details in `main.gd`
 - **Pinned Utility Cluster (`CategoryBarRow`):**
@@ -173,7 +173,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 6. Economy, Hints, Moods & Monetization
+## 6. Economy, Hints & Monetization
 
 ### Coins
 - Starting balance: **`20` coins**.
@@ -181,7 +181,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
   - Easy (`≤48` regions): **`+15` coins**
   - Medium (`≤95` regions): **`+25` coins**
   - Detailed (`>95` regions): **`+40` coins**
-- Spent on **Hint Bundles**, **Lighting Moods**, and canvas unlocks.
+- Spent on **Hint Bundles** and canvas unlocks.
 
 ### Hints & Zoomed-In `"More →"` Economy
 - **Shared pool** between `HintButton` and zoomed-in `EdgeCueButton` (`"More →"`).
@@ -196,15 +196,6 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
   - Resolves hint target *before* consuming (no-op taps never burn a hint).
   - `EdgeCueButton` (`"More →"`) consumes 1 hint on tap and **hides automatically when `0` hints remain**.
   - Tapping `HintButton` at `0` opens `OutOfHintsModalLayer` with quick coin-buy (`1 Hint · 5` / `5 Hints · 20`, auto-triggering the hint after purchase) and `"Visit Shop"` deep-link (`GameState.pending_open_shop`).
-
-### Lighting Moods
-| Mood ID | Label | Price | Paper Tint |
-|---|---|---:|---|
-| `original` | Original | Free | `(1.00, 1.00, 1.00)` |
-| `morning` | Morning | `30` coins | `(0.98, 1.00, 1.02)` |
-| `golden` | Golden | `35` coins | `(1.02, 0.98, 0.92)` |
-| `autumn` | Autumn | `40` coins | `(1.00, 0.96, 0.91)` |
-| `moonlit` | Moonlit | `50` coins | `(0.92, 0.94, 0.99)` |
 
 ### Swatch Trays (Legacy Store View)
 - `conservatory` (*Conservatory Botanical*, Free), `watercolor_dusk` (5 Stamps), `celestial` (*Brass Observatory*), `archipelago` (*Lantern Archipelago*), `prism_archive` (45 Stamps).
@@ -315,7 +306,7 @@ Located in `pipeline-python/` (uses `.venv` with `cv2`, `numpy`, `PIL`):
 ### Local Files (`user://`)
 - **`user://settings.json`** (`GameState.save_settings()` / `load_settings()`):
   - Preferences: `night_mode`, `reduced_motion`, `colorblind_symbols`, `palette_on_right`, `muted`, `ambient_enabled`, `haptics_enabled`, `magnifying_loupe_enabled`, `hide_completed_canvases`, `unlock_early`, `display_name`, `active_swatch_tray`.
-  - Progress & economy: `coins`, `palette_stamps`, `gilded_explorer`, `completed_canvases`, `completed_reward_claimed`, `coin_reward_claimed`, `unlocked_mixes_by_canvas`, `canvas_moods`, `owned_packs`, `ad_unlocked_pack_ids`, `studio_pass_owned`, `last_review_prompt_count`, `unlocked_moods`, `unlocked_canvases`, `custom_photos_created_count`, `daily_completed_dates`, `daily_free_hints_date`, `daily_free_hints_used`, `extra_hints`, `ftue_completed`, `ftue_seen`, `last_canvas_dir`, `last_canvas_title`.
+  - Progress & economy: `coins`, `palette_stamps`, `gilded_explorer`, `completed_canvases`, `completed_reward_claimed`, `coin_reward_claimed`, `unlocked_mixes_by_canvas`, `owned_packs`, `ad_unlocked_pack_ids`, `studio_pass_owned`, `last_review_prompt_count`, `unlocked_canvases`, `custom_photos_created_count`, `daily_completed_dates`, `daily_free_hints_date`, `daily_free_hints_used`, `extra_hints`, `ftue_completed`, `ftue_seen`, `last_canvas_dir`, `last_canvas_title`.
 - **`user://saves/<canvas_id>__<mode>.json`:** Per-canvas region fill map (`region_state`), undo history, and timestamp (`save_submission_state` / `load_submission_state`).
 - **`user://thumbs/<canvas_id>.png`:** Saved `320 px` colored thumbnails for completed/in-progress library previews.
 - **`user://custom_canvases/`:** On-device photo-generated canvas folders + `index.json`.
@@ -358,7 +349,7 @@ chalkin/
 ```
 
 ### Godot Autoloads (`client-godot/project.godot`)
-1. `GameState` (`game_state.gd`) — global state, settings, economy, hints, moods, store pack ownership, save/load, reset.
+1. `GameState` (`game_state.gd`) — global state, settings, economy, hints, store pack ownership, save/load, reset.
 2. `AudioManager` (`audio_manager.gd`) — pentatonic notes, biome ambience, zen phrases, foley.
 3. `IOSBridge` (`ios_bridge.gd`) — native iOS plugin wrapper (`photo_picked`, `photo_built`, save/share).
 4. `NetworkClient` (`network_client.gd`) — Supabase HTTP/auth integration.
@@ -375,7 +366,7 @@ chalkin/
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd
   ```
-  Covers `SaveSync`, `GameState`, `AssetCache`, mixing dish, network client, canvas view, store view, party view, typography/icons/haptics, transitions, covers/wax-seal/audio, lighting moods, store painting packages & preview modal, custom photo flow, hints economy & HUD, hide-completed & Framed filter, `sketch_in` & startup loading screens, tab-switch caching, maximized 1× camera fit, and full progress reset.
+  Covers `SaveSync`, `GameState`, `AssetCache`, mixing dish, network client, canvas view, store view, party view, typography/icons/haptics, transitions, covers/wax-seal/audio, store painting packages & preview modal, custom photo flow, hints economy & HUD, hide-completed & Framed filter, `sketch_in` & startup loading screens, tab-switch caching, maximized 1× camera fit, and full progress reset.
 - **Party Server Tests:** `party-server/tests/party_server.test.ts`.
 - **Pipeline & Schema Tests:** `pipeline-python/tests/test_*.py`.
 - **Backend Integration:** `backend-supabase/tests/run_pg_integration_tests.sh`.
