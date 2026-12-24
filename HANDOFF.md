@@ -68,6 +68,9 @@
 # 2. Re-export ONLY Chalkin.pck (preserves custom Xcode ODR/orientation patches!)
 /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck
 
+# 2b. Rebuild the paid pack downloads (after paid paintings or their labels change)
+python3 scripts/build_odr_packs.py
+
 # 3. Rebuild Debug for Omer’s iPad
 xcodebuild -project build-ios/Chalkin.xcodeproj -scheme Chalkin -configuration Debug \
   -destination 'id=00008122-001270D9226B801C' -derivedDataPath build-ios/DerivedData \
@@ -128,7 +131,7 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 
 ### Native archive
 
-`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, and again for the launch offer (below; SHA-256 `ec62c73e13ea07b55bf2aa1f2450b849676e0a1f8d948045fe91bfc0e4eac770`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), and again for the review fixes ( SHA-256 `11618fe5c778f2d7840d8282f47a4410bbabbeb42064b36869ad341d89c29ade`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
 
 Step-by-step setup and test guide: [AFTER_ENROLLMENT.md](AFTER_ENROLLMENT.md). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
 
