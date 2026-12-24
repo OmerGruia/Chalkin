@@ -495,6 +495,11 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 	var sb_grab_hi := StyleBoxFlat.new()
 	sb_grab_hi.bg_color = accent
 	sb_grab_hi.set_corner_radius_all(4)
+	# A scroll bar is only as thick as its styles' margins; without them it is 0 wide.
+	for sb in [sb_track, sb_grab, sb_grab_hi]:
+		sb.content_margin_left = 2.0
+		sb.content_margin_right = 2.0
+	theme.set_constant("scrollbar_h_separation", "ScrollContainer", 8)
 	for sb_type in ["VScrollBar", "HScrollBar"]:
 		theme.set_stylebox("scroll", sb_type, sb_track)
 		theme.set_stylebox("scroll_focus", sb_type, sb_track)

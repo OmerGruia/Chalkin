@@ -339,6 +339,7 @@ func _build() -> void:
 	# Ignore input during the reveal so the first tap reaches the skip handler.
 	_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(_scroll)
+	SmoothScroll.attach(_scroll)
 
 	var scroll_center := CenterContainer.new()
 	scroll_center.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -510,13 +510,19 @@ func _fit_title(max_size: int) -> void:
 		_title_label.add_theme_font_size_override("font_size", fs)
 
 
+## The minimum size of a painting card this wide.
+static func hero_card_size(width: float, is_phone: bool) -> Vector2:
+	# Paintings are 3:4, so this shows almost the whole picture plus the caption.
+	var h := clampf(round(width * 1.27) + (50.0 if is_phone else 58.0), 220.0 if is_phone else 300.0, 480.0)
+	return Vector2(140.0 if is_phone else 210.0, h)
+
+
 func _on_card_resized() -> void:
 	pivot_offset = size * 0.5
 	if _is_hero_card and size.x > 40.0:
 		var is_phone := UITheme.is_phone_portrait(self)
 		var min_w := 140.0 if is_phone else custom_minimum_size.x
-		# Paintings are 3:4, so this shows almost the whole picture plus the caption.
-		var target_h := clampf(round(size.x * 1.27) + (50.0 if is_phone else 58.0), 220.0 if is_phone else 300.0, 480.0)
+		var target_h := hero_card_size(size.x, is_phone).y
 		if absf(custom_minimum_size.y - target_h) > 8.0 or absf(custom_minimum_size.x - min_w) > 1.0:
 			set_deferred("custom_minimum_size", Vector2(min_w, target_h))
 
