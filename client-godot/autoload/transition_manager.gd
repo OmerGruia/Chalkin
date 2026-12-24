@@ -3,8 +3,15 @@ extends Node
 ## The curtain (or the splash) starts to open: the new screen is about to be seen.
 signal uncovering
 
-const MIN_DISPLAY_SEC := 1.05
-const MIN_SCENE_DISPLAY_SEC := 0.65
+const WASH_IN_SEC := 0.30
+const WASH_OUT_SEC := 0.36
+## How long the paper stays once it covers the page. Going back does not wait at all.
+const MIN_DISPLAY_SEC := 0.25
+const PLANT_AFTER_MS := 350
+## The launch screen shows a 512 px square in the middle; the drawing is this part of it.
+const LOGO_CROP := Rect2(166, 144, 184, 184)
+const LAUNCH_SQUARE := Vector2(512, 512)
+const LAUNCH_PAPER := Color(0.960784, 0.941176, 0.901961, 1.0)
 const LAUNCH_SPLASH_SEC := 0.80
 
 var _layer: CanvasLayer
@@ -30,7 +37,10 @@ var _busy_tween: Tween = null
 var _download_overlay_gen: int = 0
 var _download_cancel_btn: Button = null
 var _download_cancel_cb: Callable = Callable()
-var _startup_meta_visible: bool = false
+var _logo_glide: float = 1.0
+var _download_active: bool = false
+var _download_retry_btn: Button = null
+var _download_retry_cb: Callable = Callable()
 var _startup_active: bool = false
 var _is_transitioning: bool = false
 var _busy_active: bool = false
@@ -132,10 +142,9 @@ func _build_startup_overlay() -> void:
 	_startup_content.add_child(_startup_bg)
 
 	_startup_logo = TextureRect.new()
-	_startup_logo.texture = load("res://assets/splash/launch_splash.png")
+	_startup_logo.texture = load("res://assets/splash/launch_logo.png")
 	_startup_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_startup_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_startup_logo.custom_minimum_size = Vector2(256, 256)
 	_startup_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_startup_content.add_child(_startup_logo)
 
@@ -164,7 +173,7 @@ func _build_startup_overlay() -> void:
 	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub_lbl.add_theme_font_size_override("font_size", 11)
+	sub_lbl.add_theme_font_size_override("font_size", 14)
 	sub_lbl.add_theme_color_override("font_color", Color("#7D7266"))
 	_startup_meta_vbox.add_child(sub_lbl)
 	_startup_sub_lbl = sub_lbl
@@ -204,6 +213,19 @@ func _build_startup_overlay() -> void:
 	_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
 	_startup_meta_vbox.add_child(_startup_status_lbl)
 
+	_download_retry_btn = Button.new()
+	_download_retry_btn.name = "DownloadRetryButton"
+	_download_retry_btn.text = "Try Again"
+	_download_retry_btn.custom_minimum_size = Vector2(180, 48)
+	_download_retry_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_download_retry_btn.focus_mode = Control.FOCUS_NONE
+	_download_retry_btn.visible = false
+	_download_retry_btn.pressed.connect(func() -> void:
+		if _download_retry_cb.is_valid():
+			_download_retry_cb.call()
+	)
+	_startup_meta_vbox.add_child(_download_retry_btn)
+
 	_download_cancel_btn = Button.new()
 	_download_cancel_btn.name = "DownloadCancelButton"
 	_download_cancel_btn.text = "Cancel"
@@ -231,25 +253,59 @@ func _layout_startup_content(vp_size: Vector2) -> void:
 	if _startup_bg != null:
 		_startup_bg.position = Vector2.ZERO
 		_startup_bg.size = vp_size
-	var logo_sz := minf(172.0, vp_size.y * 0.24) if is_phone else minf(220.0, vp_size.y * 0.28)
-	var logo_top := (vp_size.y * 0.39 - logo_sz * 0.5) if is_phone else (vp_size.y * 0.37 - logo_sz * 0.5)
 	if _startup_logo != null:
-		_startup_logo.custom_minimum_size = Vector2(logo_sz, logo_sz)
-		_startup_logo.size = Vector2(logo_sz, logo_sz)
-		_startup_logo.position = Vector2((vp_size.x - logo_sz) * 0.5, logo_top)
+		_place_logo(_logo_glide)
 	if _startup_title_lbl != null:
-		UITheme.apply_serif_title(_startup_title_lbl, 24 if is_phone else 32)
+		UITheme.apply_serif_title(_startup_title_lbl, 28 if is_phone else 34)
 	if _startup_status_lbl != null:
-		_startup_status_lbl.add_theme_font_size_override("font_size", 13 if is_phone else 14)
+		_startup_status_lbl.add_theme_font_size_override("font_size", 14 if is_phone else 15)
 	if _startup_meta_vbox != null:
+		var goal := _logo_goal(vp_size)
 		var meta_w := minf(310.0, maxf(220.0, vp_size.x - 56.0)) if is_phone else minf(400.0, maxf(300.0, vp_size.x * 0.42))
-		var meta_y := (logo_top + logo_sz + 8.0) if is_phone else (logo_top + logo_sz + 14.0)
 		for lbl_node in [_startup_title_lbl, _startup_sub_lbl, _startup_status_lbl]:
 			if lbl_node != null:
 				lbl_node.custom_minimum_size = Vector2(meta_w, 0.0)
 		_startup_meta_vbox.custom_minimum_size = Vector2(meta_w, 0.0)
-		_startup_meta_vbox.position = Vector2((vp_size.x - meta_w) * 0.5, meta_y)
+		_startup_meta_vbox.position = Vector2((vp_size.x - meta_w) * 0.5, goal.end.y + 18.0)
 		_startup_meta_vbox.size = Vector2(meta_w, 0.0)
+
+
+## The first frame looks exactly like the launch screen iOS and Godot already show: the
+## picture in the middle at its own size. From there it glides up and grows a little.
+## glide 0: launch screen. 1: in place above the text.
+func _place_logo(glide: float) -> void:
+	_logo_glide = glide
+	var vp_size := _startup_content.size
+	var win := Vector2(get_window().size)
+	var pt := vp_size.x / maxf(1.0, win.x)
+	var goal := _logo_goal(vp_size)
+	var sz := lerpf(LOGO_CROP.size.x * pt, goal.size.x, glide)
+	var from := vp_size * 0.5 + (LOGO_CROP.get_center() - LAUNCH_SQUARE * 0.5) * pt
+	var mid := from.lerp(goal.get_center(), glide)
+	_startup_logo.size = Vector2(sz, sz)
+	_startup_logo.position = mid - Vector2(sz, sz) * 0.5
+
+
+func _logo_goal(vp_size: Vector2) -> Rect2:
+	var is_phone := vp_size.x > 0.0 and vp_size.y > vp_size.x and vp_size.x < 600.0
+	var sz := minf(112.0, vp_size.y * 0.16) if is_phone else minf(150.0, vp_size.y * 0.18)
+	var art_mid := vp_size.y * (0.36 if is_phone else 0.35)
+	return Rect2(Vector2((vp_size.x - sz) * 0.5, art_mid - sz * 0.5), Vector2(sz, sz))
+
+
+func _color_startup(tokens: Dictionary) -> void:
+	_startup_title_lbl.add_theme_color_override("font_color", tokens["text"])
+	for l: Label in [_startup_sub_lbl, _startup_status_lbl]:
+		l.add_theme_color_override("font_color", (tokens["text_muted"] as Color).lerp(tokens["text"], 0.35))
+	var bar_bg := _startup_progress_bar.get_theme_stylebox("background").duplicate() as StyleBoxFlat
+	bar_bg.bg_color = tokens["border"]
+	_startup_progress_bar.add_theme_stylebox_override("background", bar_bg)
+
+
+## The bar and its line take no room until something really takes long.
+func _show_startup_progress(on: bool) -> void:
+	_startup_progress_bar.modulate.a = 1.0 if on else 0.0
+	_startup_status_lbl.modulate.a = 1.0 if on else 0.0
 
 
 func set_launch_progress(fraction: float, status_text: String = "") -> void:
@@ -305,6 +361,7 @@ func _configure_overlay(title: String) -> Dictionary:
 		_loading_title_lbl.add_theme_color_override("font_color", text_col)
 
 	_loading_anim.configure(tokens, GameState.reduced_motion, GameState.night_mode)
+	_loading_anim.modulate.a = 1.0
 	_loading_anim.start()
 	return tokens
 
@@ -317,54 +374,65 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 		return
 	_is_transitioning = true
 	_startup_active = true
-	_startup_meta_visible = false
-	var vp_size := get_viewport().get_visible_rect().size
-	_layout_startup_content(vp_size)
-	_startup_bg.color = Color(0.960784, 0.941176, 0.901961, 1.0)
+	var tokens := GameState.get_tokens()
+	_color_startup(tokens)
+	_show_startup_progress(false)
+	_logo_glide = 0.0
+	_layout_startup_content(get_viewport().get_visible_rect().size)
+	_startup_bg.color = LAUNCH_PAPER
+	_startup_logo.modulate.a = 1.0
 	_startup_meta_vbox.modulate.a = 0.0
 	_startup_group.self_modulate.a = 1.0
 	_startup_overlay.modulate.a = 1.0
 	_startup_overlay.visible = true
 
-	if not _startup_meta_visible:
-		_startup_meta_visible = true
-		var tw_meta := create_tween()
-		tw_meta.tween_property(_startup_meta_vbox, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
+	# Building Home blocks the first frames: start moving only once they are over.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var start_ms := Time.get_ticks_msec()
-	await get_tree().process_frame
-	await get_tree().process_frame
+	var tw_glide := create_tween().set_parallel(true)
+	tw_glide.tween_method(_place_logo, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw_glide.tween_property(_startup_meta_vbox, "modulate:a", 1.0, 0.22).set_delay(0.22)
+	if GameState.night_mode:
+		tw_glide.tween_property(_startup_bg, "color", tokens["bg"], 0.25)
+	var bar_shown := false
 	while true:
 		var elapsed := float(Time.get_ticks_msec() - start_ms) / 1000.0
 		if (elapsed >= duration_sec and _startup_target_progress >= 0.999) or elapsed >= 2.5:
 			break
+		if elapsed >= 1.0 and not bar_shown and _startup_target_progress < 0.9:
+			bar_shown = true
+			var tw_bar := create_tween().set_parallel(true)
+			tw_bar.tween_property(_startup_progress_bar, "modulate:a", 1.0, 0.2)
+			tw_bar.tween_property(_startup_status_lbl, "modulate:a", 1.0, 0.2)
 		await get_tree().process_frame
 
 	if not _scene_after_splash.is_empty():
 		var next_scene := _scene_after_splash
 		_scene_after_splash = ""
-		var err := get_tree().change_scene_to_file(next_scene)
-		if err != OK:
-			push_error("TransitionManager failed to load scene '%s' (err=%d)" % [next_scene, err])
-		for i in range(3):
-			await get_tree().process_frame
-
-	uncovering.emit()
-	var tw_out := create_tween()
-	tw_out.set_parallel(true)
-	tw_out.tween_property(_startup_group, "self_modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	if GameState.night_mode:
-		var night_bg: Color = GameState.get_tokens().get("bg", Color("#1E1B18"))
-		tw_out.tween_property(_startup_bg, "color", night_bg, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw_out.tween_property(_startup_logo, "modulate:a", 0.0, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	await tw_out.finished
-
-	_startup_overlay.visible = false
-	_startup_active = false
+		await _swap_scene(next_scene)
+	await _uncover_startup()
+	_reset_startup_overlay_defaults()
 	_is_transitioning = false
 
 
-func show_download_overlay(title: String = "Painting Pack", status_text: String = "Preparing pack...", subtitle: String = "DOWNLOADING RESOURCES", on_cancel: Callable = Callable()) -> void:
+## Changes the scene behind whatever covers the screen and lets it settle.
+func _swap_scene(path: String) -> void:
+	var err := get_tree().change_scene_to_file(path)
+	if err != OK:
+		push_error("TransitionManager failed to load scene '%s' (err=%d)" % [path, err])
+	for i in range(3):
+		await get_tree().process_frame
+
+
+func _uncover_startup() -> void:
+	uncovering.emit()
+	var tw := create_tween()
+	tw.tween_property(_startup_group, "self_modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
+func show_download_overlay(title: String = "Painting Pack", status_text: String = "", subtitle: String = "Getting your paintings", on_cancel: Callable = Callable()) -> void:
 	if _startup_overlay == null:
 		return
 	_download_overlay_gen += 1
@@ -373,32 +441,49 @@ func show_download_overlay(title: String = "Painting Pack", status_text: String 
 	if _download_fade_tween != null and _download_fade_tween.is_valid():
 		_download_fade_tween.kill()
 	var tokens := GameState.get_tokens()
-	var vp_size := get_viewport().get_visible_rect().size
-	if _startup_title_lbl != null:
-		_startup_title_lbl.text = title
-		_startup_title_lbl.add_theme_color_override("font_color", tokens.get("text", Color("#2B241E")))
-	if _startup_sub_lbl != null:
-		_startup_sub_lbl.text = subtitle
-		_startup_sub_lbl.visible = not subtitle.is_empty()
-		_startup_sub_lbl.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6B5F53")))
-	if _startup_status_lbl != null:
-		_startup_status_lbl.text = status_text
-		_startup_status_lbl.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6B5F53")))
+	_startup_title_lbl.text = title
+	_startup_sub_lbl.text = subtitle
+	_startup_sub_lbl.visible = not subtitle.is_empty()
+	_startup_status_lbl.text = status_text
+	_color_startup(tokens)
+	_show_startup_progress(true)
 	_download_cancel_cb = on_cancel
+	_download_cancel_btn.text = "Cancel"
 	_download_cancel_btn.visible = on_cancel.is_valid()
+	_download_retry_btn.visible = false
 	UITheme.apply_pill_button(_download_cancel_btn, tokens, false, 22)
-	_layout_startup_content(vp_size)
-	_startup_bg.color = tokens.get("bg", Color(0.960784, 0.941176, 0.901961, 1.0))
-	if _startup_logo != null:
-		_startup_logo.modulate.a = 1.0
-	if _startup_progress_bar != null:
-		_startup_progress_bar.value = 6.0
+	UITheme.apply_pill_button(_download_retry_btn, tokens, true, 22)
+	_logo_glide = 1.0
+	_layout_startup_content(get_viewport().get_visible_rect().size)
+	_startup_bg.color = tokens["bg"]
+	_startup_logo.modulate.a = 1.0
+	_startup_progress_bar.value = 6.0
 	_startup_target_progress = 0.06
 	_startup_meta_vbox.modulate.a = 1.0
-	_startup_group.self_modulate.a = 1.0
 	_startup_overlay.modulate.a = 1.0
+	var fresh := not _startup_overlay.visible
 	_startup_overlay.visible = true
 	_startup_active = true
+	_download_active = true
+	if fresh and DisplayServer.get_name() != "headless":
+		_startup_group.self_modulate.a = 0.0
+		_download_fade_tween = create_tween()
+		_download_fade_tween.tween_property(_startup_group, "self_modulate:a", 1.0, 0.12 if GameState.reduced_motion else 0.22)
+	else:
+		_startup_group.self_modulate.a = 1.0
+
+
+## The download stopped: says why in plain words and offers another try.
+func show_download_error(message: String, on_retry: Callable, on_close: Callable) -> void:
+	_startup_sub_lbl.visible = false
+	_startup_progress_bar.modulate.a = 0.0
+	_startup_status_lbl.modulate.a = 1.0
+	_startup_status_lbl.text = message
+	_download_retry_cb = on_retry
+	_download_retry_btn.visible = on_retry.is_valid()
+	_download_cancel_cb = on_close
+	_download_cancel_btn.text = "Close"
+	_download_cancel_btn.visible = true
 
 
 func set_download_progress(fraction: float, status_text: String = "") -> void:
@@ -406,19 +491,16 @@ func set_download_progress(fraction: float, status_text: String = "") -> void:
 
 
 func _reset_startup_overlay_defaults() -> void:
+	_download_active = false
 	_download_cancel_btn.visible = false
+	_download_retry_btn.visible = false
 	_download_cancel_cb = Callable()
+	_download_retry_cb = Callable()
 	_startup_overlay.visible = false
 	_startup_active = false
-	if _startup_title_lbl != null:
-		_startup_title_lbl.text = "Chalkin"
-		_startup_title_lbl.add_theme_color_override("font_color", Color("#2B241E"))
-	if _startup_sub_lbl != null:
-		_startup_sub_lbl.text = "WATERCOLOR STUDIO"
-		_startup_sub_lbl.visible = true
-		_startup_sub_lbl.add_theme_color_override("font_color", Color("#7D7266"))
-	if _startup_status_lbl != null:
-		_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
+	_startup_title_lbl.text = "Chalkin"
+	_startup_sub_lbl.text = "WATERCOLOR STUDIO"
+	_startup_sub_lbl.visible = true
 
 
 func hide_download_overlay() -> void:
@@ -426,7 +508,7 @@ func hide_download_overlay() -> void:
 		_startup_active = false
 		return
 	var gen := _download_overlay_gen
-	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+	if DisplayServer.get_name() == "headless":
 		_reset_startup_overlay_defaults()
 		return
 	if _download_fade_tween != null and _download_fade_tween.is_valid():
@@ -460,8 +542,8 @@ func show_busy_overlay(title: String = "") -> void:
 
 	_busy_tween = create_tween()
 	_busy_tween.set_parallel(true)
-	_busy_tween.tween_method(_set_progress, 0.0, 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_busy_tween.tween_property(_loading_overlay, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_busy_tween.tween_method(_set_progress, 0.0, 1.0, WASH_IN_SEC)
+	_busy_tween.tween_property(_loading_overlay, "modulate:a", 1.0, 0.2).set_delay(WASH_IN_SEC * 0.9)
 
 
 func hide_busy_overlay() -> void:
@@ -474,8 +556,8 @@ func hide_busy_overlay() -> void:
 		_busy_tween.kill()
 	_busy_tween = create_tween()
 	_busy_tween.set_parallel(true)
-	_busy_tween.tween_method(_set_progress, 1.0, 0.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_busy_tween.tween_property(_loading_overlay, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_busy_tween.tween_property(_loading_overlay, "modulate:a", 0.0, 0.12)
+	_busy_tween.tween_method(_set_progress, 1.0, 0.0, WASH_OUT_SEC).set_delay(0.06)
 	await _busy_tween.finished
 	if not _busy_active and not _is_transitioning:
 		if _loading_anim != null:
@@ -492,6 +574,17 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 		if _startup_active:
 			_scene_after_splash = scene_path
 		return
+	if _download_active and _startup_overlay.visible:
+		# From a finished download straight into the painting, under the same page.
+		_is_transitioning = true
+		_startup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+		_download_cancel_btn.visible = false
+		await _swap_scene(scene_path)
+		if DisplayServer.get_name() != "headless":
+			await _uncover_startup()
+		_reset_startup_overlay_defaults()
+		_is_transitioning = false
+		return
 	if _busy_tween != null and _busy_tween.is_valid():
 		_busy_tween.kill()
 		_busy_tween = null
@@ -507,24 +600,29 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 
 	_configure_overlay(loading_title)
 	var req_err := ResourceLoader.load_threaded_request(scene_path, "PackedScene")
-	var min_sec := MIN_DISPLAY_SEC if not loading_title.is_empty() else MIN_SCENE_DISPLAY_SEC
+	var going_back := loading_title.is_empty()
 
 	_curtain.mouse_filter = Control.MOUSE_FILTER_STOP
 	_curtain.visible = true
-	_loading_overlay.visible = true
 	if seamless_from_busy:
 		_set_progress(1.0)
 		_loading_overlay.modulate.a = 1.0
+		_loading_overlay.visible = true
 	else:
 		_set_progress(0.0)
 		_loading_overlay.modulate.a = 0.0
-		var tw_in := create_tween()
-		tw_in.set_parallel(true)
-		tw_in.tween_method(_set_progress, 0.0, 1.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		tw_in.tween_property(_loading_overlay, "modulate:a", 1.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_loading_overlay.visible = not going_back
+		_loading_anim.modulate.a = 0.0
+		var tw_in := create_tween().set_parallel(true)
+		tw_in.tween_method(_set_progress, 0.0, 1.0, WASH_IN_SEC)
+		if not going_back:
+			# No words before the paper covers the page behind them.
+			tw_in.tween_property(_loading_overlay, "modulate:a", 1.0, 0.12).set_delay(WASH_IN_SEC * 0.9)
 		await tw_in.finished
 
 	var start_ms := Time.get_ticks_msec()
+	var min_sec := 0.0 if going_back else MIN_DISPLAY_SEC
+	var plant_shown := seamless_from_busy or going_back
 	var changed_ok := false
 	if req_err == OK:
 		var status := ResourceLoader.load_threaded_get_status(scene_path)
@@ -533,6 +631,10 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 			or status == ResourceLoader.THREAD_LOAD_FAILED
 			or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
 		):
+			if not plant_shown and Time.get_ticks_msec() - start_ms > PLANT_AFTER_MS:
+				plant_shown = true
+				_loading_anim.start()
+				create_tween().tween_property(_loading_anim, "modulate:a", 1.0, 0.2)
 			await get_tree().process_frame
 			status = ResourceLoader.load_threaded_get_status(scene_path)
 
@@ -555,12 +657,12 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 	uncovering.emit()
 	var tw_out := create_tween()
 	tw_out.set_parallel(true)
-	tw_out.tween_method(_set_progress, 1.0, 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_out.tween_property(_loading_overlay, "modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw_out.tween_property(_loading_overlay, "modulate:a", 0.0, 0.10)
+	tw_out.tween_method(_set_progress, 1.0, 0.0, WASH_OUT_SEC).set_delay(0.0 if going_back else 0.06)
 	await tw_out.finished
 
-	if _loading_anim != null:
-		_loading_anim.stop()
+	_loading_anim.stop()
+	_loading_anim.modulate.a = 1.0
 	_loading_overlay.visible = false
 	_curtain.visible = false
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE

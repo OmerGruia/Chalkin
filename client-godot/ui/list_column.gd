@@ -42,7 +42,8 @@ func _get_minimum_size() -> Vector2:
 		need.x = maxf(need.x, m.x)
 		if c != top_card:
 			need.y = maxf(need.y, m.y)
-	return need + Vector2(_m("margin_left") + _m("margin_right"), _m("margin_top") + _m("margin_bottom") + _top_height())
+	# The list reaches the screen edges, so the page's own margins already hold the sides.
+	return need + Vector2(0.0, _m("margin_top") + _m("margin_bottom") + _top_height())
 
 
 func _notification(what: int) -> void:

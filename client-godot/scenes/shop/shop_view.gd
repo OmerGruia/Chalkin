@@ -495,6 +495,12 @@ func _make_pack_card(pack: Dictionary, offer: Node, offer_skus: Array[String]) -
 		btn.custom_minimum_size = Vector2(0, 44)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		host.call("_configure_pack_action_button", btn, pack, canvases, _tokens, false)
+		# A narrow phone or a long local price: the price alone, never a wider page.
+		if _is_phone:
+			btn.ready.connect(func() -> void:
+				if btn.text.contains(" · ") and btn.get_combined_minimum_size().x > room:
+					btn.text = btn.text.get_slice(" · ", 1)
+					btn.clip_text = true)
 		col.add_child(btn)
 		buttons.append(btn)
 	CardPress.attach(card, func() -> void: host.call("_show_store_pack_preview", pack.duplicate(true), true), buttons)

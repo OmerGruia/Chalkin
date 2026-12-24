@@ -85,6 +85,17 @@ func _test_polish_phase1(gs: Node, ac: Node) -> void:
 	tm.set("_startup_active", true)
 	tm.call("transition_to_scene", "res://scenes/canvas/canvas_view.tscn")
 	_assert(str(tm.get("_scene_after_splash")).ends_with("canvas_view.tscn"), "Polish A-1: a request during the launch splash is kept")
+	# A-12: a failed download says why in plain words and can be tried again.
+	var main_gd: GDScript = load("res://scenes/main.gd")
+	_assert(str(main_gd.call("friendly_download_error", "The Internet connection appears to be offline.")).contains("offline") and not str(main_gd.call("friendly_download_error", "NSCocoaErrorDomain 4994")).contains("4994"), "A-12: download errors are plain words")
+	tm.call("show_download_overlay", "Test Pack", "", "Getting your paintings", Callable())
+	var tried := [0]
+	tm.call("show_download_error", "Offline", func() -> void: tried[0] += 1, func() -> void: tm.call("hide_download_overlay"))
+	var retry_btn := tm.find_child("DownloadRetryButton", true, false) as Button
+	retry_btn.pressed.emit()
+	_assert(retry_btn.visible and tried[0] == 1, "A-12: a failed download offers Try Again")
+	(tm.find_child("DownloadCancelButton", true, false) as Button).pressed.emit()
+	_assert(not (tm.get("_startup_overlay") as Control).visible, "A-12: Close leaves the download page")
 	tm.set("_scene_after_splash", "")
 	tm.set("_startup_active", false)
 	tm.set("_is_transitioning", false)
@@ -1370,7 +1381,7 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		var ver_lbl := main_node.find_child("AboutVersionLabel", true, false) as Label
 		var sfx_chk := main_node.find_child("SfxCheck", true, false) as CheckButton
 		var rate_btn := main_node.find_child("AboutRateBtn", true, false) as Button
-		_assert(grid != null and grid.get_child_count() == 5, "Settings About section has 5 buttons")
+		_assert(grid != null and grid.get_child_count() == 4 and rate_btn != null and rate_btn.get_parent() != grid, "Settings About: four buttons in pairs, Rate on its own row")
 		_assert(rate_btn != null, "AboutRateBtn exists in ProfileDrawer")
 		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
 		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound toggle matches GameState.muted")
@@ -1379,6 +1390,37 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		_assert(modal != null, "Settings info modal opens")
 		if modal != null:
 			modal.queue_free()
+			await process_frame
+		main_node._on_about_how_to_play_pressed()
+		_assert(main_node.find_child("HowToPlay", true, false) != null and main_node.find_child("HowToPlay", true, false).get_child_count() == 4, "H-46: How to Play has four steps")
+		main_node.get_node("SettingsInfoModal").free()
+		var lic: Control = load("res://ui/licences_page.gd").new(gs.get_tokens())
+		var all_text := ""
+		for l in lic.get_children():
+			all_text += (l as Label).text
+		_assert(all_text.contains("Juan Linietsky") and all_text.contains("SIL OPEN FONT LICENSE") and all_text.contains("Lora Project Authors") and all_text.contains("FreeType"), "A-20: the licences page has the engine, its parts and both fonts in full")
+		lic.free()
+		# H-43: Reset asks in a real dialog and says what is kept.
+		main_node._on_reset_progress_pressed()
+		var ask: Node = main_node.get_node_or_null("ResetConfirm")
+		_assert(ask != null and ask.find_children("", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Your painted progress will be erased. Purchases stay yours."), "H-43: Reset asks first and says purchases stay")
+		if ask != null:
+			ask.free()
+		# A-19 / D14: follow the device until the player chooses.
+		gs.night_mode_from_ios = true
+		gs.follow_device_look(true)
+		_assert(gs.night_mode, "A-19: Night Mode follows the device by default")
+		gs.choose_night_mode(false)
+		gs.follow_device_look(true)
+		_assert(not gs.night_mode, "A-19: the player's own choice wins from then on")
+		# A-43: Larger Text scales the whole window and back.
+		var root_size := root.size
+		root.size = Vector2i(393, 852)
+		gs.larger_text = true
+		_assert(root.content_scale_factor > 1.05, "A-43: Larger Text enlarges everything")
+		gs.larger_text = false
+		_assert(is_equal_approx(root.content_scale_factor, 1.0), "A-43: and goes back")
+		root.size = root_size
 		main_node.queue_free()
 		await process_frame
 

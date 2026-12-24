@@ -1068,7 +1068,7 @@ func _connect_ui() -> void:
 	)
 	_night_btn.pressed.connect(func():
 		LookFade.cover(self)
-		GameState.night_mode = not GameState.night_mode
+		GameState.choose_night_mode(not GameState.night_mode)
 		AudioManager.play_switch(GameState.night_mode)
 		_refresh_hud_labels()
 	)

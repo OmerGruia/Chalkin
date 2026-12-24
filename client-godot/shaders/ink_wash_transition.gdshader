@@ -7,6 +7,20 @@ uniform vec3 rim_rgb = vec3(0.62, 0.54, 0.45);
 
 varying float v_modulate_alpha;
 
+float hash(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+// Smooth noise: a wet edge has slow curves, not specks.
+float blot(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 void vertex() {
 	v_modulate_alpha = COLOR.a;
 }
@@ -16,15 +30,14 @@ void fragment() {
 	vec2 vp_aspect = vec2(1.0, SCREEN_PIXEL_SIZE.x / max(SCREEN_PIXEL_SIZE.y, 1e-5));
 	vec2 grain_uv = UV * vp_aspect;
 	float grain_fine = texture(paper_grain_tex, grain_uv * 3.2).r;
-	float grain_coarse = texture(paper_grain_tex, grain_uv * 1.4).g;
 
 	vec2 d = UV - vec2(0.5, 0.5);
 	float radial = sqrt(dot(d, d)) * 0.85;
-	float organic = radial + (grain_coarse - 0.5) * 0.34 + (grain_fine - 0.5) * 0.14;
+	float organic = radial + (blot(grain_uv * 5.0) - 0.5) * 0.17 + (blot(grain_uv * 13.0) - 0.5) * 0.06 + (blot(grain_uv * 34.0) - 0.5) * 0.02;
 
 	// Map p in [0, 1] so 0 is fully transparent and 1 is fully opaque without center pop
-	float threshold = p * 1.35 - 0.30;
-	float fill_alpha = 1.0 - smoothstep(threshold - 0.09, threshold + 0.04, organic);
+	float threshold = mix(-0.14, 0.80, p);
+	float fill_alpha = 1.0 - smoothstep(threshold - 0.10, threshold + 0.05, organic);
 	if (p <= 0.001) {
 		fill_alpha = 0.0;
 	} else if (p >= 0.999) {

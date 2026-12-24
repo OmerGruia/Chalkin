@@ -41,7 +41,6 @@ const STUDIO_PASS_CELEBRATION_KEY := "__studio_pass__"
 @onready var _stamps_label: Label = $ProfileDrawer/DrawerMargin/DrawerVBox/StampsLabel
 @onready var _apple_signin_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/AppleSignInButton
 @onready var _reset_progress_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/ResetProgressButton
-var _reset_armed := false
 @onready var _night_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/NightCheck
 @onready var _reduced_motion_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ReducedMotionCheck
 @onready var _colorblind_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ColorblindCheck
@@ -3893,8 +3892,8 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	_odr_pending_pack_id = pack_id
 	_odr_pending_canvas_id = canvas_id
 	IOSBridge.trigger_haptic("selection")
-	var pack_title := _resolve_pack_display_title(pack_id)
-	TransitionManager.show_download_overlay(pack_title, "Preparing download...", "DOWNLOADING RESOURCES", IOSBridge.cancel_odr)
+	FramePacer.hold(1.0)
+	TransitionManager.show_download_overlay(_resolve_pack_display_title(pack_id), "Starting...", "Getting your paintings", IOSBridge.cancel_odr)
 	if not IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
 		IOSBridge.odr_pack_progress.connect(_on_odr_pack_progress)
 	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
@@ -3905,9 +3904,20 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 func _on_odr_pack_progress(prog_pack_id: String, fraction: float) -> void:
 	if prog_pack_id != _odr_pending_pack_id:
 		return
+	FramePacer.hold(0.5)
 	var pct := clampi(int(round(fraction * 100.0)), 6, 99)
-	var msg := "Extracting paintings..." if fraction >= 0.90 else ("Downloading... %d%%" % pct)
-	TransitionManager.set_download_progress(maxf(0.06, fraction), msg)
+	TransitionManager.set_download_progress(maxf(0.06, fraction), "Unwrapping..." if fraction >= 0.90 else "%d%%" % pct)
+
+
+## What went wrong, in words a player can act on.
+static func friendly_download_error(err: String) -> String:
+	var e := err.to_lower()
+	if e.contains("space") or e.contains("storage"):
+		return "There isn't enough free space on this device for these paintings."
+	for hint in ["internet", "offline", "network", "connection", "timed out", "nsurlerrordomain"]:
+		if e.contains(hint):
+			return "You seem to be offline. A pack needs one download, then it works anywhere."
+	return "The paintings couldn't be downloaded this time."
 
 
 func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> void:
@@ -3925,18 +3935,17 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 	if status == "ok":
 		AssetCache.invalidate_pack_cache(pack_id)
 		var resolved_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
-		TransitionManager.set_download_progress(1.0, "Opening painting...")
-		await TransitionManager.hide_download_overlay()
 		if FileAccess.file_exists(resolved_dir + "/meta.json"):
+			TransitionManager.set_download_progress(1.0, "")
 			_open_canvas(resolved_dir)
-	elif err == "cancelled":
-		await TransitionManager.hide_download_overlay()
-	else:
-		TransitionManager.set_download_progress(0.0, "Download failed: %s" % (err if not err.is_empty() else "Check connection and try again."))
-		await get_tree().create_timer(1.6).timeout
-		if not is_inside_tree():
 			return
-		await TransitionManager.hide_download_overlay()
+		err = "missing"
+	if err == "cancelled":
+		TransitionManager.hide_download_overlay()
+	else:
+		TransitionManager.show_download_error(friendly_download_error(err),
+			func() -> void: _download_and_open_odr_pack(pack_id, canvas_id),
+			func() -> void: TransitionManager.hide_download_overlay())
 
 
 func _build_pack_empty_card(tokens: Dictionary, is_owned: bool) -> PanelContainer:
@@ -4027,12 +4036,12 @@ func _on_drawer_scrim_gui_input(event: InputEvent) -> void:
 func _on_night_toggled(pressed: bool) -> void:
 	if not _syncing_drawer:
 		LookFade.cover(self)
-		GameState.night_mode = pressed
+		GameState.choose_night_mode(pressed)
 
 
 func _on_reduced_motion_toggled(pressed: bool) -> void:
 	if not _syncing_drawer:
-		GameState.reduced_motion = pressed
+		GameState.choose_reduced_motion(pressed)
 
 
 func _on_colorblind_toggled(pressed: bool) -> void:
@@ -4045,21 +4054,14 @@ func _on_magnifying_glass_toggled(pressed: bool) -> void:
 		GameState.magnifying_loupe_enabled = pressed
 
 
-## Two-tap confirm: first tap arms for 4s, second tap erases everything and restarts fresh.
 func _on_reset_progress_pressed() -> void:
 	AudioManager.play_button_tap()
-	if not _reset_armed:
-		_reset_armed = true
-		_reset_progress_btn.text = "Tap again to erase everything"
-		get_tree().create_timer(4.0).timeout.connect(func() -> void:
-			if is_instance_valid(_reset_progress_btn) and _reset_armed:
-				_reset_armed = false
-				_reset_progress_btn.text = "Reset All Progress"
-		)
-		return
-	_reset_armed = false
-	GameState.reset_all_progress()
-	get_tree().call_deferred("reload_current_scene")
+	Modal.confirm(self, "ResetConfirm", 111, "Reset All Progress?",
+		"Your painted progress will be erased. Purchases stay yours.", "Erase Progress",
+		func() -> void:
+			GameState.reset_all_progress()
+			get_tree().call_deferred("reload_current_scene")
+	, true)
 
 
 func _on_handedness_pressed() -> void:
@@ -4146,6 +4148,7 @@ func _sync_profile_drawer() -> void:
 	_apple_signin_btn.text = "Sign in with Apple"
 	_night_check.button_pressed = GameState.night_mode
 	_reduced_motion_check.button_pressed = GameState.reduced_motion
+	_larger_text_check().button_pressed = GameState.larger_text
 	_colorblind_check.button_pressed = GameState.colorblind_symbols
 	_magnifying_glass_check.button_pressed = GameState.magnifying_loupe_enabled
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
@@ -4222,6 +4225,26 @@ func _sync_profile_drawer() -> void:
 		_profile_drawer.offset_bottom = offset_y + min_h * 0.5
 
 
+## "Larger Text", first in the Comfort group.
+func _larger_text_check() -> CheckButton:
+	var box := _reduced_motion_check.get_parent()
+	var check := box.get_node_or_null("LargerTextCheck") as CheckButton
+	if check == null:
+		check = CheckButton.new()
+		check.name = "LargerTextCheck"
+		check.text = "Larger Text"
+		check.custom_minimum_size = Vector2(0, 44)
+		check.toggled.connect(func(pressed: bool) -> void:
+			if not _syncing_drawer:
+				GameState.larger_text = pressed
+		)
+		box.add_child(check)
+		box.move_child(check, _reduced_motion_check.get_index())
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		check.add_theme_color_override(c, GameState.get_tokens()["text"])
+	return check
+
+
 func _wire_switch_feedback(check: CheckButton) -> void:
 	if check.has_meta("_switch_feedback"):
 		return
@@ -4277,7 +4300,7 @@ func _ensure_profile_about_section() -> void:
 		var sec_lbl := Label.new()
 		sec_lbl.name = "AboutSectionLabel"
 		sec_lbl.text = "ABOUT & HELP"
-		sec_lbl.add_theme_font_size_override("font_size", 11)
+		sec_lbl.add_theme_font_size_override("font_size", 12)
 		content_vbox.add_child(sec_lbl)
 
 		var grid := GridContainer.new()
@@ -4293,7 +4316,6 @@ func _ensure_profile_about_section() -> void:
 			["AboutCreditsBtn", "Credits", _on_about_credits_pressed],
 			["AboutPrivacyBtn", "Privacy Policy", _on_about_privacy_pressed],
 			["AboutSupportBtn", "Support", _on_about_support_pressed],
-			["AboutRateBtn", "Rate Chalkin", _on_about_rate_pressed],
 		]
 		for bd in btn_defs:
 			var b := Button.new()
@@ -4303,6 +4325,14 @@ func _ensure_profile_about_section() -> void:
 			b.custom_minimum_size = Vector2(0, UITheme.MIN_TAP)
 			b.pressed.connect(bd[2])
 			grid.add_child(b)
+
+		# Alone in its row, so as wide as the row.
+		var rate := Button.new()
+		rate.name = "AboutRateBtn"
+		rate.text = "Rate Chalkin"
+		rate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rate.pressed.connect(_on_about_rate_pressed)
+		content_vbox.add_child(rate)
 
 		var ver_lbl := Label.new()
 		ver_lbl.name = "AboutVersionLabel"
@@ -4321,7 +4351,7 @@ func _ensure_profile_about_section() -> void:
 		ver.add_theme_color_override("font_color", tokens["text_muted"])
 	var grid_node := content_vbox.get_node_or_null("AboutButtonsGrid") as GridContainer
 	if grid_node != null:
-		for child in grid_node.get_children():
+		for child in grid_node.get_children() + [content_vbox.get_node_or_null("AboutRateBtn")]:
 			var b := child as Button
 			if b != null:
 				b.custom_minimum_size = Vector2(0, UITheme.MIN_TAP)
@@ -4337,34 +4367,13 @@ func _ensure_profile_about_section() -> void:
 
 
 func _on_about_how_to_play_pressed() -> void:
-	var body := (
-		"1. Pick a color from the palette rail and tap matching numbered areas to paint with watercolor washes.\n\n"
-		+ "2. Pinch to zoom and drag with one finger (or two) to reach small details. Turn on Magnifying Glass in Settings for precision taps.\n\n"
-		+ "3. Stuck on a tiny spot? Tap the Hint button to glide straight to the next unpainted region of your selected color.\n\n"
-		+ "4. Turn your own photos into private, paintable pages in Create Studio — processed 100% on your device.\n\n"
-		+ "5. Use Night Mode for cozy late-night painting and Reduced Motion for gentler transitions."
-	)
-	_show_info_modal("How to Play", body)
+	_show_info_modal("How to Play", "", "", Callable(), HowToPlay.new(GameState.get_tokens()))
 
 
 func _on_about_credits_pressed() -> void:
 	var app_ver := str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
-	var body := (
-		"Chalkin v%s\n" % app_ver
-		+ "Created by Omer Gruia\n\n"
-		+ "Audio & Accessibility\n"
-		+ "Procedural ambient soundscapes, CoreHaptics-ready feedback, Colorblind Symbols, and Night Mode.\n\n"
-		+ "Open-Source Licenses\n"
-		+ "Built with Godot Engine (MIT License).\n"
-		+ "Copyright (c) 2014-present Godot Engine contributors.\n"
-		+ "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.\n"
-		+ "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies.\n\n"
-		+ "Typography (SIL Open Font License 1.1)\n"
-		+ "Lora — Copyright (c) The Lora Project Authors.\n"
-		+ "Plus Jakarta Sans — Copyright (c) The Plus Jakarta Sans Project Authors.\n\n"
-		+ "Thank you for painting with Chalkin."
-	)
-	_show_info_modal("Credits & Licenses", body)
+	_show_info_modal("Credits", "Chalkin v%s\nCreated by Omer Gruia\n\nMade with Godot Engine.\nSet in Lora and Plus Jakarta Sans.\n\nThank you for painting with Chalkin." % app_ver,
+		"Licenses", func() -> void: _show_info_modal("Licenses", "", "", Callable(), LicencesPage.new(GameState.get_tokens())))
 
 
 func _on_about_privacy_pressed() -> void:
@@ -4394,13 +4403,10 @@ func _on_about_support_pressed() -> void:
 
 
 func _on_about_rate_pressed() -> void:
-	IOSBridge.request_review()
-	_show_shop_toast("Thanks for supporting Chalkin!")
-	if _shop_toast != null and is_instance_valid(_shop_toast):
-		_shop_toast.move_to_front()
+	IOSBridge.open_review_page()
 
 
-func _show_info_modal(title_text: String, body_text: String, action_label: String = "", action_cb: Callable = Callable()) -> void:
+func _show_info_modal(title_text: String, body_text: String, action_label: String = "", action_cb: Callable = Callable(), content: Control = null) -> void:
 	var existing := get_node_or_null("SettingsInfoModal")
 	if existing != null:
 		remove_child(existing)
@@ -4459,13 +4465,21 @@ func _show_info_modal(title_text: String, body_text: String, action_label: Strin
 	SmoothScroll.attach(sc)
 	vbox.add_child(sc)
 
-	var body_lbl := Label.new()
-	body_lbl.text = body_text
-	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body_lbl.add_theme_font_size_override("font_size", 14)
-	body_lbl.add_theme_color_override("font_color", tokens["text"])
-	sc.add_child(body_lbl)
+	UITheme.slim_scrollbar(sc.get_v_scroll_bar(), tokens)
+	var gutter := MarginContainer.new()
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", 8)
+	sc.add_child(gutter)
+	var body_lbl := content
+	if body_lbl == null:
+		var text_lbl := Label.new()
+		text_lbl.text = body_text
+		text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_lbl.add_theme_font_size_override("font_size", 14)
+		text_lbl.add_theme_color_override("font_color", tokens["text"])
+		body_lbl = text_lbl
+	gutter.add_child(body_lbl)
 	# As tall as the text, up to the screen; only longer text scrolls.
 	var body_max := maxf(120.0, max_h - 170.0)
 	body_lbl.resized.connect(func() -> void:
@@ -4542,7 +4556,7 @@ func _apply_theme() -> void:
 	_profile_drawer.add_theme_stylebox_override("panel", drawer_style)
 	var border_col: Color = tokens.get("border", Color(0.5, 0.45, 0.4))
 	var sep_style := StyleBoxLine.new()
-	sep_style.color = Color(border_col.r, border_col.g, border_col.b, 0.12)
+	sep_style.color = Color(border_col.r, border_col.g, border_col.b, 0.75)
 	sep_style.thickness = 1
 	var drawer_vbox := _profile_drawer.find_child("DrawerVBox", true, false)
 	if drawer_vbox != null:
@@ -4593,6 +4607,7 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
 	UITheme.apply_danger_button(_reset_progress_btn, tokens, 16, "clear")
+	UITheme.hug_icon(_reset_progress_btn)
 
 	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]
 	for chk in theme_checks:

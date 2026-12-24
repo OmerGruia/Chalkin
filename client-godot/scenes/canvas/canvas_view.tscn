@@ -257,7 +257,7 @@ text = "Night Mode: Off"
 custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
 alignment = 0
-text = "Colorblind Symbols: Off"
+text = "Color Symbols"
 
 [node name="MuteButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 custom_minimum_size = Vector2(236, 44)

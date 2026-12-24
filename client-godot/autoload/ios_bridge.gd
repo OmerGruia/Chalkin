@@ -437,6 +437,19 @@ func set_edge_defer(enabled: bool) -> void:
 	_write_ipc_request(EDGE_DEFER_REQ_TMP, EDGE_DEFER_REQ_PATH, "1" if enabled else "0")
 
 
+## The app's number in App Store Connect. Empty until the app has a listing.
+const APP_STORE_ID := ""
+
+
+## "Rate Chalkin": the App Store's own review page. Without a number yet, the small
+## system window, which iOS may decide not to show.
+func open_review_page() -> void:
+	if APP_STORE_ID.is_empty():
+		request_review()
+	else:
+		OS.shell_open("itms-apps://apps.apple.com/app/id%s?action=write-review" % APP_STORE_ID)
+
+
 func request_review() -> void:
 	if OS.get_name() != "iOS":
 		return
