@@ -225,7 +225,7 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 	},
 	{
 		"id": "pack_starlight_express",
-		"title": "Starlight Express",
+		"title": "Starlight Railway",
 		"subtitle": "7 dreamy night-sky railway paintings",
 		"category": "Starlight",
 		"style_tag": "Celestial Gouache",

@@ -2521,6 +2521,16 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	for pid in new_pack_expected.keys():
 		var count: int = ac.list_store_pack_canvases(pid).size()
 		_assert(count == int(new_pack_expected[pid]), "Pack %s has %d canvases (got %d)" % [pid, int(new_pack_expected[pid]), count])
+	var mislabelled: Array[String] = []
+	for dir_name in DirAccess.get_directories_at("res://assets/packs"):
+		var man: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/packs/%s/pack_manifest.json" % dir_name))
+		if typeof(man) != TYPE_DICTIONARY:
+			continue
+		for entry in (man as Dictionary).get("canvases", []):
+			var rc := int(entry.get("region_count", 0))
+			if str(entry.get("difficulty", "")) != ("Breeze" if rc < 171 else "Relaxing" if rc < 260 else "Masterpiece"):
+				mislabelled.append(str(entry.get("canvas_id", "")))
+	_assert(mislabelled.is_empty(), "Difficulty labels follow the one region-count rule", ", ".join(mislabelled))
 	# The typed counts and "N ..." subtitles in the shop must match the shipped art.
 	for sp in gs.get_store_painting_packs():
 		var real: int = ac.list_store_pack_canvases(str(sp["id"])).size()

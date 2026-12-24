@@ -107,7 +107,7 @@ Create all **37 Non-Consumable** products in App Store Connect with the exact ID
 | `com.omergruia.chalkin.pack.cloudbound_isles` | Cloudbound Isles | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.hollow_creek` | Hollow Creek Village | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.coral_kingdom` | Coral Tea Kingdom | `$0.99` | Optional |
-| `com.omergruia.chalkin.pack.starlight_express` | Starlight Express | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.starlight_express` | Starlight Railway | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.apollo_splashdown` | Apollo & Splashdown | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.abyssal_dome` | Abyssal Dome | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.sand_sarcophagus` | Sand & Sarcophagus | `$0.99` | Optional |

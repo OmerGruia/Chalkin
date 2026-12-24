@@ -150,43 +150,45 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
-| `hero_studio` | **Chalkin Studio** | Free | Free | **26** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
-| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$0.99` | **13** | 105–210 | Botanical & conservatory watercolor scenes |
-| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$0.99` | **16** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
-| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$0.99` | **12** | 105–210 | Woodland wildlife & iconic travel scenes |
-| `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$0.99` | **11** | 105–210 | Celestial nights, portraits & courtyards |
-| `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
-| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **7** | 136–200 | Marine · Breeze, Relaxing & Masterpiece |
-| `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
-| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **10** | 190–210 | Clockwork · Relaxing & Masterpiece |
-| `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
-| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 190–210 | Winter · Relaxing & Masterpiece |
-| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **15** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
-| `pack_sunlit_hilltowns` | **Sunlit Hilltowns** | Store Pack | `$0.99` | **8** | 120–209 | Hilltowns · Breeze, Relaxing & Masterpiece |
-| `pack_grand_alpine_hotel` | **Grand Alpine Hotel** | Store Pack | `$0.99` | **8** | 173–207 | Alpine Hotel · Relaxing & Masterpiece |
-| `pack_cloudbound_isles` | **Cloudbound Isles** | Store Pack | `$0.99` | **7** | 137–207 | Sky Isles · Relaxing & Masterpiece |
-| `pack_hollow_creek` | **Hollow Creek Village** | Store Pack | `$0.99` | **7** | 166–187 | Woodland · Breeze, Relaxing & Masterpiece |
-| `pack_coral_kingdom` | **Coral Tea Kingdom** | Store Pack | `$0.99` | **7** | 171–206 | Undersea · Relaxing & Masterpiece |
-| `pack_starlight_express` | **Starlight Express** | Store Pack | `$0.99` | **7** | 152–193 | Starlight · Relaxing & Masterpiece |
-| `pack_apollo_splashdown` | **Apollo & Splashdown** | Store Pack | `$0.99` | **6** | 148–206 | Space Race · Breeze, Relaxing & Masterpiece |
-| `pack_abyssal_dome` | **Abyssal Dome** | Store Pack | `$0.99` | **8** | 145–207 | Deep Sea · Breeze, Relaxing & Masterpiece |
-| `pack_sand_sarcophagus` | **Sand & Sarcophagus** | Store Pack | `$0.99` | **7** | 184–210 | Expedition · Relaxing & Masterpiece |
-| `pack_concrete_ivy` | **Concrete & Ivy** | Store Pack | `$0.99` | **7** | 142–209 | Overgrown · Breeze, Relaxing & Masterpiece |
-| `pack_sunbridge_terraces` | **Sunbridge Terraces** | Store Pack | `$0.99` | **8** | 188–209 | Solarpunk · Relaxing & Masterpiece |
-| `pack_canyon_trestle` | **Canyon & Trestle** | Store Pack | `$0.99` | **6** | 121–206 | Frontier · Breeze, Relaxing & Masterpiece |
-| `pack_backlot_mirage` | **Backlot & Mirage** | Store Pack | `$0.99` | **7** | 186–210 | Film Backlot · Relaxing & Masterpiece |
-| `pack_marble_trireme` | **Marble & Trireme** | Store Pack | `$0.99` | **8** | 181–210 | Antiquity · Relaxing & Masterpiece |
-| `pack_bastion_sail` | **Bastion & Sail** | Store Pack | `$0.99` | **7** | 175–210 | Age of Sail · Relaxing & Masterpiece |
-| `pack_rivet_span` | **Rivet & Span** | Store Pack | `$0.99` | **5** | 176–209 | Engineering · Relaxing & Masterpiece |
-| `pack_icebreaker_aurora` | **Icebreaker & Aurora** | Store Pack | `$0.99` | **7** | 157–208 | Polar · Relaxing & Masterpiece |
-| `pack_funnel_promenade` | **Funnel & Promenade** | Store Pack | `$0.99` | **7** | 178–209 | Ocean Liner · Relaxing & Masterpiece |
-| `pack_terrazzo_palm` | **Terrazzo & Palm** | Store Pack | `$0.99` | **7** | 83–178 | Modernist · Breeze, Relaxing & Masterpiece |
-| `pack_indigo_tide` | **Indigo & Tide** | Store Pack | `$0.99` | **6** | 120–198 | Woodblock · Breeze, Relaxing & Masterpiece |
-| `pack_canvas_calliope` | **Canvas & Calliope** | Store Pack | `$0.99` | **6** | 143–209 | Circus · Breeze, Relaxing & Masterpiece |
-| `pack_neon_noir` | **Neon & Noir** | Store Pack | `$0.99` | **7** | 165–208 | Noir · Relaxing & Masterpiece |
-| `pack_riviera_grand_prix` | **Riviera Grand Prix** | Store Pack | `$0.99` | **7** | 185–208 | Motor Racing · Relaxing & Masterpiece |
-| `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **6** | 149–209 | Aviation · Breeze, Relaxing & Masterpiece |
-| `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **7** | 134–206 | Surf Coast · Breeze, Relaxing & Masterpiece |
+| `hero_studio` | **Chalkin Studio** | Free | Free | **26** | 140–319 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
+| `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$0.99` | **13** | 142–319 | Botanical & conservatory watercolor scenes |
+| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$0.99` | **16** | 158–317 | Sunlit rooms, cafés & quiet hideaways |
+| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$0.99` | **12** | 101–315 | Woodland wildlife & iconic travel scenes |
+| `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$0.99` | **11** | 153–318 | Celestial nights, portraits & courtyards |
+| `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 157–300 | Pets · Breeze, Relaxing, Masterpiece |
+| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **7** | 137–315 | Marine · Breeze, Relaxing, Masterpiece |
+| `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 233–320 | Fantasy · Relaxing, Masterpiece |
+| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **10** | 229–318 | Clockwork · Relaxing, Masterpiece |
+| `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 157–230 | Desert Modern · Breeze, Relaxing |
+| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 234–320 | Winter · Relaxing, Masterpiece |
+| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **15** | 136–318 | Twilight · Breeze, Relaxing, Masterpiece |
+| `pack_sunlit_hilltowns` | **Sunlit Hilltowns** | Store Pack | `$0.99` | **8** | 120–209 | Hilltowns · Breeze, Relaxing |
+| `pack_grand_alpine_hotel` | **Grand Alpine Hotel** | Store Pack | `$0.99` | **8** | 173–207 | Alpine Hotel · Relaxing |
+| `pack_cloudbound_isles` | **Cloudbound Isles** | Store Pack | `$0.99` | **7** | 137–207 | Sky Isles · Breeze, Relaxing |
+| `pack_hollow_creek` | **Hollow Creek Village** | Store Pack | `$0.99` | **7** | 166–187 | Woodland · Breeze, Relaxing |
+| `pack_coral_kingdom` | **Coral Tea Kingdom** | Store Pack | `$0.99` | **7** | 171–206 | Undersea · Relaxing |
+| `pack_starlight_express` | **Starlight Railway** | Store Pack | `$0.99` | **7** | 152–193 | Starlight · Breeze, Relaxing |
+| `pack_apollo_splashdown` | **Apollo & Splashdown** | Store Pack | `$0.99` | **6** | 148–206 | Space Race · Breeze, Relaxing |
+| `pack_abyssal_dome` | **Abyssal Dome** | Store Pack | `$0.99` | **8** | 145–207 | Deep Sea · Breeze, Relaxing |
+| `pack_sand_sarcophagus` | **Sand & Sarcophagus** | Store Pack | `$0.99` | **7** | 185–210 | Expedition · Relaxing |
+| `pack_concrete_ivy` | **Concrete & Ivy** | Store Pack | `$0.99` | **7** | 187–209 | Overgrown · Relaxing |
+| `pack_sunbridge_terraces` | **Sunbridge Terraces** | Store Pack | `$0.99` | **8** | 188–209 | Solarpunk · Relaxing |
+| `pack_canyon_trestle` | **Canyon & Trestle** | Store Pack | `$0.99` | **6** | 121–206 | Frontier · Breeze, Relaxing |
+| `pack_backlot_mirage` | **Backlot & Mirage** | Store Pack | `$0.99` | **7** | 186–210 | Film Backlot · Relaxing |
+| `pack_marble_trireme` | **Marble & Trireme** | Store Pack | `$0.99` | **8** | 181–210 | Antiquity · Relaxing |
+| `pack_bastion_sail` | **Bastion & Sail** | Store Pack | `$0.99` | **7** | 175–210 | Age of Sail · Relaxing |
+| `pack_rivet_span` | **Rivet & Span** | Store Pack | `$0.99` | **5** | 176–209 | Engineering · Relaxing |
+| `pack_icebreaker_aurora` | **Icebreaker & Aurora** | Store Pack | `$0.99` | **7** | 157–208 | Polar · Breeze, Relaxing |
+| `pack_funnel_promenade` | **Funnel & Promenade** | Store Pack | `$0.99` | **7** | 178–209 | Ocean Liner · Relaxing |
+| `pack_terrazzo_palm` | **Terrazzo & Palm** | Store Pack | `$0.99` | **7** | 83–178 | Modernist · Breeze, Relaxing |
+| `pack_indigo_tide` | **Indigo & Tide** | Store Pack | `$0.99` | **6** | 120–198 | Woodblock · Breeze, Relaxing |
+| `pack_canvas_calliope` | **Canvas & Calliope** | Store Pack | `$0.99` | **6** | 171–209 | Circus · Relaxing |
+| `pack_neon_noir` | **Neon & Noir** | Store Pack | `$0.99` | **7** | 165–208 | Noir · Breeze, Relaxing |
+| `pack_riviera_grand_prix` | **Riviera Grand Prix** | Store Pack | `$0.99` | **7** | 185–208 | Motor Racing · Relaxing |
+| `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **6** | 149–209 | Aviation · Breeze, Relaxing |
+| `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **7** | 134–206 | Surf Coast · Breeze, Relaxing |
+
+**Difficulty rule (all packs):** fewer than 171 regions is Breeze, 171–259 is Relaxing, 260 or more is Masterpiece. `scripts/apply_difficulty_labels.py` applies it.
 
 *(Total `meta.json` files: `306` inside `client-godot/assets/packs/` — `26` free + `280` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
