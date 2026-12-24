@@ -21,3 +21,8 @@ Window edges in UTC, empty date in release and debug, one bonus per SKU, unused 
 - After that timeout the Swift side may still have `purchaseInFlight == true`, and it silently ignores new requests. Return a clear error instead.
 - Do not store the picker in `_iap_modal_layer`; showing a celebration frees that layer.
 - `closed` does not fire if the overlay is freed by scene teardown. Save the unused pick before opening the celebration.
+
+## Added after the welcome gift review
+- **Refund rule:** the ledger merge never deletes, so removing a bonus entry would bring it back from the Keychain or iCloud. Keep the entry, and count a bonus pack as owned only while its source SKU is owned through StoreKit. That needs a persisted set of purchased SKUs, separate from `owned_packs` (which also holds ad unlocks). Recompute granted ownership whenever entitlements change.
+- The entry staying in place also stops the same purchase from earning a second pick after a refund and rebuy.
+- After a reinstall or while offline, do not treat "StoreKit has not answered yet" as "refunded". Only a verified revocation, or a complete entitlement list that lacks the SKU, removes a bonus.
