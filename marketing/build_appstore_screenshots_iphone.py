@@ -35,7 +35,7 @@ class SlideSpec:
 
 SLIDES: list[SlideSpec] = [
     SlideSpec(
-        "IMG_2319.PNG",
+        "01_reveal.png",
         "appstore_iphone_01_reveal.png",
         "WATERCOLOR REVEALS",
         "Paint Into Life",
@@ -43,7 +43,7 @@ SLIDES: list[SlideSpec] = [
         "#B85D43",
     ),
     SlideSpec(
-        "IMG_2317.PNG",
+        "02_coloring.png",
         "appstore_iphone_02_coloring.png",
         "CALM & TACTILE",
         "Tap to Fill",
@@ -51,23 +51,23 @@ SLIDES: list[SlideSpec] = [
         "#3D5A80",
     ),
     SlideSpec(
-        "IMG_2314.PNG",
+        "03_library.png",
         "appstore_iphone_03_library.png",
-        "102 ARTWORKS",
+        "OVER 300 PAINTINGS",
         "Handcrafted Worlds",
         "Botanical, cozy rooms, wildlife & more",
         "#5B8A78",
     ),
     SlideSpec(
-        "IMG_2322.PNG",
+        "04_studio_pass.png",
         "appstore_iphone_04_studio_pass.png",
         "NO SUBSCRIPTION",
         "One-Time Pass",
-        "Unlock all packs forever for $9.99",
+        "Unlock every pack, forever",
         "#B08328",
     ),
     SlideSpec(
-        "IMG_2320.PNG",
+        "05_create_photo.png",
         "appstore_iphone_05_create_photo.png",
         "100% PRIVATE",
         "Your Photos as Art",
@@ -75,17 +75,17 @@ SLIDES: list[SlideSpec] = [
         "#5B8A78",
     ),
     SlideSpec(
-        "IMG_2324.PNG",
-        "appstore_iphone_06_daily.png",
-        "DAILY RITUAL",
+        "06_night.png",
+        "appstore_iphone_06_night.png",
+        "NIGHT MODE",
         "A Moment of Calm",
-        "A fresh illustration every day",
+        "Soft on your eyes, day or night",
         "#3D5A80",
     ),
     SlideSpec(
-        "IMG_2323.PNG",
+        "07_packs.png",
         "appstore_iphone_07_packs.png",
-        "THEMED PACKS",
+        "36 THEMED PACKS",
         "Collect Every Style",
         "Pets, ocean scenes, gardens & more",
         "#2D7A8C",
@@ -181,6 +181,8 @@ def render_slide(src_path: Path, out_path: Path, spec: SlideSpec) -> None:
     f_title = _load_font(SERIF_FONT, 102, weight=650)
     tb = draw.textbbox((0, 0), spec.headline, font=f_title)
     tw = tb[2] - tb[0]
+    # Fixed line box, so the device frame sits at the same height on every slide.
+    tb = draw.textbbox((0, 0), "Ag", font=f_title)
     ty = py + ph + 38
     draw.text(((OUT_W - tw) // 2, ty - tb[1]), spec.headline, font=f_title, fill=title_col)
 
@@ -188,6 +190,7 @@ def render_slide(src_path: Path, out_path: Path, spec: SlideSpec) -> None:
     f_sub = _load_font(SANS_FONT, 42, weight=500)
     sb = draw.textbbox((0, 0), spec.subheadline, font=f_sub)
     sw = sb[2] - sb[0]
+    sb = draw.textbbox((0, 0), "Ag", font=f_sub)
     sy = ty + (tb[3] - tb[1]) + 28
     draw.text(((OUT_W - sw) // 2, sy - sb[1]), spec.subheadline, font=f_sub, fill=sub_col)
 

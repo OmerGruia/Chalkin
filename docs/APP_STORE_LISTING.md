@@ -170,21 +170,12 @@ Chalkin is a 100% ad-free, offline watercolor paint-by-number app with no accoun
 
 ## Screenshot Capture Guide
 
-### Required iPhone Screenshots (Portrait, `Omer’s iPhone` 14 Pro)
-Drop raw PNGs into `marketing/raw_screenshots_iphone/`:
-1. `01_library.png` — **Library** showing crisp 2-col watercolor cards (Camellia, Kumquat, Conservatory, Observatory Owl).
-2. `02_coloring.png` — **Coloring canvas** mid-progress (30–60% filled) with a nice warm palette selected.
-3. `03_reveal.png` — **Completed painting** with the finished watercolor reveal + compact bottom celebration banner.
-4. `04_create_photo.png` — **Create Studio** showing your framed custom photo painting (*My luci* black cat looks great!).
-5. `05_shop.png` — **Studio Shop** showing the gilded **$9.99 Chalkin Studio Pass** hero card + top packs.
+### iPhone (portrait) — `marketing/raw_screenshots_iphone/`
+`01_reveal`, `02_coloring`, `03_library`, `04_studio_pass`, `05_create_photo`, `06_night`, `07_packs` (`.png`, 1179x2556).
+Frame with `marketing/build_appstore_screenshots_iphone.py`.
 
-### Refreshed iPad Screenshots (Landscape, `Omer’s iPad` Air 11" M3)
-Drop raw PNGs into `marketing/raw_screenshots/` (replacing old Dec 19 shots):
-1. `01_reveal2.png` — Full completed watercolor reveal (maximized 1× painting view!).
-2. `02_coloring.png` — Active coloring view mid-progress showing the larger 1× painting between top corner pills.
-3. `03_library.png` — Library grid showing 4-col watercolor cards & categories.
-4. `04_shop.png` — Studio Shop with the **$9.99 Chalkin Studio Pass** hero card + themed packs.
-5. `05_create_photo.png` — Create Studio with a framed custom photo painting.
-6. `06_night.png` — a **Night Mode** painting shot (Daily is off for 1.0)
+### iPad (landscape) — `marketing/raw_screenshots/`
+`01_reveal2`, `02_reveal`, `03_coloring`, `04_create_photo`, `05_library`, `06_night` (`.png`, 2360x1640), plus `07_shop` for IAP review.
+Frame with `marketing/build_appstore_screenshots.py`. Daily is off for 1.0, so no slide shows it.
 
 *(Tip: Turn on clean status bar time or Airplane Mode if you want ultra-clean top bars; no sensitive info visible.)*

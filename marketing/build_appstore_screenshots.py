@@ -3,7 +3,7 @@
 Usage:
   1. Drop raw iPad screenshots into `marketing/raw_screenshots/`:
        01_reveal2.png, 02_reveal.png, 03_coloring.png,
-       04_create_photo.png, 05_library.png, 06_daily.png
+       04_create_photo.png, 05_library.png, 06_night.png
   2. Run:
        pipeline-python/.venv/bin/python marketing/build_appstore_screenshots.py
   3. Upload the resulting 2752x2064 opaque PNGs from `marketing/appstore_screenshots/`
@@ -74,17 +74,17 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         filename="05_library.png",
-        eyebrow="HANDCRAFTED ILLUSTRATIONS",
+        eyebrow="OVER 300 PAINTINGS",
         headline="A Gallery of Cozy Art",
         subheadline="Botanical, portraits, cozy spaces & celestial scenes",
         theme="light",
         accent_hex="#2D7A8C",
     ),
     SlideSpec(
-        filename="06_daily.png",
-        eyebrow="QUIET DAILY RITUAL",
-        headline="A Calm Moment Every Day",
-        subheadline="A fresh painting each day & a soothing night mode",
+        filename="06_night.png",
+        eyebrow="NIGHT MODE",
+        headline="Unwind After Dark",
+        subheadline="Warm, dim colors for quiet evenings",
         theme="dark",
         accent_hex="#C89B4B",
     ),
@@ -191,6 +191,8 @@ def render_slide(src_path: Path, out_path: Path, spec: SlideSpec) -> None:
     f_title = _load_font(SERIF_FONT, 112, weight=650)
     tb = draw.textbbox((0, 0), spec.headline, font=f_title)
     tw = tb[2] - tb[0]
+    # Fixed line box, so the device frame sits at the same height on every slide.
+    tb = draw.textbbox((0, 0), "Ag", font=f_title)
     ty = py + ph + 34
     draw.text(((OUT_W - tw) // 2, ty - tb[1]), spec.headline, font=f_title, fill=title_col)
 
@@ -198,6 +200,7 @@ def render_slide(src_path: Path, out_path: Path, spec: SlideSpec) -> None:
     f_sub = _load_font(SANS_FONT, 44, weight=500)
     sb = draw.textbbox((0, 0), spec.subheadline, font=f_sub)
     sw = sb[2] - sb[0]
+    sb = draw.textbbox((0, 0), "Ag", font=f_sub)
     sy = ty + (tb[3] - tb[1]) + 26
     draw.text(((OUT_W - sw) // 2, sy - sb[1]), spec.subheadline, font=f_sub, fill=sub_col)
 
