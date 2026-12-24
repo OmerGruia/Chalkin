@@ -25,6 +25,8 @@ var _startup_bar_tween: Tween = null
 var _download_fade_tween: Tween = null
 var _busy_tween: Tween = null
 var _download_overlay_gen: int = 0
+var _download_cancel_btn: Button = null
+var _download_cancel_cb: Callable = Callable()
 var _startup_meta_visible: bool = false
 var _startup_active: bool = false
 var _is_transitioning: bool = false
@@ -192,6 +194,20 @@ func _build_startup_overlay() -> void:
 	_startup_status_lbl.add_theme_color_override("font_color", Color("#7D7266"))
 	_startup_meta_vbox.add_child(_startup_status_lbl)
 
+	_download_cancel_btn = Button.new()
+	_download_cancel_btn.name = "DownloadCancelButton"
+	_download_cancel_btn.text = "Cancel"
+	_download_cancel_btn.custom_minimum_size = Vector2(140, 44)
+	_download_cancel_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_download_cancel_btn.focus_mode = Control.FOCUS_NONE
+	_download_cancel_btn.visible = false
+	_download_cancel_btn.pressed.connect(func() -> void:
+		_download_cancel_btn.visible = false
+		if _download_cancel_cb.is_valid():
+			_download_cancel_cb.call()
+	)
+	_startup_meta_vbox.add_child(_download_cancel_btn)
+
 	if get_viewport() != null:
 		_layout_startup_content(get_viewport().get_visible_rect().size)
 
@@ -328,7 +344,7 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 	_is_transitioning = false
 
 
-func show_download_overlay(title: String = "Painting Pack", status_text: String = "Preparing pack...", subtitle: String = "DOWNLOADING RESOURCES") -> void:
+func show_download_overlay(title: String = "Painting Pack", status_text: String = "Preparing pack...", subtitle: String = "DOWNLOADING RESOURCES", on_cancel: Callable = Callable()) -> void:
 	if _startup_overlay == null:
 		return
 	_download_overlay_gen += 1
@@ -348,6 +364,9 @@ func show_download_overlay(title: String = "Painting Pack", status_text: String 
 	if _startup_status_lbl != null:
 		_startup_status_lbl.text = status_text
 		_startup_status_lbl.add_theme_color_override("font_color", tokens.get("text_muted", Color("#6B5F53")))
+	_download_cancel_cb = on_cancel
+	_download_cancel_btn.visible = on_cancel.is_valid()
+	UITheme.apply_pill_button(_download_cancel_btn, tokens, false, 22)
 	_layout_startup_content(vp_size)
 	_startup_bg.color = tokens.get("bg", Color(0.960784, 0.941176, 0.901961, 1.0))
 	if _startup_logo != null:
@@ -367,6 +386,8 @@ func set_download_progress(fraction: float, status_text: String = "") -> void:
 
 
 func _reset_startup_overlay_defaults() -> void:
+	_download_cancel_btn.visible = false
+	_download_cancel_cb = Callable()
 	_startup_overlay.visible = false
 	_startup_active = false
 	if _startup_title_lbl != null:

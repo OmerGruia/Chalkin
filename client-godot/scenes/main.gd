@@ -5419,7 +5419,7 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	_odr_pending_canvas_id = canvas_id
 	IOSBridge.trigger_haptic("selection")
 	var pack_title := _resolve_pack_display_title(pack_id)
-	TransitionManager.show_download_overlay(pack_title, "Preparing download...", "DOWNLOADING RESOURCES")
+	TransitionManager.show_download_overlay(pack_title, "Preparing download...", "DOWNLOADING RESOURCES", IOSBridge.cancel_odr)
 	if not IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
 		IOSBridge.odr_pack_progress.connect(_on_odr_pack_progress)
 	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
@@ -5454,6 +5454,8 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 		await TransitionManager.hide_download_overlay()
 		if FileAccess.file_exists(resolved_dir + "/meta.json"):
 			_open_canvas(resolved_dir)
+	elif err == "cancelled":
+		await TransitionManager.hide_download_overlay()
 	else:
 		TransitionManager.set_download_progress(0.0, "Download failed: %s" % (err if not err.is_empty() else "Check connection and try again."))
 		await get_tree().create_timer(1.6).timeout

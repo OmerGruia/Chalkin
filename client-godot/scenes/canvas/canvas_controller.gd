@@ -161,6 +161,8 @@ var _pending_celebration_reveal: bool = false
 # The library thumbnail render (about 60 ms) waits until the reveal is over, so it
 # does not stall the finishing tap. Back and Next also save it.
 var _pending_completion_thumbnail: bool = false
+var _thumb_state_hash: int = 0
+var _leaving: bool = false
 var _swatch_flash_tween: Tween = null
 var _loupe_ctrl: ColorRect = null
 var _loupe_mat: ShaderMaterial = null
@@ -664,7 +666,7 @@ func _on_save_picture_pressed() -> void:
 		AudioManager.play_button_tap()
 		IOSBridge.trigger_haptic("success")
 		if _save_picture_btn != null:
-			_save_picture_btn.text = "Saved!"
+			_save_picture_btn.text = "Ready"
 			UITheme.set_button_icon(_save_picture_btn, "check", GameState.get_tokens(), false, false)
 			call_deferred("_fit_celebration_banner_size")
 	if _save_picture_btn != null:
@@ -1811,8 +1813,13 @@ func _on_next_canvas_pressed() -> void:
 	if next_dir.is_empty():
 		_on_back_pressed()
 		return
+	if _leaving:
+		return
+	_leaving = true
 	_save_state(true)
-	_save_colored_thumbnail()
+	await _save_colored_thumbnail()
+	if not is_inside_tree():
+		return
 	GameState.active_daily_mode = false
 	GameState.selected_canvas_dir = next_dir
 	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", str(next_entry.get("title", "")))
@@ -2664,8 +2671,13 @@ func _on_back_pressed() -> void:
 	if party_mode:
 		party_back_requested.emit()
 		return
+	if _leaving:
+		return
+	_leaving = true
 	_save_state(true)
-	_save_colored_thumbnail()
+	await _save_colored_thumbnail()
+	if not is_inside_tree():
+		return
 	GameState.active_daily_calendar_date = ""
 	if GameState.active_daily_mode:
 		TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")
@@ -2734,12 +2746,20 @@ func _render_colored_image_from_fills(out_w: int, fill_colors: Dictionary) -> Im
 	return out_img
 
 
+## Rendered on the GPU (a few ms); the per-pixel CPU path froze the game for
+## 50+ ms and is only the headless fallback. Skipped when nothing changed.
 func _save_colored_thumbnail() -> void:
 	if _count_filled_regions() <= 0:
 		return
-	var out_img := _render_colored_image(320)
+	var state_hash := _region_state.hash()
+	if state_hash == _thumb_state_hash:
+		return
+	var out_img: Image = await _capture_gpu_canvas_image(320)
+	if out_img == null or out_img.is_empty():
+		out_img = _render_colored_image(320)
 	if out_img == null:
 		return
+	_thumb_state_hash = state_hash
 	var thumbs_dir := ProjectSettings.globalize_path("user://thumbs")
 	DirAccess.make_dir_recursive_absolute(thumbs_dir)
 	out_img.save_png("user://thumbs/%s.png" % _canvas_id.validate_filename())
