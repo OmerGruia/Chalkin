@@ -126,7 +126,9 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 
 ### Native archive
 
-`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, and again for the launch offer (below; SHA-256 `ec62c73e13ea07b55bf2aa1f2450b849676e0a1f8d948045fe91bfc0e4eac770`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` is now **stale**: copy the new archive there (or re-export) before the next device build, and add `Security.framework` if the Xcode project does not pick it up (Swift auto-links it). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, and again for the launch offer (below; SHA-256 `ec62c73e13ea07b55bf2aa1f2450b849676e0a1f8d948045fe91bfc0e4eac770`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+
+Step-by-step setup and test guide: [AFTER_ENROLLMENT.md](AFTER_ENROLLMENT.md). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
 
 ```bash
 SDK=$(xcrun --sdk iphoneos --show-sdk-path); P=client-godot/ios/plugins/chalkin_share
