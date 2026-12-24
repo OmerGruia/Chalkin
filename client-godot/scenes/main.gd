@@ -187,14 +187,17 @@ var _pending_custom_photo_meta: Dictionary = {}
 
 const TEX_CACHE_MAX := 140
 const PAINTING_CARDS_FIRST := 24
-const PAINTING_CARDS_STEP := 12
+const PAINTING_CARDS_PER_FRAME := 4
 var lazy_painting_cards: bool = DisplayServer.get_name() != "headless"
 var _painting_items: Array[Dictionary] = []
 var _painting_items_built: int = 0
-var _painting_cards_wanted: int = 0
-var _painting_cards_restore: int = 0
+## One per painting: the empty slot, or null once its card is built.
+var _painting_slots: Array[Control] = []
 var _painting_newly_id: String = ""
-var _painting_append_queued: bool = false
+var _painting_fill_queued: bool = false
+var _scroll_handle: ScrollHandle = null
+## Phones show packs two to a row once there are enough of them.
+var _packs_two_up: bool = false
 var _tex_cache: Dictionary = {}
 var _tex_cache_order: Array[String] = []
 var _view_build_gen: int = 0
@@ -236,6 +239,10 @@ func _ready() -> void:
 	_cards_scroll.get_v_scroll_bar().value_changed.connect(_on_cards_scroll_moved)
 	_cards_scroll.get_v_scroll_bar().changed.connect(_on_cards_scroll_moved)
 	TapGuard.watch(_cards_scroll)
+	SmoothScroll.attach(_cards_scroll)
+	_scroll_handle = ScrollHandle.attach(_cards_scroll, self, _margin)
+	_scroll_handle.label_for = _scroll_place_label
+	_margin.gui_input.connect(_on_margin_gui_input)
 	_packs_btn.pressed.connect(_on_packs_pressed)
 	_profile_btn.pressed.connect(_on_profile_pressed)
 	_close_drawer_btn.pressed.connect(func(): _set_profile_drawer_open(false))
@@ -781,6 +788,7 @@ func _on_home_browse_mode_selected(mode: String) -> void:
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
+	_cards_scroll.scroll_vertical = 0
 
 
 func _on_category_selected(cat: String) -> void:
@@ -792,6 +800,7 @@ func _on_category_selected(cat: String) -> void:
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
+	_cards_scroll.scroll_vertical = 0
 
 
 func _on_framed_pill_pressed() -> void:
@@ -1554,6 +1563,11 @@ func _make_library_package_card(
 	var is_phone := UITheme.is_phone_portrait(self)
 	var card := PanelContainer.new()
 	card.name = "LibraryPackCard_" + pack_id
+	card.set_meta("pack_title", title_text)
+	# Two to a row on a phone: one cover, and the count under the name.
+	var two_up := is_phone and _packs_two_up
+	var pad := 10 if two_up else (14 if is_phone else 18)
+	var max_covers := 1 if two_up else 3
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1577,15 +1591,15 @@ func _make_library_package_card(
 
 	var pm := MarginContainer.new()
 	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pm.add_theme_constant_override("margin_left", 14 if is_phone else 18)
-	pm.add_theme_constant_override("margin_right", 14 if is_phone else 18)
-	pm.add_theme_constant_override("margin_top", 14 if is_phone else 16)
-	pm.add_theme_constant_override("margin_bottom", 14 if is_phone else 16)
+	pm.add_theme_constant_override("margin_left", pad)
+	pm.add_theme_constant_override("margin_right", pad)
+	pm.add_theme_constant_override("margin_top", mini(pad, 16))
+	pm.add_theme_constant_override("margin_bottom", mini(pad, 16))
 	card.add_child(pm)
 
 	var pv := VBoxContainer.new()
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pv.add_theme_constant_override("separation", 10 if is_phone else 12)
+	pv.add_theme_constant_override("separation", 8 if two_up else (10 if is_phone else 12))
 	pm.add_child(pv)
 
 	var banner_clip := PanelContainer.new()
@@ -1607,7 +1621,7 @@ func _make_library_package_card(
 	banner_clip.add_child(triptych)
 
 	if not cover_paths.is_empty():
-		for ci in range(mini(3, cover_paths.size())):
+		for ci in range(mini(max_covers, cover_paths.size())):
 			var slot := TextureRect.new()
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			slot.texture = _load_texture(cover_paths[ci])
@@ -1617,7 +1631,7 @@ func _make_library_package_card(
 			slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			triptych.add_child(slot)
 	elif canvases.size() > 0:
-		for ci in range(mini(3, canvases.size())):
+		for ci in range(mini(max_covers, canvases.size())):
 			var c_entry: Dictionary = canvases[ci]
 			var c_dir := str(c_entry.get("dir", ""))
 			var c_thumb := str(c_entry.get("thumb_path", c_dir + "/thumb.webp"))
@@ -1633,10 +1647,11 @@ func _make_library_package_card(
 			slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			triptych.add_child(slot)
 
-	var text_row := HBoxContainer.new()
+	var text_row := BoxContainer.new()
+	text_row.vertical = two_up
 	text_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	text_row.add_theme_constant_override("separation", 8)
+	text_row.add_theme_constant_override("separation", 1 if two_up else 8)
 	pv.add_child(text_row)
 
 	var title_lbl := Label.new()
@@ -1644,7 +1659,7 @@ func _make_library_package_card(
 	title_lbl.text = title_text
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	UITheme.apply_serif_title(title_lbl, 18 if is_phone else 21)
+	UITheme.apply_serif_title(title_lbl, 14 if two_up else (18 if is_phone else 21))
 	title_lbl.add_theme_color_override("font_color", tokens["text"])
 	text_row.add_child(title_lbl)
 
@@ -1694,6 +1709,31 @@ func _make_library_package_card(
 	return card
 
 
+## Owned packs that have paintings: the ones being painted first, then shop order.
+func _library_packs_in_order() -> Array[Dictionary]:
+	var started: Array[Dictionary] = []
+	var others: Array[Dictionary] = []
+	for pack in GameState.get_store_painting_packs():
+		var pid := str(pack.get("id", ""))
+		if pid.is_empty() or not GameState.has_store_pack(pid):
+			continue
+		var canvases := AssetCache.list_store_pack_canvases(pid)
+		if canvases.is_empty():
+			continue
+		var touched := false
+		var unfinished := false
+		for c in canvases:
+			var done := GameState.get_canvas_completion(str((c as Dictionary).get("id", "")))
+			touched = touched or done > 0.0
+			unfinished = unfinished or done < 0.999
+		if touched and unfinished:
+			started.append(pack)
+		else:
+			others.append(pack)
+	started.append_array(others)
+	return started
+
+
 func _build_world_books() -> void:
 	_view_build_gen += 1
 	var build_gen := _view_build_gen
@@ -1710,6 +1750,8 @@ func _build_world_books() -> void:
 	if _home_browse_mode == "packages" and not _showing_framed_only:
 		var empty_covers: Array[String] = []
 		var hero_canvases := AssetCache.list_hero_canvases()
+		var owned_packs := _library_packs_in_order()
+		_packs_two_up = owned_packs.size() >= 3
 		_cards_grid.add_child(_make_library_package_card(
 			"hero_studio",
 			"Chalkin Studio",
@@ -1725,14 +1767,10 @@ func _build_world_books() -> void:
 		# collection does not freeze the first frame.
 		var is_headless := DisplayServer.get_name() == "headless"
 		var deferred_covers: Array[Dictionary] = []
-		for pack in GameState.get_store_painting_packs():
+		for pack in owned_packs:
 			var pid := str(pack.get("id", ""))
-			if pid.is_empty() or not GameState.has_store_pack(pid):
-				continue
 			var p_canvases := AssetCache.list_store_pack_canvases(pid)
-			if p_canvases.is_empty():
-				continue
-			var load_now := is_headless or _cards_grid.get_child_count() < 6
+			var load_now := is_headless or _cards_grid.get_child_count() < (8 if _packs_two_up else 6)
 			var p_title := str(pack.get("title", pid))
 			var p_accent := Color(str(pack.get("accent_hex", "#5B8A78")))
 			var pid_copy := pid
@@ -1772,17 +1810,19 @@ func _build_world_books() -> void:
 			if GameState.hide_completed_canvases and is_completed and cid != newly_id:
 				continue
 		_painting_items.append(item)
-	# Only the first cards are built now; the rest follow as the player scrolls.
-	# An in-place rebuild or a return from a painting keeps the count, so the
-	# scroll position still exists.
-	var want := PAINTING_CARDS_FIRST
-	if _suppress_card_stagger:
-		want = maxi(want, _painting_cards_wanted)
-	elif _painting_cards_restore > 0:
-		want = maxi(want, _painting_cards_restore)
-	_painting_cards_restore = 0
-	_painting_cards_wanted = want if lazy_painting_cards else _painting_items.size()
-	_append_painting_cards(build_gen)
+	# Every painting gets a slot, so the list has its full length; only the first cards
+	# are built now and the rest as the player scrolls near them.
+	_painting_slots.clear()
+	_update_grid_columns()
+	var slot_style := UITheme.make_paper_card(tokens, 16)
+	for i in range(_painting_items.size()):
+		var slot := _make_painting_slot(slot_style)
+		_painting_slots.append(slot)
+		_cards_grid.add_child(slot)
+	var first: Array[int] = []
+	first.assign(range(mini(PAINTING_CARDS_FIRST, _painting_items.size()) if lazy_painting_cards else _painting_items.size()))
+	_build_painting_cards(first)
+	_on_cards_scroll_moved()
 	if not newly_id.is_empty():
 		GameState.newly_completed_canvas_id = ""
 	if _painting_items.is_empty():
@@ -1797,14 +1837,17 @@ func _build_world_books() -> void:
 	_animate_cards_stagger()
 
 
-## Builds painting cards up to _painting_cards_wanted.
-func _append_painting_cards(build_gen: int) -> void:
+## Builds the painting cards at these list positions, each in place of its slot.
+func _build_painting_cards(indices: Array[int]) -> void:
 	var tokens := GameState.get_tokens()
 	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
 	var is_headless := DisplayServer.get_name() == "headless"
 	var deferred_items: Array[Dictionary] = []
-	var end_idx := mini(_painting_cards_wanted, _painting_items.size())
-	for card_idx in range(_painting_items_built, end_idx):
+	for card_idx in indices:
+		var slot := _painting_slots[card_idx]
+		if slot == null:
+			continue
+		_painting_slots[card_idx] = null
 		var item := _painting_items[card_idx]
 		var cid := str(item.get("id", ""))
 		var progress := GameState.get_canvas_completion(cid)
@@ -1820,6 +1863,7 @@ func _append_painting_cards(build_gen: int) -> void:
 				tex = _load_texture(thumb_path)
 		var card := AtlasCard.new()
 		_cards_grid.add_child(card)
+		_cards_grid.move_child(card, slot.get_index())
 		card.setup(
 			item,
 			tex,
@@ -1834,6 +1878,9 @@ func _append_painting_cards(build_gen: int) -> void:
 			false,
 			0
 		)
+		card.custom_minimum_size = slot.custom_minimum_size
+		_cards_grid.remove_child(slot)
+		slot.queue_free()
 		card.open_requested.connect(_open_canvas)
 		if not should_load_sync:
 			deferred_items.append({
@@ -1842,29 +1889,114 @@ func _append_painting_cards(build_gen: int) -> void:
 				"user_thumb": user_thumb_path,
 				"thumb_path": thumb_path,
 			})
-	_painting_items_built = maxi(_painting_items_built, end_idx)
+		_painting_items_built += 1
 	if not deferred_items.is_empty():
-		_load_world_book_textures_async(build_gen, deferred_items)
+		_load_world_book_textures_async(_view_build_gen, deferred_items)
 
 
-## Adds the next cards while the player is within about 1.5 screens of the end.
+## Holds a painting's place, at the size its card will have, so the list has its full
+## length from the start.
+func _make_painting_slot(style: StyleBox) -> Panel:
+	var slot := Panel.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot.add_theme_stylebox_override("panel", style)
+	slot.custom_minimum_size = AtlasCard.hero_card_size(_painting_card_width(), UITheme.is_phone_portrait(self))
+	slot.resized.connect(func() -> void:
+		var want := AtlasCard.hero_card_size(slot.size.x, UITheme.is_phone_portrait(self))
+		if absf(slot.custom_minimum_size.y - want.y) > 8.0:
+			slot.set_deferred("custom_minimum_size", want)
+	)
+	return slot
+
+
+func _painting_card_width() -> float:
+	var cols := maxi(1, _cards_grid.columns)
+	var sep := float(_cards_grid.get_theme_constant("h_separation"))
+	return (_cards_grid.size.x - sep * float(cols - 1)) / float(cols)
+
+
 func _on_cards_scroll_moved(_unused: Variant = null) -> void:
-	if _painting_append_queued or not _more_painting_cards_needed():
+	if _painting_fill_queued or _missing_painting_cards().is_empty():
 		return
-	_painting_append_queued = true
-	await get_tree().process_frame
-	_painting_append_queued = false
-	if not is_inside_tree() or not _more_painting_cards_needed():
-		return
-	_painting_cards_wanted = _painting_items_built + PAINTING_CARDS_STEP
-	_append_painting_cards(_view_build_gen)
+	_painting_fill_queued = true
+	_fill_painting_cards()
 
 
-func _more_painting_cards_needed() -> bool:
-	if _view_mode != "worlds" or (_home_browse_mode == "packages" and not _showing_framed_only) or _painting_items_built >= _painting_items.size():
-		return false
+## Builds a few cards per frame around the visible part of the list, nearest first.
+## Waits while the list flies past, so a long jump only builds where it lands.
+func _fill_painting_cards() -> void:
+	var last_pos := _cards_scroll.get_v_scroll_bar().value
+	while true:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		var bar := _cards_scroll.get_v_scroll_bar()
+		var moved := absf(bar.value - last_pos)
+		last_pos = bar.value
+		var missing := _missing_painting_cards()
+		if missing.is_empty():
+			break
+		if moved > bar.page * 0.2:
+			continue
+		_build_painting_cards(missing.slice(0, PAINTING_CARDS_PER_FRAME))
+	_painting_fill_queued = false
+
+
+func _missing_painting_cards() -> Array[int]:
+	var missing: Array[int] = []
+	if _view_mode != "worlds" or (_home_browse_mode == "packages" and not _showing_framed_only):
+		return missing
+	if _painting_items_built >= _painting_items.size() or _cards_grid.get_child_count() == 0:
+		return missing
 	var bar := _cards_scroll.get_v_scroll_bar()
-	return bar.max_value > 0.0 and bar.value + bar.page * 2.5 >= bar.max_value
+	var pitch := (_cards_grid.get_child(0) as Control).size.y + float(_cards_grid.get_theme_constant("v_separation"))
+	if bar.page <= 0.0 or pitch < 60.0:
+		return missing
+	var cols := maxi(1, _cards_grid.columns)
+	var top_row := int(bar.value / pitch)
+	var rows := int(ceilf(bar.page / pitch)) + 1
+	var ahead: Array[int] = []
+	for row in range(top_row - rows, top_row + rows * 2 + 1):
+		for idx in range(maxi(0, row * cols), mini(_painting_slots.size(), (row + 1) * cols)):
+			if _painting_slots[idx] != null:
+				if row >= top_row and row < top_row + rows:
+					missing.append(idx)
+				else:
+					ahead.append(idx)
+	missing.append_array(ahead)
+	return missing
+
+
+## The bubble on the scroll handle: the pack name, or which painting this is.
+func _scroll_place_label() -> String:
+	if _view_mode != "worlds" or _world_books_empty or _scroll_handle == null:
+		return ""
+	var at := _scroll_handle.progress()
+	if _home_browse_mode != "packages" or _showing_framed_only:
+		var total := _painting_items.size()
+		return "%d / %d" % [1 + roundi(at * float(total - 1)), total]
+	var look_y := _cards_scroll.global_position.y + _cards_scroll.size.y * at
+	var found := ""
+	for child in _cards_grid.get_children():
+		var card := child as Control
+		if card == null or not card.has_meta("pack_title"):
+			continue
+		if card.global_position.y > look_y and not found.is_empty():
+			break
+		if card.global_position.x < _cards_scroll.global_position.x + 40.0:
+			found = str(card.get_meta("pack_title"))
+	return found
+
+
+## Tapping the title (or the space above the list) goes back to the top.
+func _on_margin_gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or mb.pressed or not TapGuard.is_tap():
+		return
+	var header := $Margin/VBox/Header as Control
+	if (_margin.get_global_transform_with_canvas() * mb.position).y <= header.get_global_rect().end.y:
+		SmoothScroll.attach(_cards_scroll).scroll_to(0.0)
 
 
 ## First run (only the free package owned): a quiet card with art from the
@@ -3041,6 +3173,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	body.add_child(scroll)
+	SmoothScroll.attach(scroll)
 
 	var scroll_content := VBoxContainer.new()
 	scroll_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -5331,7 +5464,7 @@ func _update_grid_columns() -> void:
 			_cards_grid.columns = 1
 			return
 		if _home_browse_mode == "packages" and not _showing_framed_only:
-			_cards_grid.columns = 1 if w < 720.0 else 2
+			_cards_grid.columns = 2 if w >= 720.0 or _packs_two_up else 1
 			return
 		if w < 720.0:
 			_cards_grid.columns = 2
@@ -5529,7 +5662,6 @@ func _capture_home_return_state() -> void:
 		"category": _active_category,
 		"framed_only": _showing_framed_only,
 		"my_studio_filter": _my_studio_filter,
-		"painting_cards": _painting_items_built,
 		"scroll": _cards_scroll.scroll_vertical if _cards_scroll != null else 0,
 	}
 
@@ -5559,7 +5691,6 @@ func _apply_home_return_state() -> int:
 	_active_category = str(st.get("category", "All"))
 	_showing_framed_only = bool(st.get("framed_only", false))
 	_my_studio_filter = str(st.get("my_studio_filter", ""))
-	_painting_cards_restore = int(st.get("painting_cards", 0))
 	return maxi(0, int(st.get("scroll", 0)))
 
 
@@ -5923,6 +6054,7 @@ func _sync_profile_drawer() -> void:
 					raw_vbox.remove_child(fixed)
 					column.add_child(fixed)
 			column.add_child(sc)
+			SmoothScroll.attach(sc)
 			sc.add_child(raw_vbox)
 	if _close_drawer_btn != null:
 		_close_drawer_btn.custom_minimum_size = Vector2(44, 44)
@@ -6176,6 +6308,7 @@ func _show_info_modal(title_text: String, body_text: String, action_label: Strin
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	sc.custom_minimum_size = Vector2(0, minf(320.0, max_h - 140.0))
+	SmoothScroll.attach(sc)
 	vbox.add_child(sc)
 
 	var body_lbl := Label.new()
@@ -6237,6 +6370,8 @@ func _apply_atmosphere_uniforms() -> void:
 func _apply_theme() -> void:
 	var tokens := GameState.get_tokens()
 	UITheme.apply_global_theme(self, tokens)
+	if _scroll_handle != null:
+		_scroll_handle.refresh_theme()
 	_bg_rect.color = tokens["bg"]
 	_apply_atmosphere_uniforms()
 

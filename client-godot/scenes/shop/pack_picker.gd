@@ -307,6 +307,7 @@ func _show_list() -> void:
 	scroll.name = "PackPickerScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	TapGuard.watch(scroll)
+	SmoothScroll.attach(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, _content_h)
 	scroll.mouse_filter = Control.MOUSE_FILTER_PASS

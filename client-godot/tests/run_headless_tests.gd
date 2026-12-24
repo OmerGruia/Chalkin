@@ -53,6 +53,8 @@ func _run_all() -> void:
 	await _test_visual_fixes(game_state)
 	_test_ios_fixes(asset_cache)
 	await _test_tap_guard()
+	await _test_smooth_scroll(game_state)
+	await _test_library_pack_order(game_state, asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -4265,15 +4267,30 @@ func _test_visual_fixes(gs: Node) -> void:
 	main_inst.call("_on_home_browse_mode_selected", "all")
 	var paint_total: int = (main_inst.get("_painting_items") as Array).size()
 	_assert(main_inst.get("_painting_items_built") == mini(24, paint_total), "Perf: Paintings starts with 24 cards", str(main_inst.get("_painting_items_built")))
-	main_inst.set("_painting_cards_wanted", paint_total)
-	main_inst.call("_append_painting_cards", main_inst.get("_view_build_gen"))
+	_assert(main_inst.get("_cards_grid").get_child_count() == paint_total, "Perf: every painting has a place in the list from the start")
+	var all_idx: Array[int] = []
+	all_idx.assign(range(paint_total))
+	main_inst.call("_build_painting_cards", all_idx)
+	main_inst.call("_build_painting_cards", all_idx)
+	_assert(main_inst.get("_cards_grid").get_child_count() == paint_total, "Perf: cards replace their slots")
 	var seen_ids := {}
 	for card in main_inst.get("_cards_grid").get_children():
 		if not (card as Node).is_queued_for_deletion() and card.get("_canvas_id") != null:
 			seen_ids[card.get("_canvas_id")] = true
 	_assert(seen_ids.size() == paint_total, "Perf: adding cards reaches every painting once", "%d of %d" % [seen_ids.size(), paint_total])
-	main_inst.call("_on_settings_changed")
-	_assert(main_inst.get("_painting_items_built") == paint_total, "Perf: a setting change keeps the cards already built")
+	# Jump to the end: the cards there get built, the ones flown past do not.
+	main_inst.call("_build_world_books")
+	for i in range(4):
+		await process_frame
+	var smooth: Node = load("res://ui/smooth_scroll.gd").attach(main_inst.get("_cards_scroll"))
+	var length_before: float = smooth.call("max_scroll")
+	smooth.call("jump_to", length_before)
+	for i in range(30):
+		await process_frame
+	var slots: Array = main_inst.get("_painting_slots")
+	_assert(paint_total < 100 or (slots[paint_total - 1] == null and slots[paint_total / 2] != null), "Perf: a long jump builds only the cards where it lands")
+	_assert(absf(float(smooth.call("max_scroll")) - length_before) < 1.0, "Scroll: the list keeps its length while cards are built", "%s -> %s" % [length_before, smooth.call("max_scroll")])
+	_assert(str(main_inst.call("_scroll_place_label")) == "%d / %d" % [paint_total, paint_total], "Scroll: the bubble says which painting this is", str(main_inst.call("_scroll_place_label")))
 	main_inst.set("lazy_painting_cards", false)
 
 	# VISUAL-13/14: empty My Studio is one centred column and keeps the photo card;
@@ -4436,3 +4453,87 @@ func _test_tap_guard() -> void:
 			card.call("_gui_input", e)
 		_assert(opened[0] == (1 if tap else 0), "Tap guard: painting card %s" % ("opens on a tap" if tap else "ignores a scroll"))
 	card.queue_free()
+
+
+func _test_smooth_scroll(gs: Node) -> void:
+	var was_reduced: bool = gs.get("reduced_motion")
+	gs.set("reduced_motion", false)
+	var sc := ScrollContainer.new()
+	sc.size = Vector2(300, 600)
+	var tall := Control.new()
+	tall.custom_minimum_size = Vector2(200, 10600)
+	sc.add_child(tall)
+	root.add_child(sc)
+	await process_frame
+	await process_frame
+	var s: Node = load("res://ui/smooth_scroll.gd").attach(sc)
+	_assert(s == load("res://ui/smooth_scroll.gd").attach(sc), "Scroll: a list gets one scroller")
+	s.set_process(false)
+
+	# A 2000 pt/s flick on iOS travels about 1000 pt, at any frame rate.
+	var far: Array[float] = []
+	for fps in [60.0, 120.0]:
+		s.call("jump_to", 3000.0)
+		s.set("velocity", 2000.0)
+		s.set("mode", 2)
+		for i in range(int(fps * 6.0)):
+			s.call("step", 1.0 / fps)
+		far.append(sc.get_v_scroll_bar().value - 3000.0)
+	_assert(absf(far[0] - 1000.0) < 20.0 and absf(far[0] - far[1]) < 2.0, "Scroll: a flick glides as far as on iOS at 60 and 120 Hz", str(far))
+
+	# Running into the end stretches past it and settles exactly there.
+	var end: float = s.call("max_scroll")
+	s.call("jump_to", end - 50.0)
+	s.set("velocity", 2000.0)
+	s.set("mode", 2)
+	var stretch := 0.0
+	for i in range(240):
+		s.call("step", 1.0 / 60.0)
+		stretch = maxf(stretch, -tall.position.y - end)
+	_assert(stretch > 20.0 and stretch < 150.0 and is_equal_approx(tall.position.y, -end) and s.get("mode") == 0, "Scroll: the end of the list bounces and settles", "%s, %s" % [stretch, tall.position.y])
+
+	# Anything else moving the list (a tab change) stops the glide.
+	s.call("jump_to", 3000.0)
+	s.set("velocity", 2000.0)
+	s.set("mode", 2)
+	sc.scroll_vertical = 0
+	s.call("step", 1.0 / 60.0)
+	_assert(sc.scroll_vertical == 0 and s.get("mode") == 0, "Scroll: a view change stops a glide")
+	gs.set("reduced_motion", true)
+	s.call("scroll_to", 500.0)
+	_assert(sc.scroll_vertical == 500, "Scroll: reduced motion jumps without animating")
+	gs.set("reduced_motion", was_reduced)
+	sc.queue_free()
+
+	var bar := VScrollBar.new()
+	var themed := Control.new()
+	root.add_child(themed)
+	root.get_node("GameState").get_script()
+	load("res://autoload/ui_theme.gd").apply_global_theme(themed, gs.call("get_tokens"))
+	themed.add_child(bar)
+	_assert(bar.get_combined_minimum_size().x >= 4.0, "Scroll: themed scroll bars are wide enough to see", str(bar.get_combined_minimum_size()))
+	themed.queue_free()
+
+
+func _test_library_pack_order(gs: Node, asset_cache: Node) -> void:
+	var saved_owned: Variant = gs.get("owned_packs").duplicate()
+	var saved_done: Dictionary = (gs.get("completed_canvases") as Dictionary).duplicate()
+	var packs: Array = gs.call("get_store_painting_packs")
+	for pack in packs:
+		if not gs.get("owned_packs").has(str(pack["id"])):
+			gs.get("owned_packs").append(str(pack["id"]))
+	var last_id := str(packs[-1]["id"])
+	var canvas: Array = asset_cache.call("list_store_pack_canvases", last_id)
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	gs.completed_canvases.clear()
+	var before: Array = m.call("_library_packs_in_order")
+	_assert(str(before[-1]["id"]) == last_id and before.size() == packs.size(), "Library: untouched packs keep the shop order")
+	gs.completed_canvases[str(canvas[0]["id"])] = 0.4
+	var after: Array = m.call("_library_packs_in_order")
+	_assert(str(after[0]["id"]) == last_id and after.size() == packs.size(), "Library: a pack being painted comes first")
+	m.queue_free()
+	gs.set("owned_packs", saved_owned)
+	gs.set("completed_canvases", saved_done)
+	await process_frame
