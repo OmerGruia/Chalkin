@@ -155,6 +155,9 @@ var _zoom_fit_btn: Button = null
 var _zoom_in_btn: Button = null
 var _calm_toast: PanelContainer = null
 var _pending_celebration_reveal: bool = false
+# The library thumbnail render (about 60 ms) waits until the reveal is over, so it
+# does not stall the finishing tap. Back and Next also save it.
+var _pending_completion_thumbnail: bool = false
 var _swatch_flash_tween: Tween = null
 var _loupe_ctrl: ColorRect = null
 var _loupe_mat: ShaderMaterial = null
@@ -528,7 +531,16 @@ func _fit_celebration_banner_size() -> void:
 	_celebration_banner.offset_right = target_w * 0.5
 	_celebration_banner.offset_top = bottom_off - target_h
 	_celebration_banner.size = Vector2(target_w, target_h)
-	call_deferred("_sync_camera_bounds", true)
+	call_deferred("_refit_glide")
+
+
+# Refit around the banner and glide home. configure_bounds(reset_view=true) would kill
+# the completion reset_zoom() glide and teleport the camera on the finishing tap.
+func _refit_glide() -> void:
+	if not is_inside_tree() or _camera == null:
+		return
+	_sync_camera_bounds(false)
+	_camera.reset_zoom()
 
 
 func _capture_gpu_canvas_image(out_w: int) -> Image:
@@ -1695,7 +1707,6 @@ func _handle_canvas_completed() -> void:
 
 	var earned_coins := GameState.award_completion_coins(_canvas_id, _regions_list.size())
 
-	_save_colored_thumbnail()
 	_flush_pending_save()
 	AudioManager.play_canvas_complete()
 	IOSBridge.trigger_haptic("success")
@@ -1705,9 +1716,11 @@ func _handle_canvas_completed() -> void:
 	_camera.reset_zoom()
 	var defer_banner := (not _region_state.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
 	_pending_celebration_reveal = defer_banner
+	_pending_completion_thumbnail = defer_banner
 	if defer_banner:
 		_play_bottom_up_reveal()
 	else:
+		_save_colored_thumbnail()
 		_set_art_reveal(1.0)
 	_set_celebration_hud_dimmed(true)
 
@@ -2517,6 +2530,14 @@ func _reveal_celebration_banner() -> void:
 	call_deferred("_fit_celebration_banner_size")
 	var tw := _celebration_banner.create_tween()
 	tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_save_pending_completion_thumbnail)
+
+
+func _save_pending_completion_thumbnail() -> void:
+	if not _pending_completion_thumbnail or not is_inside_tree():
+		return
+	_pending_completion_thumbnail = false
+	_save_colored_thumbnail()
 
 
 func _play_bottom_up_reveal() -> void:

@@ -3747,6 +3747,20 @@ func _test_feel_fixes(gs: Node) -> void:
 		await create_timer(0.5).timeout
 		_assert(int(cv.get("_active_palette_idx")) == expect, "Feel: auto-advance goes to the next colour, not colour 1", "got %d want %d" % [int(cv.get("_active_palette_idx")), expect])
 
+	# FEEL-8: the banner refit glides home through reset_zoom (no reset_view teleport).
+	cam.call("focus_on_world_point", Vector2(600, 800), float(cam.call("get_focus_zoom")))
+	cv.call("_refit_glide")
+	_assert(absf(cam.zoom.x - float(cam.get("_home_zoom"))) < 0.001, "Feel: banner refit returns the camera to the fitted view")
+
+	# FEEL-9: the completion thumbnail is written once the reveal is over.
+	var cid := str(cv.get("_canvas_id"))
+	var thumb := "user://thumbs/%s.png" % cid.validate_filename()
+	if FileAccess.file_exists(thumb):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb))
+	cv.set("_pending_completion_thumbnail", true)
+	cv.call("_save_pending_completion_thumbnail")
+	_assert(FileAccess.file_exists(thumb) and not bool(cv.get("_pending_completion_thumbnail")), "Feel: deferred completion thumbnail is saved after the reveal")
+
 	cv.queue_free()
 	await process_frame
 	gs.coins = orig_coins
