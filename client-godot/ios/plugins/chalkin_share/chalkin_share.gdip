@@ -8,7 +8,7 @@ deinitialization="chalkin_share_deinit"
 [dependencies]
 linked=[]
 embedded=[]
-system=["UIKit.framework", "Foundation.framework", "AVFoundation.framework", "CoreVideo.framework", "CoreMedia.framework", "CoreGraphics.framework", "PhotosUI.framework", "CoreHaptics.framework", "StoreKit.framework"]
+system=["UIKit.framework", "Foundation.framework", "AVFoundation.framework", "CoreVideo.framework", "CoreMedia.framework", "CoreGraphics.framework", "PhotosUI.framework", "CoreHaptics.framework", "StoreKit.framework", "Security.framework"]
 
 capabilities=[]
 

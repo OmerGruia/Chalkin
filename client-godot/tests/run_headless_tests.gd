@@ -42,6 +42,7 @@ func _run_all() -> void:
 	await _test_atomic_json_and_about(game_state)
 	_test_storekit_config_and_bridge(game_state)
 	await _test_unlock_celebration(game_state, asset_cache)
+	await _test_welcome_gift(game_state, asset_cache)
 	await _test_stripped_engine_compatibility(asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
@@ -369,6 +370,365 @@ func _test_unlock_celebration(gs: Node, ac: Node) -> void:
 	gs.studio_pass_owned = orig_pass
 	gs._is_loading_settings = false
 	gs.reduced_motion = orig_rm
+	gs.save_settings()
+
+
+func _grant_set_state(gs: Node, ledger: Dictionary, popup_shown: bool = false) -> void:
+	var GL: GDScript = load("res://autoload/grant_ledger.gd")
+	gs._set_grant_ledger(GL.normalize(ledger))
+	gs.welcome_gift_popup_shown = popup_shown
+	gs._grant_ledger_ready = true
+	gs._save_grant_files()
+
+
+func _find_by_name_prefix(node: Node, prefix: String) -> Node:
+	for ch in node.get_children():
+		if str(ch.name).begins_with(prefix) and not ch.is_queued_for_deletion():
+			return ch
+	return null
+
+
+func _test_welcome_gift(gs: Node, ac: Node) -> void:
+	var GL: GDScript = load("res://autoload/grant_ledger.gd")
+	var PP: GDScript = load("res://scenes/shop/pack_picker.gd")
+	var orig_ledger: Dictionary = gs.grant_ledger.duplicate(true)
+	var orig_shown: bool = gs.welcome_gift_popup_shown
+	var orig_owned: Array[String] = gs.owned_packs.duplicate()
+	var orig_pass: bool = gs.studio_pass_owned
+	var orig_rm: bool = gs.reduced_motion
+	gs.reduced_motion = true
+
+	var packs: Array[Dictionary] = gs.get_store_painting_packs()
+	var p0 := str(packs[0].get("id", ""))
+	var p1 := str(packs[1].get("id", ""))
+	var p2 := str(packs[2].get("id", ""))
+	var s0 := str(packs[0].get("iap_sku", ""))
+	var s1 := str(packs[1].get("iap_sku", ""))
+	var s2 := str(packs[2].get("iap_sku", ""))
+
+	# 1. Merge: commutative, associative, idempotent over many orders
+	var ledgers: Array = [
+		{"v": 1, "gift": {"pack_id": p1, "claimed_at": 300}, "bonus": {s0: {"pack_id": p2, "claimed_at": 50}}},
+		{"v": 1, "gift": {"pack_id": p0, "claimed_at": 300}, "bonus": {s1: {"pack_id": p0, "claimed_at": 70}}},
+		{"v": 1, "gift": {"pack_id": p2, "claimed_at": 900}, "bonus": {s0: {"pack_id": p1, "claimed_at": 40}, s2: {"pack_id": p1, "claimed_at": 10}}},
+		{"v": 1, "bonus": {}},
+		"garbage",
+	]
+	var expected: Dictionary = GL.merge(GL.merge(GL.merge(GL.merge(ledgers[0], ledgers[1]), ledgers[2]), ledgers[3]), ledgers[4])
+	var orders_ok := true
+	var perms: Array = [[4, 3, 2, 1, 0], [2, 0, 4, 1, 3], [1, 2, 3, 4, 0], [3, 1, 0, 4, 2], [0, 4, 1, 3, 2], [2, 3, 1, 0, 4]]
+	for perm in perms:
+		var acc: Dictionary = GL.empty()
+		for i in perm:
+			acc = GL.merge(acc, ledgers[i])
+		if not GL.equals(acc, expected):
+			orders_ok = false
+	_assert(orders_ok, "Ledger merge gives the same result in any order")
+	var grouped: Dictionary = GL.merge(ledgers[0], GL.merge(ledgers[1], GL.merge(ledgers[2], ledgers[3])))
+	_assert(GL.equals(grouped, GL.merge(GL.merge(ledgers[0], ledgers[1]), GL.merge(ledgers[2], ledgers[3]))), "Ledger merge is associative")
+	_assert(GL.equals(GL.merge(expected, expected), expected), "Ledger merge is idempotent")
+
+	# 2. Conflicts: earliest claimed_at wins, pack_id breaks ties, bonus is a union
+	var lo := p0 if p0 < p1 else p1
+	_assert(GL.gift_pack_id(expected) == lo, "Gift conflict at the same time goes to the smaller pack_id", GL.gift_pack_id(expected))
+	var bonus: Dictionary = expected["bonus"]
+	_assert(bonus.size() == 3, "Bonus entries are the union of both sides", str(bonus.keys()))
+	_assert(str(bonus[s0]["pack_id"]) == p1 and int(bonus[s0]["claimed_at"]) == 40, "Bonus conflict keeps the earliest claim", str(bonus.get(s0, {})))
+	var early: Dictionary = GL.merge({"gift": {"pack_id": p2, "claimed_at": 100}}, {"gift": {"pack_id": p0, "claimed_at": 200}})
+	_assert(GL.gift_pack_id(early) == p2, "Earlier gift claim wins regardless of pack_id")
+	_assert(GL.to_json(expected) == GL.to_json(GL.parse(GL.to_json(expected))), "Ledger JSON round-trips with stable key order")
+
+	# 3. Corrupt data is tolerated
+	var corrupt_cases: Array = [null, 42, "x", [], {"gift": "nope"}, {"gift": {"pack_id": "__nope__", "claimed_at": 1}},
+		{"gift": {"pack_id": p0, "claimed_at": -5}}, {"gift": {"pack_id": p0, "claimed_at": true}}, {"gift": {"pack_id": p0}},
+		{"gift": {"pack_id": 7, "claimed_at": 1}}, {"bonus": {"com.example.unknown": {"pack_id": p0, "claimed_at": 1}}},
+		{"bonus": {s0: {"pack_id": p0, "claimed_at": "soon"}}}, {"bonus": [1, 2]}, {"gift": {"pack_id": p0, "claimed_at": INF}}]
+	var corrupt_ok := true
+	for c in corrupt_cases:
+		var n: Dictionary = GL.normalize(c)
+		if GL.has_gift(n) or not (n["bonus"] as Dictionary).is_empty():
+			corrupt_ok = false
+	_assert(corrupt_ok, "Malformed ledgers, unknown packs and unknown SKUs are dropped")
+	_assert(GL.parse("{not json").is_empty() == false and not GL.has_gift(GL.parse("{not json")), "Unparseable ledger text becomes an empty ledger")
+	var mixed: Dictionary = GL.normalize({"gift": {"pack_id": p0, "claimed_at": 12.9}, "bonus": {s1: {"pack_id": "__bad__", "claimed_at": 1}, s2: {"pack_id": p1, "claimed_at": 3}}})
+	_assert(GL.gift_pack_id(mixed) == p0 and int(mixed["gift"]["claimed_at"]) == 12 and (mixed["bonus"] as Dictionary).size() == 1, "Valid entries survive next to corrupt ones")
+	# Corrupt local file on disk loads as empty without crashing
+	_grant_set_state(gs, {})
+	var f := FileAccess.open(gs.GRANT_LEDGER_PATH, FileAccess.WRITE)
+	f.store_string("{\"gift\": [broken")
+	f.close()
+	var fb := FileAccess.open(gs.GRANT_LEDGER_PATH + ".bak", FileAccess.WRITE)
+	fb.store_string("also broken")
+	fb.close()
+	gs.load_grant_ledger()
+	_assert(not gs.is_welcome_gift_claimed() and gs.is_grant_ledger_ready(), "Corrupt ledger file loads as an empty ledger")
+
+	# 4. Eligibility and one claim only
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	_grant_set_state(gs, {})
+	var unowned: Array[Dictionary] = gs.get_unowned_store_packs()
+	_assert(unowned.size() >= 2, "Unowned store packs with paintings are offered", str(unowned.size()))
+	var gift_a := str(unowned[0].get("id", ""))
+	var gift_b := str(unowned[1].get("id", ""))
+	var sku_a := str(unowned[0].get("iap_sku", ""))
+	gs._grant_ledger_ready = false
+	_assert(not gs.can_claim_welcome_gift(), "Gift is not offered before the native ledger read finishes")
+	gs._mark_grant_ledger_ready()
+	_assert(gs.can_claim_welcome_gift(), "Gift is offered once the ledger is ready")
+	_assert(not gs.claim_welcome_gift("__no_such_pack__"), "Claiming an unknown pack fails")
+	gs.grant_clock_override = 1767000000
+	_assert(gs.claim_welcome_gift(gift_a), "Claiming the welcome gift succeeds")
+	gs.grant_clock_override = 0
+	_assert(gs.has_store_pack(gift_a) and gs.has_pack(gift_a) and gs.get_owned_pack_ids().has(gift_a), "Gift pack counts as owned everywhere")
+	_assert(not gs.owned_packs.has(gift_a), "Gift is recorded as a grant, not a purchase")
+	_assert(int(gs.grant_ledger["gift"]["claimed_at"]) == 1767000000, "claimed_at is the claim time in Unix seconds")
+	_assert(not gs.can_claim_welcome_gift() and not gs.claim_welcome_gift(gift_b), "A second gift cannot be claimed")
+	_assert(not gs.has_store_pack(gift_b), "The refused second gift is not granted")
+	var unlocked_ids := {}
+	for c in ac.list_unlocked_store_canvases():
+		unlocked_ids[str(c.get("pack_id", ""))] = true
+	_assert(ac.list_unlocked_store_canvases().size() >= ac.list_store_pack_canvases(gift_a).size(), "Gift pack paintings appear in the Library")
+	gs.load_grant_ledger()
+	_assert(gs.is_welcome_gift_claimed() and gs.has_store_pack(gift_a), "Claimed gift persists across reload")
+
+	# 5. Revoke and restore never remove a grant
+	gs.revoke_storekit_skus([sku_a])
+	_assert(gs.has_store_pack(gift_a), "Revoking the pack's SKU keeps the granted pack")
+	gs.apply_storekit_entitlements([], true)
+	_assert(gs.has_store_pack(gift_a), "apply_storekit_entitlements(allow_revoke) keeps the granted pack")
+	# Buying a granted pack records the purchase without a second celebration-worthy unlock
+	_assert(not gs.unlock_store_pack_with_iap(sku_a) and gs.owned_packs.has(gift_a), "Buying a granted pack records the purchase")
+
+	# 6. A merge that drops a grant: the pack stays only if purchased; progress kept
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 500}})
+	gs.save_submission_state("gift_progress_probe", {"filled": [1, 2]})
+	var probe_path: String = gs.get_save_path("gift_progress_probe")
+	var changed: bool = gs.apply_remote_grant_ledger({"v": 1, "gift": {"pack_id": gift_b, "claimed_at": 100}, "bonus": {}})
+	_assert(changed and gs.has_store_pack(gift_b) and not gs.has_store_pack(gift_a), "Earlier claim from another device replaces this device's gift")
+	_assert(FileAccess.file_exists(probe_path), "Dropping a grant never deletes painting progress")
+	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 500}})
+	gs._is_loading_settings = true
+	gs.owned_packs.append(gift_a)
+	gs._is_loading_settings = false
+	gs.apply_remote_grant_ledger({"gift": {"pack_id": gift_b, "claimed_at": 100}})
+	_assert(gs.has_store_pack(gift_a) and gs.has_store_pack(gift_b), "A dropped grant that was also purchased stays owned")
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+
+	# 7. Reinstall: local copy missing, native copy present
+	_grant_set_state(gs, {})
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gs.GRANT_LEDGER_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gs.GRANT_LEDGER_PATH + ".bak"))
+	gs.load_grant_ledger()
+	gs._grant_ledger_ready = false
+	_assert(not gs.can_claim_welcome_gift(), "After reinstall nothing is offered while waiting for the native read")
+	var bridge := root.get_node("IOSBridge")
+	bridge.handle_grant_ledger_update(JSON.stringify({"ledger": {"v": 1, "gift": {"pack_id": gift_a, "claimed_at": 77}, "bonus": {}}, "reason": "launch"}))
+	_assert(gs.is_grant_ledger_ready() and gs.is_welcome_gift_claimed() and gs.has_store_pack(gift_a), "Native Keychain copy restores the gift after reinstall")
+	_assert(not gs.can_claim_welcome_gift(), "Reinstall does not offer the gift again")
+	_assert(FileAccess.file_exists(gs.GRANT_LEDGER_PATH), "Restored ledger is saved locally")
+	_grant_set_state(gs, {})
+	gs._grant_ledger_ready = false
+	bridge.handle_grant_ledger_update("{corrupt")
+	_assert(gs.is_grant_ledger_ready() and gs.can_claim_welcome_gift(), "A corrupt native payload still finishes the first read")
+
+	# 8. Studio Pass owners and owners of every pack are not offered the gift
+	_grant_set_state(gs, {})
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = true
+	gs._is_loading_settings = false
+	_assert(not gs.can_claim_welcome_gift() and not gs.claim_welcome_gift(gift_a), "Studio Pass owners are not offered the gift")
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	var all_ids: Array[String] = ["starter_conservatory"]
+	for p in packs:
+		all_ids.append(str(p.get("id", "")))
+	gs.owned_packs.assign(all_ids)
+	gs._is_loading_settings = false
+	_assert(not gs.can_claim_welcome_gift(), "Owners of every pack are not offered the gift")
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+
+	# 9. Pack picker on its own
+	var picker: CanvasLayer = PP.new()
+	picker.setup({"packs": gs.get_unowned_store_packs(), "heading": "Choose your free pack"})
+	var chosen: Array[String] = []
+	var closes: Array[String] = []
+	picker.pack_chosen.connect(func(pid: String) -> void: chosen.append(pid))
+	picker.closed.connect(func(a: String) -> void: closes.append(a))
+	root.add_child(picker)
+	await process_frame
+	_assert(picker.get_step() == "list" and picker.get_row_count() == gs.get_unowned_store_packs().size(), "Picker lists every unowned pack", str(picker.get_row_count()))
+	_assert(picker.layer > 105 and picker.layer < 110, "Picker sits above IAP modals and below the celebration", str(picker.layer))
+	var pick_root := picker.get_node("PackPickerRoot") as Control
+	_assert(pick_root.mouse_filter == Control.MOUSE_FILTER_STOP, "Picker scrim blocks input behind it")
+	_assert(not picker.select_pack("__nope__") and picker.get_step() == "list", "Unknown pack ids are ignored")
+	_assert(picker.select_pack(gift_b) and picker.get_step() == "confirm", "Selecting a pack opens the confirm step")
+	var q := picker.find_child("PackPickerQuestion", true, false) as Label
+	var title_b := str(gs.get_store_pack_meta(gift_b).get("title", ""))
+	_assert(q != null and q.text == "Unlock %s for free?" % title_b, "Confirm step asks 'Unlock <pack> for free?'", q.text if q != null else "")
+	var touch_ok := true
+	for b in picker.find_children("", "Button", true, false):
+		var btn := b as Button
+		if btn.visible and btn.get_combined_minimum_size().y < 44.0:
+			touch_ok = false
+	_assert(touch_ok, "Picker buttons are at least 44pt tall")
+	picker.go_back()
+	_assert(picker.get_step() == "list" and chosen.is_empty(), "Back returns to the list without choosing")
+	picker.select_pack(gift_b)
+	picker.confirm()
+	picker.confirm()
+	_assert(chosen.size() == 1 and chosen[0] == gift_b, "Picker emits the chosen pack exactly once", str(chosen))
+	_assert(closes.size() == 1 and closes[0] == "chosen", "Picker closes once after choosing", str(closes))
+	await process_frame
+	_assert(not is_instance_valid(picker), "Picker frees itself after closing")
+	var picker2: CanvasLayer = PP.new()
+	picker2.setup({"packs": gs.get_unowned_store_packs()})
+	var chosen2: Array[String] = []
+	var closes2: Array[String] = []
+	picker2.pack_chosen.connect(func(pid: String) -> void: chosen2.append(pid))
+	picker2.closed.connect(func(a: String) -> void: closes2.append(a))
+	root.add_child(picker2)
+	await process_frame
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	picker2.select_pack(gift_a)
+	picker2._input(esc)
+	_assert(picker2.get_step() == "list" and closes2.is_empty(), "ui_cancel on the confirm step goes back")
+	picker2._input(esc)
+	_assert(closes2.size() == 1 and closes2[0] == "dismiss" and chosen2.is_empty(), "Dismissing the picker chooses nothing")
+	await process_frame
+
+	# 10. main.gd: popup once, card until claimed, claim celebrates
+	_grant_set_state(gs, {}, false)
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	var wg: Node = main_inst.get("_welcome_gift")
+	_assert(wg != null, "main.gd owns a WelcomeGift controller")
+	wg.auto_popup_enabled = true
+	main_inst.set("_view_mode", "shop")
+	main_inst.call("_build_current_view")
+	_assert(wg.is_popup_open(), "First store visit shows the welcome popup")
+	var popup: CanvasLayer = wg.get_popup_layer()
+	var ptitle := popup.find_child("WelcomeGiftTitle", true, false) as Label if popup != null else null
+	var pchoose := popup.find_child("WelcomeGiftChoose", true, false) as Button if popup != null else null
+	var plater := popup.find_child("WelcomeGiftLater", true, false) as Button if popup != null else null
+	_assert(ptitle != null and ptitle.text == "Welcome to Chalkin", "Popup title reads 'Welcome to Chalkin'")
+	_assert(pchoose != null and pchoose.text == "Choose My Free Pack" and plater != null and plater.text == "Later", "Popup offers 'Choose My Free Pack' and 'Later'")
+	_assert(popup != null and (popup.get_node("WelcomeGiftRoot") as Control).mouse_filter == Control.MOUSE_FILTER_STOP, "Popup scrim blocks input behind it")
+	_assert(pchoose != null and pchoose.has_meta("_nav_silent") and plater.has_meta("_nav_silent"), "Popup buttons are silent navigation")
+	_assert(gs.welcome_gift_popup_shown, "Popup is recorded as shown")
+	var card := main_inst.find_child("WelcomeGiftStoreCard", true, false)
+	_assert(card != null, "Store shows the gift card while the gift is unclaimed")
+	if plater != null:
+		plater.emit_signal("pressed")
+	await process_frame
+	_assert(not wg.is_popup_open(), "'Later' closes the popup")
+	main_inst.call("_build_current_view")
+	_assert(not wg.is_popup_open(), "Popup is not shown again on the next store visit")
+	gs.load_grant_ledger()
+	_assert(gs.welcome_gift_popup_shown, "'Popup shown' survives a restart")
+	await process_frame
+	card = main_inst.find_child("WelcomeGiftStoreCard", true, false)
+	_assert(card != null, "Gift card stays after dismissing the popup")
+	var card_btn := card.find_child("WelcomeGiftCardChoose", true, false) as Button if card != null else null
+	_assert(card_btn != null and card_btn.get_combined_minimum_size().y >= 44.0, "Gift card has a 44pt Choose button")
+	if card_btn != null:
+		card_btn.emit_signal("pressed")
+	var mpicker: CanvasLayer = wg.get_picker()
+	_assert(mpicker != null and mpicker.get_parent() == main_inst, "Choose opens the picker on its own layer")
+	_assert(main_inst.get("_iap_modal_layer") == null, "Picker is not stored in _iap_modal_layer")
+	# The shop rebuild (settings_changed) must not touch the picker
+	gs.settings_changed.emit()
+	await process_frame
+	_assert(wg.get_picker() == mpicker, "Shop rebuilds leave the picker open")
+	if mpicker != null:
+		mpicker.select_pack(gift_b)
+		mpicker.confirm()
+	_assert(gs.is_welcome_gift_claimed() and gs.has_store_pack(gift_b), "Confirming in the picker claims the gift")
+	_assert(main_inst.call("is_celebration_open"), "Claiming the gift opens the celebration")
+	var gcel: CanvasLayer = main_inst.get("_celebration_layer")
+	var geb: Label = gcel.find_child("CelebrationEyebrow", true, false) if gcel != null else null
+	_assert(geb != null and geb.text == "A GIFT FOR YOU", "Gift claim uses the gift celebration")
+	await process_frame
+	_assert(main_inst.find_child("WelcomeGiftStoreCard", true, false) == null, "Gift card disappears once claimed")
+	_assert(not wg.is_picker_open(), "Picker is closed after the claim")
+	_assert(not wg.open_picker(), "Picker cannot be reopened after claiming")
+	if gcel != null:
+		gcel.close("secondary")
+	await process_frame
+
+	# 11. Late cloud update withdraws the open offer
+	_grant_set_state(gs, {}, true)
+	gs.settings_changed.emit()
+	await process_frame
+	_assert(wg.open_picker(), "Picker opens while the gift is unclaimed")
+	gs.apply_remote_grant_ledger({"v": 1, "gift": {"pack_id": gift_a, "claimed_at": 5}, "bonus": {}}, "external")
+	await process_frame
+	_assert(not wg.is_picker_open(), "A late iCloud update closes the open picker")
+	_assert(gs.has_store_pack(gift_a) and main_inst.find_child("WelcomeGiftStoreCard", true, false) == null, "Late update grants the pack and hides the card")
+	_assert(not main_inst.call("is_celebration_open"), "A synced gift from another device is not celebrated")
+
+	# 12. Studio Pass hides card and popup
+	_grant_set_state(gs, {}, false)
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = true
+	gs._is_loading_settings = false
+	main_inst.call("_build_current_view")
+	await process_frame
+	_assert(main_inst.find_child("WelcomeGiftStoreCard", true, false) == null and not wg.is_popup_open(), "Studio Pass owners see neither card nor popup")
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs._is_loading_settings = false
+
+	# 13. Readiness flip rebuilds the store to show the card
+	gs._grant_ledger_ready = false
+	gs.welcome_gift_popup_shown = true
+	main_inst.call("_build_current_view")
+	await process_frame
+	_assert(main_inst.find_child("WelcomeGiftStoreCard", true, false) == null, "No gift card before the native read finishes")
+	gs._mark_grant_ledger_ready()
+	await process_frame
+	_assert(main_inst.find_child("WelcomeGiftStoreCard", true, false) != null, "Gift card appears when the native read finishes")
+	main_inst.queue_free()
+	await process_frame
+
+	# 14. Reset Progress keeps the ledger
+	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 99}}, true)
+	gs.reset_all_progress()
+	_assert(gs.is_welcome_gift_claimed() and gs.has_store_pack(gift_a), "Reset Progress keeps the gift pack")
+	_assert(not gs.can_claim_welcome_gift(), "Reset Progress does not make the gift claimable again")
+	_assert(FileAccess.file_exists(gs.GRANT_LEDGER_PATH), "Reset Progress keeps the ledger file")
+	gs.load_grant_ledger()
+	_assert(gs.is_welcome_gift_claimed(), "Ledger survives Reset Progress and reload")
+
+	# 15. Native sources: storage, notifications, IPC hooks
+	var swift_src := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_grants.swift")
+	_assert(swift_src.contains("kSecAttrAccessibleAfterFirstUnlock") and swift_src.contains("kSecAttrSynchronizable") and swift_src.contains("didChangeExternallyNotification") and swift_src.contains("NSUbiquitousKeyValueStore"), "Native ledger uses the Keychain and iCloud key-value storage")
+	var m_src := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_share.m")
+	_assert(m_src.contains(".grant_ledger_read_request") and m_src.contains(".grant_ledger_write_request"), "chalkin_share.m dispatches ledger requests")
+	var gdip := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_share.gdip")
+	_assert(gdip.contains("Security.framework"), "Plugin links Security.framework")
+
+	# Restore
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(orig_owned)
+	gs.studio_pass_owned = orig_pass
+	gs._is_loading_settings = false
+	gs.reduced_motion = orig_rm
+	gs.grant_clock_override = 0
+	_grant_set_state(gs, orig_ledger, orig_shown)
 	gs.save_settings()
 
 

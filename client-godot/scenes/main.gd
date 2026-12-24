@@ -160,6 +160,7 @@ var _pack_preview_modal_layer: CanvasLayer = null
 var _pending_iap_callback: Callable = Callable()
 var _pending_iap_sku: String = ""
 var _celebration_layer: UnlockCelebration = null
+var _welcome_gift: WelcomeGift = null
 var _celebration_key: String = ""
 var _iap_restore_pending: bool = false
 var _restore_btn: Button = null
@@ -196,6 +197,10 @@ func _ready() -> void:
 
 	GameState.theme_changed.connect(_on_theme_changed)
 	GameState.settings_changed.connect(_on_settings_changed)
+	GameState.grants_changed.connect(_on_grants_changed)
+	_welcome_gift = WelcomeGift.new()
+	_welcome_gift.host = self
+	add_child(_welcome_gift)
 	resized.connect(_on_viewport_resized)
 
 	for nav_btn in [_back_to_books_btn, _coin_pill, _shop_btn, _my_art_btn]:
@@ -2157,6 +2162,10 @@ func _build_shop() -> void:
 	root_vbox.add_theme_constant_override("separation", 24)
 	_cards_grid.add_child(root_vbox)
 
+	# Section -2: welcome gift card (until the free pack is claimed)
+	if _welcome_gift != null and _welcome_gift.should_show_card():
+		root_vbox.add_child(_welcome_gift.make_card(tokens, UITheme.is_phone_portrait(self)))
+
 	# Section -1: Studio Pass Hero Card (100% Ad-Free Lifetime Bundle)
 	var pass_owned := GameState.has_studio_pass()
 	var pass_card := PanelContainer.new()
@@ -2636,6 +2645,8 @@ func _build_shop() -> void:
 		h_layout.add_child(buy_btn)
 
 	_animate_cards_stagger()
+	if _welcome_gift != null:
+		_welcome_gift.on_shop_shown()
 
 
 func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_canvases: Array, tokens: Dictionary, close_preview_on_open: bool = false) -> void:
@@ -5448,6 +5459,13 @@ func _on_theme_changed(_is_night: bool) -> void:
 	_build_current_view()
 	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
 		_show_store_pack_preview(_pack_preview_pack, false)
+
+
+## The first Keychain/iCloud read can finish without changing anything; the
+## shop still needs a rebuild to show or hide the welcome gift card.
+func _on_grants_changed(ownership_changed: bool) -> void:
+	if not ownership_changed and _view_mode == "shop":
+		_build_current_view()
 
 
 func _on_settings_changed() -> void:

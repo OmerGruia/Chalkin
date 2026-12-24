@@ -17,6 +17,9 @@ void chalkin_sk_start(const char *exports_dir);
 void chalkin_sk_fetch_products(const char *skus_json, const char *exports_dir);
 void chalkin_sk_purchase(const char *sku, const char *exports_dir);
 void chalkin_sk_restore(const char *exports_dir);
+void chalkin_grants_read(const char *exports_dir);
+void chalkin_grants_write(const char *ledger_json, const char *exports_dir);
+void chalkin_grants_stop(void);
 #ifdef __cplusplus
 }
 #endif
@@ -888,6 +891,26 @@ static void chalkin_check_share_request(NSString *exportsDir) {
             }
         }
     }
+
+    // 12. Grant ledger: read the Keychain + iCloud copies (sent once at launch)
+    NSString *grantReadReqPath = [exportsDir stringByAppendingPathComponent:@".grant_ledger_read_request"];
+    if ([fm fileExistsAtPath:grantReadReqPath]) {
+        [fm removeItemAtPath:grantReadReqPath error:nil];
+        chalkin_grants_read(exportsDir.UTF8String);
+    }
+
+    // 13. Grant ledger: merge Godot's ledger JSON into the Keychain + iCloud copies
+    NSString *grantWriteReqPath = [exportsDir stringByAppendingPathComponent:@".grant_ledger_write_request"];
+    if ([fm fileExistsAtPath:grantWriteReqPath]) {
+        NSString *ledgerJson = [[NSString stringWithContentsOfFile:grantWriteReqPath
+                                                          encoding:NSUTF8StringEncoding
+                                                             error:nil]
+                                stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [fm removeItemAtPath:grantWriteReqPath error:nil];
+        if (ledgerJson.length > 0) {
+            chalkin_grants_write(ledgerJson.UTF8String, exportsDir.UTF8String);
+        }
+    }
 }
 
 void chalkin_share_init(void) {
@@ -946,4 +969,5 @@ void chalkin_share_deinit(void) {
         s_haptic_mem_observer = nil;
     }
     chalkin_release_haptic_engine();
+    chalkin_grants_stop();
 }

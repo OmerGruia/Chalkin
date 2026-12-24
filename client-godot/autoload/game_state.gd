@@ -2,6 +2,16 @@ extends Node
 
 signal theme_changed(is_night: bool)
 signal settings_changed
+## Emitted when the grant ledger changes or its first native read finishes.
+## `ownership_changed` is true when settings_changed was emitted as well.
+signal grants_changed(ownership_changed: bool)
+
+const GRANTS_DIR := "user://grants/"
+const GRANT_LEDGER_PATH := "user://grants/ledger.json"
+const GRANT_STATE_PATH := "user://grants/state.json"
+## On iOS the gift is not offered until the Keychain/iCloud copy has been read,
+## or this many seconds have passed, so a reinstall never flashes the offer.
+const GRANT_NATIVE_READ_TIMEOUT_SEC := 4.0
 
 const SAVES_DIR := "user://saves/"
 const SETTINGS_PATH := "user://settings.json"
@@ -370,6 +380,14 @@ var mixing_enabled: bool = false
 var all_worlds_unlocked_for_preview: bool = true
 var _is_loading_settings: bool = false
 var _paper_grain_texture: Texture2D = null
+## Grant ledger (see grant_ledger.gd). Survives Reset Progress.
+var grant_ledger: Dictionary = {"v": 1, "bonus": {}}
+var _granted_set: Dictionary = {}
+var _grant_ledger_ready: bool = false
+var welcome_gift_popup_shown: bool = false
+## Test hook: overrides the clock used for claimed_at (Unix seconds, 0 = real time).
+var grant_clock_override: int = 0
+const _RESET_KEEP_VARS := ["_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override"]
 
 
 func _notification(what: int) -> void:
@@ -382,6 +400,7 @@ func _ready() -> void:
 	UITheme.configure_device_viewport(get_tree())
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
 	load_settings()
+	load_grant_ledger()
 	call_deferred("_connect_ios_iap")
 
 
@@ -395,6 +414,11 @@ func _connect_ios_iap() -> void:
 		bridge.iap_entitlements_updated.connect(_on_iap_entitlements_updated)
 	if bridge.has_signal("iap_restore_result") and not bridge.iap_restore_result.is_connected(_on_iap_restore_result):
 		bridge.iap_restore_result.connect(_on_iap_restore_result)
+	if bridge.has_signal("grant_ledger_received") and not bridge.grant_ledger_received.is_connected(apply_remote_grant_ledger):
+		bridge.grant_ledger_received.connect(apply_remote_grant_ledger)
+	if OS.get_name() == "iOS" and bridge.has_method("request_grant_ledger_read") and not _grant_ledger_ready:
+		bridge.request_grant_ledger_read()
+		get_tree().create_timer(GRANT_NATIVE_READ_TIMEOUT_SEC).timeout.connect(_mark_grant_ledger_ready)
 	if OS.get_name() == "iOS" and bridge.has_method("fetch_iap_products"):
 		bridge.fetch_iap_products(get_all_iap_skus())
 
@@ -428,7 +452,9 @@ func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
 ## and returns every GameState variable to its default, as on a fresh install.
 ## Bundled/downloaded art packs are kept so nothing needs re-downloading.
 func reset_all_progress() -> void:
-	_wipe_user_dir("user://", ["packs", "logs", "shader_cache", "vulkan"])
+	# The grant ledger is not progress: gift and bonus packs come back and the
+	# gift cannot be claimed again.
+	_wipe_user_dir("user://", ["packs", "logs", "shader_cache", "vulkan", "grants"])
 	var scr: Script = get_script()
 	var fresh: Object = scr.new()
 	_is_loading_settings = true
@@ -436,7 +462,7 @@ func reset_all_progress() -> void:
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var n: String = str(p["name"])
-		if n == "_is_loading_settings" or n == "_paper_grain_texture":
+		if _RESET_KEEP_VARS.has(n):
 			continue
 		var d: Variant = fresh.get(n)
 		if d == null and typeof(get(n)) != TYPE_NIL and typeof(get(n)) != TYPE_OBJECT:
@@ -451,6 +477,7 @@ func reset_all_progress() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://custom_canvases/"))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports/"))
 	save_settings()
+	_save_grant_files()
 	var ac := get_node_or_null("/root/AssetCache")
 	if ac != null and ac.has_method("invalidate_custom_cache"):
 		ac.invalidate_custom_cache()
@@ -633,7 +660,7 @@ func set_display_name(new_name: String) -> void:
 
 
 func has_pack(pack_id: String) -> bool:
-	return owned_packs.has(pack_id)
+	return owned_packs.has(pack_id) or _granted_set.has(pack_id)
 
 
 func get_canvas_completion_reward(region_count: int) -> int:
@@ -959,7 +986,7 @@ func unlock_studio_pass() -> bool:
 
 
 func has_store_pack(pack_id: String) -> bool:
-	return not pack_id.is_empty() and (studio_pass_owned or owned_packs.has(pack_id))
+	return not pack_id.is_empty() and (studio_pass_owned or owned_packs.has(pack_id) or _granted_set.has(pack_id))
 
 
 func get_ad_unlocked_pack_count() -> int:
@@ -996,12 +1023,15 @@ func unlock_store_pack_with_iap(pack_id: String) -> bool:
 		if pack_id == pid or (not sku.is_empty() and pack_id == sku):
 			resolved_id = pid
 			break
-	if resolved_id.is_empty() or has_store_pack(resolved_id):
+	if resolved_id.is_empty() or studio_pass_owned or owned_packs.has(resolved_id):
 		return false
+	# A granted pack that is also bought is recorded as a purchase, so it stays
+	# owned if a ledger merge later drops the grant.
+	var was_granted := _granted_set.has(resolved_id)
 	owned_packs.append(resolved_id)
 	settings_changed.emit()
 	save_settings()
-	return true
+	return not was_granted
 
 
 func restore_store_packs(pack_ids: Array[String]) -> int:
@@ -1176,3 +1206,150 @@ func load_settings() -> void:
 	last_canvas_dir = str(parsed.get("last_canvas_dir", ""))
 	last_canvas_title = str(parsed.get("last_canvas_title", ""))
 	_is_loading_settings = false
+
+
+# ---------------------------------------------------------------- grants
+
+func _grant_now() -> int:
+	return grant_clock_override if grant_clock_override > 0 else int(Time.get_unix_time_from_system())
+
+
+func load_grant_ledger() -> void:
+	var parsed := _read_json_dict_with_backup(GRANT_LEDGER_PATH)
+	_set_grant_ledger(GrantLedger.normalize(parsed))
+	var st := _read_json_dict_with_backup(GRANT_STATE_PATH)
+	welcome_gift_popup_shown = bool(st.get("welcome_popup_shown", false))
+	if OS.get_name() != "iOS":
+		_grant_ledger_ready = true
+
+
+func _set_grant_ledger(ledger: Dictionary) -> void:
+	grant_ledger = ledger
+	_granted_set.clear()
+	for pid in GrantLedger.granted_pack_ids(ledger):
+		_granted_set[pid] = true
+
+
+func _save_grant_files() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(GRANTS_DIR))
+	_write_json_atomic(GRANT_LEDGER_PATH, GrantLedger.to_json(grant_ledger))
+	_write_json_atomic(GRANT_STATE_PATH, JSON.stringify({"welcome_popup_shown": welcome_gift_popup_shown}))
+
+
+func _push_grant_ledger_to_native() -> void:
+	if OS.get_name() != "iOS":
+		return
+	var bridge := get_node_or_null("/root/IOSBridge")
+	if bridge != null and bridge.has_method("write_grant_ledger"):
+		bridge.write_grant_ledger(GrantLedger.to_json(grant_ledger))
+
+
+## Merges a copy of the ledger from the Keychain / iCloud (or a test) into the
+## local one. Called for the first native read, every external iCloud change
+## and every native write confirmation. Returns true if the local ledger changed.
+func apply_remote_grant_ledger(remote: Variant, _reason: String = "") -> bool:
+	var remote_norm := GrantLedger.normalize(remote)
+	var merged := GrantLedger.merge(grant_ledger, remote_norm)
+	var changed := not GrantLedger.equals(merged, grant_ledger)
+	var was_ready := _grant_ledger_ready
+	_grant_ledger_ready = true
+	if changed:
+		_set_grant_ledger(merged)
+		_save_grant_files()
+	# The native copy is missing something we have: send the merged ledger back.
+	if not GrantLedger.equals(merged, remote_norm):
+		_push_grant_ledger_to_native()
+	if changed:
+		# Ownership may have changed (a grant arrived, or a merge dropped one).
+		settings_changed.emit()
+	if changed or not was_ready:
+		grants_changed.emit(changed)
+	return changed
+
+
+func _mark_grant_ledger_ready() -> void:
+	if _grant_ledger_ready:
+		return
+	_grant_ledger_ready = true
+	grants_changed.emit(false)
+
+
+func is_grant_ledger_ready() -> bool:
+	return _grant_ledger_ready
+
+
+func get_granted_pack_ids() -> Array[String]:
+	return GrantLedger.granted_pack_ids(grant_ledger)
+
+
+func is_pack_granted(pack_id: String) -> bool:
+	return _granted_set.has(pack_id)
+
+
+## Purchased, ad-unlocked and granted packs (use this instead of owned_packs
+## when you need everything the player can open).
+func get_owned_pack_ids() -> Array[String]:
+	var out: Array[String] = owned_packs.duplicate()
+	for pid in get_granted_pack_ids():
+		if not out.has(pid):
+			out.append(pid)
+	return out
+
+
+## Store packs the player does not own and that have paintings to show.
+func get_unowned_store_packs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if studio_pass_owned:
+		return out
+	var ac := get_node_or_null("/root/AssetCache")
+	for pack in STORE_PAINTING_PACKS:
+		var pid := str(pack.get("id", ""))
+		if pid.is_empty() or has_store_pack(pid):
+			continue
+		if ac != null and ac.has_method("list_store_pack_canvases") and (ac.list_store_pack_canvases(pid) as Array).is_empty():
+			continue
+		out.append(pack)
+	return out
+
+
+func is_welcome_gift_claimed() -> bool:
+	return GrantLedger.has_gift(grant_ledger)
+
+
+## True when the welcome gift should be offered right now.
+func can_claim_welcome_gift() -> bool:
+	if not _grant_ledger_ready or studio_pass_owned or is_welcome_gift_claimed():
+		return false
+	return not get_unowned_store_packs().is_empty()
+
+
+func should_auto_show_welcome_gift() -> bool:
+	return can_claim_welcome_gift() and not welcome_gift_popup_shown
+
+
+func mark_welcome_gift_popup_shown() -> void:
+	if welcome_gift_popup_shown:
+		return
+	welcome_gift_popup_shown = true
+	_save_grant_files()
+
+
+## Claims the one welcome gift. Re-checks eligibility, writes the ledger
+## (locally and to the Keychain / iCloud), then grants the pack.
+func claim_welcome_gift(pack_id: String) -> bool:
+	if not can_claim_welcome_gift():
+		return false
+	var valid := false
+	for pack in get_unowned_store_packs():
+		if str(pack.get("id", "")) == pack_id:
+			valid = true
+			break
+	if not valid:
+		return false
+	_set_grant_ledger(GrantLedger.with_gift(grant_ledger, pack_id, _grant_now()))
+	welcome_gift_popup_shown = true
+	_save_grant_files()
+	_push_grant_ledger_to_native()
+	settings_changed.emit()
+	grants_changed.emit(true)
+	return true

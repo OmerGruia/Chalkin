@@ -8,6 +8,9 @@ signal iap_restore_result(status: String, owned_skus: Array)
 signal iap_entitlements_updated(owned_skus: Array, revoked_skus: Array)
 signal odr_pack_ready(pack_id: String, status: String, error: String)
 signal odr_pack_progress(pack_id: String, fraction: float)
+## A copy of the grant ledger from the Keychain / iCloud key-value store.
+## `ledger` is an empty Dictionary when nothing is stored natively yet.
+signal grant_ledger_received(ledger: Dictionary, reason: String)
 
 const PHOTO_PICK_REQ_TMP := "user://exports/.photo_pick_request.tmp"
 const PHOTO_PICK_REQ_PATH := "user://exports/.photo_pick_request"
@@ -35,6 +38,11 @@ const ODR_REQ_TMP := "user://exports/.odr_request.tmp"
 const ODR_REQ_PATH := "user://exports/.odr_request"
 const ODR_PROGRESS_PATH := "user://exports/.odr_progress"
 const ODR_READY_PATH := "user://exports/.odr_ready"
+const GRANT_READ_REQ_TMP := "user://exports/.grant_ledger_read_request.tmp"
+const GRANT_READ_REQ_PATH := "user://exports/.grant_ledger_read_request"
+const GRANT_WRITE_REQ_TMP := "user://exports/.grant_ledger_write_request.tmp"
+const GRANT_WRITE_REQ_PATH := "user://exports/.grant_ledger_write_request"
+const GRANT_UPDATE_PATH := "user://exports/.grant_ledger_update"
 
 const IPC_TIMEOUT_MS := 30000
 const INTERACTIVE_IAP_TIMEOUT_MS := 180000
@@ -62,6 +70,7 @@ var _iap_poll_accum: float = 0.0
 var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
 var last_iap_restore_error: String = ""
+var _waiting_for_grant_read: bool = false
 
 
 func _ready() -> void:
@@ -189,8 +198,12 @@ func _process(delta: float) -> void:
 
 	if OS.get_name() == "iOS":
 		_iap_poll_accum += delta
+		# The first ledger read gates the welcome gift, so poll it every frame.
+		if _waiting_for_grant_read:
+			_poll_grant_ledger_update()
 		if _iap_poll_accum >= IAP_POLL_INTERVAL_SEC:
 			_iap_poll_accum = 0.0
+			_poll_grant_ledger_update()
 			if FileAccess.file_exists(IAP_ENTITLEMENTS_UPDATE_PATH):
 				var text: String = FileAccess.get_file_as_string(IAP_ENTITLEMENTS_UPDATE_PATH)
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH))
@@ -201,6 +214,48 @@ func _process(delta: float) -> void:
 					var revoked: Variant = d.get("revoked", [])
 					if typeof(skus) == TYPE_ARRAY:
 						iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
+
+
+func _poll_grant_ledger_update() -> void:
+	if not FileAccess.file_exists(GRANT_UPDATE_PATH):
+		return
+	var text: String = FileAccess.get_file_as_string(GRANT_UPDATE_PATH)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GRANT_UPDATE_PATH))
+	handle_grant_ledger_update(text)
+
+
+## Parses a `.grant_ledger_update` payload: {"ledger": {...} | null, "reason": "..."}.
+## Corrupt payloads still count as a finished read with an empty ledger.
+func handle_grant_ledger_update(text: String) -> void:
+	_waiting_for_grant_read = false
+	var parsed: Variant = JSON.parse_string(text)
+	var ledger: Dictionary = {}
+	var reason := "unknown"
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var d := parsed as Dictionary
+		reason = str(d.get("reason", reason))
+		var l: Variant = d.get("ledger", null)
+		if typeof(l) == TYPE_DICTIONARY:
+			ledger = l
+	grant_ledger_received.emit(ledger, reason)
+
+
+func request_grant_ledger_read() -> void:
+	if OS.get_name() != "iOS":
+		return
+	if FileAccess.file_exists(GRANT_UPDATE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GRANT_UPDATE_PATH))
+	_waiting_for_grant_read = true
+	if not _write_ipc_request(GRANT_READ_REQ_TMP, GRANT_READ_REQ_PATH, "1"):
+		_waiting_for_grant_read = false
+
+
+## Sends the ledger to native, which merges it with the Keychain and iCloud
+## copies, stores the result in both and answers with `.grant_ledger_update`.
+func write_grant_ledger(ledger_json: String) -> void:
+	if OS.get_name() != "iOS" or ledger_json.is_empty():
+		return
+	_write_ipc_request(GRANT_WRITE_REQ_TMP, GRANT_WRITE_REQ_PATH, ledger_json)
 
 
 func is_ios_plugin_available() -> bool:

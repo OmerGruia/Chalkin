@@ -89,3 +89,46 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 4. Test **1 purchase + 1 restore + 1 ODR pack download** end-to-end on TestFlight (with a Sandbox account if needed).
 5. Optionally refresh the older Dec 19 iPad App Store slides in `marketing/appstore_screenshots/` (`07_shop.png` is already captured at `$9.99` and ready for IAP review).
 6. Submit app + all 12 IAPs together for App Review.
+
+---
+
+## 6. Welcome Gift & Grant Ledger (iCloud setup pending)
+
+**What ships now:** first store visit shows "Welcome to Chalkin" once; until claimed, a slim "Your free pack is waiting" card sits at the top of the store; the pack picker (`client-godot/scenes/shop/pack_picker.gd`) grants one free pack per Apple ID. Studio Pass owners and owners of every pack are not offered it.
+
+**Ledger:** `client-godot/autoload/grant_ledger.gd` (format, merge rules) + `GameState` grant API. Stored in `user://grants/ledger.json` (kept by Reset Progress), the Keychain (service `com.omergruia.chalkin.grants`, account `grant_ledger_v1`, `kSecAttrAccessibleAfterFirstUnlock`, not synchronizable) and iCloud key-value storage (key `chalkin.grant_ledger.v1`). Native code: `client-godot/ios/plugins/chalkin_share/chalkin_grants.swift`; IPC files `.grant_ledger_read_request`, `.grant_ledger_write_request`, `.grant_ledger_update` in `Documents/exports/`.
+
+**Until iCloud is enabled** the Keychain copy alone keeps the gift across reinstalls on the same device; a second device can claim again. Nothing errors or crashes without the entitlement.
+
+### Enable iCloud key-value storage (after Apple Developer enrollment is approved)
+
+The entitlement was deliberately **not** added yet: without a paid team it can break device signing.
+
+1. developer.apple.com → Certificates, IDs & Profiles → Identifiers → `com.omergruia.chalkin` → enable **iCloud** (key-value storage needs no container) → Save.
+2. Xcode → `build-ios/Chalkin.xcodeproj` → target Chalkin → Signing & Capabilities → **+ Capability → iCloud** → tick **Key-value storage** only.
+3. Check `build-ios/Chalkin/Chalkin.entitlements` now contains:
+   ```xml
+   <key>com.apple.developer.ubiquity-kvstore-identifier</key>
+   <string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
+   ```
+   which resolves to `V8K325A2N2.com.omergruia.chalkin`. Let automatic signing regenerate the provisioning profile.
+4. A full Godot re-export (`--export-debug "iOS"`) rewrites the Xcode project: re-check the entitlement afterwards (or add it to the iOS export preset's additional entitlements).
+5. **Two-device test** (same Apple ID, iCloud on both, fresh installs):
+   1. Device A: open Shop → popup → choose pack X → celebration. Force-quit.
+   2. Device B: open Shop within a minute or two. Expected: no popup and no gift card; pack X is owned (Library shows it). If B opened the store first, the card disappears and X appears when the iCloud change arrives.
+   3. Offline conflict: put both devices in Airplane Mode, claim X on A, then Y on B; go online and reopen the app on both. Expected: both end with whichever claim was earlier; the other device loses its pack unless it was bought (its painting progress stays).
+   4. Delete and reinstall on A: no popup, pack still owned (Keychain), even with iCloud off.
+   5. Settings → Reset Progress on A: gift pack still owned, gift not offered again.
+
+### Native archive
+
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`. The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` is now **stale**: copy the new archive there (or re-export) before the next device build, and add `Security.framework` if the Xcode project does not pick it up (Swift auto-links it). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
+
+```bash
+SDK=$(xcrun --sdk iphoneos --show-sdk-path); P=client-godot/ios/plugins/chalkin_share
+xcrun --sdk iphoneos clang -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=15.0 -isysroot $SDK -O2 -c $P/chalkin_share.m -o chalkin_share.o
+xcrun --sdk iphoneos clang++ -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=15.0 -isysroot $SDK -O2 -std=c++17 -c $P/chalkin_photo_seg.mm -o chalkin_photo_seg.o
+xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -sdk $SDK -parse-as-library -module-name chalkin_storekit -O -emit-object $P/chalkin_storekit.swift -o chalkin_storekit.o
+xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -sdk $SDK -parse-as-library -module-name chalkin_grants -O -emit-object $P/chalkin_grants.swift -o chalkin_grants.o
+xcrun ar rcs libchalkin_share.a chalkin_share.o chalkin_photo_seg.o chalkin_storekit.o chalkin_grants.o && xcrun ranlib libchalkin_share.a
+```

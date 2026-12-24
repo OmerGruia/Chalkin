@@ -142,7 +142,7 @@ func _setup_static_controls() -> void:
 
 	_canvas_option.clear()
 	_canvas_choices.clear()
-	for pack_id in GameState.owned_packs:
+	for pack_id in GameState.get_owned_pack_ids():
 		var list := AssetCache.list_atlas_canvases(pack_id)
 		for item in list:
 			_canvas_choices.append({"pack_id": pack_id, "item": item})
@@ -191,7 +191,7 @@ func _connect_signals() -> void:
 
 func create_local_preview_room() -> void:
 	_local_preview_check.button_pressed = true
-	_client.create_room(GameState.display_name, GameState.owned_packs, true)
+	_client.create_room(GameState.display_name, GameState.get_owned_pack_ids(), true)
 
 
 func toggle_modifier(mod_id: String, enabled: bool) -> bool:
@@ -218,7 +218,7 @@ func _on_create_room_pressed() -> void:
 	_entry_status_label.text = "Creating room..."
 	_client.create_room(
 		GameState.display_name,
-		GameState.owned_packs,
+		GameState.get_owned_pack_ids(),
 		_local_preview_check.button_pressed
 	)
 
@@ -229,7 +229,7 @@ func _on_join_room_pressed() -> void:
 		_entry_status_label.text = "Enter a 4-letter room code"
 		return
 	_entry_status_label.text = "Joining %s..." % code
-	_client.join_room(code, GameState.display_name, GameState.owned_packs)
+	_client.join_room(code, GameState.display_name, GameState.get_owned_pack_ids())
 
 
 func _on_modifier_toggled(mod_id: String, pressed: bool) -> void:
