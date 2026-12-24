@@ -52,6 +52,7 @@ func _run_all() -> void:
 	await _test_feel_fixes(game_state)
 	await _test_visual_fixes(game_state)
 	_test_ios_fixes(asset_cache)
+	await _test_tap_guard()
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -4358,3 +4359,55 @@ func _test_ios_fixes(ac: Node) -> void:
 
 	# IOS-10: the engine no longer defers every system edge gesture outside the canvas.
 	_assert(ProjectSettings.get_setting("display/window/ios/suppress_ui_gesture", true) == false, "IOS-10: display/window/ios/suppress_ui_gesture is off (the canvas defers the bottom edge itself)")
+
+
+func _test_tap_guard() -> void:
+	var guard: Node = root.get_node("TapGuard")
+	var touch := func(pos: Vector2, down: bool, index := 0) -> void:
+		var e := InputEventScreenTouch.new()
+		e.index = index; e.position = pos; e.pressed = down
+		guard.call("_input", e)
+	var drag := func(pos: Vector2) -> void:
+		var e := InputEventScreenDrag.new()
+		e.position = pos
+		guard.call("_input", e)
+	guard.set("_scroll_speed", 0.0)
+	var p := Vector2(100, 300)
+	touch.call(p, true); drag.call(p + Vector2(3, 4)); touch.call(p + Vector2(3, 4), false)
+	_assert(guard.call("is_tap"), "Tap guard: a slightly shaky tap still counts")
+	touch.call(p, true); touch.call(p - Vector2(0, 14), false)
+	_assert(not guard.call("is_tap"), "Tap guard: a short scroll is not a tap")
+	touch.call(p, true); drag.call(p - Vector2(0, 90)); drag.call(p); touch.call(p, false)
+	_assert(not guard.call("is_tap"), "Tap guard: scrolling back to the start is not a tap")
+	touch.call(p, true); touch.call(p, true, 1); touch.call(p, false, 1); touch.call(p, false)
+	_assert(not guard.call("is_tap"), "Tap guard: two fingers are not a tap")
+
+	var sc := ScrollContainer.new()
+	sc.size = Vector2(100, 100)
+	var tall := Control.new()
+	tall.custom_minimum_size = Vector2(50, 2000)
+	sc.add_child(tall)
+	root.add_child(sc)
+	await process_frame
+	guard.call("watch", sc)
+	sc.get_v_scroll_bar().value = 30.0
+	sc.get_v_scroll_bar().value = 60.0
+	touch.call(p, true); touch.call(p, false)
+	_assert(not guard.call("is_tap"), "Tap guard: touching a gliding list only stops it")
+	OS.delay_msec(120)
+	touch.call(p, true); touch.call(p, false)
+	_assert(guard.call("is_tap"), "Tap guard: a tap works once the list has stopped")
+	sc.queue_free()
+	var card: Control = load("res://scenes/atlas/atlas_card.gd").new()
+	card.set("_canvas_dir", "res://x")
+	root.add_child(card)
+	var opened := [0]
+	card.connect("open_requested", func(_d: String) -> void: opened[0] += 1)
+	for tap in [false, true]:
+		guard.set("_is_tap", tap)
+		for down in [true, false]:
+			var e := InputEventScreenTouch.new()
+			e.position = Vector2(5, 5); e.pressed = down
+			card.call("_gui_input", e)
+		_assert(opened[0] == (1 if tap else 0), "Tap guard: painting card %s" % ("opens on a tap" if tap else "ignores a scroll"))
+	card.queue_free()

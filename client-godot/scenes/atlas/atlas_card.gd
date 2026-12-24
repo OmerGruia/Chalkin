@@ -549,7 +549,7 @@ func _gui_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_press_pos = mb.global_position
 				UITheme.pulse_scale(self, 1.02, 0.14)
-			elif _press_pos.x >= 0.0 and mb.global_position.distance_to(_press_pos) <= 14.0:
+			elif TapGuard.is_tap() and _press_pos.x >= 0.0 and mb.global_position.distance_to(_press_pos) <= 14.0:
 				_press_pos = Vector2(-1, -1)
 				accept_event()
 				_trigger_open()
@@ -561,7 +561,7 @@ func _gui_input(event: InputEvent) -> void:
 		if st.pressed:
 			_press_pos = global_pos
 			UITheme.pulse_scale(self, 1.02, 0.14)
-		elif _press_pos.x >= 0.0 and global_pos.distance_to(_press_pos) <= 18.0:
+		elif TapGuard.is_tap() and _press_pos.x >= 0.0 and global_pos.distance_to(_press_pos) <= 18.0:
 			_press_pos = Vector2(-1, -1)
 			accept_event()
 			_trigger_open()

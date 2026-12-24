@@ -691,29 +691,122 @@ func _on_save_picture_pressed() -> void:
 	_saving_picture = false
 
 
-func _on_share_video_pressed() -> void:
-	if _canvas_id.is_empty() or _sharing_video:
-		return
-	_sharing_video = true
-	if _share_video_btn != null:
-		_share_video_btn.disabled = true
-		_share_video_btn.text = "Video..."
-	if DisplayServer.get_name() != "headless":
+const VIDEO_WIDTH := 720
+const VIDEO_PAINT_FRAMES := 28
+const VIDEO_REVEAL_FRAMES := 12
+const VIDEO_END_HOLD := 16
+
+
+## About five seconds: strokes in the order they were painted, a short pause, the same
+## bottom-up reveal the player saw, then a hold on the finished picture. Uses its own copy
+## of the material and colour table, so the canvas on screen does not change meanwhile.
+func _write_video_frames_gpu(dir: String) -> bool:
+	if DisplayServer.get_name() == "headless" or _canvas_sprite == null or _canvas_sprite.texture == null or _shader_mat == null:
+		return false
+	# Old strokes are dropped from long histories; start with any region they covered.
+	var in_history := {}
+	for h in _history:
+		in_history[int(h.get("r", 0))] = true
+	var fills: Array[Dictionary] = []
+	for rid in _region_state.keys():
+		if not in_history.has(int(rid)):
+			fills.append({"r": int(rid), "hex": (_region_state[rid] as Dictionary).get("hex", null)})
+	for h in _history:
+		fills.append({"r": int(h.get("r", 0)), "hex": h.get("hex", null)})
+	if fills.is_empty():
+		return false
+
+	var lut := Image.create_empty(_lut_color_img.get_width(), _lut_color_img.get_height(), false, _lut_color_img.get_format())
+	lut.fill(Color(0, 0, 0, 0))
+	var lut_tex := ImageTexture.create_from_image(lut)
+	var mat := _shader_mat.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("lut_color_tex", lut_tex)
+	for off in ["selected_palette_idx", "highlighted_palette_idx", "swatch_flash_palette_idx"]:
+		mat.set_shader_parameter(off, -1)
+	for off in ["hovered_region_id", "hint_region_id", "active_bloom_count"]:
+		mat.set_shader_parameter(off, 0)
+	for off in ["swatch_flash_intensity", "living_breath", "reveal_progress"]:
+		mat.set_shader_parameter(off, 0.0)
+
+	var w := VIDEO_WIDTH
+	var h := int(round(float(w) * _canvas_size.y / maxf(_canvas_size.x, 1.0) * 0.5)) * 2
+	var vp := SubViewport.new()
+	vp.size = Vector2i(w, h)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var spr := Sprite2D.new()
+	spr.texture = _canvas_sprite.texture
+	spr.centered = false
+	spr.material = mat
+	spr.scale = Vector2(float(w) / maxf(_canvas_size.x, 1.0), float(h) / maxf(_canvas_size.y, 1.0))
+	vp.add_child(spr)
+	add_child(vp)
+
+	var complete := _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size()
+	var reveal_frames := VIDEO_REVEAL_FRAMES if (complete and _has_art_color) else 0
+	var idx := 0
+	var applied := 0
+	var saves: Array[int] = []
+	for s in range(VIDEO_PAINT_FRAMES + reveal_frames):
+		if s < VIDEO_PAINT_FRAMES:
+			var target := int(round(float(s) / float(VIDEO_PAINT_FRAMES - 1) * float(fills.size())))
+			while applied < target:
+				var rid := int(fills[applied]["r"])
+				var hex_val: Variant = fills[applied]["hex"]
+				var c := Color(0, 0, 0, 0) if hex_val == null else Color.from_string(str(hex_val), Color(0, 0, 0, 0))
+				if rid >= 0 and rid < 65536:
+					lut.set_pixel(rid & 0xFF, rid >> 8, Color(c.r, c.g, c.b, 1.0 / 255.0) if c.a > 0.0 else c)
+				applied += 1
+			lut_tex.update(lut)
+		else:
+			mat.set_shader_parameter("reveal_progress", float(s - VIDEO_PAINT_FRAMES + 1) / float(reveal_frames))
 		await get_tree().process_frame
+		if not is_inside_tree():
+			_finish_video_saves(saves)
+			return false
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree():
+			_finish_video_saves(saves)
+			return false
+		var img := vp.get_texture().get_image()
+		if img == null or img.is_empty():
+			vp.queue_free()
+			_finish_video_saves(saves)
+			return false
+		img.convert(Image.FORMAT_RGB8)
+		var paths: Array[String] = ["%s/frame_%03d.png" % [dir, idx]]
+		idx += 1
+		var hold := 0
+		if s == 0:
+			hold = 3
+		elif s == VIDEO_PAINT_FRAMES + reveal_frames - 1:
+			hold = VIDEO_END_HOLD
+		elif s == VIDEO_PAINT_FRAMES - 1:
+			hold = 4
+		for _i in range(hold):
+			paths.append("%s/frame_%03d.png" % [dir, idx])
+			idx += 1
+		saves.append(WorkerThreadPool.add_task(_save_video_frame.bind(img, paths)))
+	vp.queue_free()
+	_finish_video_saves(saves)
+	return FileAccess.file_exists("%s/frame_%03d.png" % [dir, idx - 1])
 
-	var frames_user_dir := "user://exports/timelapse_frames"
-	var frames_abs_dir := ProjectSettings.globalize_path(frames_user_dir)
-	DirAccess.make_dir_recursive_absolute(frames_abs_dir)
-	var da := DirAccess.open(frames_user_dir)
-	if da != null:
-		da.list_dir_begin()
-		var fname := da.get_next()
-		while not fname.is_empty():
-			if not da.current_is_dir() and fname.ends_with(".png"):
-				da.remove(fname)
-			fname = da.get_next()
-		da.list_dir_end()
 
+# PNG packing takes about 0.1 s a frame, so it runs off the main thread.
+static func _save_video_frame(img: Image, paths: Array[String]) -> void:
+	var bytes := img.save_png_to_buffer()
+	for path in paths:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(bytes)
+
+
+func _finish_video_saves(saves: Array[int]) -> void:
+	for id in saves:
+		WorkerThreadPool.wait_for_task_completion(id)
+
+
+## Fallback when the GPU path is unavailable.
+func _write_video_frames_cpu(frames_user_dir: String) -> void:
 	var frame_idx := 0
 	var sample_steps := 16
 	var final_img: Image = null
@@ -745,13 +838,46 @@ func _on_share_video_pressed() -> void:
 			if DisplayServer.get_name() != "headless" and (s % 4 == 3):
 				await get_tree().process_frame
 				if not is_inside_tree():
-					_sharing_video = false
 					return
 
 	if final_img != null:
 		for _h in range(4):
 			final_img.save_png("%s/frame_%03d.png" % [frames_user_dir, frame_idx])
 			frame_idx += 1
+
+
+func _on_share_video_pressed() -> void:
+	if _canvas_id.is_empty() or _sharing_video:
+		return
+	_sharing_video = true
+	if _share_video_btn != null:
+		_share_video_btn.disabled = true
+		_share_video_btn.text = "Video..."
+	if DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+
+	var frames_user_dir := "user://exports/timelapse_frames"
+	var frames_abs_dir := ProjectSettings.globalize_path(frames_user_dir)
+	DirAccess.make_dir_recursive_absolute(frames_abs_dir)
+	var da := DirAccess.open(frames_user_dir)
+	if da != null:
+		da.list_dir_begin()
+		var fname := da.get_next()
+		while not fname.is_empty():
+			if not da.current_is_dir() and fname.ends_with(".png"):
+				da.remove(fname)
+			fname = da.get_next()
+		da.list_dir_end()
+
+	var wrote := await _write_video_frames_gpu(frames_user_dir)
+	if not is_inside_tree():
+		_sharing_video = false
+		return
+	if not wrote:
+		await _write_video_frames_cpu(frames_user_dir)
+		if not is_inside_tree():
+			_sharing_video = false
+			return
 
 	var out_mp4 := "user://exports/%s_timelapse.mp4" % _canvas_id.validate_filename()
 	IOSBridge.share_timelapse_video(frames_user_dir, out_mp4, 12)

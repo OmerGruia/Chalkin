@@ -306,6 +306,7 @@ func _show_list() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.name = "PackPickerScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	TapGuard.watch(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, _content_h)
 	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -463,7 +464,7 @@ func _make_row(pack: Dictionary) -> Control:
 			row.add_theme_stylebox_override("panel", normal)
 			var start: Vector2 = state["pos"]
 			state["pos"] = Vector2(-1, -1)
-			if start.x >= 0.0 and pos.distance_to(start) <= TAP_SLOP:
+			if TapGuard.is_tap() and start.x >= 0.0 and pos.distance_to(start) <= TAP_SLOP:
 				# Opening the confirm step is navigation: haptic only, no tap sound.
 				if not GameState.reduced_motion:
 					UITheme.pulse_scale(row, 1.02, 0.14)

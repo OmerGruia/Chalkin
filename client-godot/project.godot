@@ -26,6 +26,7 @@ boot_splash/use_filter=true
 
 [autoload]
 
+TapGuard="*res://autoload/tap_guard.gd"
 GameState="*res://autoload/game_state.gd"
 AudioManager="*res://autoload/audio_manager.gd"
 IOSBridge="*res://autoload/ios_bridge.gd"

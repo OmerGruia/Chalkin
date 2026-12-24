@@ -235,6 +235,7 @@ func _ready() -> void:
 	_party_btn.pressed.connect(_on_party_pressed)
 	_cards_scroll.get_v_scroll_bar().value_changed.connect(_on_cards_scroll_moved)
 	_cards_scroll.get_v_scroll_bar().changed.connect(_on_cards_scroll_moved)
+	TapGuard.watch(_cards_scroll)
 	_packs_btn.pressed.connect(_on_packs_pressed)
 	_profile_btn.pressed.connect(_on_profile_pressed)
 	_close_drawer_btn.pressed.connect(func(): _set_profile_drawer_open(false))
@@ -1415,7 +1416,7 @@ func _build_continue_painting_card() -> void:
 					_continue_painting_card.set_meta("press_pos", event.position)
 				else:
 					var start_v: Variant = _continue_painting_card.get_meta("press_pos", event.position)
-					if event.position.distance_to(start_v as Vector2) < 14.0:
+					if TapGuard.is_tap() and event.position.distance_to(start_v as Vector2) < 14.0:
 						var target_dir := str(_continue_painting_card.get_meta("canvas_dir", ""))
 						if not target_dir.is_empty():
 							_open_canvas(target_dir)
@@ -1424,7 +1425,7 @@ func _build_continue_painting_card() -> void:
 					_continue_painting_card.set_meta("press_pos", event.position)
 				else:
 					var start_v: Variant = _continue_painting_card.get_meta("press_pos", event.position)
-					if event.position.distance_to(start_v as Vector2) < 14.0:
+					if TapGuard.is_tap() and event.position.distance_to(start_v as Vector2) < 14.0:
 						var target_dir := str(_continue_painting_card.get_meta("canvas_dir", ""))
 						if not target_dir.is_empty():
 							_open_canvas(target_dir)
@@ -1563,14 +1564,14 @@ func _make_library_package_card(
 				card.set_meta("press_pos", event.position)
 			else:
 				var start_v: Variant = card.get_meta("press_pos", event.position)
-				if event.position.distance_to(start_v as Vector2) < 14.0:
+				if TapGuard.is_tap() and event.position.distance_to(start_v as Vector2) < 14.0:
 					on_tap.call()
 		elif event is InputEventScreenTouch:
 			if event.pressed:
 				card.set_meta("press_pos", event.position)
 			else:
 				var start_v: Variant = card.get_meta("press_pos", event.position)
-				if event.position.distance_to(start_v as Vector2) < 14.0:
+				if TapGuard.is_tap() and event.position.distance_to(start_v as Vector2) < 14.0:
 					on_tap.call()
 	)
 
@@ -2197,7 +2198,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 				else:
 					var start_pos: Vector2 = card.get_meta("_press_pos", Vector2(-1.0, -1.0))
 					card.set_meta("_press_pos", Vector2(-1.0, -1.0))
-					if start_pos.x >= 0.0 and mb.global_position.distance_to(start_pos) <= 14.0:
+					if TapGuard.is_tap() and start_pos.x >= 0.0 and mb.global_position.distance_to(start_pos) <= 14.0:
 						card.accept_event()
 						_open_world_book(pack_id)
 		elif event is InputEventScreenTouch:
@@ -2209,7 +2210,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 			else:
 				var start_pos: Vector2 = card.get_meta("_press_pos", Vector2(-1.0, -1.0))
 				card.set_meta("_press_pos", Vector2(-1.0, -1.0))
-				if start_pos.x >= 0.0 and global_pos.distance_to(start_pos) <= 18.0:
+				if TapGuard.is_tap() and start_pos.x >= 0.0 and global_pos.distance_to(start_pos) <= 18.0:
 					card.accept_event()
 					_open_world_book(pack_id)
 	)
@@ -2732,7 +2733,7 @@ func _build_shop() -> void:
 					return
 				if te.pressed:
 					press_state["pos"] = global_pos
-				elif press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
+				elif TapGuard.is_tap() and press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
 					press_state["pos"] = Vector2(-1, -1)
 					_show_store_pack_preview(pack_copy_for_preview, true)
 				else:
@@ -2746,7 +2747,7 @@ func _build_shop() -> void:
 						return
 					if mb.pressed:
 						press_state["pos"] = global_pos
-					elif press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
+					elif TapGuard.is_tap() and press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
 						press_state["pos"] = Vector2(-1, -1)
 						_show_store_pack_preview(pack_copy_for_preview, true)
 					else:
@@ -4376,7 +4377,7 @@ func _build_create_studio() -> void:
 					var te := ev as InputEventScreenTouch
 					if te.pressed:
 						press_state["pos"] = te.position
-					elif press_state["pos"].x >= 0.0 and te.position.distance_to(press_state["pos"]) <= 18.0:
+					elif TapGuard.is_tap() and press_state["pos"].x >= 0.0 and te.position.distance_to(press_state["pos"]) <= 18.0:
 						press_state["pos"] = Vector2(-1, -1)
 						_open_canvas(target_dir)
 					else:
@@ -4386,7 +4387,7 @@ func _build_create_studio() -> void:
 					if mb.button_index == MOUSE_BUTTON_LEFT:
 						if mb.pressed:
 							press_state["pos"] = mb.position
-						elif press_state["pos"].x >= 0.0 and mb.position.distance_to(press_state["pos"]) <= 18.0:
+						elif TapGuard.is_tap() and press_state["pos"].x >= 0.0 and mb.position.distance_to(press_state["pos"]) <= 18.0:
 							press_state["pos"] = Vector2(-1, -1)
 							_open_canvas(target_dir)
 						else:
