@@ -395,11 +395,7 @@ func _fit_title_size(text: String, is_phone: bool) -> int:
 		vp_w = host.get_viewport_rect().size.x
 	# shop side margins 16+16, card padding 10+10, glyph 34, gaps 10+10, button ~84
 	var text_w := vp_w - 32.0 - 20.0 - 34.0 - 20.0 - 84.0
-	var font := UITheme.get_serif_font()
-	for sz in [16, 15, 14]:
-		if font == null or font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= text_w:
-			return sz
-	return 14
+	return UITheme.fit_serif_size(text, text_w, [16, 15, 14])
 
 
 # ---------------------------------------------------------------- picker

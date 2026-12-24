@@ -50,6 +50,7 @@ func _run_all() -> void:
 	await _test_stripped_engine_compatibility(asset_cache)
 	await _test_home_fixes(game_state, asset_cache)
 	await _test_feel_fixes(game_state)
+	await _test_visual_fixes(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -3984,3 +3985,55 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 	gs.last_home_pack_id = orig_last_pack
 	gs.home_return_state = {}
 	gs.save_settings()
+
+
+func _test_visual_fixes(gs: Node) -> void:
+	var consts: Dictionary = gs.get_script().get_script_constant_map()
+	var day: Dictionary = consts["LIGHT_TOKENS"]
+	var night: Dictionary = consts["NIGHT_TOKENS"]
+
+	# VISUAL-1: dialogs on a CanvasLayer use Plus Jakarta, not the engine font.
+	UITheme.install_default_font()
+	var sans := UITheme.get_sans_font()
+	_assert(ThemeDB.get_default_theme().default_font == sans, "Visual: default theme font is Plus Jakarta")
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	var lbl := Label.new()
+	layer.add_child(lbl)
+	await process_frame
+	_assert(lbl.get_theme_font("font") == sans, "Visual: a Label under a CanvasLayer resolves Plus Jakarta")
+	var btn := Button.new()
+	layer.add_child(btn)
+	_assert(btn.get_theme_font("font") == sans, "Visual: a Button under a CanvasLayer resolves Plus Jakarta")
+	layer.queue_free()
+
+	# VISUAL-5: text on the accent fill reads at WCAG AA in both themes.
+	var day_fg := UITheme.on_accent(day)
+	var night_fg := UITheme.on_accent(night)
+	_assert(day_fg == UITheme.ON_ACCENT_LIGHT, "Visual: day primary text stays cream")
+	_assert(night_fg == UITheme.ON_ACCENT_DARK, "Visual: night primary text is dark ink")
+	_assert(UITheme.contrast_ratio(day_fg, day["accent"]) >= 4.5, "Visual: day primary contrast >= 4.5")
+	_assert(UITheme.contrast_ratio(night_fg, night["accent"]) >= 4.5, "Visual: night primary contrast >= 4.5",
+		"%.2f" % UITheme.contrast_ratio(night_fg, night["accent"]))
+	var pb := Button.new()
+	UITheme.apply_pill_button(pb, night, true)
+	_assert(pb.get_theme_color("font_color") == UITheme.ON_ACCENT_DARK, "Visual: night primary pill uses dark ink")
+	UITheme.set_button_icon(pb, "hint", night, true)
+	_assert(pb.get_theme_color("icon_normal_color") == UITheme.ON_ACCENT_DARK, "Visual: night primary icon uses dark ink")
+	pb.free()
+
+	# VISUAL-12: night secondary buttons stand out from night cards; day unchanged.
+	var night_sec := UITheme.make_button_style(night, "normal", false)
+	var day_sec := UITheme.make_button_style(day, "normal", false)
+	_assert(night_sec.bg_color.get_luminance() > (night["surface_alt"] as Color).get_luminance(), "Visual: night secondary fill is lifted")
+	_assert(night_sec.border_color.get_luminance() > (night["border"] as Color).get_luminance(), "Visual: night secondary rim is lifted")
+	_assert(day_sec.bg_color == day["surface_alt"] and day_sec.border_color == day["border"], "Visual: day secondary unchanged")
+	_assert(UITheme.is_night_tokens(night) and not UITheme.is_night_tokens(day), "Visual: is_night_tokens tells the themes apart")
+
+	# Shared helpers.
+	_assert(is_equal_approx(UITheme.MIN_TAP, 44.0), "Visual: MIN_TAP is 44 pt")
+	var serif := UITheme.get_serif_font()
+	var sz := UITheme.fit_serif_size("Wildlife & Wanderlust", 200.0, [24, 22, 20, 18])
+	_assert(serif.get_string_size("Wildlife & Wanderlust", HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= 200.0 or sz == 18, "Visual: fit_serif_size fits or bottoms out")
+	_assert(UITheme.fit_serif_size("Chalkin", 1000.0, [24, 18]) == 24, "Visual: fit_serif_size keeps the largest size when it fits")
+	_assert(UITheme.fit_serif_size("A very long pack title indeed", 10.0, [24, 18]) == 18, "Visual: fit_serif_size returns the smallest when nothing fits")

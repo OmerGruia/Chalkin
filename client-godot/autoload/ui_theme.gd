@@ -8,6 +8,64 @@ static var _sans_semibold_font: Font = null
 static var _serif_font: Font = null
 static var _icon_cache: Dictionary = {}
 static var _toggle_icon_cache: Dictionary = {}
+static var _default_font_installed: bool = false
+
+## Smallest comfortable touch target (Apple HIG), in logical points.
+const MIN_TAP := 44.0
+## Text and icon colours on the accent fill. on_accent() picks whichever
+## reads better, so night mode's light blue gets dark ink.
+const ON_ACCENT_LIGHT := Color("#FAF7F2")
+const ON_ACCENT_DARK := Color("#1E1B18")
+
+
+## Makes Plus Jakarta the engine default font. Controls under a CanvasLayer do
+## not inherit the theme set by apply_global_theme, so without this the
+## dialogs fall back to the built-in font.
+static func install_default_font() -> void:
+	if _default_font_installed:
+		return
+	var sans := get_sans_font()
+	var default_theme := ThemeDB.get_default_theme()
+	if sans == null or sans == ThemeDB.fallback_font or default_theme == null:
+		return
+	default_theme.default_font = sans
+	_default_font_installed = true
+
+
+static func contrast_ratio(a: Color, b: Color) -> float:
+	var la := _rel_luminance(a)
+	var lb := _rel_luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+static func _rel_luminance(c: Color) -> float:
+	var lin := c.srgb_to_linear()
+	return 0.2126 * lin.r + 0.7152 * lin.g + 0.0722 * lin.b
+
+
+## Text/icon colour for content drawn on the accent fill.
+static func on_accent(tokens: Dictionary) -> Color:
+	if tokens.has("on_accent"):
+		return tokens["on_accent"]
+	var accent: Color = tokens.get("accent", Color("#3D5A80"))
+	if contrast_ratio(ON_ACCENT_DARK, accent) > contrast_ratio(ON_ACCENT_LIGHT, accent):
+		return ON_ACCENT_DARK
+	return ON_ACCENT_LIGHT
+
+
+static func is_night_tokens(tokens: Dictionary) -> bool:
+	var bg: Color = tokens.get("bg", Color("#F5F0E6"))
+	return _rel_luminance(bg) < 0.2
+
+
+## Largest serif size from `sizes` (largest first) whose single line fits in
+## max_w. Returns the last size when none fits.
+static func fit_serif_size(text: String, max_w: float, sizes: Array) -> int:
+	var font := get_serif_font()
+	for sz in sizes:
+		if font == null or font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz)).x <= max_w:
+			return int(sz)
+	return int(sizes[sizes.size() - 1]) if not sizes.is_empty() else 16
 
 
 static func _make_font_variation(path: String, wght: int) -> Font:
@@ -69,7 +127,7 @@ static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, 
 	btn.add_theme_constant_override("icon_max_width", 18)
 	var text_col: Color = tokens.get("text", Color("#241F1A"))
 	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
-	var fg := Color("#FAF7F2") if primary else text_col
+	var fg := on_accent(tokens) if primary else text_col
 	btn.add_theme_color_override("icon_normal_color", fg)
 	btn.add_theme_color_override("icon_hover_color", fg)
 	btn.add_theme_color_override("icon_pressed_color", fg)
@@ -259,6 +317,11 @@ static func make_button_style(tokens: Dictionary, state: String, primary: bool =
 			_:
 				style.bg_color = surface_alt
 				style.border_color = border
+				# Night cards are nearly surface_alt themselves; lift the fill
+				# and rim so secondary buttons do not read as loose text.
+				if is_night_tokens(tokens):
+					style.bg_color = surface_alt.lightened(0.07)
+					style.border_color = border.lightened(0.18)
 
 	if state == "normal":
 		style.shadow_size = 3
@@ -273,7 +336,8 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 		return
 	var text_col: Color = tokens.get("text", Color("#241F1A"))
 	var muted_col: Color = tokens.get("text_muted", Color("#6E655B"))
-	var primary_fg := Color("#FAF7F2")
+	var primary_fg := on_accent(tokens)
+	install_default_font()
 
 	btn.add_theme_stylebox_override("normal", make_button_style(tokens, "normal", primary, radius))
 	btn.add_theme_stylebox_override("hover", make_button_style(tokens, "hover", primary, radius))
@@ -291,6 +355,7 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 
 
 static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
+	install_default_font()
 	if root == null:
 		return
 	var text_col: Color = tokens.get("text", Color("#241F1A"))
