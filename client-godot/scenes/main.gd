@@ -119,7 +119,7 @@ var _photo_prep_status_lbl: Label = null
 var _photo_prep_controls: Array[Control] = []
 var _pending_custom_photo_meta: Dictionary = {}
 
-const TEX_CACHE_MAX := 140
+const TEX_CACHE_MAX := 80
 # Pack covers trim the paintings' own white edges.
 const COVER_CROP := 0.035
 const PAINTING_CARDS_FIRST := 24
