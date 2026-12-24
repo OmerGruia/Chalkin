@@ -79,7 +79,11 @@ func _host_busy() -> bool:
 	var preview: Variant = host.get("_pack_preview_modal_layer")
 	if preview is Node and is_instance_valid(preview):
 		return true
-	return false
+	# Settings, or an info page such as the privacy policy, opened during the delay.
+	var drawer: Variant = host.get("_profile_drawer")
+	if drawer is CanvasItem and is_instance_valid(drawer) and (drawer as CanvasItem).visible:
+		return true
+	return host.get_node_or_null("SettingsInfoModal") != null
 
 
 func _host_in_shop() -> bool:

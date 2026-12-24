@@ -807,6 +807,12 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	iapb._waiting_for_iap_purchase = true
 	_assert(not wg.maybe_show_popup(), "No welcome popup while a purchase is in flight")
 	iapb._waiting_for_iap_purchase = false
+	main_inst.call("_on_about_privacy_pressed")
+	_assert(not wg.maybe_show_popup(), "No welcome popup on top of an info page")
+	var info_page := main_inst.get_node_or_null("SettingsInfoModal")
+	if info_page != null:
+		main_inst.remove_child(info_page)
+		info_page.queue_free()
 	_assert(wg.maybe_show_popup(), "Popup shows once the purchase is done")
 	gs.unlock_studio_pass()
 	await process_frame

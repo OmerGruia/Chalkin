@@ -3002,7 +3002,12 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 
 	var meta_lbl := Label.new()
 	meta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	meta_lbl.text = ("%s · %d paintings" % [p_style, display_count]) if not p_style.is_empty() else ("%d paintings" % display_count)
+	# Pack subtitles already start with the count ("16 sunlit rooms"); say it once.
+	var sub_has_count := p_sub.begins_with("%d " % display_count)
+	if p_style.is_empty():
+		meta_lbl.text = "%d paintings" % display_count
+	else:
+		meta_lbl.text = p_style if sub_has_count else "%s · %d paintings" % [p_style, display_count]
 	meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta_lbl.add_theme_font_size_override("font_size", 12)
 	meta_lbl.add_theme_color_override("font_color", tokens["text_muted"])
@@ -6082,6 +6087,7 @@ func _on_about_privacy_pressed() -> void:
 		+ "• No Ads & No Tracking: We do not include ad networks, cross-app trackers, or third-party analytics.\n\n"
 		+ "• On-Device Photos: Create from Photo runs entirely on your iPhone or iPad. Your photos are never uploaded to any server.\n\n"
 		+ "• Local Storage: Painting progress, coins, hints, and preferences are stored locally on your device.\n\n"
+		+ "• Free Gift Packs: A small record of which free pack you chose, and when, is kept on your device and in the iOS Keychain. If iCloud is on, it is also kept in your private iCloud storage. It holds no personal information and is never sent to us.\n\n"
 		+ "• In-App Purchases: Optional packs and the Lifetime Studio Pass are processed securely by Apple.\n\n"
 		+ "Questions? Contact theinformationaction@gmail.com"
 	)
@@ -6178,6 +6184,11 @@ func _show_info_modal(title_text: String, body_text: String, action_label: Strin
 	body_lbl.add_theme_font_size_override("font_size", 14)
 	body_lbl.add_theme_color_override("font_color", tokens["text"])
 	sc.add_child(body_lbl)
+	# As tall as the text, up to the screen; only longer text scrolls.
+	var body_max := maxf(120.0, max_h - 170.0)
+	body_lbl.resized.connect(func() -> void:
+		sc.custom_minimum_size.y = minf(body_lbl.get_combined_minimum_size().y, body_max)
+	)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
