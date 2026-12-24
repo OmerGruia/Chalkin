@@ -144,9 +144,9 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 5. Content Catalog (196 Total Canvases)
+## 5. Content Catalog (345 Total Canvases)
 
-### Active Library & Add-On Packages (`196` Full-Color Illustrated Canvases)
+### Active Library & Add-On Packages (`345` Full-Color Illustrated Canvases)
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
@@ -168,8 +168,28 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_hollow_creek` | **Hollow Creek Village** | Store Pack | `$0.99` | **7** | 166–187 | Woodland · Breeze, Relaxing & Masterpiece |
 | `pack_coral_kingdom` | **Coral Tea Kingdom** | Store Pack | `$0.99` | **7** | 171–206 | Undersea · Relaxing & Masterpiece |
 | `pack_starlight_express` | **Starlight Express** | Store Pack | `$0.99` | **7** | 152–193 | Starlight · Relaxing & Masterpiece |
+| `pack_apollo_splashdown` | **Apollo & Splashdown** | Store Pack | `$0.99` | **8** | 148–206 | Space Race · Breeze, Relaxing & Masterpiece |
+| `pack_abyssal_dome` | **Abyssal Dome** | Store Pack | `$0.99` | **8** | 145–207 | Deep Sea · Breeze, Relaxing & Masterpiece |
+| `pack_sand_sarcophagus` | **Sand & Sarcophagus** | Store Pack | `$0.99` | **8** | 184–210 | Expedition · Relaxing & Masterpiece |
+| `pack_concrete_ivy` | **Concrete & Ivy** | Store Pack | `$0.99` | **8** | 142–209 | Overgrown · Breeze, Relaxing & Masterpiece |
+| `pack_sunbridge_terraces` | **Sunbridge Terraces** | Store Pack | `$0.99` | **8** | 188–209 | Solarpunk · Relaxing & Masterpiece |
+| `pack_canyon_trestle` | **Canyon & Trestle** | Store Pack | `$0.99` | **8** | 121–206 | Frontier · Breeze, Relaxing & Masterpiece |
+| `pack_backlot_mirage` | **Backlot & Mirage** | Store Pack | `$0.99` | **8** | 186–210 | Film Backlot · Relaxing & Masterpiece |
+| `pack_marble_trireme` | **Marble & Trireme** | Store Pack | `$0.99` | **8** | 181–210 | Antiquity · Relaxing & Masterpiece |
+| `pack_bastion_sail` | **Bastion & Sail** | Store Pack | `$0.99` | **8** | 175–210 | Age of Sail · Relaxing & Masterpiece |
+| `pack_rivet_span` | **Rivet & Span** | Store Pack | `$0.99` | **7** | 176–209 | Engineering · Relaxing & Masterpiece |
+| `pack_icebreaker_aurora` | **Icebreaker & Aurora** | Store Pack | `$0.99` | **7** | 157–208 | Polar · Relaxing & Masterpiece |
+| `pack_funnel_promenade` | **Funnel & Promenade** | Store Pack | `$0.99` | **7** | 178–209 | Ocean Liner · Relaxing & Masterpiece |
+| `pack_terrazzo_palm` | **Terrazzo & Palm** | Store Pack | `$0.99` | **7** | 83–178 | Modernist · Breeze, Relaxing & Masterpiece |
+| `pack_indigo_tide` | **Indigo & Tide** | Store Pack | `$0.99` | **6** | 120–198 | Woodblock · Breeze, Relaxing & Masterpiece |
+| `pack_canvas_calliope` | **Canvas & Calliope** | Store Pack | `$0.99` | **7** | 143–209 | Circus · Breeze, Relaxing & Masterpiece |
+| `pack_neon_noir` | **Neon & Noir** | Store Pack | `$0.99` | **7** | 165–208 | Noir · Relaxing & Masterpiece |
+| `pack_riviera_grand_prix` | **Riviera Grand Prix** | Store Pack | `$0.99` | **7** | 185–208 | Motor Racing · Relaxing & Masterpiece |
+| `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **7** | 149–209 | Aviation · Breeze, Relaxing & Masterpiece |
+| `pack_mainframe_signal` | **Mainframe & Signal** | Store Pack | `$0.99` | **7** | 136–210 | Retro Lab · Breeze, Relaxing & Masterpiece |
+| `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **8** | 134–206 | Surf Coast · Breeze, Relaxing & Masterpiece |
 
-*(Total `meta.json` files: `196` inside `client-godot/assets/packs/` — `31` free + `165` across `17` store packs / `17` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `345` inside `client-godot/assets/packs/` — `31` free + `314` across `37` store packs / `37` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 
@@ -202,7 +222,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
 - `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
-- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 17 store packs (`165` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 37 store packs (`314` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
 - **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore (checking local entitlements first and surfacing cancel/error messages, guarded against concurrent calls), `Transaction.updates`, and explicit-SKU refund revocation. `GameState.last_restore_changed` ensures `main.gd` displays `"Purchases restored!"` (and plays wax-seal SFX) even though `GameState._on_iap_restore_result` applies entitlements first.
 - **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 
@@ -393,7 +413,7 @@ chalkin/
 
 ## 15. Known State & Notes
 
-- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (31 paintings) and metadata bundled locally; the 17 store packs (`165` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
+- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (31 paintings) and metadata bundled locally; the 37 store packs (`314` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
 - **Fast `.pck`-only re-export (preserves custom Xcode project patches like `ODR.xcassets` / orientations):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck
