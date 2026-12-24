@@ -35,6 +35,13 @@ const PHOTO_BUILD_READY_PATH := "user://exports/.photo_build_ready"
 const VIDEO_READY_PATH := "user://exports/.video_ready"
 const VIDEO_TIMEOUT_MS := 60000
 const IMAGE_SHARE_READY_PATH := "user://exports/.share_ready"
+## Native writes this when iOS says another app plays sound, or Reduce Motion changes:
+## two lines, "1" or "0" each.
+const SYSTEM_STATE_PATH := "user://exports/.system_state"
+const SYSTEM_STATE_CLAIMED_PATH := "user://exports/.system_state.claimed"
+const SYSTEM_STATE_POLL_SEC := 0.4
+const DISPLAY_REQ_TMP := "user://exports/.display_rate_request.tmp"
+const DISPLAY_REQ_PATH := "user://exports/.display_rate_request"
 const HAPTIC_REQ_TMP := "user://exports/.haptic_request.tmp"
 const HAPTIC_REQ_PATH := "user://exports/.haptic_request"
 const EDGE_DEFER_REQ_TMP := "user://exports/.edge_defer_request.tmp"
@@ -115,7 +122,38 @@ func _ready() -> void:
 		_plugin = Engine.get_singleton("ChalkinIOS")
 
 
+## 120 frames a second while the screen is in use, 60 while it rests (FramePacer decides).
+func set_fast_display(fast: bool) -> void:
+	if OS.get_name() == "iOS":
+		_write_ipc_request(DISPLAY_REQ_TMP, DISPLAY_REQ_PATH, "1" if fast else "0")
+
+
+var _system_state_in: float = 0.0
+func _poll_system_state(delta: float) -> void:
+	_system_state_in -= delta
+	if _system_state_in > 0.0:
+		return
+	_system_state_in = SYSTEM_STATE_POLL_SEC
+	if not FileAccess.file_exists(SYSTEM_STATE_PATH):
+		return
+	# Renamed before reading, so a newer state written meanwhile is never lost.
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(SYSTEM_STATE_PATH), ProjectSettings.globalize_path(SYSTEM_STATE_CLAIMED_PATH)) != OK:
+		return
+	var text := FileAccess.get_file_as_string(SYSTEM_STATE_CLAIMED_PATH)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SYSTEM_STATE_CLAIMED_PATH))
+	apply_system_state(text)
+
+
+func apply_system_state(text: String) -> void:
+	var lines := text.split("\n")
+	if lines.size() < 2:
+		return
+	AudioManager.set_other_audio(lines[0].strip_edges() == "1")
+	GameState.follow_device_motion(lines[1].strip_edges() == "1")
+
+
 func _process(delta: float) -> void:
+	_poll_system_state(delta)
 	var now_ms := Time.get_ticks_msec()
 	if _waiting_for_photo_pick and FileAccess.file_exists(PHOTO_PICK_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(PHOTO_PICK_READY_PATH)
@@ -574,7 +612,7 @@ func export_timelapse_mp4(frames_dir: String, out_path: String, fps: int = 30) -
 	return false
 
 
-func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, fps: int = 12) -> bool:
+func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, fps: int = 30, music_user_path: String = "") -> bool:
 	if frames_user_dir.is_empty() or out_mp4_user_path.is_empty():
 		return false
 	if OS.get_name() != "iOS":
@@ -590,7 +628,8 @@ func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, f
 	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
 		return false
-	req.store_string("%s\n%s\n%d\n" % [abs_frames, abs_out, clampi(fps, 6, 30)])
+	var abs_music := "" if music_user_path.is_empty() else ProjectSettings.globalize_path(music_user_path)
+	req.store_string("%s\n%s\n%d\n%s\n" % [abs_frames, abs_out, clampi(fps, 6, 30), abs_music])
 	req.close()
 	var err := DirAccess.rename_absolute(
 		ProjectSettings.globalize_path(tmp_path),

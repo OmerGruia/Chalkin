@@ -4083,6 +4083,33 @@ func _test_feel_fixes(gs: Node) -> void:
 	gs.completed_canvases = rev_done
 	gs.last_review_prompt_count = rev_count
 
+	# What iOS says about other audio and Reduce Motion reaches the app.
+	var br: Node = root.get_node("IOSBridge")
+	var am: Node = root.get_node("AudioManager")
+	var orig_follow: bool = gs.reduced_motion_from_ios
+	gs.reduced_motion_from_ios = true
+	br.call("apply_system_state", "1\n1\n")
+	_assert(bool(am.get("_other_audio")) and gs.reduced_motion, "iOS state: another app's music and Reduce Motion are followed")
+	br.call("apply_system_state", "0\n0\n")
+	_assert(not bool(am.get("_other_audio")) and not gs.reduced_motion, "iOS state: both go back")
+	gs.reduced_motion_from_ios = false
+	br.call("apply_system_state", "0\n1\n")
+	_assert(not gs.reduced_motion, "iOS state: the player's own choice wins")
+	gs.reduced_motion_from_ios = orig_follow
+	gs.reduced_motion = true
+
+	# The shared film: seven seconds to the music, ending on the Chalkin card.
+	var film: GDScript = load("res://scenes/canvas/video_film.gd")
+	var fc: Dictionary = film.get_script_constant_map()
+	_assert(int(fc["TOTAL"]) == 7 * int(fc["FPS"]) and int(fc["FPS"]) == 30 and int(fc["WIDTH"]) == 1080, "Film: 7 seconds at 30 frames, 1080 wide")
+	var fcard: Control = film.call("make_end_card", Vector2(1080, 1440))
+	var fwords := ""
+	for l in fcard.find_children("*", "Label", true, false):
+		fwords += (l as Label).text + " "
+	_assert(fwords.contains("Painted in") and fwords.contains("Chalkin"), "Film: end card says Painted in Chalkin")
+	fcard.free()
+	_assert(FileAccess.file_exists(str(film.call("music_file"))), "Film: the music is copied out for native")
+
 	# The first painting is short, and the bulb is pointed out once after a long pause.
 	gs.ftue_completed = true
 	var orig_bulb: bool = gs.bulb_tip_done
