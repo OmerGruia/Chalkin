@@ -264,85 +264,98 @@ var night_mode: bool = false:
 	set(v):
 		if night_mode != v:
 			night_mode = v
-			theme_changed.emit(night_mode)
-			settings_changed.emit()
+			# Silent while loading or resetting; reset_all_progress emits once at the end.
+			if not _is_loading_settings:
+				theme_changed.emit(night_mode)
+				settings_changed.emit()
 			save_settings()
 
 var reduced_motion: bool = false:
 	set(v):
 		if reduced_motion != v:
 			reduced_motion = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var colorblind_symbols: bool = false:
 	set(v):
 		if colorblind_symbols != v:
 			colorblind_symbols = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var palette_on_right: bool = true:
 	set(v):
 		if palette_on_right != v:
 			palette_on_right = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var muted: bool = false:
 	set(v):
 		if muted != v:
 			muted = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var ambient_enabled: bool = true:
 	set(v):
 		if ambient_enabled != v:
 			ambient_enabled = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var haptics_enabled: bool = true:
 	set(v):
 		if haptics_enabled != v:
 			haptics_enabled = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var magnifying_loupe_enabled: bool = false:
 	set(v):
 		if magnifying_loupe_enabled != v:
 			magnifying_loupe_enabled = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var hide_completed_canvases: bool = false:
 	set(v):
 		if hide_completed_canvases != v:
 			hide_completed_canvases = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var ftue_completed: bool = false:
 	set(v):
 		if ftue_completed != v:
 			ftue_completed = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var ftue_seen: bool = false:
 	set(v):
 		if ftue_seen != v:
 			ftue_seen = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var unlock_early: bool = false:
 	set(v):
 		if unlock_early != v:
 			unlock_early = v
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 
 var completed_canvases: Dictionary = {}
@@ -380,7 +393,8 @@ var coins: int = 20:
 		var clamped := maxi(0, v)
 		if coins != clamped:
 			coins = clamped
-			settings_changed.emit()
+			if not _is_loading_settings:
+				settings_changed.emit()
 			save_settings()
 var daily_free_hints_date: String = ""
 var daily_free_hints_used: int = 0
@@ -1307,7 +1321,18 @@ func load_settings() -> void:
 		completed_reward_claimed = crc
 	var um: Variant = parsed.get("unlocked_mixes_by_canvas", {})
 	if typeof(um) == TYPE_DICTIONARY:
-		unlocked_mixes_by_canvas = um
+		# JSON numbers load as floats; [2.0].has(2) is false, so convert back to int.
+		var mixes := {}
+		for mix_cid in (um as Dictionary).keys():
+			var raw: Variant = um[mix_cid]
+			if typeof(raw) != TYPE_ARRAY:
+				continue
+			var idxs: Array = []
+			for v in (raw as Array):
+				if typeof(v) in [TYPE_INT, TYPE_FLOAT]:
+					idxs.append(int(v))
+			mixes[str(mix_cid)] = idxs
+		unlocked_mixes_by_canvas = mixes
 	var op: Variant = parsed.get("owned_packs", ["starter_conservatory"])
 	if typeof(op) == TYPE_ARRAY:
 		owned_packs = []
