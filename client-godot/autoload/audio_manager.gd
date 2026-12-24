@@ -39,7 +39,6 @@ const ZEN_PHRASE_PATHS := [
 	"res://assets/audio/zen_phrase_3.ogg",
 ]
 
-const FOLEY_PAGE_TURN_PATH := "res://assets/audio/foley_page_turn.wav"
 const FOLEY_BUTTON_TAP_PATH := "res://assets/audio/foley_button_tap.wav"
 const FOLEY_WAX_SEAL_PATH := "res://assets/audio/foley_wax_seal.wav"
 const STINGER_COMPLETE_PATH := "res://assets/audio/stinger_complete.ogg"
@@ -366,10 +365,6 @@ func _play_foley(res_path: String, pitch: float = 1.0) -> void:
 
 func play_wax_seal() -> void:
 	_play_foley(FOLEY_WAX_SEAL_PATH, randf_range(0.97, 1.03))
-
-
-func play_page_turn() -> void:
-	_play_foley(FOLEY_PAGE_TURN_PATH, randf_range(0.95, 1.05))
 
 
 func play_button_tap() -> void:

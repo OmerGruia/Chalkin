@@ -28,6 +28,7 @@ func _run_all() -> void:
 	_test_pass6_typography_icons_haptics(game_state)
 	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
 	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
+	await _test_navigation_is_silent()
 	await _test_pass10_moods_living_breath_todays_picture(game_state)
 	await _test_store_painting_packages(game_state, asset_cache)
 	await _test_custom_photo_flow(game_state, asset_cache)
@@ -1206,7 +1207,8 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 
 	var am := root.get_node_or_null("AudioManager")
 	_assert(am != null and am.has_method("set_world_biome"), "AudioManager has set_world_biome")
-	_assert(am != null and am.has_method("play_page_turn"), "AudioManager has play_page_turn")
+	_assert(am != null and not am.has_method("play_page_turn"), "AudioManager no longer has play_page_turn (navigation is silent)")
+	_assert(not FileAccess.file_exists("res://assets/audio/foley_page_turn.wav"), "foley_page_turn.wav is removed")
 	_assert(am != null and am.has_method("play_button_tap"), "AudioManager has play_button_tap")
 	if am != null:
 		am.call("play_button_tap")
@@ -1271,7 +1273,6 @@ func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
 	if am != null:
 		am.call("play_wax_seal")
 		am.call("play_canvas_complete")
-		am.call("play_page_turn")
 		var stem: Variant = am.call("_load_audio_stream", "res://assets/audio/foley_wax_seal.wav")
 		_assert(stem is AudioStream, "AudioManager loads foley_wax_seal.wav as AudioStream")
 
@@ -2580,3 +2581,133 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 			await tm.call("hide_download_overlay")
 			if title_node != null and sub_node != null:
 				_assert(title_node.text == "Chalkin" and sub_node.text == "WATERCOLOR STUDIO", "Download overlay resets title/subtitle on hide (%s)" % lbl)
+
+
+func _reset_foley_players(am: Node) -> void:
+	for fp in am.get("_foley_players"):
+		(fp as AudioStreamPlayer).stop()
+		(fp as AudioStreamPlayer).stream = null
+
+
+func _foley_started(am: Node) -> bool:
+	for fp in am.get("_foley_players"):
+		if (fp as AudioStreamPlayer).stream != null or (fp as AudioStreamPlayer).playing:
+			return true
+	return false
+
+
+func _test_navigation_is_silent() -> void:
+	var am := root.get_node_or_null("AudioManager")
+	var gs := root.get_node_or_null("GameState")
+	_assert(am != null and (am.get("_foley_players") as Array).size() > 0, "AudioManager has foley players for nav-silence test")
+	if am == null or gs == null:
+		return
+	var was_muted: bool = gs.get("muted")
+	gs.set("muted", false)
+
+	# Control: a plain tap still uses a foley player, so the checks below are meaningful.
+	_reset_foley_players(am)
+	am.call("play_button_tap")
+	_assert(_foley_started(am), "play_button_tap still starts a foley player (control)")
+
+	var main_inst := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main_inst)
+	await process_frame
+
+	# 1. Switching tabs (button_down feedback + the switch itself).
+	_reset_foley_players(am)
+	var tab_btn := main_inst.find_child("ShopTabButton", true, false) as Button
+	_assert(tab_btn != null, "Studio tab bar has ShopTabButton")
+	if tab_btn != null:
+		tab_btn.button_down.emit()
+	await main_inst.call("_on_studio_tab_pressed", "shop")
+	await main_inst.call("_on_studio_tab_pressed", "worlds")
+	await main_inst.call("_on_my_art_pressed")
+	await main_inst.call("_on_shop_pressed")
+	_assert(not _foley_started(am), "Switching tabs starts no foley player")
+
+	# 2. Opening a pack.
+	_reset_foley_players(am)
+	await main_inst.call("_open_world_book", "hero_studio")
+	await process_frame
+	_assert(not _foley_started(am), "Opening a pack starts no foley player")
+
+	# 3. Opening a painting (card tap; scene change disconnected for the test).
+	var cards_grid := main_inst.get_node_or_null("Margin/VBox/CardsScroll/CardsMargin/CardsGrid")
+	var card: Node = null
+	if cards_grid != null:
+		for c in cards_grid.get_children():
+			if c.has_method("_trigger_open") and not bool(c.get("_is_locked")):
+				card = c
+				break
+	_assert(card != null, "Gallery has an unlocked AtlasCard to open")
+	if card != null:
+		for conn in card.get_signal_connection_list("open_requested"):
+			card.disconnect("open_requested", conn["callable"])
+		var opened := [false]
+		card.connect("open_requested", func(_d: String) -> void: opened[0] = true)
+		_reset_foley_players(am)
+		card.call("_trigger_open")
+		_assert(opened[0], "AtlasCard tap still emits open_requested")
+		_assert(not _foley_started(am), "Opening a painting starts no foley player")
+
+	# 4. Back to the library.
+	_reset_foley_players(am)
+	await main_inst.call("_on_back_to_books_pressed")
+	_assert(not _foley_started(am), "Back to books starts no foley player")
+
+	# 5. Real nav buttons: press feedback (button_down) and pressed signal, after a restyle.
+	main_inst.call("_on_theme_changed", false)
+	await process_frame
+	var nav_buttons: Array = []
+	for prop in ["_back_to_books_btn", "_coin_pill", "_home_mode_all_btn", "_home_mode_packages_btn"]:
+		var b := main_inst.get(prop) as Button
+		_assert(b != null, "Main has nav button %s" % prop)
+		if b != null:
+			nav_buttons.append(b)
+	await main_inst.call("_on_home_browse_mode_selected", "all")
+	await process_frame
+	var cat_btns: Dictionary = main_inst.get("_category_buttons")
+	_assert(cat_btns.size() > 0, "Main has category buttons")
+	for b in nav_buttons + cat_btns.values():
+		var btn := b as Button
+		if not is_instance_valid(btn):
+			continue
+		UITheme.apply_pill_button(btn, gs.call("get_tokens"), false, 20)
+		_reset_foley_players(am)
+		btn.button_down.emit()
+		btn.pressed.emit()
+		await process_frame
+		while bool(main_inst.get("_transitioning_view")):
+			await process_frame
+		_assert(not _foley_started(am), "Pressing nav button '%s' starts no foley player" % btn.name)
+
+	# Control: a non-navigation button with feedback still taps on press.
+	var ctrl_btn := Button.new()
+	main_inst.add_child(ctrl_btn)
+	UITheme.apply_pill_button(ctrl_btn, gs.call("get_tokens"), true, 20)
+	_reset_foley_players(am)
+	ctrl_btn.button_down.emit()
+	_assert(_foley_started(am), "Non-navigation button still plays tap on press (control)")
+
+	main_inst.queue_free()
+	await process_frame
+
+	# 6. Painting screen back buttons: press feedback only (pressed would change scene).
+	var canvas_packed := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	_assert(canvas_packed != null, "Canvas scene loads")
+	if canvas_packed != null:
+		var canvas_inst := canvas_packed.instantiate()
+		root.add_child(canvas_inst)
+		await process_frame
+		for path in ["_back_btn", "_return_atlas_btn"]:
+			var b := canvas_inst.get(path) as Button
+			_assert(b != null and b.has_meta("_nav_silent"), "Canvas %s is marked nav-silent" % path)
+			if b != null:
+				UITheme.apply_pill_button(b, gs.call("get_tokens"), false, 16)
+				_reset_foley_players(am)
+				b.button_down.emit()
+				_assert(not _foley_started(am), "Canvas %s press starts no foley player" % path)
+		canvas_inst.queue_free()
+		await process_frame
+	gs.set("muted", was_muted)
