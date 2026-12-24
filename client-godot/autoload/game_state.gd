@@ -586,7 +586,10 @@ func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
 func reset_all_progress() -> void:
 	# The grant ledger is not progress: gift and bonus packs come back and the
 	# gift cannot be claimed again.
-	_wipe_user_dir("user://", ["packs", "logs", "shader_cache", "vulkan", "grants"])
+	# "exports" must keep its inode: the native plugin watches that folder by fd
+	# and never re-opens it, so recreating it breaks every native request.
+	_wipe_user_dir("user://", ["packs", "logs", "shader_cache", "vulkan", "grants", "exports"])
+	_clear_exports_private_files()
 	var scr: Script = get_script()
 	var fresh: Object = scr.new()
 	_is_loading_settings = true
@@ -617,6 +620,26 @@ func reset_all_progress() -> void:
 	if net != null and net.has_method("reset_local_session"):
 		net.reset_local_session()
 	settings_changed.emit()
+
+
+## Removes the player's own files from user://exports (framed pictures, videos,
+## frame folders, the last photo preview) but keeps the folder itself and the
+## dot-file IPC requests/replies the native plugin may still be exchanging.
+func _clear_exports_private_files() -> void:
+	var exports_path := "user://exports"
+	var dir := DirAccess.open(exports_path)
+	if dir == null:
+		return
+	for sub in dir.get_directories():
+		var sub_path := exports_path.path_join(sub)
+		_wipe_user_dir(sub_path, [])
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sub_path))
+	for f in dir.get_files():
+		if not f.begins_with("."):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(exports_path.path_join(f)))
+	var preview := exports_path.path_join(".photo_preview.jpg")
+	if FileAccess.file_exists(preview):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(preview))
 
 
 func _wipe_user_dir(path: String, keep_top_level: Array) -> void:

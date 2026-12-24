@@ -4009,6 +4009,51 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 	gs.home_return_state = {}
 	gs.save_settings()
 
+	# IOS-1: a second picked photo at the same path is not the cached first one.
+	var m6 := main_scene.instantiate()
+	root.add_child(m6)
+	await process_frame
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports"))
+	var preview_path := "user://exports/.photo_preview.jpg"
+	var img_a := Image.create_empty(160, 90, false, Image.FORMAT_RGB8)
+	img_a.fill(Color.RED)
+	img_a.save_jpg(preview_path)
+	m6.call("_load_texture", preview_path)
+	var img_b := Image.create_empty(90, 160, false, Image.FORMAT_RGB8)
+	img_b.fill(Color.BLUE)
+	img_b.save_jpg(preview_path)
+	m6.call("_show_photo_prep_modal", preview_path)
+	var cached: Texture2D = (m6.get("_tex_cache") as Dictionary).get(preview_path) as Texture2D
+	_assert(cached != null and cached.get_size() == Vector2(90, 160), "IOS-1: photo prep shows the newly picked photo, not the cached previous one", str(cached.get_size()) if cached != null else "null")
+	m6.call("_close_photo_modal")
+	m6.queue_free()
+	await process_frame
+
+	# IOS-14: Reset keeps the user://exports folder (native watches it by fd) but clears private files.
+	var ex_abs := ProjectSettings.globalize_path("user://exports")
+	DirAccess.make_dir_recursive_absolute(ex_abs + "/timelapse_frames")
+	# No dot files here: with only regular files the old wipe removed the folder itself.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(preview_path))
+	for probe in ["probe_framed.png", "timelapse_frames/f0.png"]:
+		var fa := FileAccess.open("user://exports/" + probe, FileAccess.WRITE)
+		fa.store_string("x")
+		fa.close()
+	var inode_before: Array = []
+	var inode_after: Array = []
+	var stat_ok := OS.get_name() == "macOS" and OS.execute("stat", ["-f", "%i", ex_abs], inode_before) == 0
+	gs.reset_all_progress()
+	if stat_ok:
+		OS.execute("stat", ["-f", "%i", ex_abs], inode_after)
+	_assert(not stat_ok or str(inode_before) == str(inode_after), "IOS-14: exports folder keeps its inode across Reset", "%s vs %s" % [str(inode_before), str(inode_after)])
+	_assert(not FileAccess.file_exists("user://exports/probe_framed.png") and not DirAccess.dir_exists_absolute(ex_abs + "/timelapse_frames"), "IOS-14: Reset still removes exported pictures and video frames")
+	img_b.save_jpg(preview_path)
+	var ipc := FileAccess.open("user://exports/.iap_entitlements_update", FileAccess.WRITE)
+	ipc.store_string("{}")
+	ipc.close()
+	gs.reset_all_progress()
+	_assert(DirAccess.dir_exists_absolute(ex_abs) and FileAccess.file_exists("user://exports/.iap_entitlements_update"), "IOS-14: Reset keeps pending native IPC files in exports")
+	_assert(not FileAccess.file_exists(preview_path), "IOS-14: Reset removes the private photo preview")
+	DirAccess.remove_absolute(ex_abs + "/.iap_entitlements_update")
 
 func _test_visual_fixes(gs: Node) -> void:
 	var consts: Dictionary = gs.get_script().get_script_constant_map()

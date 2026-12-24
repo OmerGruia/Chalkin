@@ -6490,6 +6490,8 @@ func _analyze_photo_complexity(img: Image) -> int:
 
 func _show_photo_prep_modal(preview_path: String) -> void:
 	_close_photo_modal()
+	# Native writes every picked photo to the same path; a cached texture would be the previous photo.
+	_invalidate_tex_cache_path(preview_path)
 	var tex := _load_texture(preview_path)
 	if tex == null:
 		_show_shop_toast("Could not load photo preview.")
