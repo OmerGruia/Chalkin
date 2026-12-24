@@ -311,7 +311,7 @@ func _setup_wax_seal_ritual() -> void:
 	_stamp_seal_btn = Button.new()
 	_stamp_seal_btn.name = "StampWaxSealButton"
 	_stamp_seal_btn.text = "Stamp Wax Seal"
-	_stamp_seal_btn.custom_minimum_size = Vector2(188, 42)
+	_stamp_seal_btn.custom_minimum_size = Vector2(188, 44)
 	_stamp_seal_btn.pressed.connect(_on_stamp_wax_seal_pressed)
 	buttons_row.add_child(_stamp_seal_btn)
 	buttons_row.move_child(_stamp_seal_btn, 1)
@@ -336,8 +336,9 @@ func _setup_wax_seal_ritual() -> void:
 
 	_soften_lines_btn = Button.new()
 	_soften_lines_btn.name = "SoftenLinesButton"
-	_soften_lines_btn.text = "Painted"
-	_soften_lines_btn.tooltip_text = "Show colored regions"
+	# One steady label; the pill turns primary while the colour regions show.
+	_soften_lines_btn.text = "Compare"
+	_soften_lines_btn.tooltip_text = "Compare your colors with the final picture"
 	_soften_lines_btn.custom_minimum_size = Vector2(86, 40)
 	_soften_lines_btn.visible = false
 	_soften_lines_btn.pressed.connect(_on_soften_lines_pressed)
@@ -410,8 +411,9 @@ func _on_stamp_wax_seal_pressed() -> void:
 
 	if _stamp_seal_btn != null:
 		_stamp_seal_btn.visible = false
+	# Keep the painting's name line so the card still says what was finished.
 	_completion_title_label.visible = false
-	_completion_subtitle_label.visible = false
+	_completion_subtitle_label.visible = true
 	if _save_picture_btn != null:
 		_save_picture_btn.visible = true
 	if _share_video_btn != null:
@@ -534,7 +536,22 @@ func _fit_celebration_banner_size() -> void:
 	_celebration_banner.offset_right = target_w * 0.5
 	_celebration_banner.offset_top = bottom_off - target_h
 	_celebration_banner.size = Vector2(target_w, target_h)
+	call_deferred("_settle_banner_height")
 	call_deferred("_refit_glide")
+
+
+# The phone height above is an estimate of how the buttons wrap. Once the flow
+# has its real width, take the real minimum height so no empty band is left.
+func _settle_banner_height() -> void:
+	if _celebration_banner == null or not is_instance_valid(_celebration_banner) or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(_celebration_banner):
+		return
+	var real_h := _celebration_banner.get_combined_minimum_size().y
+	if real_h > 0.0 and absf(real_h - _celebration_banner.size.y) > 1.0:
+		_celebration_banner.offset_top = _celebration_banner.offset_bottom - real_h
+		_celebration_banner.size.y = real_h
 
 
 # Refit around the banner and glide home. configure_bounds(reset_view=true) would kill
@@ -751,8 +768,8 @@ func _reset_soften_lines() -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
 	if _soften_lines_btn != null:
-		_soften_lines_btn.text = "Painted" if _has_art_color else "Lines"
-		_soften_lines_btn.tooltip_text = "Show colored regions" if _has_art_color else "Soften Lines"
+		_soften_lines_btn.text = "Compare" if _has_art_color else "Lines"
+		_soften_lines_btn.tooltip_text = "Compare your colors with the final picture" if _has_art_color else "Soften Lines"
 		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), false, 18)
 
 
@@ -764,7 +781,7 @@ func _on_soften_lines_pressed() -> void:
 	if _has_art_color:
 		var target_reveal := 0.0 if _soften_lines else 1.0
 		if _soften_lines_btn != null:
-			_soften_lines_btn.text = "Final" if _soften_lines else "Painted"
+			_soften_lines_btn.text = "Compare"
 			_soften_lines_btn.tooltip_text = "Show final picture" if _soften_lines else "Show colored regions"
 			UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 18)
 		if _shader_mat == null:
@@ -3726,17 +3743,9 @@ func _apply_theme() -> void:
 			UITheme.set_button_icon(b, str(menu_btn_icons[mbtn]), tokens, false, false)
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.add_theme_constant_override("h_separation", 10)
-	var terracotta := Color("#C25442")
-	UITheme.apply_pill_button(_clear_btn, tokens, false, 12)
-	UITheme.set_button_icon(_clear_btn, "clear", tokens, false, false)
+	UITheme.apply_danger_button(_clear_btn, tokens, 12, "clear")
 	_clear_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_clear_btn.add_theme_constant_override("h_separation", 10)
-	_clear_btn.add_theme_color_override("font_color", terracotta)
-	_clear_btn.add_theme_color_override("font_hover_color", terracotta)
-	_clear_btn.add_theme_color_override("font_pressed_color", terracotta)
-	_clear_btn.add_theme_color_override("icon_normal_color", terracotta)
-	_clear_btn.add_theme_color_override("icon_hover_color", terracotta)
-	_clear_btn.add_theme_color_override("icon_pressed_color", terracotta)
 	var menu_border: Color = tokens.get("border", Color(0.5, 0.45, 0.4))
 	var menu_sep_style := StyleBoxLine.new()
 	menu_sep_style.color = Color(menu_border.r, menu_border.g, menu_border.b, 0.12)

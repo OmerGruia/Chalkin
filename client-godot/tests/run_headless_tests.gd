@@ -2366,7 +2366,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	var s2_coin_pill := s2_main_inst.get("_coin_pill") as Button
 	var s2_settings_btn := s2_main_inst.get("_settings_btn") as Button
 	var s2_shop_btn := s2_main_inst.get_node_or_null("Margin/VBox/Header/ShopButton") as Control
-	_assert(s2_coin_pill != null and s2_settings_btn != null and is_equal_approx(s2_coin_pill.custom_minimum_size.y, 42.0) and is_equal_approx(s2_settings_btn.custom_minimum_size.y, 42.0), "Header CoinPill and SettingsButton have identical 42px height")
+	_assert(s2_coin_pill != null and s2_settings_btn != null and is_equal_approx(s2_coin_pill.custom_minimum_size.y, 44.0) and is_equal_approx(s2_settings_btn.custom_minimum_size.y, 44.0), "Header CoinPill and SettingsButton have identical 44pt height")
 	_assert(s2_shop_btn != null and not s2_shop_btn.visible, "ShopButton is hidden in header")
 	s2_main_inst.call("_on_studio_tab_pressed", "daily")
 	await process_frame
@@ -2389,10 +2389,10 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	s2_canvas_inst.call("_on_soften_lines_pressed")
 	if bool(s2_canvas_inst.get("_has_art_color")):
 		_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("reveal_progress")), 0.0), "CanvasView._on_soften_lines_pressed toggles reveal_progress to 0.0 (divided painting)")
-		_assert((soften_btn as Button).text == "Final", "SoftenLinesButton shows 'Final' while viewing divided painting")
+		_assert((soften_btn as Button).text == "Compare", "SoftenLinesButton keeps the 'Compare' label while viewing divided painting")
 		s2_canvas_inst.call("_on_soften_lines_pressed")
 		_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("reveal_progress")), 1.0), "CanvasView._on_soften_lines_pressed toggles reveal_progress back to 1.0 (final picture)")
-		_assert((soften_btn as Button).text == "Painted", "SoftenLinesButton shows 'Painted' while viewing final picture")
+		_assert((soften_btn as Button).text == "Compare", "SoftenLinesButton shows 'Compare' while viewing final picture")
 	else:
 		_assert(s2_mat != null and is_equal_approx(float(s2_mat.get_shader_parameter("lineart_opacity")), 0.14), "CanvasView._on_soften_lines_pressed softens lineart_opacity to 0.14")
 	gs.selected_canvas_dir = orig_s1_dir
@@ -4106,6 +4106,104 @@ func _test_visual_fixes(gs: Node) -> void:
 	_assert(serif.get_string_size("Wildlife & Wanderlust", HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= 200.0 or sz == 18, "Visual: fit_serif_size fits or bottoms out")
 	_assert(UITheme.fit_serif_size("Chalkin", 1000.0, [24, 18]) == 24, "Visual: fit_serif_size keeps the largest size when it fits")
 	_assert(UITheme.fit_serif_size("A very long pack title indeed", 10.0, [24, 18]) == 18, "Visual: fit_serif_size returns the smallest when nothing fits")
+
+	# VISUAL-4: destructive buttons use a terracotta that reads on both fills.
+	for toks in [day, night]:
+		var sec_fill: Color = UITheme.make_button_style(toks, "normal", false).bg_color
+		_assert(UITheme.contrast_ratio(UITheme.danger_color(toks), sec_fill) >= 4.5, "Visual: danger text >= 4.5:1 on the secondary fill (%s)" % ("night" if toks == night else "day"))
+
+	# Home screen checks on a fresh main scene.
+	var orig_pass: bool = bool(gs.studio_pass_owned)
+	var orig_owned: Array[String] = gs.owned_packs.duplicate()
+	var orig_done: Dictionary = gs.completed_canvases.duplicate()
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs.completed_canvases.clear()
+	var main_inst := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Control
+	root.add_child(main_inst)
+	await process_frame
+	var mode_all := main_inst.find_child("HomeModeAllButton", true, false) as Button
+	_assert(mode_all != null and mode_all.text == "Paintings", "Visual: Library browse pill reads 'Paintings'")
+
+	# VISUAL-4: Reset All Progress is terracotta and sits under About & Help.
+	main_inst.call("_set_profile_drawer_open", true)
+	await process_frame
+	var reset_btn := main_inst.find_child("ResetProgressButton", true, false) as Button
+	var about_grid := main_inst.find_child("AboutButtonsGrid", true, false) as Control
+	_assert(reset_btn != null and about_grid != null and reset_btn.get_index() > about_grid.get_index(), "Visual: Reset All Progress is below About & Help")
+	var ver_lbl := main_inst.find_child("AboutVersionLabel", true, false) as Control
+	_assert(reset_btn != null and ver_lbl != null and ver_lbl.get_index() == reset_btn.get_index() + 1, "Visual: the version line closes the drawer, right under Reset")
+	_assert(reset_btn != null and reset_btn.get_theme_color("font_color") == UITheme.danger_color(gs.get_tokens()), "Visual: Reset All Progress uses the danger colour")
+	var about_small := 0
+	if about_grid != null:
+		for b in about_grid.get_children():
+			if (b as Control).custom_minimum_size.y < UITheme.MIN_TAP:
+				about_small += 1
+	_assert(about_grid != null and about_small == 0, "Visual: About & Help buttons are 44 pt on every size")
+	main_inst.call("_set_profile_drawer_open", false)
+
+	# VISUAL-2: the shop toast is opaque and anchored above the tab bar.
+	main_inst.call("_show_shop_toast", "Purchases restored")
+	var toast := main_inst.get("_shop_toast") as PanelContainer
+	var toast_sb := toast.get_theme_stylebox("panel") as StyleBoxFlat if toast != null else null
+	_assert(toast != null and is_equal_approx(toast.anchor_top, 1.0) and toast.offset_bottom < 0.0, "Visual: shop toast sits at the bottom, above the tab bar")
+	_assert(toast_sb != null and is_equal_approx(toast_sb.bg_color.a, 1.0), "Visual: shop toast is opaque")
+
+	# VISUAL-13: first run Library gets a More Worlds card; owning a pack removes it.
+	var no_store_pack := true
+	for p in gs.get_store_painting_packs():
+		if gs.has_store_pack(str((p as Dictionary).get("id", ""))):
+			no_store_pack = false
+	main_inst.call("_build_world_books")
+	await process_frame
+	if no_store_pack:
+		_assert(main_inst.find_child("LibraryMoreWorldsCard", true, false) != null, "Visual: first-run Library shows the More Worlds card")
+	var first_pack := str((gs.get_store_painting_packs()[0] as Dictionary).get("id", ""))
+	gs.owned_packs.append(first_pack)
+	main_inst.call("_build_world_books")
+	await process_frame
+	_assert(main_inst.find_child("LibraryMoreWorldsCard", true, false) == null, "Visual: More Worlds card goes once a pack is owned")
+	gs.owned_packs.assign(["starter_conservatory"])
+
+	# VISUAL-3: painting card titles may wrap to two lines.
+	main_inst.call("_on_home_browse_mode_selected", "all")
+	await process_frame
+	var wrapped_title := false
+	for card in main_inst.get("_cards_grid").get_children():
+		var t: Variant = card.get("_title_label")
+		if t is Label:
+			wrapped_title = (t as Label).max_lines_visible == 2 and (t as Label).autowrap_mode != TextServer.AUTOWRAP_OFF
+			break
+	_assert(wrapped_title, "Visual: painting card titles wrap to two lines")
+
+	# VISUAL-13/14: empty My Studio is one centred column and keeps the photo card;
+	# with a painting started, the photo card steps aside.
+	main_inst.set("_my_studio_filter", "")
+	main_inst.call("_on_studio_tab_pressed", "my_art")
+	await process_frame
+	await process_frame
+	main_inst.call("_build_my_art")
+	main_inst.call("_update_grid_columns")
+	var photo_card := main_inst.get("_create_photo_studio_card") as Control
+	_assert(bool(main_inst.get("_my_art_empty")) and int(main_inst.get("_cards_grid").columns) == 1, "Visual: empty My Studio uses one column")
+	_assert(photo_card != null and photo_card.visible, "Visual: empty My Studio keeps the Create-from-Photo card")
+	var any_hero: Array = root.get_node("AssetCache").list_hero_canvases()
+	if not any_hero.is_empty():
+		gs.completed_canvases[str((any_hero[0] as Dictionary).get("id", ""))] = 0.4
+		main_inst.call("_build_my_art")
+		_assert(photo_card != null and not photo_card.visible, "Visual: My Studio drops the photo card once a painting is started")
+
+	# VISUAL-8: one verb for progress.
+	var main_src := FileAccess.get_file_as_string("res://scenes/main.gd")
+	_assert(not main_src.contains("%% Colored") and not main_src.contains("%% complete\""), "Visual: progress copy says 'painted' everywhere")
+	_assert(not main_src.contains("\"Restart\""), "Visual: lightbox says 'Paint Again' on every size")
+
+	main_inst.queue_free()
+	await process_frame
+	gs.studio_pass_owned = orig_pass
+	gs.owned_packs.assign(orig_owned)
+	gs.completed_canvases = orig_done
+	gs.save_settings()
 
 
 func _test_ios_fixes(ac: Node) -> void:

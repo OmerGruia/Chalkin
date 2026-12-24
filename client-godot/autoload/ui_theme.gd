@@ -354,6 +354,25 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 	attach_button_feedback(btn)
 
 
+## Terracotta for destructive actions; both shades read at 4.5:1 or better
+## on their theme's secondary button fill.
+static func danger_color(tokens: Dictionary) -> Color:
+	return Color("#E8967F") if is_night_tokens(tokens) else Color("#A9432F")
+
+
+## Secondary pill with terracotta text and icon (Reset All Progress, Clear Canvas).
+static func apply_danger_button(btn: Button, tokens: Dictionary, radius: int = 16, icon_name: String = "clear") -> void:
+	if btn == null:
+		return
+	apply_pill_button(btn, tokens, false, radius)
+	if not icon_name.is_empty():
+		set_button_icon(btn, icon_name, tokens, false, false)
+	var col := danger_color(tokens)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		btn.add_theme_color_override(key, col)
+
+
 static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 	install_default_font()
 	if root == null:

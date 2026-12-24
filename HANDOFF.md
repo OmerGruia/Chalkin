@@ -17,7 +17,7 @@
   - Updated in:
     - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 17 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)
     - [client-godot/ios/Chalkin.storekit](client-godot/ios/Chalkin.storekit) (18 Non-Consumable products: `"9.99"` / `"0.99"`)
-    - [client-godot/scenes/main.gd](client-godot/scenes/main.gd) (dynamic Studio Pass pack/painting count, clean confirm modal, **Library `Packages | All` navigation + `Continue Painting` card** with Neon Medium review fixes)
+    - [client-godot/scenes/main.gd](client-godot/scenes/main.gd) (dynamic Studio Pass pack/painting count, clean confirm modal, **Library `Packages | Paintings` navigation + `Continue Painting` card** with Neon Medium review fixes)
     - [client-godot/tests/run_headless_tests.gd](client-godot/tests/run_headless_tests.gd) (18 SKUs, 17 packs, `"Best Value"` badge, Library navigation tests)
     - [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md), [docs/GAME_OVERVIEW.md](docs/GAME_OVERVIEW.md), [marketing/build_appstore_screenshots_iphone.py](marketing/build_appstore_screenshots_iphone.py)
   - **6 new packs added (`pipeline-python/raw_art/` → `client-godot/assets/packs/` + `ODR.xcassets`):**
