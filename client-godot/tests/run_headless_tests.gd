@@ -2985,23 +2985,29 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	# 2. Pinning & counter text
 	var util_cluster: Node = main_inst.find_child("CategoryUtilityCluster", true, false)
 	var cat_bar: Node = main_inst.find_child("CategoryBar", true, false)
-	var framed_btn: Node = main_inst.find_child("FramedCounterPill", true, false)
-	var hide_btn: Node = main_inst.find_child("HideCompletedButton", true, false)
-	var hide_chk: Node = main_inst.find_child("HideCompletedCheck", true, false)
-	_assert(framed_btn is Button, "FramedCounterPill is a Button")
-	_assert(util_cluster != null and framed_btn.get_parent() == util_cluster, "FramedCounterPill is pinned in CategoryUtilityCluster")
-	_assert(cat_bar != null and framed_btn.get_parent() != cat_bar, "FramedCounterPill is outside scrollable CategoryBar")
-	_assert((framed_btn as Button).text.begins_with("★ 2 /"), "FramedCounterPill shows '★ 2 / ...'")
+	var filter_btn := main_inst.find_child("LibraryFilterButton", true, false) as Button
+	_assert(filter_btn != null and util_cluster != null and filter_btn.get_parent() == util_cluster, "The Library filter is pinned in CategoryUtilityCluster")
+	_assert(cat_bar != null and filter_btn.get_parent() != cat_bar, "The Library filter is outside scrollable CategoryBar")
+	_assert(filter_btn.text == "All", "The Library filter names the current choice", filter_btn.text)
+	_assert(int((filter_btn.get("_counts") as Dictionary).get("framed", 0)) == 2, "The Library filter counts the framed paintings")
+	_assert(main_inst.find_child("HideCompletedCheck", true, false) == null, "Settings has no second copy of the Library filter")
+	filter_btn.emit_signal("pressed")
+	await process_frame
+	var rows := (filter_btn.get("_menu") as Control).find_children("Filter_*", "Button", true, false)
+	_assert(rows.size() == 3, "The filter list offers All, Unfinished and Framed", str(rows.size()))
+	filter_btn.call("close_menu")
+	var choose := func(id: String) -> void:
+		filter_btn.call("open_menu")
+		((filter_btn.get("_menu") as Control).find_child("Filter_" + id, true, false) as Button).pressed.emit()
 
 	var grid: GridContainer = main_inst.get_node("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
 	var total_count := grid.get_child_count()
 	_assert(total_count == lib.size(), "All view shows all library canvases initially (got %d vs %d, cat=%s)" % [total_count, lib.size(), str(main_inst.get("_active_category"))])
 
 	# 3. Hide completed filtering
-	(hide_btn as Button).emit_signal("pressed")
+	choose.call("unfinished")
 	await process_frame
-	_assert(gs.hide_completed_canvases == true, "HideCompletedButton toggles hide_completed_canvases on")
-	_assert(hide_chk is CheckButton and (hide_chk as CheckButton).button_pressed == true, "HideCompletedCheck mirrors hide_completed_canvases")
+	_assert(gs.hide_completed_canvases == true and filter_btn.text == "Unfinished", "Choosing Unfinished turns hide_completed_canvases on", filter_btn.text)
 	_assert(grid.get_child_count() == total_count - 2, "Hide completed hides 2 completed canvases (got %d vs %d)" % [grid.get_child_count(), total_count - 2])
 
 	# 4. Newly completed single-render grace
@@ -3017,17 +3023,17 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	# 5. Framed pill overrides hide_completed & toggles back to previous category
 	main_inst.call("_on_category_selected", cat1)
 	await process_frame
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("framed")
 	await process_frame
-	_assert(bool(main_inst.get("_showing_framed_only")) == true, "FramedCounterPill enables _showing_framed_only")
+	_assert(bool(main_inst.get("_showing_framed_only")) == true, "Choosing Framed enables _showing_framed_only")
 	_assert(grid.get_child_count() == 2, "Framed view shows all 2 completed canvases ignoring hide_completed")
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("unfinished")
 	await process_frame
-	_assert(bool(main_inst.get("_showing_framed_only")) == false, "FramedCounterPill toggles off")
+	_assert(bool(main_inst.get("_showing_framed_only")) == false, "Choosing Unfinished leaves the Framed view")
 	_assert(str(main_inst.get("_active_category")) == cat1, "Toggling Framed off restores previous category")
 
 	# 6. Regular category tap exits Framed view (even same category)
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("framed")
 	await process_frame
 	main_inst.call("_on_category_selected", cat1)
 	await process_frame
@@ -3037,7 +3043,7 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	main_inst.set("size", Vector2(1000, 800))
 	main_inst.call("_on_home_browse_mode_selected", "packages")
 	await process_frame
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("framed")
 	await process_frame
 	_assert(grid.columns == 3, "Framed view from Packages uses painting grid columns (got %d, size=%s, cat=%s)" % [grid.columns, str(main_inst.size), str(main_inst.get("_active_category"))])
 
@@ -3360,13 +3366,12 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	var cat_row := main_inst.find_child("CategoryBarRow", true, false) as Control
 	var mode_group := main_inst.find_child("HomeModeGroup", true, false) as Control
 	var util_cluster := main_inst.find_child("CategoryUtilityCluster", true, false) as Control
-	var framed_pill := main_inst.find_child("FramedCounterPill", true, false) as Button
+	var filter_btn := main_inst.find_child("LibraryFilterButton", true, false) as Button
 	_assert(cat_row != null and mode_group != null and util_cluster != null, "CategoryBarRow, HomeModeGroup, CategoryUtilityCluster exist on iPhone portrait")
 	if cat_row != null and mode_group != null and util_cluster != null:
 		_assert(mode_group.get_parent() == cat_row, "HomeModeGroup is inside CategoryBarRow on iPhone portrait")
 		_assert(util_cluster.get_parent() == cat_row, "CategoryUtilityCluster stays inside CategoryBarRow on iPhone portrait")
-	if framed_pill != null:
-		_assert(not framed_pill.text.contains("Framed"), "FramedCounterPill omits 'Framed' on iPhone portrait (got '%s')" % framed_pill.text)
+	_assert(filter_btn != null and filter_btn.get_global_rect().end.x <= 394.0, "The Library filter fits the phone row", str(filter_btn.get_global_rect()) if filter_btn != null else "missing")
 
 	var tab_bar := main_inst.get("_studio_tab_bar") as Control
 	_assert(tab_bar != null, "StudioTabBar exists at 393x852")
@@ -4156,10 +4161,10 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 		hb.custom_minimum_size = Vector2(72 if hb_prop == "_coin_pill" else 44, 44)
 	_assert(int(m5.call("_fit_header_title_size", "Wildlife & Wanderlust", 24, 17)) < 24 and int(m5.call("_fit_header_title_size", "Pets", 24, 17)) == 24, "HOME-4: long pack titles shrink to fit the phone header, short ones keep 24 pt")
 	m5.call("_on_home_browse_mode_selected", "all")
-	var hide_btn := m5.get("_hide_completed_btn") as Control
+	var hide_btn := m5.get("_filter_btn") as Control
 	var hide_in_all := hide_btn.visible
 	m5.call("_on_home_browse_mode_selected", "packages")
-	_assert(hide_in_all and not hide_btn.visible, "HOME-8: Hide Done shows in All and hides in Packages, where it does nothing")
+	_assert(hide_in_all and not hide_btn.visible, "HOME-8: the filter shows in Paintings and hides in Packs, where it does nothing")
 	m5.queue_free()
 	await process_frame
 

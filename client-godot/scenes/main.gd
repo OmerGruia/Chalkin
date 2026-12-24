@@ -7,72 +7,6 @@ const UnlockCelebration := preload("res://scenes/shop/unlock_celebration.gd")
 const STUDIO_PASS_CELEBRATION_KEY := "__studio_pass__"
 
 
-class BotanicalSwayOverlay extends Control:
-	var _time: float = 0.0
-	var _redraw_accum: float = 0.0
-	var _leaf_pts: PackedVector2Array = PackedVector2Array()
-	var is_night: bool = false
-	var reduced_motion: bool = false:
-		set(v):
-			reduced_motion = v
-			set_process(not reduced_motion)
-			queue_redraw()
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		set_process(not reduced_motion)
-
-	func _process(delta: float) -> void:
-		if reduced_motion:
-			set_process(false)
-			return
-		_time += delta
-		_redraw_accum += delta
-		if _redraw_accum >= 0.042:
-			_redraw_accum = 0.0
-			queue_redraw()
-
-	func _draw() -> void:
-		var sway_a := 0.0 if reduced_motion else sin(_time * 0.55) * 0.055
-		var sway_b := 0.0 if reduced_motion else sin(_time * 0.55 + 1.4) * 0.048
-		var leaf_col := Color(0.45, 0.56, 0.44, 0.14) if not is_night else Color(0.48, 0.58, 0.46, 0.10)
-		var stem_col := Color(0.38, 0.48, 0.36, 0.18) if not is_night else Color(0.42, 0.52, 0.40, 0.12)
-
-		# Top-left botanical fronds
-		_draw_frond(Vector2(-10.0, 24.0), 0.58 + sway_a, 145.0, leaf_col, stem_col)
-		_draw_frond(Vector2(28.0, -8.0), 1.05 + sway_b, 120.0, leaf_col, stem_col)
-
-		# Bottom-right botanical fronds
-		var sz := size
-		_draw_frond(Vector2(sz.x + 10.0, sz.y - 24.0), -2.56 + sway_a, 155.0, leaf_col, stem_col)
-		_draw_frond(Vector2(sz.x - 32.0, sz.y + 8.0), -2.08 + sway_b, 125.0, leaf_col, stem_col)
-
-	func _draw_frond(origin: Vector2, angle: float, length: float, leaf_col: Color, stem_col: Color) -> void:
-		var dir := Vector2.from_angle(angle)
-		var perp := Vector2(-dir.y, dir.x)
-		var tip := origin + dir * length
-		draw_line(origin, tip, stem_col, 2.0, true)
-
-		var pairs := 5
-		for i in range(1, pairs + 1):
-			var t := float(i) / float(pairs + 1)
-			var base := origin.lerp(tip, t)
-			var leaf_len := length * 0.24 * (1.0 - t * 0.35)
-			for side: float in [-1.0, 1.0]:
-				var leaf_dir := (dir * 0.65 + perp * side * 0.75).normalized()
-				var leaf_tip := base + leaf_dir * leaf_len
-				var mid := base + leaf_dir * (leaf_len * 0.52)
-				var width_vec := Vector2(-leaf_dir.y, leaf_dir.x) * (leaf_len * 0.28)
-				if _leaf_pts.size() != 4:
-					_leaf_pts.resize(4)
-				_leaf_pts[0] = base
-				_leaf_pts[1] = mid + width_vec
-				_leaf_pts[2] = leaf_tip
-				_leaf_pts[3] = mid - width_vec
-				draw_colored_polygon(_leaf_pts, leaf_col)
-
-
 @onready var _bg_rect: ColorRect = $Background
 @onready var _margin: MarginContainer = $Margin
 @onready var _back_to_books_btn: Button = $Margin/VBox/Header/BackToBooksButton
@@ -121,7 +55,6 @@ var _paper_grain_tex: Texture2D
 var _reveal_shader: Shader
 var _atmosphere_mat: ShaderMaterial
 var _dust_motes: CPUParticles2D
-var _botanical_overlay: BotanicalSwayOverlay
 var _syncing_drawer: bool = false
 var _active_pack_id: String = "hero_studio"
 var _view_mode: String = "worlds"
@@ -154,9 +87,9 @@ var _continue_painting_card: PanelContainer = null
 var _category_bar: ScrollContainer = null
 var _category_hbox: HBoxContainer = null
 var _category_buttons: Dictionary = {}
-var _hide_completed_btn: Button = null
-var _hide_completed_check: CheckButton = null
-var _framed_counter_pill: Button = null
+var _filter_btn: LibraryFilter = null
+var _bar_tween: Tween = null
+var _chip_tween: Tween = null
 var _shop_toast: Toast = null
 # Above every modal and the celebration (104-110).
 const TOAST_LAYER := 120
@@ -215,7 +148,6 @@ func _ready() -> void:
 	_reveal_shader = load("res://shaders/atlas_reveal.gdshader") as Shader
 
 	_setup_atmosphere()
-	_setup_botanical_overlay()
 	_pack_switcher.visible = false
 
 	GameState.theme_changed.connect(_on_theme_changed)
@@ -259,7 +191,6 @@ func _ready() -> void:
 	_reduced_motion_check.toggled.connect(_on_reduced_motion_toggled)
 	_colorblind_check.toggled.connect(_on_colorblind_toggled)
 	_magnifying_glass_check.toggled.connect(_on_magnifying_glass_toggled)
-	_ensure_hide_completed_check()
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
 	_ambient_check.toggled.connect(_on_ambient_toggled)
@@ -310,6 +241,7 @@ func _ready() -> void:
 	TransitionManager.set_launch_progress(0.45, "Loading library...")
 	_build_current_view()
 	_apply_theme()
+	_show_category_chip(_active_category, false)
 	if return_scroll > 0:
 		_restore_home_scroll(return_scroll)
 	TransitionManager.set_launch_progress(0.70, "Preparing canvases...")
@@ -444,9 +376,9 @@ func _setup_atmosphere() -> void:
 
 	_dust_motes = CPUParticles2D.new()
 	_dust_motes.name = "DustMotes"
-	_dust_motes.amount = 28
-	_dust_motes.lifetime = 9.0
-	_dust_motes.preprocess = 4.0
+	_dust_motes.amount = 9
+	_dust_motes.lifetime = 14.0
+	_dust_motes.preprocess = 14.0
 	_dust_motes.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	_dust_motes.emission_rect_extents = Vector2(360, 260)
 	_dust_motes.position = Vector2(360, 240)
@@ -455,8 +387,8 @@ func _setup_atmosphere() -> void:
 	_dust_motes.spread = 45.0
 	_dust_motes.initial_velocity_min = 3.0
 	_dust_motes.initial_velocity_max = 10.0
-	_dust_motes.scale_amount_min = 0.25
-	_dust_motes.scale_amount_max = 0.55
+	_dust_motes.scale_amount_min = 0.35
+	_dust_motes.scale_amount_max = 0.8
 	_dust_motes.color = Color(1.0, 0.93, 0.76, 1.0)
 	_dust_motes.texture = _make_soft_mote_texture()
 
@@ -472,14 +404,6 @@ func _setup_atmosphere() -> void:
 	_dust_motes.emitting = not GameState.reduced_motion
 	add_child(_dust_motes)
 	move_child(_dust_motes, _bg_rect.get_index() + 1)
-
-
-func _setup_botanical_overlay() -> void:
-	_botanical_overlay = BotanicalSwayOverlay.new()
-	_botanical_overlay.name = "BotanicalSwayOverlay"
-	_botanical_overlay.visible = false
-	add_child(_botanical_overlay)
-	move_child(_botanical_overlay, _dust_motes.get_index() + 1)
 
 
 func _make_soft_mote_texture() -> ImageTexture:
@@ -565,7 +489,7 @@ func _ensure_category_bar() -> void:
 
 	_home_mode_packages_btn = Button.new()
 	_home_mode_packages_btn.name = "HomeModePackagesButton"
-	_home_mode_packages_btn.text = "Packages"
+	_home_mode_packages_btn.text = "Packs"
 	_home_mode_packages_btn.custom_minimum_size = Vector2(0, 44)
 	_home_mode_packages_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_home_mode_packages_btn.focus_mode = Control.FOCUS_NONE
@@ -618,27 +542,9 @@ func _ensure_category_bar() -> void:
 	utility_cluster.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_category_bar_row.add_child(utility_cluster)
 
-	_hide_completed_btn = Button.new()
-	_hide_completed_btn.name = "HideCompletedButton"
-	_hide_completed_btn.custom_minimum_size = Vector2(0, 44)
-	_hide_completed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_hide_completed_btn.focus_mode = Control.FOCUS_NONE
-	_hide_completed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_hide_completed_btn.add_theme_font_size_override("font_size", 12 if is_phone else 13)
-	UITheme.attach_button_feedback(_hide_completed_btn)
-	_hide_completed_btn.pressed.connect(_on_hide_completed_btn_pressed)
-	utility_cluster.add_child(_hide_completed_btn)
-
-	_framed_counter_pill = Button.new()
-	_framed_counter_pill.name = "FramedCounterPill"
-	_framed_counter_pill.custom_minimum_size = Vector2(0, 44)
-	_framed_counter_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_framed_counter_pill.focus_mode = Control.FOCUS_NONE
-	_framed_counter_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_framed_counter_pill.add_theme_font_size_override("font_size", 12 if is_phone else 13)
-	UITheme.attach_button_feedback(_framed_counter_pill)
-	_framed_counter_pill.pressed.connect(_on_framed_pill_pressed)
-	utility_cluster.add_child(_framed_counter_pill)
+	_filter_btn = LibraryFilter.new()
+	_filter_btn.chosen.connect(_on_library_filter_chosen)
+	utility_cluster.add_child(_filter_btn)
 	_sync_category_bar_layout()
 	_refresh_category_bar()
 
@@ -678,12 +584,6 @@ func _sync_category_bar_layout() -> void:
 			utility_cluster.custom_minimum_size = Vector2.ZERO
 			utility_cluster.add_theme_constant_override("separation", 5)
 			utility_cluster.visible = true
-		if _hide_completed_btn != null:
-			_hide_completed_btn.custom_minimum_size = Vector2(0, 44)
-			_hide_completed_btn.add_theme_font_size_override("font_size", 12)
-		if _framed_counter_pill != null:
-			_framed_counter_pill.custom_minimum_size = Vector2(0, 44)
-			_framed_counter_pill.add_theme_font_size_override("font_size", 12)
 		for btn in _category_buttons.values():
 			if is_instance_valid(btn):
 				(btn as Button).custom_minimum_size = Vector2(0, 44)
@@ -716,16 +616,9 @@ func _sync_category_bar_layout() -> void:
 			utility_cluster.custom_minimum_size = Vector2.ZERO
 			utility_cluster.add_theme_constant_override("separation", 6)
 			utility_cluster.visible = true
-		if _hide_completed_btn != null:
-			_hide_completed_btn.custom_minimum_size = Vector2(0, 44)
-			_hide_completed_btn.add_theme_font_size_override("font_size", 13)
-		if _framed_counter_pill != null:
-			_framed_counter_pill.custom_minimum_size = Vector2(0, 44)
-			_framed_counter_pill.add_theme_font_size_override("font_size", 13)
 		for btn in _category_buttons.values():
 			if is_instance_valid(btn):
 				(btn as Button).custom_minimum_size = Vector2(0, 44)
-	_update_framed_counter()
 	_update_category_bar_theme()
 
 
@@ -771,33 +664,98 @@ func _refresh_category_bar() -> void:
 			)
 			_category_hbox.add_child(btn)
 			_category_buttons[cat] = btn
-	_update_framed_counter()
 	_update_category_bar_theme()
 
 
-func _update_framed_counter() -> void:
-	if _framed_counter_pill == null:
+func _library_filter() -> String:
+	if _showing_framed_only:
+		return "framed"
+	return "unfinished" if GameState.hide_completed_canvases else "all"
+
+
+## Counts what each choice would list in the current category.
+func _update_library_filter() -> void:
+	if _filter_btn == null:
 		return
-	var library_canvases := AssetCache.list_all_library_canvases()
-	var done := 0
-	for h in library_canvases:
-		if GameState.get_canvas_completion(str((h as Dictionary).get("id", ""))) >= 0.999:
-			done += 1
-	if UITheme.is_phone_portrait(self):
-		_framed_counter_pill.text = "★ %d/%d" % [done, library_canvases.size()]
-	else:
-		_framed_counter_pill.text = "★ %d / %d Framed" % [done, library_canvases.size()]
+	var counts := {"all": 0, "unfinished": 0, "framed": 0}
+	for h in AssetCache.list_all_library_canvases():
+		var done := GameState.get_canvas_completion(str(h.get("id", ""))) >= 0.999
+		if done:
+			counts["framed"] += 1
+		if _active_category == "All" or str(h.get("category", "")) == _active_category:
+			counts["all"] += 1
+			if not done:
+				counts["unfinished"] += 1
+	_filter_btn.sync(_library_filter(), counts)
+	_filter_btn.restyle(GameState.get_tokens(), 12 if UITheme.is_phone_portrait(self) else 13, UITheme.is_phone_portrait(self))
+
+
+func _on_library_filter_chosen(mode: String) -> void:
+	_showing_framed_only = mode == "framed"
+	if mode != "framed" and GameState.hide_completed_canvases != (mode == "unfinished"):
+		GameState.hide_completed_canvases = mode == "unfinished" # rebuilds the list
+		return
+	_update_category_bar_theme()
+	_build_world_books()
+	_update_grid_columns()
+	_cards_scroll.scroll_vertical = 0
 
 
 func _on_home_browse_mode_selected(mode: String) -> void:
 	if _home_browse_mode == mode and not _showing_framed_only:
 		return
+	var bar_was := _category_bar != null and _category_bar.is_visible_in_tree()
 	_home_browse_mode = mode
 	_showing_framed_only = false
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
 	_cards_scroll.scroll_vertical = 0
+	_show_category_chip(_active_category, false)
+	if _category_bar != null and _category_bar.visible != bar_was and UITheme.is_phone_portrait(self):
+		_slide_category_bar(not bar_was)
+
+
+## The category row opens or closes under the mode buttons: the list slides to its new
+## place in 0.2 s instead of jumping a whole row.
+func _slide_category_bar(opening: bool) -> void:
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless" or _transitioning_view:
+		return
+	if _bar_tween != null and _bar_tween.is_valid():
+		_bar_tween.kill()
+	var step := _category_bar.custom_minimum_size.y + float(($Margin/VBox as VBoxContainer).get_theme_constant("separation"))
+	_cards_scroll.offset_transform_enabled = true
+	_bar_tween = create_tween()
+	_bar_tween.tween_method(func(t: float) -> void:
+		_cards_scroll.offset_transform_position.y = (-step if opening else step) * (1.0 - t)
+		if opening:
+			_category_bar.modulate.a = t
+	, 0.0, 1.0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_bar_tween.tween_callback(func() -> void:
+		_cards_scroll.offset_transform_enabled = false
+		_cards_scroll.offset_transform_position = Vector2.ZERO
+	)
+
+
+## Scrolls the category row so this chip sits in the middle.
+func _show_category_chip(cat: String, animate: bool = true) -> void:
+	if not is_inside_tree() or not _category_buttons.has(cat):
+		return
+	# The row gets its width a frame after it is shown.
+	for i in range(2):
+		await get_tree().process_frame
+	var chip := _category_buttons.get(cat) as Button
+	if not is_inside_tree() or not is_instance_valid(chip) or not _category_bar.is_visible_in_tree():
+		return
+	var most := maxf(0.0, _category_hbox.size.x - _category_bar.size.x)
+	var want := int(clampf(chip.position.x + chip.size.x * 0.5 - _category_bar.size.x * 0.5, 0.0, most))
+	if _chip_tween != null and _chip_tween.is_valid():
+		_chip_tween.kill()
+	if not animate or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_category_bar.scroll_horizontal = want
+		return
+	_chip_tween = create_tween()
+	_chip_tween.tween_property(_category_bar, "scroll_horizontal", want, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _on_category_selected(cat: String) -> void:
@@ -810,31 +768,7 @@ func _on_category_selected(cat: String) -> void:
 	_build_world_books()
 	_update_grid_columns()
 	_cards_scroll.scroll_vertical = 0
-
-
-func _on_framed_pill_pressed() -> void:
-	_showing_framed_only = not _showing_framed_only
-	if _showing_framed_only and _home_browse_mode == "packages":
-		_home_browse_mode = "all"
-	AudioManager.play_button_tap()
-	_update_category_bar_theme()
-	_build_world_books()
-	_update_grid_columns()
-
-
-func _on_hide_completed_btn_pressed() -> void:
-	GameState.hide_completed_canvases = not GameState.hide_completed_canvases
-	AudioManager.play_button_tap()
-
-
-func _update_hide_completed_btn_text() -> void:
-	if _hide_completed_btn == null:
-		return
-	var compact := size.x < 720.0
-	if GameState.hide_completed_canvases:
-		_hide_completed_btn.text = "Hiding ✓" if compact else "Hiding Done"
-	else:
-		_hide_completed_btn.text = "Hide ✓" if compact else "Hide Done"
+	_show_category_chip(cat)
 
 
 func _ensure_studio_tab_bar() -> void:
@@ -996,55 +930,10 @@ func _update_category_bar_theme() -> void:
 		var btn: Button = _category_buttons[cat] as Button
 		if btn != null:
 			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 22)
-	if _hide_completed_btn != null:
-		# The Packages list ignores this filter, so only offer it where it acts.
-		_hide_completed_btn.visible = not (is_packages_mode and not _showing_framed_only)
-		apply_row_pill.call(_hide_completed_btn, GameState.hide_completed_canvases)
-		_update_hide_completed_btn_text()
-	if _framed_counter_pill != null:
-		var is_night := GameState.night_mode
-		var make_gold_sb := func(bg: Color, border: Color) -> StyleBoxFlat:
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = bg
-			sb.border_color = border
-			sb.set_border_width_all(1)
-			sb.set_corner_radius_all(22)
-			sb.content_margin_left = 10 if is_phone else 12
-			sb.content_margin_right = 10 if is_phone else 12
-			sb.content_margin_top = 5 if is_phone else 6
-			sb.content_margin_bottom = 5 if is_phone else 6
-			return sb
-		var normal_sb: StyleBoxFlat
-		var hover_sb: StyleBoxFlat
-		var pressed_sb: StyleBoxFlat
-		var font_col: Color
-		if _showing_framed_only:
-			var fill := Color("#D4A543") if is_night else Color("#C4922E")
-			var border := Color("#B8892D") if is_night else Color("#9E721D")
-			normal_sb = make_gold_sb.call(fill, border)
-			hover_sb = make_gold_sb.call(fill.lightened(0.06), border)
-			pressed_sb = make_gold_sb.call(fill.darkened(0.10), border)
-			font_col = Color("#1E1810") if is_night else Color("#FFFDF7")
-		else:
-			if is_night:
-				normal_sb = make_gold_sb.call(Color(0.88, 0.70, 0.34, 0.18), Color(0.92, 0.75, 0.40, 0.60))
-				hover_sb = make_gold_sb.call(Color(0.88, 0.70, 0.34, 0.28), Color(0.92, 0.75, 0.40, 0.60))
-				pressed_sb = make_gold_sb.call(Color(0.88, 0.70, 0.34, 0.36), Color(0.92, 0.75, 0.40, 0.60))
-				font_col = Color("#E6C06E")
-			else:
-				normal_sb = make_gold_sb.call(Color(0.84, 0.65, 0.28, 0.16), Color(0.84, 0.65, 0.28, 0.65))
-				hover_sb = make_gold_sb.call(Color(0.84, 0.65, 0.28, 0.26), Color(0.84, 0.65, 0.28, 0.65))
-				pressed_sb = make_gold_sb.call(Color(0.84, 0.65, 0.28, 0.34), Color(0.84, 0.65, 0.28, 0.65))
-				font_col = Color("#9E6F1A")
-		_framed_counter_pill.add_theme_stylebox_override("normal", normal_sb)
-		_framed_counter_pill.add_theme_stylebox_override("hover", hover_sb)
-		_framed_counter_pill.add_theme_stylebox_override("pressed", pressed_sb)
-		_framed_counter_pill.add_theme_stylebox_override("focus", normal_sb)
-		_framed_counter_pill.add_theme_color_override("font_color", font_col)
-		_framed_counter_pill.add_theme_color_override("font_hover_color", font_col)
-		_framed_counter_pill.add_theme_color_override("font_pressed_color", font_col)
-		_framed_counter_pill.add_theme_color_override("font_focus_color", font_col)
-		_framed_counter_pill.add_theme_font_size_override("font_size", compact_font)
+	# The Packs list ignores the filter, so it is only offered where it acts.
+	if _filter_btn != null:
+		_filter_btn.visible = not is_packages_mode or _showing_framed_only
+	_update_library_filter()
 
 
 func _get_daily_canvas_for_date(year: int, month: int, day: int, preloaded_heroes: Array = []) -> Dictionary:
@@ -1216,8 +1105,12 @@ func _update_header_for_view() -> void:
 	var tod := _get_time_of_day_palette(GameState.night_mode)
 	var is_phone := UITheme.is_phone_portrait(self)
 	_subtitle_label.text = str(tod["greeting"])
-	_subtitle_label.visible = false
+	_subtitle_label.visible = _view_mode == "worlds"
 	_subtitle_label.add_theme_font_size_override("font_size", 12 if is_phone else 14)
+	# The title sits level with the pills beside it, with or without the line under it.
+	_title_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title_vbox.add_theme_constant_override("separation", -5 if is_phone else -4)
+	_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if _view_mode == "gallery":
 		_back_to_books_btn.visible = true
 		if _active_pack_id == "hero_studio":
@@ -1315,9 +1208,9 @@ func _build_continue_painting_card() -> void:
 		_continue_painting_card = PanelContainer.new()
 		_continue_painting_card.name = "ContinuePaintingCard"
 		_continue_painting_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.add_child(_continue_painting_card)
-		var target_idx := _cards_scroll.get_index()
-		vbox.move_child(_continue_painting_card, target_idx)
+		var column := _cards_grid.get_parent() as ListColumn
+		column.add_child(_continue_painting_card)
+		column.top_card = _continue_painting_card
 
 	for child in _continue_painting_card.get_children():
 		_continue_painting_card.remove_child(child)
@@ -1433,9 +1326,11 @@ func _build_continue_painting_card() -> void:
 	bar_bg.add_theme_stylebox_override("panel", bg_sb)
 	info.add_child(bar_bg)
 
-	var bar_fill := ColorRect.new()
+	var bar_fill := Panel.new()
 	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_fill.color = tokens.get("accent", Color("#5B8A78"))
+	var fill_sb := bg_sb.duplicate() as StyleBoxFlat
+	fill_sb.bg_color = tokens.get("accent", Color("#5B8A78"))
+	bar_fill.add_theme_stylebox_override("panel", fill_sb)
 	bar_fill.anchor_left = 0.0
 	bar_fill.anchor_top = 0.0
 	bar_fill.anchor_bottom = 1.0
@@ -1580,9 +1475,11 @@ func _make_library_package_card(
 		bar_bg.add_theme_stylebox_override("panel", bg_sb)
 		pv.add_child(bar_bg)
 
-		var bar_fill := ColorRect.new()
+		var bar_fill := Panel.new()
 		bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar_fill.color = accent
+		var fill_sb := bg_sb.duplicate() as StyleBoxFlat
+		fill_sb.bg_color = accent
+		bar_fill.add_theme_stylebox_override("panel", fill_sb)
 		bar_fill.anchor_left = 0.0
 		bar_fill.anchor_top = 0.0
 		bar_fill.anchor_bottom = 1.0
@@ -1844,7 +1741,7 @@ func _missing_painting_cards() -> Array[int]:
 	if bar.page <= 0.0 or pitch < 60.0:
 		return missing
 	var cols := maxi(1, _cards_grid.columns)
-	var top_row := int(bar.value / pitch)
+	var top_row := int(maxf(0.0, bar.value - (_cards_grid.get_parent() as ListColumn).grid_top()) / pitch)
 	var rows := int(ceilf(bar.page / pitch)) + 1
 	var ahead: Array[int] = []
 	for row in range(top_row - rows, top_row + rows * 2 + 1):
@@ -2073,14 +1970,14 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 	margin.add_child(v)
 
 	var title := Label.new()
-	title.text = "All Caught Up!" if _active_category == "All" else ("All %s Paintings Framed!" % _active_category)
+	title.text = "All Caught Up!" if _active_category == "All" else ("All %s Paintings Finished!" % _active_category)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UITheme.apply_serif_title(title, 22 if is_phone else 26)
 	title.add_theme_color_override("font_color", tokens["text"])
 	v.add_child(title)
 
 	var body := Label.new()
-	body.text = "You've framed every painting here. Completed canvases are currently hidden."
+	body.text = "You've finished every painting here. Finished paintings are hidden right now."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_size_override("font_size", 14 if is_phone else 16)
@@ -2111,7 +2008,7 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 	btn_row.add_child(view_framed_btn)
 
 	var show_btn := Button.new()
-	show_btn.text = "Show Completed"
+	show_btn.text = "Show Finished"
 	show_btn.custom_minimum_size = Vector2(0 if is_phone else 160, 46 if is_phone else 44)
 	if is_phone:
 		show_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2487,7 +2384,7 @@ func _build_shop() -> void:
 	var packs_header := Label.new()
 	packs_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	packs_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	packs_header.text = "Painting Packages"
+	packs_header.text = "Painting Packs"
 	UITheme.apply_serif_title(packs_header, 20 if is_phone else 24)
 	packs_header.add_theme_color_override("font_color", tokens["text"])
 	packs_header_row.add_child(packs_header)
@@ -2522,7 +2419,7 @@ func _build_shop() -> void:
 		packs_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		packs_sub.add_theme_font_size_override("font_size", 14)
 		packs_sub.add_theme_color_override("font_color", tokens["text_muted"])
-		packs_sub.text = "All painting packages unlocked"
+		packs_sub.text = "All painting packs unlocked"
 		root_vbox.add_child(packs_sub)
 
 	# Launch offer banner, only while a purchase would really earn a free pack.
@@ -3340,7 +3237,7 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 					GameState.celebrated_unlock_skus[sku_or_error] = true
 			if not celebrated and newly:
 				AudioManager.play_unlock()
-				_show_shop_toast("Painting package unlocked!")
+				_show_shop_toast("Painting pack unlocked!")
 		if not celebrated:
 			run_cb.call()
 	elif status == "pending":
@@ -3388,7 +3285,7 @@ func _on_store_unlocked_late(skus: Array) -> void:
 		shown = _celebrate_pack_unlock(pid, "purchase", opts)
 	if not shown:
 		AudioManager.play_unlock()
-		_show_shop_toast("Painting package unlocked!")
+		_show_shop_toast("Painting pack unlocked!")
 
 
 func _resolve_store_pack_id(pack_id_or_sku: String) -> String:
@@ -3565,7 +3462,7 @@ func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
 		var restored := GameState.restore_store_packs(GameState.ad_unlocked_pack_ids)
 		if restored > 0:
 			AudioManager.play_unlock()
-			_show_shop_toast("Restored %d painting package(s)" % restored)
+			_show_shop_toast("Restored %d painting %s" % [restored, "pack" if restored == 1 else "packs"])
 		else:
 			_show_shop_toast("All purchases are up to date")
 
@@ -5175,9 +5072,9 @@ func _on_viewport_resized() -> void:
 		header.add_theme_constant_override("separation", 8 if is_phone else 10)
 	# The list itself reaches the screen edges (_stretch_list); its padding lines the
 	# cards up with the title and leaves room above the tab bar.
-	var cards_margin := $Margin/VBox/CardsScroll/CardsMargin as MarginContainer
-	cards_margin.add_theme_constant_override("margin_left", 2 + _margin.get_theme_constant("margin_left"))
-	cards_margin.add_theme_constant_override("margin_right", 2 + _margin.get_theme_constant("margin_right"))
+	var cards_margin := $Margin/VBox/CardsScroll/CardsMargin as ListColumn
+	cards_margin.add_theme_constant_override("margin_left", _margin.get_theme_constant("margin_left"))
+	cards_margin.add_theme_constant_override("margin_right", _margin.get_theme_constant("margin_right"))
 	cards_margin.add_theme_constant_override("margin_top", 4 if is_phone else 12)
 	cards_margin.add_theme_constant_override("margin_bottom", (12 if is_phone else 18) + _margin.get_theme_constant("margin_bottom"))
 	if _scroll_handle != null:
@@ -5201,7 +5098,7 @@ func _on_viewport_resized() -> void:
 	if _settings_btn != null:
 		var tokens := GameState.get_tokens()
 		_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 44)
-		UITheme.set_button_icon(_settings_btn, "profile", tokens, false, is_phone)
+		UITheme.set_button_icon(_settings_btn, "gear", tokens, false, is_phone)
 		_settings_btn.text = "" if is_phone else "Settings"
 	if _back_to_books_btn != null:
 		var tokens := GameState.get_tokens()
@@ -5209,10 +5106,9 @@ func _on_viewport_resized() -> void:
 		UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, is_phone)
 		_back_to_books_btn.text = "" if is_phone else "Library"
 	if _dust_motes != null:
-		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
-		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
+		_dust_motes.position = size * 0.5
+		_dust_motes.emission_rect_extents = size * 0.5
 	_update_grid_columns()
-	_update_hide_completed_btn_text()
 	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
 		_show_store_pack_preview(_pack_preview_pack, false)
 
@@ -5565,28 +5461,6 @@ func _on_unlock_early_toggled(pressed: bool) -> void:
 		GameState.unlock_early = pressed
 
 
-func _ensure_hide_completed_check() -> void:
-	if _hide_completed_check != null and is_instance_valid(_hide_completed_check):
-		return
-	var drawer_vbox := _profile_drawer.get_node_or_null("DrawerMargin/DrawerVBox")
-	if drawer_vbox == null:
-		return
-	_hide_completed_check = CheckButton.new()
-	_hide_completed_check.name = "HideCompletedCheck"
-	_hide_completed_check.text = "Hide Completed Paintings"
-	_hide_completed_check.custom_minimum_size = Vector2(0, 44)
-	_hide_completed_check.focus_mode = Control.FOCUS_NONE
-	drawer_vbox.add_child(_hide_completed_check)
-	if _magnifying_glass_check != null and _magnifying_glass_check.get_parent() == drawer_vbox:
-		drawer_vbox.move_child(_hide_completed_check, _magnifying_glass_check.get_index() + 1)
-	_hide_completed_check.toggled.connect(_on_hide_completed_check_toggled)
-
-
-func _on_hide_completed_check_toggled(pressed: bool) -> void:
-	if not _syncing_drawer:
-		GameState.hide_completed_canvases = pressed
-
-
 func _on_ambient_toggled(pressed: bool) -> void:
 	if not _syncing_drawer:
 		GameState.ambient_enabled = pressed
@@ -5660,8 +5534,6 @@ func _sync_profile_drawer() -> void:
 	_reduced_motion_check.button_pressed = GameState.reduced_motion
 	_colorblind_check.button_pressed = GameState.colorblind_symbols
 	_magnifying_glass_check.button_pressed = GameState.magnifying_loupe_enabled
-	if _hide_completed_check != null:
-		_hide_completed_check.button_pressed = GameState.hide_completed_canvases
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
 	_unlock_early_check.button_pressed = GameState.unlock_early
 	_ambient_check.button_pressed = GameState.ambient_enabled
@@ -6025,11 +5897,7 @@ func _apply_atmosphere_uniforms() -> void:
 		SideFade.attach(_category_bar).set_color(bg)
 	if _dust_motes != null:
 		_dust_motes.emitting = not GameState.reduced_motion
-		_dust_motes.color = Color(0.95, 0.78, 0.48, 0.85) if GameState.night_mode else Color(1.0, 0.93, 0.76, 1.0)
-	if _botanical_overlay != null:
-		_botanical_overlay.is_night = GameState.night_mode
-		_botanical_overlay.reduced_motion = GameState.reduced_motion
-		_botanical_overlay.queue_redraw()
+		_dust_motes.color = Color(0.95, 0.78, 0.48, 0.85) if GameState.night_mode else Color(0.78, 0.58, 0.30, 0.8)
 
 
 func _apply_theme() -> void:
@@ -6092,7 +5960,7 @@ func _apply_theme() -> void:
 	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 44)
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(_settings_btn, tokens, false, 21)
-	UITheme.set_button_icon(_settings_btn, "profile", tokens, false, is_phone)
+	UITheme.set_button_icon(_settings_btn, "gear", tokens, false, is_phone)
 	_settings_btn.text = "" if is_phone else "Settings"
 
 	UITheme.apply_pill_button(_atlas_btn, tokens, true, 20)
@@ -6113,8 +5981,6 @@ func _apply_theme() -> void:
 	UITheme.apply_danger_button(_reset_progress_btn, tokens, 16, "clear")
 
 	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]
-	if _hide_completed_check != null:
-		theme_checks.append(_hide_completed_check)
 	for chk in theme_checks:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])

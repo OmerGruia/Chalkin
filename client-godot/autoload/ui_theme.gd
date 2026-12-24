@@ -686,8 +686,10 @@ static func get_safe_insets(control: Control) -> Dictionary:
 		var dpi_scale := maxf(1.0, DisplayServer.screen_get_scale())
 		var short_pt := minf(screen_px.x, screen_px.y) / dpi_scale
 		if short_pt < 600.0 and is_phone_portrait(control):
-			top = maxf(top, 59.0)
-			bottom = maxf(bottom, 34.0)
+			# Tall screens have a notch or an island; the others only a status bar.
+			var notched := maxf(screen_px.x, screen_px.y) >= 2.0 * minf(screen_px.x, screen_px.y)
+			top = maxf(top, 59.0 if notched else 20.0)
+			bottom = maxf(bottom, 34.0 if notched else 12.0)
 		elif short_pt < 600.0:
 			left = maxf(left, 44.0)
 			right = maxf(right, 44.0)
