@@ -117,6 +117,16 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 	_assert(changed, "apply_storekit_entitlements returns true when unlocking")
 	_assert(gs.has_studio_pass(), "apply_storekit_entitlements unlocks Studio Pass")
 	_assert(gs.owned_packs.has("pack_pets"), "apply_storekit_entitlements unlocks pack_pets")
+	# Purchases survive Reset Progress, so put them back or they leak into the next run.
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs.save_settings()
+
+	# 5. Wrong-typed settings fall back to defaults and never block saving
+	var bad := {"night_mode": "true", "coins": null, "extra_hints": 1.0e30, "completed_canvases": {"a": null, "b": 1.0}}
+	gs._drop_mistyped_settings(bad)
+	_assert(bad == {"completed_canvases": {"b": 1.0}}, "Wrong-typed settings are dropped", str(bad))
+	_assert(gs._RESET_KEEP_VARS.has("store_prices"), "Reset Progress keeps localized store prices")
 
 
 func _count_celebrations(main_inst: Node) -> int:

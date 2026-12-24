@@ -3269,7 +3269,7 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 
 	var desc_lbl := Label.new()
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_lbl.text = "%s · %d themed paintings" % [p_sub, p_count]
+	desc_lbl.text = p_sub if not p_sub.is_empty() else "%d themed paintings" % p_count
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 14)
@@ -5574,7 +5574,11 @@ func _on_grants_changed(ownership_changed: bool) -> void:
 
 func _on_settings_changed() -> void:
 	_sync_profile_drawer()
+	# Rebuilding the open shop in place must not replay the card fade-in.
+	var was_suppressed := _suppress_card_stagger
+	_suppress_card_stagger = was_suppressed or _view_mode == "shop"
 	_build_current_view()
+	_suppress_card_stagger = was_suppressed
 	_apply_atmosphere_uniforms()
 	_update_coin_pill()
 	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():

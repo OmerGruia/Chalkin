@@ -426,7 +426,7 @@ var _storekit_current_skus: Dictionary = {}
 ## SKUs whose unlock was celebrated this session (never celebrate twice).
 var celebrated_unlock_skus: Dictionary = {}
 ## Purchases are not progress: Reset Progress keeps them, like the grant ledger.
-const _RESET_KEEP_VARS := ["owned_packs", "studio_pass_owned", "_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus"]
+const _RESET_KEEP_VARS := ["owned_packs", "studio_pass_owned", "_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus", "store_prices"]
 
 
 func _notification(what: int) -> void:
@@ -1258,10 +1258,27 @@ func save_settings() -> void:
 	_write_json_atomic(SETTINGS_PATH, JSON.stringify(data))
 
 
+## Removes values of the wrong type so their defaults apply. A failed conversion
+## would abort load_settings() halfway and block every save this session.
+func _drop_mistyped_settings(parsed: Dictionary) -> void:
+	for key in ["night_mode", "reduced_motion", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
+		if parsed.has(key) and not typeof(parsed[key]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
+			parsed.erase(key)
+	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints"]:
+		if parsed.has(key) and (not typeof(parsed[key]) in [TYPE_INT, TYPE_FLOAT] or absf(float(parsed[key])) > 1.0e9):
+			parsed.erase(key)
+	var done: Variant = parsed.get("completed_canvases")
+	if typeof(done) == TYPE_DICTIONARY:
+		for cid in (done as Dictionary).keys():
+			if not typeof(done[cid]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
+				(done as Dictionary).erase(cid)
+
+
 func load_settings() -> void:
 	var parsed := _read_json_dict_with_backup(SETTINGS_PATH)
 	if parsed.is_empty():
 		return
+	_drop_mistyped_settings(parsed)
 	_is_loading_settings = true
 	night_mode = bool(parsed.get("night_mode", false))
 	reduced_motion = bool(parsed.get("reduced_motion", false))
