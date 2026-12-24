@@ -44,6 +44,9 @@ const IAP_RESTORE_REQ_TMP := "user://exports/.iap_restore_request.tmp"
 const IAP_RESTORE_REQ_PATH := "user://exports/.iap_restore_request"
 const IAP_RESTORE_READY_PATH := "user://exports/.iap_restore_ready"
 const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
+## Claimed by rename before reading, so an update native writes between our
+## read and delete is never lost (same pattern as the grant ledger).
+const IAP_ENTITLEMENTS_CLAIMED_PATH := "user://exports/.iap_entitlements_update.claimed"
 const ODR_REQ_TMP := "user://exports/.odr_request.tmp"
 const ODR_REQ_PATH := "user://exports/.odr_request"
 const ODR_PROGRESS_PATH := "user://exports/.odr_progress"
@@ -64,6 +67,11 @@ const PHOTO_PICK_TIMEOUT_MS := 600000
 const PHOTO_BUILD_TIMEOUT_MS := 120000
 const ODR_TIMEOUT_MS := 180000
 const IAP_POLL_INTERVAL_SEC := 1.5
+## Haptics that must never be replaced by a light tick in the one-slot request file.
+const STRONG_HAPTICS := ["success", "region_complete", "wax_seal", "error", "medium"]
+## A light tick this soon after a strong haptic is skipped: native may not have
+## read the strong request yet, and the tick would overwrite it.
+const STRONG_HAPTIC_GUARD_MS := 120
 
 var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
@@ -89,6 +97,7 @@ var _waiting_for_grant_read: bool = false
 ## older one): a result that shows up later is reported as `iap_purchase_late`.
 var _iap_purchase_late_watch: bool = false
 var _grant_read_started_ms: int = 0
+var _last_strong_haptic_ms: int = -100000
 
 
 func _ready() -> void:
@@ -186,6 +195,8 @@ func _process(delta: float) -> void:
 				var frac := clampf(float(raw_p), 0.0, 1.0)
 				if absf(frac - _last_odr_progress) > 0.002:
 					_last_odr_progress = frac
+					# A download that keeps moving is never timed out.
+					_odr_started_ms = now_ms
 					odr_pack_progress.emit(_odr_pack_id, frac)
 
 	if _waiting_for_odr and FileAccess.file_exists(ODR_READY_PATH):
@@ -206,9 +217,7 @@ func _process(delta: float) -> void:
 			odr_pack_ready.emit(pid, "error", err_msg if not err_msg.is_empty() else "Could not download pack.")
 	elif _waiting_for_odr and (now_ms - _odr_started_ms) > ODR_TIMEOUT_MS:
 		var timed_out_pack := _odr_pack_id
-		_waiting_for_odr = false
-		_last_odr_progress = -1.0
-		_odr_pack_id = ""
+		_clear_odr_wait()
 		odr_pack_ready.emit(timed_out_pack, "error", "Pack download timed out.")
 
 	if OS.get_name() == "iOS":
@@ -222,13 +231,20 @@ func _process(delta: float) -> void:
 		if _iap_poll_accum >= IAP_POLL_INTERVAL_SEC:
 			_iap_poll_accum = 0.0
 			_poll_grant_ledger_update()
-			if FileAccess.file_exists(IAP_ENTITLEMENTS_UPDATE_PATH):
-				var text: String = FileAccess.get_file_as_string(IAP_ENTITLEMENTS_UPDATE_PATH)
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH))
-				var parsed: Variant = JSON.parse_string(text)
-				if typeof(parsed) == TYPE_DICTIONARY:
-					var d := parsed as Dictionary
-					handle_iap_entitlements_payload(d)
+			_poll_iap_entitlements_update()
+
+
+func _poll_iap_entitlements_update() -> void:
+	if not FileAccess.file_exists(IAP_ENTITLEMENTS_UPDATE_PATH):
+		return
+	var claimed := ProjectSettings.globalize_path(IAP_ENTITLEMENTS_CLAIMED_PATH)
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(IAP_ENTITLEMENTS_UPDATE_PATH), claimed) != OK:
+		return
+	var text: String = FileAccess.get_file_as_string(IAP_ENTITLEMENTS_CLAIMED_PATH)
+	DirAccess.remove_absolute(claimed)
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) == TYPE_DICTIONARY:
+		handle_iap_entitlements_payload(parsed as Dictionary)
 
 
 ## Parses an `.iap_entitlements_update` payload:
@@ -238,8 +254,15 @@ func handle_iap_entitlements_payload(d: Dictionary) -> void:
 	var revoked: Variant = d.get("revoked", [])
 	if typeof(skus) != TYPE_ARRAY:
 		return
+	# A SKU that is still owned (e.g. the player's own purchase next to a
+	# withdrawn Family Sharing copy) is never revoked.
+	var revoked_out: Array = []
+	if typeof(revoked) == TYPE_ARRAY:
+		for raw in revoked:
+			if not (skus as Array).has(raw) and not revoked_out.has(raw):
+				revoked_out.append(raw)
 	iap_entitlements_info.emit(_parse_purchase_dates(d.get("purchases", {})), d.get("initial", false) == true)
-	iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
+	iap_entitlements_updated.emit(skus, revoked_out)
 
 
 static func _parse_purchase_dates(raw: Variant) -> Dictionary:
@@ -367,7 +390,18 @@ func trigger_haptic(kind: String) -> void:
 		return
 	if OS.get_name() != "iOS":
 		return
+	if not should_send_haptic(kind, Time.get_ticks_msec()):
+		return
 	_write_ipc_request(HAPTIC_REQ_TMP, HAPTIC_REQ_PATH, kind)
+
+
+## The request file holds one haptic: a light tick right after a strong one
+## (completion, error, seal) would replace it before native reads it.
+func should_send_haptic(kind: String, now_ms: int) -> bool:
+	if STRONG_HAPTICS.has(kind.to_lower()):
+		_last_strong_haptic_ms = now_ms
+		return true
+	return now_ms - _last_strong_haptic_ms >= STRONG_HAPTIC_GUARD_MS
 
 
 func set_edge_defer(enabled: bool) -> void:
@@ -451,6 +485,8 @@ func request_odr_pack(pack_id: String) -> void:
 		return
 	if FileAccess.file_exists(ODR_READY_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_READY_PATH))
+	if FileAccess.file_exists(ODR_PROGRESS_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
 	var dest_dir := ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR)
 	DirAccess.make_dir_recursive_absolute(dest_dir)
 	_waiting_for_odr = true
@@ -462,6 +498,28 @@ func request_odr_pack(pack_id: String) -> void:
 		_waiting_for_odr = false
 		_odr_pack_id = ""
 		call_deferred("emit_signal", "odr_pack_ready", pack_id, "error", "Failed to dispatch pack download request.")
+
+
+## Stops waiting for the current pack download and reports it as cancelled.
+## Native keeps going; if it finishes, the pack simply shows up as downloaded.
+func cancel_odr() -> void:
+	if not _waiting_for_odr:
+		return
+	var pid := _odr_pack_id
+	_clear_odr_wait()
+	odr_pack_ready.emit(pid, "error", "cancelled")
+
+
+func is_odr_in_flight() -> bool:
+	return _waiting_for_odr
+
+
+func _clear_odr_wait() -> void:
+	_waiting_for_odr = false
+	_last_odr_progress = -1.0
+	_odr_pack_id = ""
+	if FileAccess.file_exists(ODR_PROGRESS_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
 
 
 func is_pencil_active() -> bool:

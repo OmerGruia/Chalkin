@@ -51,6 +51,7 @@ func _run_all() -> void:
 	await _test_home_fixes(game_state, asset_cache)
 	await _test_feel_fixes(game_state)
 	await _test_visual_fixes(game_state)
+	_test_ios_fixes(asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -4105,3 +4106,83 @@ func _test_visual_fixes(gs: Node) -> void:
 	_assert(serif.get_string_size("Wildlife & Wanderlust", HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= 200.0 or sz == 18, "Visual: fit_serif_size fits or bottoms out")
 	_assert(UITheme.fit_serif_size("Chalkin", 1000.0, [24, 18]) == 24, "Visual: fit_serif_size keeps the largest size when it fits")
 	_assert(UITheme.fit_serif_size("A very long pack title indeed", 10.0, [24, 18]) == 18, "Visual: fit_serif_size returns the smallest when nothing fits")
+
+
+func _test_ios_fixes(ac: Node) -> void:
+	var bridge := root.get_node("IOSBridge")
+	var exports_abs := ProjectSettings.globalize_path("user://exports")
+	DirAccess.make_dir_recursive_absolute(exports_abs)
+
+	# IOS-6: a revoked SKU that is still owned through another transaction is dropped.
+	var got: Array = []
+	var on_upd := func(owned: Array, revoked: Array) -> void:
+		got.append([owned, revoked])
+	bridge.iap_entitlements_updated.connect(on_upd)
+	bridge.handle_iap_entitlements_payload({"skus": ["sku.a", "sku.b"], "revoked": ["sku.a", "sku.c", "sku.c"]})
+	_assert(got.size() == 1 and got[0][1] == ["sku.c"], "IOS-6: still-owned SKUs are never revoked; revoked list is de-duplicated", str(got))
+
+	# IOS-11: the update file is claimed by rename and fully consumed.
+	got.clear()
+	var upd_abs := ProjectSettings.globalize_path(bridge.IAP_ENTITLEMENTS_UPDATE_PATH)
+	var f := FileAccess.open(upd_abs, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"skus": ["sku.b"], "revoked": ["sku.a", "sku.c"], "purchases": {}}))
+	f.close()
+	bridge._poll_iap_entitlements_update()
+	bridge.iap_entitlements_updated.disconnect(on_upd)
+	var leftovers := FileAccess.file_exists(upd_abs) or FileAccess.file_exists(ProjectSettings.globalize_path(bridge.IAP_ENTITLEMENTS_CLAIMED_PATH))
+	_assert(got.size() == 1 and got[0][1] == ["sku.a", "sku.c"] and not leftovers, "IOS-11: entitlements update is claimed, parsed once, and both revocations arrive", "%s leftovers=%s" % [str(got), leftovers])
+
+	# Haptics: a light tick never replaces a strong haptic that native may not have read yet.
+	var t0 := 1000000
+	var strong_ok: bool = bridge.should_send_haptic("success", t0)
+	var light_blocked: bool = not bridge.should_send_haptic("light", t0 + 30)
+	var strong_again: bool = bridge.should_send_haptic("error", t0 + 40)
+	var light_later: bool = bridge.should_send_haptic("light", t0 + 40 + bridge.STRONG_HAPTIC_GUARD_MS)
+	_assert(strong_ok and light_blocked and strong_again and light_later, "Haptics: success/error always sent; a light tick right after them is held back", "%s %s %s %s" % [strong_ok, light_blocked, strong_again, light_later])
+
+	# IOS-12: progress keeps a slow download alive, cancel reports and cleans up.
+	var ready_events: Array = []
+	var on_ready := func(pid: String, status: String, err: String) -> void:
+		ready_events.append([pid, status, err])
+	bridge.odr_pack_ready.connect(on_ready)
+	var prog_abs := ProjectSettings.globalize_path(bridge.ODR_PROGRESS_PATH)
+	bridge._waiting_for_odr = true
+	bridge._odr_pack_id = "pack_test_odr"
+	bridge._last_odr_progress = -1.0
+	bridge._odr_started_ms = Time.get_ticks_msec() - bridge.ODR_TIMEOUT_MS + 5
+	var pf := FileAccess.open(prog_abs, FileAccess.WRITE)
+	pf.store_string("0.500\n")
+	pf.close()
+	bridge._process(0.0)
+	var started_after: int = bridge._odr_started_ms
+	_assert(ready_events.is_empty() and Time.get_ticks_msec() - started_after < 1000, "IOS-12: a download that reports progress restarts its timeout", "events=%s" % str(ready_events))
+	bridge.cancel_odr()
+	bridge.odr_pack_ready.disconnect(on_ready)
+	_assert(ready_events.size() == 1 and ready_events[0] == ["pack_test_odr", "error", "cancelled"] and not bridge.is_odr_in_flight() and not FileAccess.file_exists(prog_abs), "IOS-12: cancel_odr reports 'cancelled', clears the wait and the stale progress file", str(ready_events))
+
+	# IOS-2: a downloaded canvas with only meta.json (extraction cut short) is not installed.
+	var pack_id := "zz_ios_fix_test_pack"
+	var cdir: String = ac.USER_PACKS_DIR + pack_id + "/canvases/c1"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(cdir))
+	var mf := FileAccess.open(cdir + "/meta.json", FileAccess.WRITE)
+	mf.store_string("{}")
+	mf.close()
+	var partial_available: bool = ac.is_canvas_available(pack_id, "c1")
+	var partial_dir: String = ac.get_canvas_dir(pack_id, "c1")
+	for fname in ["lineart.png", "id_map.png"]:
+		var bf := FileAccess.open(cdir + "/" + fname, FileAccess.WRITE)
+		bf.store_string("x")
+		bf.close()
+	var full_available: bool = ac.is_canvas_available(pack_id, "c1")
+	var full_dir: String = ac.get_canvas_dir(pack_id, "c1")
+	for fname in ["meta.json", "lineart.png", "id_map.png"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cdir + "/" + fname))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cdir))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack_id + "/canvases"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack_id))
+	_assert(not partial_available and partial_dir != cdir and full_available and full_dir == cdir, "IOS-2: a half-extracted pack canvas is not treated as installed; a complete one is", "partial=%s %s full=%s %s" % [partial_available, partial_dir, full_available, full_dir])
+	# Bundled canvases still resolve on meta.json alone.
+	_assert(ac.is_canvas_available("hero_studio", "hero_camellia_teacup"), "IOS-2: bundled res:// canvases are unaffected")
+
+	# IOS-10: the engine no longer defers every system edge gesture outside the canvas.
+	_assert(ProjectSettings.get_setting("display/window/ios/suppress_ui_gesture", true) == false, "IOS-10: display/window/ios/suppress_ui_gesture is off (the canvas defers the bottom edge itself)")

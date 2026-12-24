@@ -92,7 +92,7 @@ func get_canvas_dir(pack_id: String, canvas_id: String) -> String:
 		"%s%s" % [MOCK_CANVASES_DIR, canvas_id],
 	]
 	for dir_path in candidates:
-		if FileAccess.file_exists(dir_path + "/meta.json"):
+		if _is_canvas_dir_complete(dir_path):
 			return dir_path
 	if not pack_id.is_empty():
 		var res_pack_canvas := "%s%s/canvases/%s" % [RES_PACKS_DIR, pack_id, canvas_id]
@@ -102,11 +102,23 @@ func get_canvas_dir(pack_id: String, canvas_id: String) -> String:
 
 
 func is_canvas_available(pack_id: String, canvas_id: String) -> bool:
-	var user_meta := "%s%s/canvases/%s/meta.json" % [USER_PACKS_DIR, pack_id, canvas_id]
-	if FileAccess.file_exists(user_meta):
+	if _is_canvas_dir_complete("%s%s/canvases/%s" % [USER_PACKS_DIR, pack_id, canvas_id]):
 		return true
 	var res_meta := "%s%s/canvases/%s/meta.json" % [RES_PACKS_DIR, pack_id, canvas_id]
 	return FileAccess.file_exists(res_meta)
+
+
+## A downloaded (user://) canvas counts only with its line art and id map next to
+## meta.json: an extraction cut short (disk full, app killed) must not look
+## installed, or it would open empty and never be downloaded again. Bundled
+## res:// canvases keep the meta.json check (their PNGs are imported, so the raw
+## files are not in an exported build).
+func _is_canvas_dir_complete(dir_path: String) -> bool:
+	if not FileAccess.file_exists(dir_path + "/meta.json"):
+		return false
+	if not dir_path.begins_with("user://"):
+		return true
+	return FileAccess.file_exists(dir_path + "/lineart.png") and FileAccess.file_exists(dir_path + "/id_map.png")
 
 
 func is_pack_downloaded(pack_id: String) -> bool:
