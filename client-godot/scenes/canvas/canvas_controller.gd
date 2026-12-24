@@ -5,6 +5,9 @@ signal party_submit_requested(payload: Dictionary)
 
 const PaintParticles := preload("res://scenes/canvas/paint_particles.gd")
 
+const WaxSeal := preload("res://scenes/canvas/wax_seal.gd")
+const CoinChip := preload("res://scenes/canvas/coin_chip.gd")
+
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.52
 const BLOOM_DURATION_TIMELAPSE := 0.14
@@ -150,7 +153,13 @@ var _ftue_sweep_dismissed: bool = false
 var _ftue_zoom_tip_active: bool = false
 const FTUE_ZOOM_TIP_SEC := 5.0
 var _completed_this_session: bool = false
-var _wax_seal_stamp: PanelContainer
+var _wax_seal: WaxSeal = null
+var _coin_chip: CoinChip = null
+var _finish_icons_row: HBoxContainer = null
+var _pending_finish_music: bool = false
+var _pending_confetti: bool = false
+var _seal_dip_tween: Tween = null
+var _saved_reset_tween: Tween = null
 var _stamp_seal_btn: Button
 var _save_picture_btn: Button
 var _share_video_btn: Button
@@ -295,85 +304,123 @@ func _ready() -> void:
 	IOSBridge.set_edge_defer(true)
 
 
+## The finish card: name, coins, the stamp button; once stamped, a big Next and four
+## captioned tools. The back arrow leads to the Library, so it needs no button here.
 func _setup_wax_seal_ritual() -> void:
-	var banner_vbox := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox") as VBoxContainer
-	var buttons_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as Container
-	if banner_vbox == null or buttons_row == null:
+	var vbox := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox") as VBoxContainer
+	var old_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as Container
+	if vbox == null or old_row == null:
 		return
+	_wax_seal = WaxSeal.new()
+	_canvas_sprite.get_parent().add_child(_wax_seal)
 
-	_wax_seal_stamp = PanelContainer.new()
-	_wax_seal_stamp.name = "WaxSealStamp"
-	_wax_seal_stamp.custom_minimum_size = Vector2(38, 38)
-	_wax_seal_stamp.pivot_offset = Vector2(19, 19)
-	_wax_seal_stamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_wax_seal_stamp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_wax_seal_stamp.visible = false
-	var seal_style := StyleBoxFlat.new()
-	seal_style.bg_color = Color("#B54B3C")
-	seal_style.border_color = Color("#8D3529")
-	seal_style.set_border_width_all(2)
-	seal_style.set_corner_radius_all(19)
-	seal_style.shadow_color = Color(0.25, 0.08, 0.05, 0.35)
-	seal_style.shadow_size = 6
-	seal_style.shadow_offset = Vector2(0, 2)
-	_wax_seal_stamp.add_theme_stylebox_override("panel", seal_style)
-	var seal_icon := TextureRect.new()
-	seal_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	seal_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	seal_icon.custom_minimum_size = Vector2(18, 18)
-	seal_icon.modulate = Color("#FAF7F2")
-	seal_icon.texture = UITheme.load_icon("check")
-	_wax_seal_stamp.add_child(seal_icon)
-	buttons_row.add_child(_wax_seal_stamp)
-	buttons_row.move_child(_wax_seal_stamp, 0)
+	_coin_chip = CoinChip.new()
+	_coin_chip.visible = false
+	_coin_chip.ticked.connect(func(_step: int) -> void: AudioManager.play_coin_tick(_step))
+	vbox.add_child(_coin_chip)
 
 	_stamp_seal_btn = Button.new()
 	_stamp_seal_btn.name = "StampWaxSealButton"
 	_stamp_seal_btn.text = "Stamp Wax Seal"
-	_stamp_seal_btn.custom_minimum_size = Vector2(188, 44)
 	_stamp_seal_btn.pressed.connect(_on_stamp_wax_seal_pressed)
-	buttons_row.add_child(_stamp_seal_btn)
-	buttons_row.move_child(_stamp_seal_btn, 1)
+	vbox.add_child(_stamp_seal_btn)
 
-	_save_picture_btn = Button.new()
-	_save_picture_btn.name = "SavePictureButton"
-	_save_picture_btn.text = "Save"
+	for b: Button in [_next_canvas_btn, _return_atlas_btn, _replay_timelapse_btn]:
+		old_row.remove_child(b)
+	_next_canvas_btn.text = "Next Painting"
+	_return_atlas_btn.text = "Back to Library"
+	for b: Button in [_stamp_seal_btn, _next_canvas_btn, _return_atlas_btn]:
+		b.custom_minimum_size = Vector2(0, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if b.get_parent() == null:
+			vbox.add_child(b)
+	vbox.remove_child(old_row)
+	old_row.queue_free()
+
+	_finish_icons_row = HBoxContainer.new()
+	_finish_icons_row.name = "FinishIconsRow"
+	_finish_icons_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(_finish_icons_row)
+	_save_picture_btn = _add_finish_tool("SavePictureButton", "Save", "save")
 	_save_picture_btn.tooltip_text = "Save Picture"
-	_save_picture_btn.custom_minimum_size = Vector2(78, 40)
-	_save_picture_btn.visible = false
 	_save_picture_btn.pressed.connect(_on_save_picture_pressed)
-	buttons_row.add_child(_save_picture_btn)
-
-	_share_video_btn = Button.new()
-	_share_video_btn.name = "ShareVideoButton"
-	_share_video_btn.text = "Video"
+	_share_video_btn = _add_finish_tool("ShareVideoButton", "Video", "video")
 	_share_video_btn.tooltip_text = "Share Video"
-	_share_video_btn.custom_minimum_size = Vector2(80, 40)
-	_share_video_btn.visible = false
 	_share_video_btn.pressed.connect(_on_share_video_pressed)
-	buttons_row.add_child(_share_video_btn)
-
-	_soften_lines_btn = Button.new()
-	_soften_lines_btn.name = "SoftenLinesButton"
-	# One steady label; the pill turns primary while the colour regions show.
-	_soften_lines_btn.text = "Compare"
-	_soften_lines_btn.tooltip_text = "Compare your colors with the final picture"
-	_soften_lines_btn.custom_minimum_size = Vector2(86, 40)
-	_soften_lines_btn.visible = false
-	_soften_lines_btn.pressed.connect(_on_soften_lines_pressed)
-	buttons_row.add_child(_soften_lines_btn)
-
+	_soften_lines_btn = _add_finish_tool("SoftenLinesButton", "Compare", "compare")
+	_soften_lines_btn.tooltip_text = "Hold to see your colors"
+	_soften_lines_btn.button_down.connect(_on_compare_held.bind(true))
+	_soften_lines_btn.button_up.connect(_on_compare_held.bind(false))
 	_replay_timelapse_btn.text = "Replay"
-	_replay_timelapse_btn.custom_minimum_size = Vector2(80, 40)
-	_next_canvas_btn.text = "Next →"
-	_next_canvas_btn.custom_minimum_size = Vector2(96, 40)
-	_return_atlas_btn.text = "Library"
-	_return_atlas_btn.custom_minimum_size = Vector2(84, 40)
-	buttons_row.move_child(_replay_timelapse_btn, buttons_row.get_child_count() - 1)
-	buttons_row.move_child(_next_canvas_btn, buttons_row.get_child_count() - 1)
-	buttons_row.move_child(_return_atlas_btn, buttons_row.get_child_count() - 1)
+	_replay_timelapse_btn.set_meta("tool_icon", "replay")
+	_style_finish_tool(_replay_timelapse_btn)
+	_finish_icons_row.add_child(_replay_timelapse_btn)
+	_video_ring = _VideoRing.new()
+	_share_video_btn.add_child(_video_ring)
 
 
+func _add_finish_tool(node_name: String, caption: String, icon_name: String) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.text = caption
+	b.set_meta("tool_icon", icon_name)
+	_style_finish_tool(b)
+	_finish_icons_row.add_child(b)
+	return b
+
+
+## Icon above a small caption, at least 44 pt each way, no pill.
+func _style_finish_tool(b: Button, active: bool = false) -> void:
+	var tokens := GameState.get_tokens()
+	UITheme.apply_pill_button(b, tokens, false, 14)
+	b.custom_minimum_size = Vector2(64, 56)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.icon = UITheme.load_icon(str(b.get_meta("tool_icon", "check")))
+	b.expand_icon = false
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.add_theme_constant_override("h_separation", 2)
+	b.add_theme_font_size_override("font_size", 12)
+	var fg: Color = tokens["accent"] if active else tokens["text"]
+	for key in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(key, fg)
+	b.add_theme_color_override("icon_disabled_color", tokens["text_muted"])
+	var clear := StyleBoxEmpty.new()
+	clear.set_content_margin_all(4)
+	var held := UITheme.make_button_style(tokens, "normal", false, 14)
+	held.shadow_size = 0
+	held.border_color.a = 0.0
+	held.set_content_margin_all(4)
+	b.add_theme_stylebox_override("normal", held if active else clear)
+	for st in ["hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, clear)
+	b.add_theme_stylebox_override("pressed", held)
+
+
+## Progress around the Video icon while the film is made.
+class _VideoRing extends Control:
+	var progress := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		visible = false
+
+	func set_progress(v: float) -> void:
+		progress = clampf(v, 0.0, 1.0)
+		visible = true
+		queue_redraw()
+
+	func _draw() -> void:
+		var tokens := GameState.get_tokens()
+		var c := Vector2(size.x * 0.5, 15.0)
+		draw_arc(c, 17.0, 0.0, TAU, 40, Color(tokens["border"], 0.7), 2.5, true)
+		draw_arc(c, 17.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 40, tokens["accent"], 2.5, true)
+
+
+var _video_ring: _VideoRing = null
+var _video_wait_tween: Tween = null
 var _hud_dim_tween: Tween = null
 var _saving_picture: bool = false
 var _sharing_video: bool = false
@@ -409,164 +456,68 @@ func _on_stamp_wax_seal_pressed() -> void:
 	if _wax_seal_stamped:
 		return
 	_wax_seal_stamped = true
-	AudioManager.play_wax_seal()
-	IOSBridge.trigger_haptic("wax_seal")
-	UITheme.trigger_haptic(22, 0.65)
-
-	if _wax_seal_stamp != null:
-		_wax_seal_stamp.visible = true
-		var pivot := _wax_seal_stamp.size * 0.5
-		_wax_seal_stamp.pivot_offset = pivot if pivot.x > 1.0 else Vector2(28.0, 28.0)
-		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
-			_wax_seal_stamp.scale = Vector2.ONE
-			_wax_seal_stamp.modulate.a = 1.0
-		else:
-			_wax_seal_stamp.scale = Vector2(1.6, 1.6)
-			_wax_seal_stamp.modulate.a = 0.0
-			var tw := create_tween()
-			tw.set_parallel(true)
-			tw.tween_property(_wax_seal_stamp, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_property(_wax_seal_stamp, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	_show_stamped_controls()
-	call_deferred("_fit_celebration_banner_size")
-	if GameState.should_prompt_review():
-		GameState.mark_review_prompted()
-		IOSBridge.request_review()
+	_stamp_seal_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place_wax_seal()
+	# Sound, haptic and the dip of the picture land together with the seal.
+	_wax_seal.press(func() -> void:
+		AudioManager.play_wax_seal()
+		IOSBridge.trigger_haptic("wax_seal")
+		UITheme.trigger_haptic(22, 0.65)
+		_dip_picture()
+		_show_stamped_controls()
+		_fit_celebration_banner_size()
+	)
 
 
-## The card after stamping: seal, painting name, and every action.
+func _place_wax_seal() -> void:
+	if _wax_seal == null or _camera == null:
+		return
+	_wax_seal.place(_canvas_size, float(_camera.get("_home_zoom")), 76.0 if UITheme.is_phone_portrait(self) else 104.0)
+
+
+func _dip_picture() -> void:
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		return
+	if _seal_dip_tween != null and _seal_dip_tween.is_valid():
+		_seal_dip_tween.kill()
+	var dip := -3.0 / maxf(_camera.zoom.y, 0.05)
+	_seal_dip_tween = create_tween()
+	_seal_dip_tween.tween_property(_camera, "offset:y", dip, 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_seal_dip_tween.tween_property(_camera, "offset:y", 0.0, 0.11).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## The card after stamping: Next and the four tools.
 func _show_stamped_controls() -> void:
-	if _wax_seal_stamp != null:
-		_wax_seal_stamp.visible = true
-	if _stamp_seal_btn != null:
-		_stamp_seal_btn.visible = false
-	# Keep the painting's name line so the card still says what was finished.
-	_completion_title_label.visible = false
-	_completion_subtitle_label.visible = true
-	if _save_picture_btn != null:
-		_save_picture_btn.visible = true
-	if _share_video_btn != null:
-		_share_video_btn.visible = true
-	if _soften_lines_btn != null:
-		_soften_lines_btn.visible = true
-	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
-	_return_atlas_btn.visible = true
-	_replay_timelapse_btn.visible = true
+	_stamp_seal_btn.visible = false
+	_stamp_seal_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_finish_icons_row.visible = true
+	for b: Button in [_save_picture_btn, _share_video_btn, _soften_lines_btn, _replay_timelapse_btn]:
+		b.visible = true
+	var has_next := not _find_next_canvas_entry().is_empty()
+	_next_canvas_btn.visible = has_next
+	_return_atlas_btn.visible = not has_next
 
 
 func _fit_celebration_banner_size() -> void:
 	if _celebration_banner == null or not is_instance_valid(_celebration_banner):
 		return
-	var is_phone := UITheme.is_phone_portrait(self)
-	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
-	var buttons_row := _celebration_banner.get_node_or_null("BannerMargin/BannerVBox/ButtonsRow") as Container
-	if is_phone and buttons_row is HBoxContainer:
-		var banner_vbox := buttons_row.get_parent() as VBoxContainer
-		var flow := HFlowContainer.new()
-		flow.name = "ButtonsRow"
-		flow.alignment = FlowContainer.ALIGNMENT_CENTER
-		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		flow.add_theme_constant_override("h_separation", 6)
-		flow.add_theme_constant_override("v_separation", 6)
-		var children := buttons_row.get_children()
-		for ch in children:
-			buttons_row.remove_child(ch)
-			flow.add_child(ch)
-		var row_idx := buttons_row.get_index()
-		banner_vbox.remove_child(buttons_row)
-		buttons_row.queue_free()
-		banner_vbox.add_child(flow)
-		banner_vbox.move_child(flow, row_idx)
-		buttons_row = flow
-	elif (not is_phone) and buttons_row is HFlowContainer:
-		var banner_vbox := buttons_row.get_parent() as VBoxContainer
-		var hbox := HBoxContainer.new()
-		hbox.name = "ButtonsRow"
-		hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		hbox.add_theme_constant_override("separation", 8)
-		var children := buttons_row.get_children()
-		for ch in children:
-			buttons_row.remove_child(ch)
-			hbox.add_child(ch)
-		var row_idx := buttons_row.get_index()
-		banner_vbox.remove_child(buttons_row)
-		buttons_row.queue_free()
-		banner_vbox.add_child(hbox)
-		banner_vbox.move_child(hbox, row_idx)
-		buttons_row = hbox
-	var btn_h := 44.0
-	for b_node in [_save_picture_btn, _share_video_btn, _soften_lines_btn, _replay_timelapse_btn, _next_canvas_btn, _return_atlas_btn]:
-		var b := b_node as Button
-		if b != null:
-			b.custom_minimum_size.y = btn_h
-			if is_phone:
-				b.add_theme_font_size_override("font_size", 13)
-				for st_name in ["normal", "hover", "pressed", "focus", "disabled"]:
-					var sb: StyleBox = b.get_theme_stylebox(st_name)
-					if sb is StyleBoxFlat:
-						var sb_copy := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-						sb_copy.content_margin_left = 12
-						sb_copy.content_margin_right = 12
-						sb_copy.content_margin_top = 4
-						sb_copy.content_margin_bottom = 4
-						sb_copy.set_corner_radius_all(22)
-						b.add_theme_stylebox_override(st_name, sb_copy)
-	if is_phone and buttons_row != null:
-		for ch in buttons_row.get_children():
-			if ch is Control and ch.name == "WaxSealStamp":
-				(ch as Control).custom_minimum_size = Vector2(36, 36)
 	# A card already on screen that needs more room rises to it; its top edge never jumps.
 	var old_top := NAN
 	if _celebration_banner.visible and _celebration_banner.modulate.a > 0.9 and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
 		old_top = _celebration_banner.offset_top
 	if _banner_rise_tween != null and _banner_rise_tween.is_valid():
 		_banner_rise_tween.kill()
+	var is_phone := UITheme.is_phone_portrait(self)
+	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
+	var w := minf(vp_w - 20.0, 400.0)
 	_celebration_banner.custom_minimum_size = Vector2.ZERO
-	_celebration_banner.reset_size()
-	var min_sz := _celebration_banner.get_combined_minimum_size()
-	var max_w := minf(maxf(260.0, vp_w - 20.0), 580.0) if is_phone else min_sz.x
-	var target_w := minf(min_sz.x, max_w) if is_phone else min_sz.x
-	var target_h := min_sz.y
-	if is_phone and buttons_row is HFlowContainer:
-		var inner_w := maxf(180.0, max_w - 28.0)
-		var row_x := 0.0
-		var row_max_h := btn_h
-		var rows := 1
-		var flow_h := 0.0
-		var visible_btns := 0
-		for ch in buttons_row.get_children():
-			if ch is Control and (ch as Control).visible:
-				visible_btns += 1
-				var c_sz := (ch as Control).get_combined_minimum_size()
-				var bw := maxf(36.0, c_sz.x)
-				var bh := maxf(btn_h, c_sz.y)
-				if row_x > 0.0 and row_x + 6.0 + bw > inner_w:
-					flow_h += row_max_h + 6.0
-					rows += 1
-					row_x = bw
-					row_max_h = bh
-				else:
-					row_x = (row_x + 6.0 + bw) if row_x > 0.0 else bw
-					row_max_h = maxf(row_max_h, bh)
-		flow_h += row_max_h
-		var extra_v := 20.0
-		var banner_vbox := buttons_row.get_parent() as VBoxContainer
-		if banner_vbox != null:
-			var sep := float(banner_vbox.get_theme_constant("separation"))
-			for sibling in banner_vbox.get_children():
-				if sibling != buttons_row and sibling is Control and (sibling as Control).visible:
-					extra_v += (sibling as Control).get_combined_minimum_size().y + sep
-		if rows > 1 or visible_btns >= 4:
-			target_w = max_w
-		target_h = extra_v + flow_h
-	var insets := UITheme.get_safe_insets(self)
-	var bottom_pad := float(insets.get("bottom", 0.0))
+	var h := _celebration_banner.get_combined_minimum_size().y
+	var bottom_pad := float(UITheme.get_safe_insets(self).get("bottom", 0.0))
 	_banner_bottom_off = (-8.0 - bottom_pad) if is_phone else (-10.0 - bottom_pad)
-	_celebration_banner.offset_left = -target_w * 0.5
-	_celebration_banner.offset_right = target_w * 0.5
+	_celebration_banner.offset_left = -w * 0.5
+	_celebration_banner.offset_right = w * 0.5
 	_banner_grow_from_top = old_top
-	_place_banner(target_h, maxf(0.0, old_top - (_banner_bottom_off - target_h)) if is_finite(old_top) else 0.0)
+	_place_banner(h, maxf(0.0, old_top - (_banner_bottom_off - h)) if is_finite(old_top) else 0.0)
 	_settle_banner_height.call_deferred()
 
 
@@ -576,9 +527,8 @@ func _place_banner(h: float, lowered: float) -> void:
 	_celebration_banner.offset_top = _banner_bottom_off + lowered - h
 
 
-# The phone height above is an estimate of how the buttons wrap. Once the flow
-# has its real width, take the real minimum height so no empty band is left. The
-# picture is refitted only then: refitting to the estimate left it too high.
+# Containers report their final height a frame later. The picture is refitted once,
+# to that height.
 func _settle_banner_height() -> void:
 	if _celebration_banner == null or not is_instance_valid(_celebration_banner) or not is_inside_tree():
 		return
@@ -592,9 +542,9 @@ func _settle_banner_height() -> void:
 		h = _celebration_banner.size.y
 	_place_banner(h, 0.0)
 	_refit_glide()
-	if not is_finite(_banner_grow_from_top):
+	if is_nan(_banner_grow_from_top):
 		return
-	var lowered := _banner_grow_from_top - (_banner_bottom_off - h)
+	var lowered := 28.0 if is_inf(_banner_grow_from_top) else _banner_grow_from_top - (_banner_bottom_off - h)
 	_banner_grow_from_top = NAN
 	if lowered <= 1.0:
 		return
@@ -727,16 +677,37 @@ func _on_save_picture_pressed() -> void:
 	var safe_export_id := _canvas_id.validate_filename()
 	var out_path := "user://exports/%s_framed.png" % safe_export_id
 	if framed.save_png(out_path) == OK:
-		IOSBridge.share_image(out_path)
-		AudioManager.play_button_tap()
-		IOSBridge.trigger_haptic("success")
-		if _save_picture_btn != null:
-			_save_picture_btn.text = "Ready"
-			UITheme.set_button_icon(_save_picture_btn, "check", GameState.get_tokens(), false, false)
-			call_deferred("_fit_celebration_banner_size")
+		if not IOSBridge.image_share_result.is_connected(_on_image_share_result):
+			IOSBridge.image_share_result.connect(_on_image_share_result, CONNECT_ONE_SHOT)
+		if not IOSBridge.share_image(out_path):
+			_on_image_share_result("error")
+	else:
+		_on_image_share_result("error")
 	if _save_picture_btn != null:
 		_save_picture_btn.disabled = false
 	_saving_picture = false
+
+
+## "Saved" shows only once the share sheet really did something with the picture.
+func _on_image_share_result(status: String) -> void:
+	if status == "error":
+		_show_calm_toast("Couldn't save the picture. Please try again.")
+	if status != "ok" or _save_picture_btn == null:
+		return
+	AudioManager.play_ready_chime()
+	IOSBridge.trigger_haptic("success")
+	_save_picture_btn.text = "Saved"
+	_save_picture_btn.icon = UITheme.load_icon("check")
+	if _saved_reset_tween != null and _saved_reset_tween.is_valid():
+		_saved_reset_tween.kill()
+	_saved_reset_tween = create_tween()
+	_saved_reset_tween.tween_interval(1.8)
+	_saved_reset_tween.tween_callback(_reset_save_button)
+
+
+func _reset_save_button() -> void:
+	_save_picture_btn.text = "Save"
+	_save_picture_btn.icon = UITheme.load_icon("save")
 
 
 const VIDEO_WIDTH := 720
@@ -807,6 +778,7 @@ func _write_video_frames_gpu(dir: String) -> bool:
 			lut_tex.update(lut)
 		else:
 			mat.set_shader_parameter("reveal_progress", float(s - VIDEO_PAINT_FRAMES + 1) / float(reveal_frames))
+		_video_ring.set_progress(0.7 * float(s + 1) / float(VIDEO_PAINT_FRAMES + reveal_frames))
 		await get_tree().process_frame
 		if not is_inside_tree():
 			_finish_video_saves(saves)
@@ -901,6 +873,7 @@ func _on_share_video_pressed() -> void:
 	if _share_video_btn != null:
 		_share_video_btn.disabled = true
 		_share_video_btn.text = "Making…"
+		_video_ring.set_progress(0.02)
 	if DisplayServer.get_name() != "headless":
 		await get_tree().process_frame
 
@@ -933,12 +906,17 @@ func _on_share_video_pressed() -> void:
 	if IOSBridge.share_timelapse_video(frames_user_dir, out_mp4, 12):
 		if not IOSBridge.video_share_result.is_connected(_on_video_share_result):
 			IOSBridge.video_share_result.connect(_on_video_share_result, CONNECT_ONE_SHOT)
+		_video_wait_tween = create_tween()
+		_video_wait_tween.tween_method(_video_ring.set_progress, 0.7, 0.96, 5.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		_on_video_share_result("error")
 
 
 func _on_video_share_result(status: String) -> void:
 	_sharing_video = false
+	if _video_wait_tween != null and _video_wait_tween.is_valid():
+		_video_wait_tween.kill()
+	_video_ring.visible = false
 	if _share_video_btn != null:
 		_share_video_btn.text = "Video"
 		_share_video_btn.disabled = false
@@ -954,21 +932,28 @@ func _reset_soften_lines() -> void:
 		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
 	if _soften_lines_btn != null:
 		_soften_lines_btn.text = "Compare" if _has_art_color else "Lines"
-		_soften_lines_btn.tooltip_text = "Compare your colors with the final picture" if _has_art_color else "Soften Lines"
-		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), false, 18)
+		_soften_lines_btn.tooltip_text = "Hold to see your colors" if _has_art_color else "Soften Lines"
+		_style_finish_tool(_soften_lines_btn)
+
+
+## Compare is press and hold; paintings without final art toggle their lines instead.
+func _on_compare_held(down: bool) -> void:
+	if _has_art_color:
+		if down != _soften_lines:
+			_on_soften_lines_pressed()
+	elif down:
+		_on_soften_lines_pressed()
 
 
 func _on_soften_lines_pressed() -> void:
 	_soften_lines = not _soften_lines
-	AudioManager.play_button_tap()
 	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
 		_soften_lines_tween.kill()
 	if _has_art_color:
 		var target_reveal := 0.0 if _soften_lines else 1.0
 		if _soften_lines_btn != null:
 			_soften_lines_btn.text = "Compare"
-			_soften_lines_btn.tooltip_text = "Show final picture" if _soften_lines else "Show colored regions"
-			UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 18)
+			_style_finish_tool(_soften_lines_btn, _soften_lines)
 		if _shader_mat == null:
 			return
 		_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
@@ -989,7 +974,7 @@ func _on_soften_lines_pressed() -> void:
 	var target_alpha := 0.14 if _soften_lines else 1.0
 	if _soften_lines_btn != null:
 		_soften_lines_btn.text = "Soft" if _soften_lines else "Lines"
-		UITheme.apply_pill_button(_soften_lines_btn, GameState.get_tokens(), _soften_lines, 18)
+		_style_finish_tool(_soften_lines_btn, _soften_lines)
 	if _shader_mat == null:
 		return
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
@@ -1955,19 +1940,18 @@ func _handle_canvas_completed() -> void:
 		GameState.ftue_completed = true
 	_hide_ftue_zoom_tip()
 
-	var got_stamp := false
 	if not bool(GameState.completed_reward_claimed.get(_canvas_id, false)):
 		GameState.completed_reward_claimed[_canvas_id] = true
 		GameState.palette_stamps += 1
 		GameState.save_settings()
-		got_stamp = true
 
 	var earned_coins := GameState.award_completion_coins(_canvas_id, _regions_list.size())
 
 	_flush_pending_save()
-	AudioManager.play_canvas_complete()
+	# Music starts with the artwork and petals fly as it completes, not over line art.
+	_pending_finish_music = true
+	_pending_confetti = true
 	IOSBridge.trigger_haptic("success")
-	_spawn_completion_confetti()
 	_start_living_breath()
 	_hide_edge_cue()
 	_camera.reset_zoom()
@@ -1983,36 +1967,25 @@ func _handle_canvas_completed() -> void:
 		_sync_selected_palette_shader()
 		_save_colored_thumbnail()
 		_set_art_reveal(1.0)
+		_play_finish_music()
 	_set_celebration_hud_dimmed(true)
 
 	var canvas_title := str(_meta.get("title", _canvas_id))
-	var badge := "+1 Stamp" if got_stamp else "Complete"
 	_completion_title_label.visible = true
 	_completion_subtitle_label.visible = true
 	_completion_title_label.text = "Beautifully Finished!"
-	if earned_coins > 0:
-		_completion_subtitle_label.text = "%s  •  %s  •  +%d Coins" % [canvas_title, badge, earned_coins]
-	else:
-		_completion_subtitle_label.text = "%s  •  %s" % [canvas_title, badge]
+	_completion_subtitle_label.text = canvas_title
+	_coin_chip.setup(earned_coins, GameState.get_tokens())
 	_wax_seal_stamped = false
-	if _wax_seal_stamp != null:
-		_wax_seal_stamp.visible = false
-	if _stamp_seal_btn != null:
-		_stamp_seal_btn.visible = true
-	if _save_picture_btn != null:
-		_save_picture_btn.visible = false
-		_save_picture_btn.text = "Save"
-		_save_picture_btn.icon = null
-	if _share_video_btn != null:
-		_share_video_btn.visible = false
-		_share_video_btn.text = "Video"
-		_share_video_btn.disabled = false
-	if _soften_lines_btn != null:
-		_soften_lines_btn.visible = false
+	_wax_seal.remove()
+	_stamp_seal_btn.visible = true
+	_reset_save_button()
+	_share_video_btn.text = "Video"
+	_share_video_btn.disabled = false
 	_reset_soften_lines()
 	_next_canvas_btn.visible = false
 	_return_atlas_btn.visible = false
-	_replay_timelapse_btn.visible = false
+	_finish_icons_row.visible = false
 	if defer_banner:
 		_celebration_banner.visible = false
 		_celebration_banner.modulate.a = 0.0
@@ -2192,6 +2165,7 @@ func _on_undo_pressed() -> void:
 			if _completed_this_session or _celebration_banner.visible:
 				_completed_this_session = false
 				_wax_seal_stamped = false
+				_wax_seal.remove()
 				_celebration_banner.visible = false
 				_leave_finished_view()
 				_set_celebration_hud_dimmed(false)
@@ -2262,6 +2236,7 @@ func _on_clear_pressed() -> void:
 		GameState.set_canvas_completion(_canvas_id, 0.0)
 	_completed_this_session = false
 	_wax_seal_stamped = false
+	_wax_seal.remove()
 	_stop_living_breath()
 	_reset_soften_lines()
 	_set_art_reveal(0.0)
@@ -2802,12 +2777,34 @@ func _reveal_celebration_banner() -> void:
 	if not _pending_celebration_reveal:
 		return
 	_pending_celebration_reveal = false
+	if _wax_seal_stamped:
+		_place_wax_seal()
+		if _finished_view or _wax_seal.visible:
+			_wax_seal.fade_to(1.0)
+		else:
+			_wax_seal.show_still()
+	_fire_pending_confetti()
 	_celebration_banner.modulate.a = 0.0
 	_celebration_banner.visible = true
-	call_deferred("_fit_celebration_banner_size")
+	_fit_celebration_banner_size()
+	# Slides up while it fades in; the settle step above runs first, then this one lifts it.
+	_banner_grow_from_top = NAN if GameState.reduced_motion or DisplayServer.get_name() == "headless" else INF
+	_coin_chip.play(0.25)
 	var tw := _celebration_banner.create_tween()
-	tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_celebration_banner, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(_save_pending_completion_thumbnail)
+
+
+func _play_finish_music() -> void:
+	if _pending_finish_music:
+		_pending_finish_music = false
+		AudioManager.play_canvas_complete()
+
+
+func _fire_pending_confetti() -> void:
+	if _pending_confetti:
+		_pending_confetti = false
+		_spawn_completion_confetti()
 
 
 func _save_pending_completion_thumbnail() -> void:
@@ -2828,6 +2825,8 @@ func _play_bottom_up_reveal(hold_sec: float = 0.0) -> void:
 	if _celebration_banner != null and _celebration_banner.visible:
 		_pending_celebration_reveal = true
 		_celebration_banner.visible = false
+	if _wax_seal.visible:
+		_wax_seal.fade_to(0.0)
 	_timelapse_active = true
 	_finish_anim_elapsed = 0.0
 	_update_zoom_pill_state()
@@ -2894,10 +2893,11 @@ func _enter_finished_view() -> void:
 	_wax_seal_stamped = true
 	_pending_completion_thumbnail = false
 	_reset_soften_lines()
+	_completion_title_label.visible = false
+	_completion_subtitle_label.visible = true
 	_completion_subtitle_label.text = str(_meta.get("title", _canvas_id))
-	if _wax_seal_stamp != null:
-		_wax_seal_stamp.scale = Vector2.ONE
-		_wax_seal_stamp.modulate.a = 1.0
+	_coin_chip.setup(0, GameState.get_tokens())
+	_wax_seal.remove()
 	_show_stamped_controls()
 	_celebration_banner.visible = false
 	_celebration_banner.modulate.a = 0.0
@@ -2930,6 +2930,7 @@ func _leave_finished_view() -> void:
 		return
 	_finished_view = false
 	_wax_seal_stamped = false
+	_wax_seal.remove()
 	_pending_celebration_reveal = false
 	_undo_btn.visible = true
 	_redo_btn.visible = true
@@ -2983,6 +2984,7 @@ func _finish_timelapse() -> void:
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 	var is_complete := _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size()
+	_play_finish_music()
 	if is_complete and _has_art_color:
 		_reset_soften_lines()
 		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
@@ -2994,6 +2996,7 @@ func _finish_timelapse() -> void:
 			_apply_art_reveal(0.0)
 			_reveal_tween = create_tween()
 			_reveal_tween.tween_method(_apply_art_reveal, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_reveal_tween.parallel().tween_callback(_fire_pending_confetti).set_delay(1.0)
 			_reveal_tween.tween_callback(_reveal_celebration_banner)
 	else:
 		_reveal_celebration_banner()
@@ -4174,18 +4177,12 @@ func _apply_theme() -> void:
 	confirm_clear_hover.bg_color = Color("#AD4635")
 	_confirm_clear_btn.add_theme_stylebox_override("hover", confirm_clear_hover)
 	_confirm_clear_btn.add_theme_stylebox_override("pressed", confirm_clear_hover)
-	UITheme.apply_pill_button(_return_atlas_btn, tokens, false, 20)
-	UITheme.apply_pill_button(_next_canvas_btn, tokens, true, 20)
-	UITheme.apply_pill_button(_replay_timelapse_btn, tokens, false, 20)
-	if _stamp_seal_btn != null:
-		UITheme.apply_pill_button(_stamp_seal_btn, tokens, true, 24)
-		UITheme.set_button_icon(_stamp_seal_btn, "check", tokens, true, false)
-	if _save_picture_btn != null:
-		UITheme.apply_pill_button(_save_picture_btn, tokens, false, 20)
-	if _share_video_btn != null:
-		UITheme.apply_pill_button(_share_video_btn, tokens, false, 20)
-	if _soften_lines_btn != null:
-		UITheme.apply_pill_button(_soften_lines_btn, tokens, _soften_lines, 20)
+	UITheme.apply_pill_button(_return_atlas_btn, tokens, true, 24)
+	UITheme.apply_pill_button(_next_canvas_btn, tokens, true, 24)
+	UITheme.apply_pill_button(_stamp_seal_btn, tokens, true, 24)
+	for tool: Button in _finish_icons_row.get_children():
+		_style_finish_tool(tool, tool == _soften_lines_btn and _soften_lines and not _has_art_color)
+	_coin_chip.setup(_coin_chip._amount, tokens)
 	if _submit_daily_btn != null:
 		UITheme.apply_pill_button(_submit_daily_btn, tokens, true, 16)
 	if _submit_party_btn != null:
@@ -4243,36 +4240,39 @@ func _spawn_completion_confetti() -> void:
 		Color("#E07A5F"),
 		Color("#6B9AC4"),
 	]
-	# Screen space (HUD layer): in canvas pixels the burst was 1-3 pt specks at the fitted view.
+	# Screen space (HUD layer), thrown inward from both lower corners of the picture area.
 	var vis := _get_canvas_visible_rect()
-	var origin := Vector2(vis.get_center().x, vis.position.y + vis.size.y * 0.4)
-	for i in range(confetti_colors.size()):
+	var reach := clampf(vis.size.y * 1.15, 420.0, 900.0)
+	for i in range(8):
+		var left := i < 4
 		var p := CPUParticles2D.new()
 		p.name = "CompletionConfetti"
-		p.position = origin
+		p.position = Vector2(vis.position.x if left else vis.end.x, vis.end.y)
+		p.direction = Vector2(0.42 if left else -0.42, -1.0).normalized()
+		p.spread = 17.0
 		p.one_shot = true
 		p.emitting = true
-		p.amount = 18
-		p.lifetime = 1.6
-		p.explosiveness = 0.9
-		p.spread = 180.0
-		p.gravity = Vector2(0.0, 520.0)
-		p.initial_velocity_min = 260.0
-		p.initial_velocity_max = 520.0
-		p.damping_min = 40.0
-		p.damping_max = 80.0
+		p.amount = 11
+		p.lifetime = 2.2
+		p.explosiveness = 0.86
+		p.gravity = Vector2(0.0, 420.0)
+		p.initial_velocity_min = reach * 0.75
+		p.initial_velocity_max = reach * 1.30
+		p.damping_min = 60.0
+		p.damping_max = 190.0
 		p.angle_min = 0.0
 		p.angle_max = 360.0
 		p.angular_velocity_min = -180.0
 		p.angular_velocity_max = 180.0
-		PaintParticles.style(p, PaintParticles.petal_texture(i), 9.0, 15.0)
-		p.color = confetti_colors[i]
+		PaintParticles.style(p, PaintParticles.petal_texture(i), 9.0, 16.0)
+		p.color = confetti_colors[i % confetti_colors.size()]
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
 		ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+		ramp.add_point(0.72, Color(1.0, 1.0, 1.0, 0.95))
 		p.color_ramp = ramp
 		_hud_layer.add_child(p)
-		get_tree().create_timer(1.8).timeout.connect(func():
+		get_tree().create_timer(2.5).timeout.connect(func():
 			if is_instance_valid(p):
 				p.queue_free()
 		)

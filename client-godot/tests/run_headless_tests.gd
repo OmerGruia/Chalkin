@@ -58,6 +58,7 @@ func _run_all() -> void:
 	await _test_tap_guard()
 	await _test_smooth_scroll(game_state)
 	await _test_library_pack_order(game_state, asset_cache)
+	await _test_polish_finish(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -4638,3 +4639,31 @@ func _test_library_pack_order(gs: Node, asset_cache: Node) -> void:
 	gs.set("owned_packs", saved_owned)
 	gs.set("completed_canvases", saved_done)
 	await process_frame
+
+
+func _test_polish_finish(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	var seal: Sprite2D = cv.get("_wax_seal")
+	_assert(seal != null and not seal.visible, "Finish: no wax seal before the painting is stamped")
+	_assert(seal.get_parent() == (cv.get("_canvas_sprite") as Node).get_parent(), "Finish: the seal lives on the picture, not on the card")
+	cv.call("_on_stamp_wax_seal_pressed")
+	_assert(seal.visible and is_equal_approx(seal.modulate.a, 1.0), "Finish: stamping leaves the seal on the picture")
+	var pic: Vector2 = cv.get("_canvas_size")
+	_assert(Rect2(Vector2.ZERO, pic).has_point(seal.position) and seal.position.x > pic.x * 0.6 and seal.position.y > pic.y * 0.6, "Finish: the seal sits in the lower right corner")
+	_assert((cv.get("_finish_icons_row") as Control).visible and not (cv.get("_stamp_seal_btn") as Control).visible, "Finish: Save, Video, Compare and Replay follow the stamp")
+	cv.call("_on_clear_pressed")
+	_assert(not seal.visible, "Finish: clearing the canvas removes the seal")
+	var chip: Control = (load("res://scenes/canvas/coin_chip.gd") as GDScript).new()
+	root.add_child(chip)
+	chip.call("setup", 40, gs.get_tokens())
+	_assert(chip.visible and str(chip.call("get_text")) == "+40", "Finish: the coin chip shows the coins earned")
+	chip.call("setup", 0, gs.get_tokens())
+	_assert(not chip.visible, "Finish: no coin chip without coins")
+	chip.queue_free()
+	cv.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue

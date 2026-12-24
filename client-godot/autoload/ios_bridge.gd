@@ -3,6 +3,8 @@ extends Node
 signal photo_picked(status: String, path_or_error: String)
 ## "ok" once the share sheet opens with the finished video, "error" otherwise.
 signal video_share_result(status: String)
+## "ok" when the share sheet saved or sent the picture, "cancel" when it was closed.
+signal image_share_result(status: String)
 signal photo_built(status: String, out_dir_or_error: String)
 signal iap_products_loaded(prices: Dictionary)
 signal iap_purchase_result(status: String, sku_or_error: String)
@@ -32,6 +34,7 @@ const PHOTO_BUILD_REQ_PATH := "user://exports/.photo_build_request"
 const PHOTO_BUILD_READY_PATH := "user://exports/.photo_build_ready"
 const VIDEO_READY_PATH := "user://exports/.video_ready"
 const VIDEO_TIMEOUT_MS := 60000
+const IMAGE_SHARE_READY_PATH := "user://exports/.share_ready"
 const HAPTIC_REQ_TMP := "user://exports/.haptic_request.tmp"
 const HAPTIC_REQ_PATH := "user://exports/.haptic_request"
 const EDGE_DEFER_REQ_TMP := "user://exports/.edge_defer_request.tmp"
@@ -81,6 +84,7 @@ var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
 var _waiting_for_photo_build: bool = false
 var _waiting_for_video: bool = false
+var _waiting_for_image_share: bool = false
 var _video_started_ms: int = 0
 var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
@@ -129,6 +133,13 @@ func _process(delta: float) -> void:
 	elif _waiting_for_photo_pick and (now_ms - _photo_pick_started_ms) > PHOTO_PICK_TIMEOUT_MS:
 		_waiting_for_photo_pick = false
 		photo_picked.emit("error", "Photo picker timed out.")
+
+	# No timeout: the sheet stays open for as long as the player likes.
+	if _waiting_for_image_share and FileAccess.file_exists(IMAGE_SHARE_READY_PATH):
+		var done := FileAccess.get_file_as_string(IMAGE_SHARE_READY_PATH).begins_with("OK")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IMAGE_SHARE_READY_PATH))
+		_waiting_for_image_share = false
+		image_share_result.emit("ok" if done else "cancel")
 
 	if _waiting_for_video:
 		if FileAccess.file_exists(VIDEO_READY_PATH):
@@ -581,10 +592,13 @@ func share_image(user_path: String) -> bool:
 	if user_path.is_empty() or not FileAccess.file_exists(user_path):
 		return false
 	if OS.get_name() != "iOS":
+		image_share_result.emit.call_deferred("ok")
 		return true
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	var abs_path := ProjectSettings.globalize_path(user_path)
+	if FileAccess.file_exists(IMAGE_SHARE_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IMAGE_SHARE_READY_PATH))
 	var tmp_path := "user://exports/.share_request.tmp"
 	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
@@ -595,6 +609,7 @@ func share_image(user_path: String) -> bool:
 		ProjectSettings.globalize_path(tmp_path),
 		ProjectSettings.globalize_path("user://exports/.share_request")
 	)
+	_waiting_for_image_share = err == OK
 	return err == OK
 
 

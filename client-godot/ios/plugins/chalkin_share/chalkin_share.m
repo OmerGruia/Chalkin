@@ -545,13 +545,22 @@ static void chalkin_trigger_haptic(NSString *kind) {
     });
 }
 
-static void chalkin_present_share_items(NSArray *items) {
+// replyPath (may be nil) gets "OK" when an activity finished, "CANCEL" when the sheet was closed.
+static void chalkin_present_share_items(NSArray *items, NSString *replyPath) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *topVC = chalkin_top_view_controller();
         if (topVC == nil) {
             return;
         }
         UIActivityViewController *activityVC = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+        if (replyPath != nil) {
+            activityVC.completionWithItemsHandler = ^(UIActivityType _Nullable type, BOOL completed, NSArray * _Nullable returned, NSError * _Nullable error) {
+                // A cancelled extension keeps the sheet open: wait for the final answer.
+                if (completed || type == nil) {
+                    chalkin_atomic_write_string(replyPath, completed ? @"OK\n" : @"CANCEL\n");
+                }
+            };
+        }
         UIPopoverPresentationController *popover = activityVC.popoverPresentationController;
         if (popover != nil) {
             popover.sourceView = topVC.view;
@@ -681,7 +690,7 @@ static BOOL chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC)));
 
     if (writer.status == AVAssetWriterStatusCompleted && [fm fileExistsAtPath:outMp4Path]) {
-        chalkin_present_share_items(@[outURL]);
+        chalkin_present_share_items(@[outURL], nil);
         return YES;
     }
     return NO;
@@ -882,7 +891,7 @@ static void chalkin_check_share_request(NSString *exportsDir) {
         if (imgPath.length > 0 && [fm fileExistsAtPath:imgPath]) {
             UIImage *image = [UIImage imageWithContentsOfFile:imgPath];
             if (image != nil) {
-                chalkin_present_share_items(@[image]);
+                chalkin_present_share_items(@[image], [exportsDir stringByAppendingPathComponent:@".share_ready"]);
             }
         }
     }

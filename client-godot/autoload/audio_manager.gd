@@ -376,6 +376,14 @@ func _play_foley(res_path: String, pitch: float = 1.0) -> void:
 	fp.play()
 
 
+func play_coin_tick(_step: int) -> void:
+	pass
+
+
+func play_ready_chime() -> void:
+	pass
+
+
 func play_wax_seal() -> void:
 	_play_foley(FOLEY_WAX_SEAL_PATH, randf_range(0.97, 1.03))
 

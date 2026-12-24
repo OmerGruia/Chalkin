@@ -119,6 +119,11 @@ static func load_icon(icon_name: String) -> Texture2D:
 	return tex
 
 
+## The one coin picture used everywhere.
+static func coin_texture() -> Texture2D:
+	return load_icon("coin")
+
+
 static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, primary: bool = false, icon_only: bool = false) -> void:
 	if btn == null:
 		return
