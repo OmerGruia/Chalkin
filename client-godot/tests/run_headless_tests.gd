@@ -2274,7 +2274,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) == null, "Packages view does NOT render LibraryPackCard_classic_books")
 	main_inst.call("_on_home_browse_mode_selected", "all")
 	await process_frame
-	_assert(cards_grid != null and cards_grid.get_child_count() == 26, "Main displays 26 Hero Studio canvases on Home All mode")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 27, "Main displays 27 Hero Studio canvases on Home All mode")
 
 	var nav_pill := main_inst.get_node_or_null("NavPill")
 	_assert(nav_pill != null and not (nav_pill as Control).visible, "NavPill hidden when daily/party/packs flags are false")
@@ -2287,7 +2287,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	await main_inst.call("_open_world_book", "hero_studio")
 	await process_frame
 	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening hero_studio switches Main to 'gallery' view mode")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 26, "Chalkin Studio gallery shows 26 AtlasCard plates")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 27, "Chalkin Studio gallery shows 27 AtlasCard plates")
 	for lbl in main_inst.find_children("*", "Label", true, false):
 		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
 			has_ftue_text = true
@@ -2306,7 +2306,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 
 
 func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
-	_assert(ac.list_hero_canvases().size() == 26, "Hero Studio has 26 canvases")
+	_assert(ac.list_hero_canvases().size() == 27, "Hero Studio has 27 canvases")
 
 	var am := root.get_node_or_null("AudioManager")
 	_assert(am != null and am.has_method("play_wax_seal"), "AudioManager has play_wax_seal")
@@ -2471,7 +2471,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 26, "AssetCache.list_hero_canvases() returns 26 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 27, "AssetCache.list_hero_canvases() returns 27 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
@@ -2643,7 +2643,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
 	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
 	_assert(gs.get_store_painting_packs().size() == 36, "GameState.get_store_painting_packs() has 36 packages")
-	_assert(ac.list_hero_canvases().size() == 26, "AssetCache.list_hero_canvases() returns 26 free starter canvases")
+	_assert(ac.list_hero_canvases().size() == 27, "AssetCache.list_hero_canvases() returns 27 free starter canvases")
 
 	var new_pack_expected := {
 		"pack_botanical_gardens": 13,
@@ -3261,17 +3261,17 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	# 1. AssetCache caches hero_studio and prevents caller mutation aliasing
 	ac.invalidate_pack_cache("")
 	var list_a: Array = ac.list_hero_canvases()
-	_assert(list_a.size() == 26, "AssetCache hero_studio returns 26 canvases", str(list_a.size()))
+	_assert(list_a.size() == 27, "AssetCache hero_studio returns 27 canvases", str(list_a.size()))
 	if not list_a.is_empty():
 		var orig_title := str((list_a[0] as Dictionary).get("title", ""))
 		(list_a[0] as Dictionary)["title"] = "__MUTATED__"
 		list_a.clear()
 		var list_b: Array = ac.list_hero_canvases()
-		_assert(list_b.size() == 26, "AssetCache cache ignores caller array clear", str(list_b.size()))
+		_assert(list_b.size() == 27, "AssetCache cache ignores caller array clear", str(list_b.size()))
 		_assert(str((list_b[0] as Dictionary).get("title", "")) == orig_title, "AssetCache cache ignores caller dict mutation")
 	ac.invalidate_pack_cache("hero_studio")
 	var list_c: Array = ac.list_hero_canvases()
-	_assert(list_c.size() == 26, "AssetCache reloads hero_studio cleanly after invalidate")
+	_assert(list_c.size() == 27, "AssetCache reloads hero_studio cleanly after invalidate")
 
 	# 2. Store pack entries include pack_id directly from cache
 	var marine: Array = ac.list_store_pack_canvases("pack_marine")
@@ -3307,7 +3307,7 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 		await process_frame
 
 	var grid: GridContainer = main_inst.get("_cards_grid") as GridContainer
-	_assert(grid != null and grid.get_child_count() == 26, "Home tab rebuilds all 26 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
+	_assert(grid != null and grid.get_child_count() == 27, "Home tab rebuilds all 27 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
 
 	# Verify Daily helper accepts preloaded heroes
 	var preloaded: Array = ac.list_hero_canvases()
@@ -3625,7 +3625,7 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 		_assert(shop_btn != null and not shop_btn.visible, "main.gd _ready() hid ShopButton")
 		_assert(my_art_btn != null and not my_art_btn.visible, "main.gd _ready() hid MyArtButton")
 		_assert(pack_sw != null and not pack_sw.visible, "main.gd _ready() hid PackSwitcher")
-		_assert(asset_cache.list_hero_canvases().size() == 26, "All 26 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
+		_assert(asset_cache.list_hero_canvases().size() == 27, "All 26 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
 		main_inst.queue_free()
 		await process_frame
 
@@ -4059,6 +4059,46 @@ func _test_feel_fixes(gs: Node) -> void:
 	# Difficulty look: every label has its own frame; unknown labels are Relaxing.
 	var tier_script: GDScript = load("res://scenes/atlas/difficulty_tier.gd")
 	_assert(tier_script.tier_of({"difficulty": "Breeze"}) == 0 and tier_script.tier_of({"difficulty": "Masterpiece"}) == 2 and tier_script.tier_of({"badge": "Custom"}) == 1, "Difficulty: labels map to oak, gold and silver tiers")
+
+	# The rating window: only on a calm Home. The Shop tab shows a dot while the free pack waits.
+	var rev_done: Dictionary = gs.completed_canvases.duplicate()
+	var rev_count: int = gs.last_review_prompt_count
+	gs.completed_canvases = {"c1": 1.0, "c2": 1.0}
+	gs.last_review_prompt_count = 0
+	var rmain: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(rmain)
+	await process_frame
+	await process_frame
+	_assert(rmain.call("can_ask_for_review"), "Review: may be asked on a calm Home")
+	var rwin: Node = load("res://ui/modal.gd").call("confirm", rmain, "ReviewTestWindow", 90, "Title", "Text", "OK", func() -> void: pass)
+	_assert(not rmain.call("can_ask_for_review"), "Review: never over an open window")
+	rwin.free()
+	rmain.set("_view_mode", "shop")
+	_assert(not rmain.call("can_ask_for_review"), "Review: never in the Shop")
+	rmain.set("_view_mode", "worlds")
+	rmain.call("_update_studio_tab_bar_theme")
+	_assert((rmain.get("_studio_tab_bar") as Node).call("has_dot", "shop") == gs.can_claim_welcome_gift(), "Shop tab: dot while the free pack waits")
+	rmain.queue_free()
+	await process_frame
+	gs.completed_canvases = rev_done
+	gs.last_review_prompt_count = rev_count
+
+	# The first painting is short, and the bulb is pointed out once after a long pause.
+	gs.ftue_completed = true
+	var orig_bulb: bool = gs.bulb_tip_done
+	gs.bulb_tip_done = false
+	var bcv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_first_bloom")
+	_assert((bcv.get("_regions_list") as Array).size() >= 40 and (bcv.get("_regions_list") as Array).size() <= 60 and (bcv.get("_palette") as Array).size() == 8, "First painting: 40 to 60 shapes, 8 colours")
+	var bchip := bcv.get("_ftue_sweep_chip") as Control
+	bcv.call("_tick_bulb_tip", 19.0)
+	_assert(not bchip.visible, "Bulb tip: not before 20 seconds")
+	bcv.call("_tick_bulb_tip", 2.0)
+	_assert(bchip.visible and (bcv.get("_ftue_chip_label") as Label).text.contains("bulb") and gs.bulb_tip_done, "Bulb tip: shown once after 20 seconds without painting")
+	_feel_fill(bcv, (bcv.get("_regions_list") as Array)[0])
+	_assert(not bchip.visible, "Bulb tip: painting hides it")
+	bcv.queue_free()
+	await process_frame
+	gs.bulb_tip_done = orig_bulb
 
 	# FEEL-11: the first-session coach ends with a zoom tip that a zoom dismisses.
 	gs.ftue_completed = false

@@ -261,6 +261,27 @@ func _ready() -> void:
 		TransitionManager.set_launch_progress(1.0, "Ready")
 	else:
 		_run_staged_startup_warmup()
+	if GameState.should_prompt_review():
+		_ask_for_review_when_settled()
+
+
+## The rating window waits until Home has been still for a moment, and never sits on top
+## of a gift, the Shop or any other window. No good moment now: ask on a later visit.
+const REVIEW_SETTLE_SEC := 1.5
+func _ask_for_review_when_settled() -> void:
+	while is_inside_tree() and TransitionManager.is_busy():
+		await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(REVIEW_SETTLE_SEC).timeout
+	if is_inside_tree() and can_ask_for_review():
+		GameState.mark_review_prompted()
+		IOSBridge.request_review()
+
+
+func can_ask_for_review() -> bool:
+	return GameState.should_prompt_review() and _view_mode != "shop" and not _profile_drawer.visible \
+		and not TransitionManager.is_busy() and not Modal.any_open(self)
 
 
 func _run_staged_startup_warmup() -> void:
@@ -297,7 +318,7 @@ func _launch_first_time_welcome() -> void:
 		return
 	# The canvas sets ftue_seen once it is really open. The launch splash is still up:
 	# TransitionManager switches to the canvas underneath it, so Home never flashes.
-	_open_canvas("res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	_open_canvas("res://assets/packs/hero_studio/canvases/hero_first_bloom")
 
 
 func _notification(what: int) -> void:
@@ -848,6 +869,7 @@ func _tab_for_view() -> String:
 
 func _update_studio_tab_bar_theme() -> void:
 	if _studio_tab_bar != null:
+		_studio_tab_bar.set_dot("shop", GameState.can_claim_welcome_gift())
 		_studio_tab_bar.restyle(GameState.get_tokens(), _tab_for_view(), UITheme.is_phone_portrait(self))
 
 
@@ -4097,6 +4119,7 @@ func _on_theme_changed(_is_night: bool) -> void:
 ## The first Keychain/iCloud read can finish without changing anything; the
 ## shop still needs a rebuild to show or hide the welcome gift card.
 func _on_grants_changed(ownership_changed: bool) -> void:
+	_update_studio_tab_bar_theme()
 	if not ownership_changed and _view_mode == "shop":
 		var shop := _shop_view()
 		if shop != null:

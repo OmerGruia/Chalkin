@@ -129,6 +129,17 @@ static func is_open(root: Variant) -> bool:
 
 
 ## Calls `cb` for a tap that starts and ends on the scrim, outside the card.
+## True while any window with a dimmed page behind it is up under this host.
+static func any_open(host: Node) -> bool:
+	for layer in host.find_children("*", "CanvasLayer", true, false):
+		if not (layer as CanvasLayer).visible or layer.is_queued_for_deletion():
+			continue
+		for c in layer.get_children():
+			if c is ColorRect and (c as ColorRect).visible and (c as ColorRect).mouse_filter == Control.MOUSE_FILTER_STOP:
+				return true
+	return false
+
+
 static func on_tap_outside(scrim: Control, card: Control, cb: Callable) -> void:
 	var press := {"pos": Vector2.INF}
 	scrim.gui_input.connect(func(ev: InputEvent) -> void:

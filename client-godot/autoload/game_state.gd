@@ -574,6 +574,13 @@ var ftue_seen: bool = false:
 				settings_changed.emit()
 			save_settings()
 
+## The "Stuck? Tap the bulb" tip was shown, or the player found the bulb alone.
+var bulb_tip_done: bool = false:
+	set(v):
+		if bulb_tip_done != v:
+			bulb_tip_done = v
+			save_settings()
+
 var unlock_early: bool = false:
 	set(v):
 		if unlock_early != v:
@@ -1534,6 +1541,7 @@ func save_settings() -> void:
 		"hide_completed_canvases": hide_completed_canvases,
 		"ftue_completed": ftue_completed,
 		"ftue_seen": ftue_seen,
+		"bulb_tip_done": bulb_tip_done,
 		"unlock_early": unlock_early,
 		"display_name": display_name,
 		"palette_stamps": palette_stamps,
@@ -1563,7 +1571,7 @@ func save_settings() -> void:
 ## Removes values of the wrong type so their defaults apply. A failed conversion
 ## would abort load_settings() halfway and block every save this session.
 func _drop_mistyped_settings(parsed: Dictionary) -> void:
-	for key in ["night_mode", "reduced_motion", "night_mode_from_ios", "reduced_motion_from_ios", "larger_text", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
+	for key in ["night_mode", "reduced_motion", "night_mode_from_ios", "reduced_motion_from_ios", "larger_text", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "bulb_tip_done", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
 		if parsed.has(key) and not typeof(parsed[key]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
 			parsed.erase(key)
 	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints"]:
@@ -1600,6 +1608,7 @@ func load_settings() -> void:
 	hide_completed_canvases = bool(parsed.get("hide_completed_canvases", false))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	ftue_seen = bool(parsed.get("ftue_seen", false))
+	bulb_tip_done = bool(parsed.get("bulb_tip_done", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
 	display_name = str(parsed.get("display_name", "Botanist"))
 	palette_stamps = maxi(0, int(parsed.get("palette_stamps", 0)))

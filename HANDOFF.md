@@ -13,7 +13,7 @@
 
 - **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **896/896** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
-- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **306 total canvases** with `hero_studio` free 26, **306** `meta.json` files in `packs/`, **36** ODR datasets).
+- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **307 total canvases** with `hero_studio` free 27, **307** `meta.json` files in `packs/`, **36** ODR datasets).
   - Updated in:
     - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 36 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)
     - [client-godot/ios/Chalkin.storekit](client-godot/ios/Chalkin.storekit) (37 Non-Consumable products: `"9.99"` / `"0.99"`)
@@ -23,7 +23,7 @@
   - **6 new packs added (`pipeline-python/raw_art/` → `client-godot/assets/packs/` + `ODR.xcassets`):**
     - `pack_sunlit_hilltowns` (8), `pack_grand_alpine_hotel` (8, border auto-cropped), `pack_cloudbound_isles` (7), `pack_hollow_creek` (7), `pack_coral_kingdom` (7), `pack_starlight_express` (7) — **44 new paintings**, `17 ODR datasets`.
   - **20 World packs added (149 paintings, paper borders kept):** specs in `pipeline-python/scripts/world_pack_specs.py`, built with `build_world_packs.py`. `Fossil & Glass` was named but has no art yet.
-  - **39 paintings cut before release (2026-12-24, owner decision):** weak or near-duplicate art, including the whole Mainframe & Signal pack and its SKU. Remaining: 36 store packs (280 paintings) + 26 free.
+  - **39 paintings cut before release (2026-12-24, owner decision):** weak or near-duplicate art, including the whole Mainframe & Signal pack and its SKU. Remaining: 36 store packs (280 paintings) + 27 free (First Bloom, the short first painting, was added 2026-12-25).
   - **Screenshots (retaken 2026-12-24):** raws in `marketing/raw_screenshots_iphone/01_…07_*.png` and `marketing/raw_screenshots/`; framed sets in `marketing/appstore_screenshots_iphone/` and `marketing/appstore_screenshots/`. They show the new cards, 36 packs and no Daily page. `raw_screenshots/07_shop.png` is the IAP review shot. The `IMG_23xx.PNG` raws are old and unused.
   - **Pre-launch checks verified:** Support & Privacy URLs return HTTP `200`, `PrivacyInfo.xcprivacy` bundled, `icon.png` is `1024×1024` RGB (no alpha), `ITSAppUsesNonExemptEncryption = false`, and `Release` build passed `-validate-for-store`.
 

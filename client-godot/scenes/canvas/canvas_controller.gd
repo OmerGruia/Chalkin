@@ -170,6 +170,11 @@ var _ftue_sweep_dismissed: bool = false
 # Last first-session tip: most shapes are under 22 pt at the phone fit, so teach zoom.
 var _ftue_zoom_tip_active: bool = false
 const FTUE_ZOOM_TIP_SEC := 5.0
+## Nothing painted for this long: point at the bulb, once.
+const BULB_TIP_AFTER_SEC := 20.0
+const BULB_TIP_SEC := 6.0
+var _unpainted_sec: float = 0.0
+var _bulb_tip_active: bool = false
 var _completed_this_session: bool = false
 var _wax_seal: WaxSeal = null
 var _coin_chip: CoinChip = null
@@ -1145,8 +1150,7 @@ func _update_hint_button_badge() -> void:
 
 func _show_ftue_zoom_tip() -> void:
 	_ftue_zoom_tip_active = true
-	_ftue_chip_label.text = "Pinch to zoom in on small shapes"
-	_ftue_sweep_chip.visible = true
+	_show_tip_chip("Pinch to zoom in on small shapes")
 	get_tree().create_timer(FTUE_ZOOM_TIP_SEC).timeout.connect(_hide_ftue_zoom_tip)
 
 
@@ -1155,6 +1159,48 @@ func _hide_ftue_zoom_tip() -> void:
 		return
 	_ftue_zoom_tip_active = false
 	_ftue_sweep_chip.visible = false
+
+
+func _show_tip_chip(text: String) -> void:
+	_ftue_chip_label.text = text
+	_ftue_sweep_chip.visible = true
+	_place_tip_chip()
+
+
+## Under the top row on a phone. An iPad has room above the paints, clear of the picture's
+## upper shapes the tips talk about.
+func _place_tip_chip() -> void:
+	var top := 64.0 + float(UITheme.get_safe_insets(self).get("top", 0.0))
+	if not UITheme.is_phone_portrait(self):
+		var rail := _palette_rail.get_global_rect()
+		if rail.position.y > 200.0:
+			top = rail.position.y - 52.0
+	_ftue_sweep_chip.offset_top = top
+	_ftue_sweep_chip.offset_bottom = top + 40.0
+
+
+func _tick_bulb_tip(delta: float) -> void:
+	if GameState.bulb_tip_done or _bulb_tip_active:
+		return
+	_unpainted_sec += delta
+	if _unpainted_sec < BULB_TIP_AFTER_SEC or _ftue_sweep_chip.visible or _camera.is_gliding():
+		return
+	if _timelapse_active or _completed_this_session or _finished_view or _mode != "paint_by_number" or party_mode:
+		return
+	if not _hint_btn.is_visible_in_tree() or GameState.get_total_hints_remaining() <= 0:
+		return
+	_bulb_tip_active = true
+	GameState.bulb_tip_done = true
+	_show_tip_chip("Stuck? Tap the bulb for a hint")
+	if not GameState.reduced_motion:
+		UITheme.pulse_scale(_hint_btn, 1.16, 0.5)
+	get_tree().create_timer(BULB_TIP_SEC).timeout.connect(_hide_bulb_tip)
+
+
+func _hide_bulb_tip() -> void:
+	if _bulb_tip_active and is_inside_tree():
+		_bulb_tip_active = false
+		_ftue_sweep_chip.visible = false
 
 
 func _on_camera_zoom_changed(z: float) -> void:
@@ -1415,8 +1461,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_hint_timer = 9999.0
 		if _shader_mat != null:
 			_shader_mat.set_shader_parameter("hatch_glow", 1.0)
-		_ftue_chip_label.text = "Tap any shaded shape to paint"
-		_ftue_sweep_chip.visible = true
+		_show_tip_chip("Tap any shaded shape to paint")
 		_rebuild_palette_buttons()
 
 
@@ -1465,6 +1510,7 @@ func _process(delta: float) -> void:
 	if uniform_dirty:
 		_push_bloom_uniforms()
 
+	_tick_bulb_tip(delta)
 	_idle_time += delta
 	if _idle_time >= LAST_SHAPES_PULSE_SEC and not _timelapse_active and not _completed_this_session and _mode == "paint_by_number":
 		_idle_time = 0.0
@@ -1881,6 +1927,8 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_completion_dirty = true
 	_save_state()
 
+	_unpainted_sec = 0.0
+	_hide_bulb_tip()
 	var filled_count := _count_filled_regions()
 	if prev_hex == null and new_hex != null:
 		_check_milestone(filled_count)
@@ -1893,8 +1941,7 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 			if _shader_mat != null:
 				_shader_mat.set_shader_parameter("hatch_glow", 0.0)
 			if not _ftue_sweep_dismissed:
-				_ftue_chip_label.text = "Tip: Drag across matching shapes to sweep"
-				_ftue_sweep_chip.visible = true
+				_show_tip_chip("Tip: Drag across matching shapes to sweep")
 		if _ftue_taps >= 3:
 			_ftue_sweep_dismissed = true
 			_ftue_sweep_chip.visible = false
@@ -2621,6 +2668,8 @@ func _stop_living_breath() -> void:
 
 
 func _on_hint_pressed() -> void:
+	_hide_bulb_tip()
+	GameState.bulb_tip_done = true
 	var best_region: Dictionary = {}
 	var best_dist := INF
 	var cam_pos := _camera.position
@@ -3926,8 +3975,7 @@ func _apply_safe_area_insets() -> void:
 	var right_pad := float(insets.get("right", 0.0))
 	var bottom_pad := float(insets.get("bottom", 0.0))
 	_resize_studio_menu()
-	_ftue_sweep_chip.offset_top = 64.0 + top_pad
-	_ftue_sweep_chip.offset_bottom = 104.0 + top_pad
+	_place_tip_chip.call_deferred()
 	_celebration_banner.offset_top = -158.0 - bottom_pad
 	_celebration_banner.offset_bottom = -10.0 - bottom_pad
 	_position_zoom_pill()
