@@ -244,6 +244,7 @@ func make_pick_card(tokens: Dictionary, is_phone: bool) -> Control:
 	UITheme.mark_nav_silent(btn)
 	btn.pressed.connect(func() -> void: open_picker())
 	hb.add_child(btn)
+	CardPress.attach(card, func() -> void: open_picker(), [btn])
 	return card
 
 

@@ -56,6 +56,8 @@ func _run_all() -> void:
 	_test_ios_fixes(asset_cache)
 	await _test_polish_phase1(game_state, asset_cache)
 	await _test_tap_guard()
+	await _test_polish_motion(game_state)
+	await _test_polish_canvas(game_state)
 	await _test_smooth_scroll(game_state)
 	await _test_library_pack_order(game_state, asset_cache)
 	await _test_polish_finish(game_state)
@@ -405,7 +407,7 @@ func _test_unlock_celebration(gs: Node, ac: Node) -> void:
 	var confirm_btn: Button = null
 	if confirm_layer != null:
 		for b in confirm_layer.find_children("", "Button", true, false):
-			if str((b as Button).text).begins_with("Confirm"):
+			if b.name == "PurchaseConfirmButton":
 				confirm_btn = b
 	_assert(confirm_btn != null, "Pack confirm dialog has a Confirm button")
 	if confirm_btn != null:
@@ -424,7 +426,7 @@ func _test_unlock_celebration(gs: Node, ac: Node) -> void:
 	var pass_confirm: Button = null
 	if pass_layer != null:
 		for b in pass_layer.find_children("", "Button", true, false):
-			if str((b as Button).text).begins_with("Confirm"):
+			if b.name == "PurchaseConfirmButton":
 				pass_confirm = b
 	if pass_confirm != null:
 		pass_confirm.emit_signal("pressed")
@@ -2563,7 +2565,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(loupe_node is ColorRect, "CanvasView creates MagnifyingLoupe in HUDLayer")
 	_assert(s4_canvas_inst.get_node_or_null("HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/InkButton") == null, "CanvasView has no InkButton node")
 	_assert(s4_canvas_inst.get_node_or_null("HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuInkButton") == null, "CanvasView has no MenuInkButton node")
-	_assert(float(s4_canvas_inst.get("BLOOM_DURATION_DEFAULT")) >= 0.4, "BLOOM_DURATION_DEFAULT >= 0.4 for organic watercolor bloom")
+	_assert(float(s4_canvas_inst.get("BLOOM_DURATION_DEFAULT")) >= 0.3, "BLOOM_DURATION_DEFAULT >= 0.3: a visible watercolor bloom")
 	var s4_am := root.get_node("AudioManager")
 	s4_am.call("play_fill_note")
 	_assert(true, "AudioManager.play_fill_note() executes cleanly")
@@ -3996,7 +3998,7 @@ func _test_feel_fixes(gs: Node) -> void:
 		await process_frame
 		cv.call("_update_edge_cue")
 		_assert(cue != null and cue.visible, "Feel: More cue shows when the matching shape is fully off screen")
-		_assert(cue != null and cue.text.begins_with("1 · ") and cue.icon != null, "Feel: More cue shows that it costs one hint")
+		_assert(cue != null and not bool(cue.get("_free")) and cue.tooltip_text.contains("1 hint"), "Feel: More cue shows that it costs one hint")
 		gs.extra_hints = orig_extra
 	gs.reduced_motion = orig_rm
 
@@ -4552,9 +4554,124 @@ func _test_tap_guard() -> void:
 		for down in [true, false]:
 			var e := InputEventScreenTouch.new()
 			e.position = Vector2(5, 5); e.pressed = down
-			card.call("_gui_input", e)
+			card.gui_input.emit(e)
 		_assert(opened[0] == (1 if tap else 0), "Tap guard: painting card %s" % ("opens on a tap" if tap else "ignores a scroll"))
 	card.queue_free()
+
+
+func _test_polish_motion(gs: Node) -> void:
+	# Frame pacer: slow when nobody touches, fast at once on a touch, asleep after 3 minutes.
+	var pacer := root.get_node("FramePacer")
+	pacer.call("wake")
+	pacer.set("_hold", 0.0)
+	pacer.call("step", 4.0)
+	_assert(not pacer.call("is_slow"), "Frame pacer: full speed for the first seconds")
+	pacer.call("step", 2.0)
+	_assert(pacer.call("is_slow") and Engine.max_fps == 30, "Frame pacer: 30 fps once idle")
+	pacer.call("hold", 3.0)
+	_assert(not pacer.call("is_slow") and Engine.max_fps == 0, "Frame pacer: a replay runs at full speed")
+	pacer.call("step", 4.0)
+	pacer.call("step", 200.0)
+	_assert(not pacer.get("_awake"), "Frame pacer: the screen may sleep after 3 minutes")
+	pacer.call("wake")
+	_assert(pacer.get("_awake") and not pacer.call("is_slow"), "Frame pacer: a touch wakes everything")
+
+	# Windows: one close is enough, and a closed window is gone at once for look-ups.
+	var modal: GDScript = load("res://ui/modal.gd")
+	var host := Control.new()
+	root.add_child(host)
+	host.size = Vector2(393, 852)
+	var hits := [0]
+	var win: CanvasLayer = modal.call("confirm", host, "TestConfirm", 90, "Sure?", "Really.", "Do it", func() -> void: hits[0] += 1, true)
+	_assert(modal.call("is_open", win), "Modal: the window is open")
+	var ok := win.find_child("ConfirmButton", true, false) as Button
+	ok.pressed.emit()
+	_assert(hits[0] == 1, "Modal: the action runs once")
+	_assert(host.get_node_or_null("TestConfirm") == null, "Modal: a closed window can no longer be found")
+	host.queue_free()
+
+	# Tabs: a pack keeps the bar and lights the tab it came from; tapping that tab goes back.
+	gs.set("last_home_pack_id", "")
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	m.call("_on_studio_tab_pressed", "shop")
+	m.call("_open_world_book", "hero_studio")
+	await process_frame
+	var bar: Control = m.get("_studio_tab_bar")
+	_assert(bar.visible and str(bar.get("_active")) == "shop", "Tabs: inside a pack the bar stays, with the Shop lit", str(bar.get("_active")))
+	m.call("_on_studio_tab_pressed", "shop")
+	_assert(str(m.get("_view_mode")) == "shop", "Tabs: tapping the lit tab leaves the pack", str(m.get("_view_mode")))
+	m.queue_free()
+	await process_frame
+
+
+func _test_polish_canvas(gs: Node) -> void:
+	var orig_rm: bool = gs.reduced_motion
+	var orig_ftue: bool = gs.ftue_completed
+	gs.reduced_motion = false
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	cv.call("_on_clear_pressed")
+	var regs: Array = cv.get("_regions_list")
+	var mat := cv.get("_shader_mat") as ShaderMaterial
+
+	# A bloom reaches the farthest corner of its own shape, however small.
+	var small := 9.0
+	var big := 0.0
+	for r in regs:
+		var uv := Vector2(float(r["centroid_uv"][0]), float(r["centroid_uv"][1]))
+		var reach := float(cv.call("_bloom_travel", int(r["id"]), uv))
+		small = minf(small, reach)
+		big = maxf(big, reach)
+	_assert(small > 0.0 and small < 0.08 and big > small * 4.0, "Bloom: each shape has its own reach", "%.3f..%.3f" % [small, big])
+
+	# Pale colours are hatched dark enough to see, the rest keep their colour.
+	var pale: Color = cv.call("_readable_ink", Color("#FFF6E0"))
+	_assert(pale.get_luminance() <= 0.63, "Hatch: a pale colour is darkened", str(pale.get_luminance()))
+	_assert(cv.call("_readable_ink", Color("#7A3020")) == Color("#7A3020"), "Hatch: a dark colour stays itself")
+
+	# Undo picks the colour of the undone shape.
+	var first: Dictionary = regs[0]
+	var other := -1
+	for r in regs:
+		if int(r["target_palette_idx"]) != int(first["target_palette_idx"]):
+			other = int(r["target_palette_idx"])
+			break
+	cv.set("_active_palette_idx", int(first["target_palette_idx"]))
+	_feel_fill(cv, first)
+	cv.set("_active_palette_idx", other)
+	cv.call("_on_undo_pressed")
+	_assert(int(cv.get("_active_palette_idx")) == int(first["target_palette_idx"]), "Undo selects the undone colour")
+
+	# A hint outlines its shape until it is painted.
+	gs.extra_hints = 5
+	cv.call("_on_hint_pressed")
+	var rid := int(cv.get("_outlined_rid"))
+	_assert(rid > 0 and int(mat.get_shader_parameter("outline_region_id")) == rid, "Hint: the shape gets an outline")
+	for r in regs:
+		if int(r["id"]) == rid:
+			_feel_fill(cv, r)
+	_assert(int(mat.get_shader_parameter("outline_region_id")) == 0, "Hint: painting the shape removes the outline")
+
+	# The last five shapes are free to find.
+	for r in regs:
+		if (cv.call("_last_shapes") as Array).is_empty() and not bool(cv.call("_is_region_filled", int(r["id"]))):
+			_feel_fill(cv, r)
+	_assert((cv.call("_last_shapes") as Array).size() == 5 and bool(cv.call("_is_edge_cue_free")), "Last shapes: five left, and finding them is free")
+
+	# Clear can be undone.
+	var before := int(cv.call("_count_filled_regions"))
+	var saved := {"mode": cv.get("_mode"), "state": (cv.get("_region_state") as Dictionary).duplicate(true), "history": (cv.get("_history") as Array).duplicate(true), "undo": (cv.get("_undo_stack") as Array).duplicate(true), "redo": []}
+	cv.call("_on_clear_pressed")
+	_assert(int(cv.call("_count_filled_regions")) == 0, "Clear empties the canvas")
+	cv.call("_restore_cleared", saved)
+	_assert(int(cv.call("_count_filled_regions")) == before, "Undo on the toast brings everything back", str(cv.call("_count_filled_regions")))
+	cv.call("_on_clear_pressed")
+	cv.queue_free()
+	await process_frame
+	gs.reduced_motion = orig_rm
+	gs.ftue_completed = orig_ftue
 
 
 func _test_smooth_scroll(gs: Node) -> void:

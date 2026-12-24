@@ -63,6 +63,7 @@ var _dismiss_press_pos: Vector2 = Vector2(-1, -1)
 
 var _root: Control = null
 var _scrim: ColorRect = null
+var _scrim_from := 0.0 # background already up from the window before
 var _card: PanelContainer = null
 var _counter_lbl: Label = null
 var _scroll: ScrollContainer = null
@@ -124,6 +125,8 @@ func _ready() -> void:
 	_build()
 	for i in range(_tiles.size()):
 		_textures_pending.append(i)
+	_scrim_from = Modal.take_over_scrim()
+	set_meta("modal_scrim", _scrim)
 	AudioManager.play_wax_seal()
 	if _reduced_motion:
 		_reveal_all_instantly()
@@ -193,16 +196,15 @@ func close(action: String) -> void:
 	_buttons_enabled = false
 	# The scrim keeps blocking input until the fade-out ends and this layer frees.
 	_set_buttons_interactive(false)
+	var fade := is_inside_tree() and DisplayServer.get_name() != "headless" and is_instance_valid(_root)
+	if fade:
+		# Before `closed`, so a window opened by it takes over the background.
+		set_process(false)
+		set_meta("modal_card", _card)
+		Modal.dismiss(self)
 	closed.emit(action)
-	if not is_inside_tree():
+	if not fade:
 		queue_free()
-		return
-	if _reduced_motion or DisplayServer.get_name() == "headless" or not is_instance_valid(_root):
-		queue_free()
-		return
-	var tw := create_tween()
-	tw.tween_property(_root, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.tween_callback(queue_free)
 
 
 # ---------------------------------------------------------------- build
@@ -460,7 +462,7 @@ func _make_tile(entry: Dictionary, tokens: Dictionary, is_phone: bool) -> Dictio
 	tile.name = "CelebrationTile_%d" % _tiles.size()
 	tile.custom_minimum_size = _tile_size
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	tile.clip_contents = true # keeps the glint inside
 	tile.tooltip_text = str(entry.get("title", ""))
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = tile_accent.lerp(Color(tokens["surface"]), 0.12)
@@ -480,12 +482,9 @@ func _make_tile(entry: Dictionary, tokens: Dictionary, is_phone: bool) -> Dictio
 	fallback.tint = Color(1, 1, 1, 0.22)
 	art.add_child(fallback)
 
-	var thumb := TextureRect.new()
+	var thumb := RoundedArt.new(RoundedArt.all(radius))
 	thumb.name = "Thumb"
-	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.add_child(thumb)
 
 	# Veil (paper, with a small accent seal)
@@ -626,7 +625,7 @@ func _apply_frame() -> void:
 
 	# Intro: scrim fade + card settle
 	var intro_t := 1.0 if _skipped else clampf(_elapsed / INTRO_DUR, 0.0, 1.0)
-	_scrim.modulate.a = clampf(intro_t * 1.8, 0.0, 1.0)
+	_scrim.modulate.a = clampf(maxf(_scrim_from, intro_t * 1.8), 0.0, 1.0)
 	var settle := _ease_out_cubic(intro_t)
 	_card.modulate.a = clampf(intro_t * 1.6, 0.0, 1.0)
 	_card.pivot_offset = _card.size * 0.5

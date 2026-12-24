@@ -12,6 +12,9 @@ const MIN_THUMB := 48.0
 const INSET := 6.0
 
 var label_for: Callable = Callable()
+## For a list that runs under the screen's edges: where the bar stays clear of them.
+var edge_gap := 7.0
+var bottom_gap := 0.0
 
 var _sc: ScrollContainer = null
 var _bar: VScrollBar = null
@@ -98,7 +101,9 @@ func _process(delta: float) -> void:
 func _track() -> Rect2:
 	var r := _sc.get_global_rect()
 	var gutter := maxf(0.0, (get_parent() as Control).size.x - r.end.x)
-	return Rect2(r.end.x + minf(gutter * 0.5, 12.0), r.position.y + INSET, 0.0, maxf(1.0, r.size.y - INSET * 2.0))
+	# A list that reaches the screen edge keeps the bar just inside it.
+	var x := r.end.x + minf(gutter * 0.5, 12.0) if gutter > 0.5 else r.end.x - edge_gap
+	return Rect2(x, r.position.y + INSET, 0.0, maxf(1.0, r.size.y - INSET * 2.0 - bottom_gap))
 
 
 func _thumb_height(track_h: float) -> float:

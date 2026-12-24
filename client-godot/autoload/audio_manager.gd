@@ -384,6 +384,18 @@ func play_ready_chime() -> void:
 	pass
 
 
+func play_milestone(_quarter: int) -> void:
+	pass
+
+
+func play_swatch_pick() -> void:
+	pass
+
+
+func play_clear() -> void:
+	pass
+
+
 func play_wax_seal() -> void:
 	_play_foley(FOLEY_WAX_SEAL_PATH, randf_range(0.97, 1.03))
 

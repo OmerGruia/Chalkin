@@ -88,10 +88,7 @@ func _ready() -> void:
 	get_viewport().gui_release_focus()
 	_build()
 	_show_list()
-	if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
-		_root.modulate.a = 0.0
-		var tw := create_tween()
-		tw.tween_property(_root, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	Modal.present(self, _scrim, _card)
 
 
 # ---------------------------------------------------------------- public API
@@ -157,14 +154,13 @@ func close(action: String = "dismiss") -> void:
 	for b in [_close_btn, _confirm_btn, _back_btn]:
 		if is_instance_valid(b):
 			(b as Button).disabled = true
+	# Before `closed`, so a window opened by it takes over the background.
+	var headless := DisplayServer.get_name() == "headless"
+	if not headless:
+		Modal.dismiss(self)
 	closed.emit(action)
-	if not is_inside_tree() or GameState.reduced_motion or DisplayServer.get_name() == "headless" or not is_instance_valid(_root):
+	if headless:
 		queue_free()
-		return
-	# The scrim keeps blocking input until the fade ends and the layer frees.
-	var tw := create_tween()
-	tw.tween_property(_root, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.tween_callback(queue_free)
 
 
 # ---------------------------------------------------------------- build
@@ -180,7 +176,7 @@ func _build() -> void:
 	_scrim = ColorRect.new()
 	_scrim.name = "PackPickerScrim"
 	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_scrim.color = Color(0.08, 0.06, 0.05, 0.72)
+	_scrim.color = Modal.SCRIM_COLOR
 	_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scrim.gui_input.connect(_on_scrim_gui_input)
 	_root.add_child(_scrim)
@@ -388,7 +384,6 @@ func _make_row(pack: Dictionary) -> Control:
 
 	var thumb_clip := PanelContainer.new()
 	thumb_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	thumb_clip.custom_minimum_size = Vector2(thumb_h, thumb_h)
 	thumb_clip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var tsb := StyleBoxFlat.new()
@@ -397,10 +392,7 @@ func _make_row(pack: Dictionary) -> Control:
 	thumb_clip.add_theme_stylebox_override("panel", tsb)
 	hb.add_child(thumb_clip)
 
-	var thumb := TextureRect.new()
-	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var thumb := RoundedArt.new(RoundedArt.all(10.0), 0.035)
 	thumb_clip.add_child(thumb)
 	if not canvases.is_empty():
 		_pending_tex.append({"rect": thumb, "path": str(canvases[0].get("thumb_path", ""))})
@@ -536,17 +528,13 @@ func _show_confirm() -> void:
 	for i in range(n):
 		var clip := PanelContainer.new()
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		clip.custom_minimum_size = Vector2(tile, tile)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = accent.lerp(_tokens["surface"], 0.2)
 		sb.set_corner_radius_all(12)
 		clip.add_theme_stylebox_override("panel", sb)
 		strip.add_child(clip)
-		var tr := TextureRect.new()
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		var tr := RoundedArt.new(RoundedArt.all(12.0), 0.035)
 		clip.add_child(tr)
 		if i < canvases.size():
 			_pending_tex.append({"rect": tr, "path": str(canvases[i].get("thumb_path", ""))})

@@ -256,7 +256,7 @@ static func make_frosted_pill(tokens: Dictionary, radius: int = 28) -> StyleBoxF
 	var surface: Color = tokens.get("surface", Color("#FAF7F2"))
 	var border: Color = tokens.get("border", Color("#D9CEBE"))
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(surface.r, surface.g, surface.b, 0.92)
+	style.bg_color = Color(surface.r, surface.g, surface.b, 0.98)
 	style.border_color = Color(border.r, border.g, border.b, 0.85)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(radius)
@@ -348,7 +348,7 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 	btn.add_theme_stylebox_override("hover", make_button_style(tokens, "hover", primary, radius))
 	btn.add_theme_stylebox_override("pressed", make_button_style(tokens, "pressed", primary, radius))
 	btn.add_theme_stylebox_override("disabled", make_button_style(tokens, "disabled", primary, radius))
-	btn.add_theme_stylebox_override("focus", make_button_style(tokens, "hover", primary, radius))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 	var fg := primary_fg if primary else text_col
 	btn.add_theme_color_override("font_color", fg)
@@ -376,6 +376,19 @@ static func apply_danger_button(btn: Button, tokens: Dictionary, radius: int = 1
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		btn.add_theme_color_override(key, col)
+
+
+## Filled terracotta button: the one that really deletes something.
+static func apply_danger_fill(btn: Button, tokens: Dictionary, radius: int = 18) -> void:
+	apply_pill_button(btn, tokens, true, radius)
+	var fill := Color("#A9432F")
+	for st in ["normal", "hover", "pressed"]:
+		var sb := btn.get_theme_stylebox(st).duplicate() as StyleBoxFlat
+		sb.bg_color = fill if st == "normal" else (fill.lightened(0.06) if st == "hover" else fill.darkened(0.12))
+		sb.border_color = sb.bg_color.darkened(0.08)
+		btn.add_theme_stylebox_override(st, sb)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		btn.add_theme_color_override(key, ON_ACCENT_LIGHT)
 
 
 static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
@@ -430,7 +443,7 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 		theme.set_stylebox("hover", ctrl_type, make_button_style(tokens, "hover", false, 16))
 		theme.set_stylebox("pressed", ctrl_type, make_button_style(tokens, "pressed", false, 16))
 		theme.set_stylebox("disabled", ctrl_type, make_button_style(tokens, "disabled", false, 16))
-		theme.set_stylebox("focus", ctrl_type, make_button_style(tokens, "hover", false, 16))
+		theme.set_stylebox("focus", ctrl_type, StyleBoxEmpty.new())
 		theme.set_color("font_color", ctrl_type, text_col)
 		theme.set_color("font_hover_color", ctrl_type, text_col)
 		theme.set_color("font_pressed_color", ctrl_type, text_col)

@@ -1,5 +1,8 @@
 extends Node
 
+## The curtain (or the splash) starts to open: the new screen is about to be seen.
+signal uncovering
+
 const MIN_DISPLAY_SEC := 1.05
 const MIN_SCENE_DISPLAY_SEC := 0.65
 const LAUNCH_SPLASH_SEC := 0.80
@@ -34,6 +37,11 @@ var _busy_active: bool = false
 var _launch_splash_shown: bool = false
 # A scene asked for while the launch splash is up (the first painting of a new player).
 var _scene_after_splash: String = ""
+
+
+## Whether a curtain, the splash or a download covers the screen.
+func is_busy() -> bool:
+	return _is_transitioning or _startup_active or _busy_active
 
 
 func _ready() -> void:
@@ -341,6 +349,7 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 		for i in range(3):
 			await get_tree().process_frame
 
+	uncovering.emit()
 	var tw_out := create_tween()
 	tw_out.set_parallel(true)
 	tw_out.tween_property(_startup_group, "self_modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -543,6 +552,7 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+	uncovering.emit()
 	var tw_out := create_tween()
 	tw_out.set_parallel(true)
 	tw_out.tween_method(_set_progress, 1.0, 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

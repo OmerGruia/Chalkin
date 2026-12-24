@@ -239,13 +239,13 @@ layout_mode = 2
 custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
 alignment = 0
-text = "Reset Zoom (1x)"
+text = "Fit to Screen"
 
 [node name="TimelapseButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
 alignment = 0
-text = "Replay Timelapse"
+text = "Watch Replay"
 
 [node name="NightButton" type="Button" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 custom_minimum_size = Vector2(236, 44)
