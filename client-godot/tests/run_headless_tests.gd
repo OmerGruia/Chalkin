@@ -3854,6 +3854,45 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 	m4.queue_free()
 	await process_frame
 
+	# HOME-3/4/5/6/8 on a fresh Home.
+	var m5 := main_scene.instantiate()
+	root.add_child(m5)
+	await process_frame
+	m5.set("_view_mode", "my_art")
+	m5.call("_build_current_view")
+	var gen0: int = int(m5.get("_view_build_gen"))
+	gs.night_mode = not gs.night_mode
+	var gen1: int = int(m5.get("_view_build_gen"))
+	gs.night_mode = not gs.night_mode
+	_assert(gen1 - gen0 == 1, "HOME-3: Night Mode rebuilds Home once, not twice", "builds %d" % (gen1 - gen0))
+	_assert(not bool(m5.get("_suppress_card_stagger")), "HOME-3: stagger suppression is restored after an in-place rebuild")
+	var save_btn := Button.new()
+	save_btn.text = "Save"
+	m5.add_child(save_btn)
+	var hero_item: Dictionary = heroes[0]
+	m5.call("_on_save_picture_pressed", hero_id, str(hero_item.get("thumb_path", str(hero_item.get("dir", "")) + "/thumb.webp")), save_btn)
+	_assert(save_btn.text == "Ready ✓" and str(save_btn.get_meta("_save_label", "")) == "Save", "HOME-5: Save says Ready (not Saved) and keeps its own label to restore", save_btn.text)
+	m5.call("_sync_profile_drawer")
+	var drawer := m5.get("_profile_drawer") as Control
+	var d_scroll := drawer.find_child("DrawerScroll", true, false)
+	var close_btn := m5.get("_close_drawer_btn") as Control
+	_assert(d_scroll != null and close_btn != null and not d_scroll.is_ancestor_of(close_btn), "HOME-6: Settings close button sits outside the scrolling rows")
+	m5.set("size", Vector2(393, 852))
+	# Headless lays the header out at tablet size; use the phone header buttons.
+	for hb_prop in ["_back_to_books_btn", "_coin_pill", "_settings_btn"]:
+		var hb := m5.get(hb_prop) as Button
+		hb.text = "" if hb_prop != "_coin_pill" else "20"
+		hb.icon = null
+		hb.custom_minimum_size = Vector2(72 if hb_prop == "_coin_pill" else 44, 44)
+	_assert(int(m5.call("_fit_header_title_size", "Wildlife & Wanderlust", 24, 17)) < 24 and int(m5.call("_fit_header_title_size", "Pets", 24, 17)) == 24, "HOME-4: long pack titles shrink to fit the phone header, short ones keep 24 pt")
+	m5.call("_on_home_browse_mode_selected", "all")
+	var hide_btn := m5.get("_hide_completed_btn") as Control
+	var hide_in_all := hide_btn.visible
+	m5.call("_on_home_browse_mode_selected", "packages")
+	_assert(hide_in_all and not hide_btn.visible, "HOME-8: Hide Done shows in All and hides in Packages, where it does nothing")
+	m5.queue_free()
+	await process_frame
+
 	# STATE-6: loading settings emits nothing (reset emits once at its end).
 	var emits := [0]
 	var counter := func() -> void: emits[0] += 1

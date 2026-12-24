@@ -1034,6 +1034,8 @@ func _update_category_bar_theme() -> void:
 		if btn != null:
 			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 22)
 	if _hide_completed_btn != null:
+		# The Packages list ignores this filter, so only offer it where it acts.
+		_hide_completed_btn.visible = not (is_packages_mode and not _showing_framed_only)
 		apply_row_pill.call(_hide_completed_btn, GameState.hide_completed_canvases)
 		_update_hide_completed_btn_text()
 	if _framed_counter_pill != null:
@@ -1265,7 +1267,7 @@ func _update_header_for_view() -> void:
 			_title_label.text = str(GameState.get_store_pack_meta(_active_pack_id).get("title", "Pack"))
 		else:
 			_title_label.text = "Chalkin Studio"
-		UITheme.apply_serif_title(_title_label, 24 if is_phone else 32)
+		UITheme.apply_serif_title(_title_label, _fit_header_title_size(_title_label.text, 24, 17) if is_phone else 32)
 	elif _view_mode == "daily":
 		_back_to_books_btn.visible = false
 		_title_label.text = "Daily Studio"
@@ -1294,6 +1296,24 @@ func _update_header_for_view() -> void:
 		_my_art_btn.visible = false
 	if _create_photo_header_btn != null:
 		_create_photo_header_btn.visible = false
+
+
+## Largest font size (max_size down to min_size) at which a pack title fits
+## the phone header next to the back, coin and settings buttons.
+func _fit_header_title_size(text: String, max_size: int, min_size: int) -> int:
+	var font := UITheme.get_serif_font()
+	if font == null:
+		return max_size
+	var vp_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
+	var used := 28.0 + 3.0 * 8.0 + 6.0
+	for ctrl in [_back_to_books_btn, _coin_pill, _settings_btn]:
+		if ctrl != null:
+			used += maxf((ctrl as Control).custom_minimum_size.x, (ctrl as Control).get_combined_minimum_size().x)
+	var avail := vp_w - used
+	for fs in range(max_size, min_size - 1, -1):
+		if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= avail:
+			return fs
+	return min_size
 
 
 func _find_continue_painting_item() -> Dictionary:
@@ -4618,12 +4638,15 @@ func _on_save_picture_pressed(cid: String, fallback_thumb: String, btn: Button) 
 			if is_instance_valid(flash):
 				flash.queue_free()
 		)
-	if is_instance_valid(btn):
-		btn.text = "Picture Saved!"
-		btn.tooltip_text = "Saved to Photos folder"
+	# The share sheet decides where it goes (and may be cancelled), so only say
+	# it is ready, and put the button's own label back afterwards.
+	if is_instance_valid(btn) and not btn.has_meta("_save_label"):
+		btn.set_meta("_save_label", btn.text)
+		btn.text = "Ready ✓"
 		get_tree().create_timer(2.2).timeout.connect(func() -> void:
 			if is_instance_valid(btn):
-				btn.text = "Save Picture"
+				btn.text = str(btn.get_meta("_save_label", "Save Picture"))
+				btn.remove_meta("_save_label")
 		)
 
 
@@ -5622,11 +5645,10 @@ func _on_card_unlock_early() -> void:
 	GameState.unlock_early = true
 
 
+## Night Mode always emits settings_changed right after this, and that handler
+## rebuilds the view and the pack preview; doing it here too built Home twice.
 func _on_theme_changed(_is_night: bool) -> void:
 	_apply_theme()
-	_build_current_view()
-	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
-		_show_store_pack_preview(_pack_preview_pack, false)
 
 
 ## The first Keychain/iCloud read can finish without changing anything; the
@@ -5638,9 +5660,9 @@ func _on_grants_changed(ownership_changed: bool) -> void:
 
 func _on_settings_changed() -> void:
 	_sync_profile_drawer()
-	# Rebuilding the open shop in place must not replay the card fade-in.
+	# An in-place rebuild (a setting, coins, progress) must not replay the card fade-in.
 	var was_suppressed := _suppress_card_stagger
-	_suppress_card_stagger = was_suppressed or _view_mode == "shop"
+	_suppress_card_stagger = true
 	_build_current_view()
 	_suppress_card_stagger = was_suppressed
 	_apply_atmosphere_uniforms()
@@ -5704,9 +5726,14 @@ func _sync_profile_drawer() -> void:
 		drawer_margin.add_theme_constant_override("margin_right", dm_pad)
 		drawer_margin.add_theme_constant_override("margin_top", dm_pad)
 		drawer_margin.add_theme_constant_override("margin_bottom", dm_pad)
-		var existing_scroll := drawer_margin.get_node_or_null("DrawerScroll") as ScrollContainer
+		var existing_scroll := drawer_margin.find_child("DrawerScroll", true, false) as ScrollContainer
 		var raw_vbox := drawer_margin.get_node_or_null("DrawerVBox") as VBoxContainer
 		if existing_scroll == null and raw_vbox != null:
+			# Title and close button stay fixed above the scrolling rows, so the
+			# sheet can always be closed after scrolling down to About & Help.
+			var column := VBoxContainer.new()
+			column.name = "DrawerColumn"
+			column.add_theme_constant_override("separation", raw_vbox.get_theme_constant("separation"))
 			var sc := ScrollContainer.new()
 			sc.name = "DrawerScroll"
 			sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -5715,7 +5742,13 @@ func _sync_profile_drawer() -> void:
 			sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			drawer_margin.remove_child(raw_vbox)
 			raw_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			drawer_margin.add_child(sc)
+			drawer_margin.add_child(column)
+			for fixed_name in ["DrawerHeader", "HeaderSep"]:
+				var fixed := raw_vbox.get_node_or_null(fixed_name)
+				if fixed != null:
+					raw_vbox.remove_child(fixed)
+					column.add_child(fixed)
+			column.add_child(sc)
 			sc.add_child(raw_vbox)
 	if _close_drawer_btn != null:
 		_close_drawer_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
@@ -5727,6 +5760,12 @@ func _sync_profile_drawer() -> void:
 	var max_h := maxf(240.0, vp_size.y - top_inset - bottom_inset - (32.0 if is_phone else 48.0))
 	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as Control
 	var desired_h := (content_vbox.get_combined_minimum_size().y + (36.0 if is_phone else 56.0)) if content_vbox != null else _profile_drawer.get_combined_minimum_size().y
+	var drawer_column := _profile_drawer.find_child("DrawerColumn", true, false) as VBoxContainer
+	if drawer_column != null and content_vbox != null:
+		var column_sep := float(drawer_column.get_theme_constant("separation"))
+		for fixed_child in drawer_column.get_children():
+			if fixed_child is Control and fixed_child.name != "DrawerScroll" and (fixed_child as Control).visible:
+				desired_h += (fixed_child as Control).get_combined_minimum_size().y + column_sep
 	var min_h := minf(desired_h, max_h)
 	var safe_center_y := top_inset + (vp_size.y - top_inset - bottom_inset) * 0.5
 	var offset_y := safe_center_y - vp_size.y * 0.5
@@ -6042,6 +6081,9 @@ func _apply_theme() -> void:
 				(child as HSeparator).add_theme_stylebox_override("separator", sep_style)
 			elif child is Label and child.name.ends_with("SectionLabel"):
 				(child as Label).add_theme_color_override("font_color", tokens["text_muted"])
+	var header_sep := _profile_drawer.find_child("HeaderSep", true, false) as HSeparator
+	if header_sep != null:
+		header_sep.add_theme_stylebox_override("separator", sep_style)
 
 	var is_phone := UITheme.is_phone_portrait(self)
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
