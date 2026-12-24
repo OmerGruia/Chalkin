@@ -1135,6 +1135,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
 	_shader_mat.set_shader_parameter("reduced_motion", GameState.reduced_motion)
 	_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
+	_shader_mat.set_shader_parameter("hint_region_id", 0)
 	_shader_mat.set_shader_parameter("hovered_region_id", 0)
 
 	_has_art_color = false
@@ -1237,6 +1238,7 @@ func _process(delta: float) -> void:
 			_highlighted_palette_idx = -1
 			if _shader_mat != null:
 				_shader_mat.set_shader_parameter("highlighted_palette_idx", -1)
+				_shader_mat.set_shader_parameter("hint_region_id", 0)
 
 	# Commit completed blooms to lut_color_tex
 	var bloom_dur := BLOOM_DURATION_TIMELAPSE if _timelapse_active else BLOOM_DURATION_DEFAULT
@@ -2313,6 +2315,7 @@ func _on_hint_pressed() -> void:
 		_hint_timer = 2.4
 		if _shader_mat != null:
 			_shader_mat.set_shader_parameter("highlighted_palette_idx", _highlighted_palette_idx)
+			_shader_mat.set_shader_parameter("hint_region_id", int(best_region["id"]))
 		_scroll_swatch_idx_into_view(_highlighted_palette_idx)
 		var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
 		var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
@@ -2759,7 +2762,14 @@ func _check_swatch_completion(palette_idx: int) -> void:
 		return
 	if _active_palette_idx != completed_idx or not _is_swatch_complete(completed_idx):
 		return
-	for p in _palette:
+	# Move on to the next colour in rail order (wrapping), not back to the first one.
+	var start := 0
+	for i in range(_palette.size()):
+		if int(_palette[i]["idx"]) == completed_idx:
+			start = i + 1
+			break
+	for k in range(_palette.size()):
+		var p: Dictionary = _palette[(start + k) % _palette.size()]
 		var idx := int(p["idx"])
 		if _is_palette_locked(idx):
 			continue

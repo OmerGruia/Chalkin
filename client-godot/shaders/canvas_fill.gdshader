@@ -23,6 +23,9 @@ uniform int swatch_flash_palette_idx = -1;
 uniform float swatch_flash_intensity : hint_range(0.0, 1.0) = 0.0;
 
 uniform int highlighted_palette_idx = -1;
+// When > 0, the hint pulse marks only this region (the one the camera moved to);
+// otherwise it marks every region of highlighted_palette_idx (first-session coach).
+uniform highp int hint_region_id = 0;
 uniform int selected_palette_idx = -1;
 uniform highp int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
@@ -163,10 +166,14 @@ void fragment() {
 			fill_rgb = mix(fill_rgb, target_fill, (0.86 + 0.08 * sel_pulse) * unfilled_vis);
 		}
 
-		// Hint pulse on unfilled regions matching the highlighted palette swatch
-		if (highlighted_palette_idx >= 1 && target_palette_idx == highlighted_palette_idx && prev_a == 0 && unfilled_vis > 0.001) {
+		// Hint pulse: the single hinted region, or every region of the highlighted swatch
+		bool hint_single = hint_region_id > 0;
+		bool hint_hit = highlighted_palette_idx >= 1 && (hint_single ? (id == hint_region_id) : (target_palette_idx == highlighted_palette_idx));
+		if (hint_hit && prev_a == 0 && unfilled_vis > 0.001) {
 			float pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 5.2));
-			fill_rgb = mix(fill_rgb, vec3(0.95, 0.78, 0.35), (0.22 + 0.18 * pulse) * unfilled_vis);
+			vec3 hint_rgb = hint_single ? vec3(1.0, 0.86, 0.45) : vec3(0.95, 0.78, 0.35);
+			float hint_amt = hint_single ? (0.35 + 0.25 * pulse) : (0.22 + 0.18 * pulse);
+			fill_rgb = mix(fill_rgb, hint_rgb, hint_amt * unfilled_vis);
 		}
 
 		// Apple Pencil hover rim/tint

@@ -49,7 +49,6 @@ func _run_all() -> void:
 	await _test_launch_promo(game_state, asset_cache)
 	await _test_stripped_engine_compatibility(asset_cache)
 	await _test_home_fixes(game_state, asset_cache)
-	await _test_home_fixes(game_state, asset_cache)
 	await _test_feel_fixes(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
@@ -3714,123 +3713,45 @@ func _test_feel_fixes(gs: Node) -> void:
 	_assert(int(lo.get("_pulse_rid")) == orid, "Feel: mouse/no pending tap gives wrong-tap feedback at once")
 	gs.reduced_motion = orig_rm
 
+	# FEEL-6: the hint marks the one region it moved the camera to.
+	var orig_extra: int = gs.extra_hints
+	gs.extra_hints = 5
+	cv.call("_on_hint_pressed")
+	var mat := cv.get("_shader_mat") as ShaderMaterial
+	var hinted := int(mat.get_shader_parameter("hint_region_id"))
+	var hinted_reg: Dictionary = (cv.get("_regions_by_id") as Dictionary).get(hinted, {})
+	_assert(hinted > 0 and not hinted_reg.is_empty() and not bool(cv.call("_is_region_filled", hinted)), "Feel: hint sets a single unfilled hint_region_id", str(hinted))
+	gs.extra_hints = orig_extra
+
+	# FEEL-7: finishing a colour moves on to the next colour in rail order.
+	var pal_list: Array = cv.get("_palette")
+	var mid := -1
+	for i in range(1, pal_list.size() - 1):
+		var pidx := int(pal_list[i]["idx"])
+		if pidx != pal and not bool(cv.call("_is_palette_locked", pidx)) and int(cv.call("_count_remaining_for_swatch", pidx)) > 0:
+			mid = i
+			break
+	if mid >= 0:
+		var mid_idx := int(pal_list[mid]["idx"])
+		var expect := -1
+		for k in range(1, pal_list.size()):
+			var cand := int(pal_list[(mid + k) % pal_list.size()]["idx"])
+			if not bool(cv.call("_is_palette_locked", cand)) and int(cv.call("_count_remaining_for_swatch", cand)) > 0:
+				expect = cand
+				break
+		for r in by_pal.get(mid_idx, []):
+			if not bool(cv.call("_is_region_filled", int(r["id"]))):
+				_feel_fill(cv, r)
+		cv.set("_active_palette_idx", mid_idx)
+		cv.call("_check_swatch_completion", mid_idx)
+		await create_timer(0.5).timeout
+		_assert(int(cv.get("_active_palette_idx")) == expect, "Feel: auto-advance goes to the next colour, not colour 1", "got %d want %d" % [int(cv.get("_active_palette_idx")), expect])
+
 	cv.queue_free()
 	await process_frame
 	gs.coins = orig_coins
 	gs.ftue_completed = orig_ftue
 	gs.selected_canvas_dir = orig_dir
-
-
-func _test_home_fixes(gs: Node, ac: Node) -> void:
-	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
-	var orig_owned: Array = gs.owned_packs.duplicate()
-	var orig_last_dir: String = gs.last_canvas_dir
-	var orig_last_pack: String = gs.last_home_pack_id
-	var orig_mixes: Dictionary = gs.unlocked_mixes_by_canvas.duplicate(true)
-	var pack_id := "pack_pets"
-	if not gs.owned_packs.has(pack_id):
-		gs.owned_packs.append(pack_id)
-	var pack_items: Array = ac.list_store_pack_canvases(pack_id)
-	var heroes: Array = ac.list_hero_canvases()
-	_assert(pack_items.size() >= 2 and heroes.size() >= 1, "Home fixes: test pack and hero canvases exist")
-	if pack_items.size() < 2 or heroes.is_empty():
-		return
-	var done_id := str(pack_items[0].get("id", ""))
-	var ip_id := str(pack_items[1].get("id", ""))
-	var ip_dir := str(pack_items[1].get("dir", ""))
-	var hero_id := str(heroes[0].get("id", ""))
-	gs.completed_canvases.clear()
-	gs.completed_canvases[done_id] = 1.0
-	gs.completed_canvases[ip_id] = 0.3
-	gs.completed_canvases[hero_id] = 0.6
-
-	var main_scene := load("res://scenes/main.tscn") as PackedScene
-	var m := main_scene.instantiate()
-	root.add_child(m)
-	await process_frame
-	var grid := m.get_node("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
-
-	# HOME-1: My Studio lists pack paintings.
-	m.set("_view_mode", "my_art")
-	m.set("_my_studio_filter", "Completed")
-	m.call("_build_current_view")
-	_assert(grid.get_node_or_null("MyArt_" + done_id) != null, "HOME-1: My Studio Completed shows a finished pack painting")
-	m.set("_my_studio_filter", "In Progress")
-	m.call("_build_current_view")
-	_assert(grid.get_node_or_null("InProgress_" + ip_id) != null, "HOME-1: My Studio In Progress shows a pack painting in progress")
-
-	# HOME-7: Continue Painting prefers the painting opened last, then the newest save.
-	gs.last_canvas_dir = ip_dir
-	var found: Dictionary = m.call("_find_continue_painting_item")
-	_assert(str(found.get("item", {}).get("id", "")) == ip_id, "HOME-7: Continue Painting offers the painting opened last (not the most painted)")
-	gs.last_canvas_dir = ""
-	gs.save_submission_state(ip_id, {"canvas_id": ip_id, "region_state": {}, "history": []}, "paint_by_number")
-	found = m.call("_find_continue_painting_item")
-	_assert(str(found.get("item", {}).get("id", "")) == ip_id, "HOME-7: Continue Painting finds the newest save file (<id>__<mode>.json)")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(gs.get_save_path(ip_id, "paint_by_number")))
-
-	# HOME-2: Home state survives the trip to a painting (session only).
-	m.set("_view_mode", "worlds")
-	m.set("_home_browse_mode", "all")
-	m.set("_active_category", "Botanical")
-	m.set("_my_studio_filter", "Completed")
-	m.call("_capture_home_return_state")
-	var st: Dictionary = gs.home_return_state
-	_assert(str(st.get("view_mode", "")) == "worlds" and str(st.get("category", "")) == "Botanical", "HOME-2: opening a painting records the Home view and category")
-	m.queue_free()
-	await process_frame
-	var m2 := main_scene.instantiate()
-	root.add_child(m2)
-	await process_frame
-	_assert(str(m2.get("_view_mode")) == "worlds" and str(m2.get("_home_browse_mode")) == "all" and str(m2.get("_active_category")) == "Botanical" and str(m2.get("_my_studio_filter")) == "Completed", "HOME-2: Home comes back in the same mode, category and My Studio filter")
-	_assert(gs.home_return_state.is_empty(), "HOME-2: the return state is used once")
-	gs.home_return_state = {"view_mode": "my_art", "pack_id": "hero_studio", "scroll": 0}
-	m2.queue_free()
-	await process_frame
-	var m3 := main_scene.instantiate()
-	root.add_child(m3)
-	await process_frame
-	_assert(str(m3.get("_view_mode")) == "my_art", "HOME-2: Back from a painting opened in My Studio returns to My Studio")
-	m3.queue_free()
-	await process_frame
-	gs.home_return_state = {"view_mode": "my_art", "pack_id": "hero_studio", "scroll": 0}
-	gs.pending_open_shop = true
-	var m4 := main_scene.instantiate()
-	root.add_child(m4)
-	await process_frame
-	_assert(str(m4.get("_view_mode")) == "shop", "HOME-2: pending_open_shop still wins over the return state")
-	gs.home_return_state = {"view_mode": "gallery", "pack_id": "no_such_pack", "scroll": 0}
-	_assert(int(m4.call("_apply_home_return_state")) == 0 and str(m4.get("_view_mode")) == "worlds", "HOME-2: an unknown pack falls back to the Library")
-	gs.last_home_pack_id = pack_id
-	await m4.call("_on_studio_tab_pressed", "create")
-	_assert(gs.last_home_pack_id.is_empty(), "HOME-2: any tab leaves the pack, so Back cannot land in a stale pack")
-	m4.queue_free()
-	await process_frame
-
-	# STATE-6: loading settings emits nothing (reset emits once at its end).
-	var emits := [0]
-	var counter := func() -> void: emits[0] += 1
-	gs.settings_changed.connect(counter)
-	gs.night_mode = not gs.night_mode
-	gs.night_mode = not gs.night_mode
-	var after_toggle: int = emits[0]
-	gs.load_settings()
-	gs.settings_changed.disconnect(counter)
-	_assert(after_toggle == 2 and emits[0] == 2, "STATE-6: setters emit normally but not while settings load", "toggle %d, total %d" % [after_toggle, emits[0]])
-
-	# STATE-7: mix unlocks are ints again after a reload.
-	gs.unlocked_mixes_by_canvas = {"mix_test": [2]}
-	gs.save_settings()
-	gs.load_settings()
-	_assert(gs.is_canvas_mix_unlocked("mix_test", 2), "STATE-7: mix unlock survives save/load as an int")
-
-	gs.unlocked_mixes_by_canvas = orig_mixes
-	gs.completed_canvases = orig_completed
-	gs.owned_packs.assign(orig_owned)
-	gs.last_canvas_dir = orig_last_dir
-	gs.last_home_pack_id = orig_last_pack
-	gs.home_return_state = {}
-	gs.save_settings()
 
 
 func _test_home_fixes(gs: Node, ac: Node) -> void:
