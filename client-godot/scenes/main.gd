@@ -1361,7 +1361,7 @@ func _build_continue_painting_card() -> void:
 	if not _continue_painting_card.has_meta("wired_click"):
 		_continue_painting_card.set_meta("wired_click", true)
 		_continue_painting_card.gui_input.connect(func(event: InputEvent) -> void:
-			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT:
 				if event.pressed:
 					_continue_painting_card.set_meta("press_pos", event.position)
 				else:
@@ -1508,7 +1508,7 @@ func _make_library_package_card(
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 	card.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				card.set_meta("press_pos", event.position)
 			else:
@@ -2036,7 +2036,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 
 	card.set_meta("_press_pos", Vector2(-1.0, -1.0))
 	card.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton:
+		if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 			var mb := event as InputEventMouseButton
 			if mb.button_index == MOUSE_BUTTON_LEFT:
 				if mb.pressed:
@@ -5679,6 +5679,7 @@ func _ensure_profile_sfx_toggle() -> void:
 		sfx_chk = CheckButton.new()
 		sfx_chk.name = "SfxCheck"
 		sfx_chk.text = "Sound Effects"
+		sfx_chk.custom_minimum_size = Vector2(0, 44)
 		sfx_chk.toggled.connect(func(pressed: bool) -> void:
 			if not _syncing_drawer:
 				GameState.muted = not pressed
@@ -6210,7 +6211,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		right_vb.add_child(go_btn)
 
 	_create_photo_studio_card.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
+		if ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
 			_on_studio_tab_pressed("create")
 		elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
 			_on_studio_tab_pressed("create")
@@ -6517,7 +6518,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 		elif ev is InputEventScreenTouch:
 			var st := ev as InputEventScreenTouch
 			crop_state["dragging"] = st.pressed and not st.canceled
-		elif ev is InputEventMouseMotion and bool(crop_state["dragging"]):
+		elif ev is InputEventMouseMotion and ev.device != InputEvent.DEVICE_ID_EMULATION and bool(crop_state["dragging"]):
 			crop_state["pan"] = (crop_state["pan"] as Vector2) + (ev as InputEventMouseMotion).relative
 			update_crop.call()
 		elif ev is InputEventScreenDrag and bool(crop_state["dragging"]):
