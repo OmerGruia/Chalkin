@@ -859,6 +859,8 @@ func _setup_mixing_dish() -> void:
 
 
 func _connect_ui() -> void:
+	UITheme.mark_nav_silent(_back_btn)
+	UITheme.mark_nav_silent(_return_atlas_btn)
 	_back_btn.pressed.connect(_on_back_pressed)
 	_return_atlas_btn.pressed.connect(_on_back_pressed)
 	_replay_timelapse_btn.pressed.connect(_on_timelapse_pressed)

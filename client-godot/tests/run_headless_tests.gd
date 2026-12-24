@@ -2426,6 +2426,58 @@ func _test_navigation_is_silent() -> void:
 	await main_inst.call("_on_back_to_books_pressed")
 	_assert(not _foley_started(am), "Back to books starts no foley player")
 
+	# 5. Real nav buttons: press feedback (button_down) and pressed signal, after a restyle.
+	main_inst.call("_on_theme_changed", false)
+	await process_frame
+	var nav_buttons: Array = []
+	for prop in ["_back_to_books_btn", "_coin_pill", "_home_mode_all_btn", "_home_mode_packages_btn"]:
+		var b := main_inst.get(prop) as Button
+		_assert(b != null, "Main has nav button %s" % prop)
+		if b != null:
+			nav_buttons.append(b)
+	await main_inst.call("_on_home_browse_mode_selected", "all")
+	await process_frame
+	var cat_btns: Dictionary = main_inst.get("_category_buttons")
+	_assert(cat_btns.size() > 0, "Main has category buttons")
+	for b in nav_buttons + cat_btns.values():
+		var btn := b as Button
+		if not is_instance_valid(btn):
+			continue
+		UITheme.apply_pill_button(btn, gs.call("get_tokens"), false, 20)
+		_reset_foley_players(am)
+		btn.button_down.emit()
+		btn.pressed.emit()
+		await process_frame
+		while bool(main_inst.get("_transitioning_view")):
+			await process_frame
+		_assert(not _foley_started(am), "Pressing nav button '%s' starts no foley player" % btn.name)
+
+	# Control: a non-navigation button with feedback still taps on press.
+	var ctrl_btn := Button.new()
+	main_inst.add_child(ctrl_btn)
+	UITheme.apply_pill_button(ctrl_btn, gs.call("get_tokens"), true, 20)
+	_reset_foley_players(am)
+	ctrl_btn.button_down.emit()
+	_assert(_foley_started(am), "Non-navigation button still plays tap on press (control)")
+
 	main_inst.queue_free()
 	await process_frame
+
+	# 6. Painting screen back buttons: press feedback only (pressed would change scene).
+	var canvas_packed := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	_assert(canvas_packed != null, "Canvas scene loads")
+	if canvas_packed != null:
+		var canvas_inst := canvas_packed.instantiate()
+		root.add_child(canvas_inst)
+		await process_frame
+		for path in ["_back_btn", "_return_atlas_btn"]:
+			var b := canvas_inst.get(path) as Button
+			_assert(b != null and b.has_meta("_nav_silent"), "Canvas %s is marked nav-silent" % path)
+			if b != null:
+				UITheme.apply_pill_button(b, gs.call("get_tokens"), false, 16)
+				_reset_foley_players(am)
+				b.button_down.emit()
+				_assert(not _foley_started(am), "Canvas %s press starts no foley player" % path)
+		canvas_inst.queue_free()
+		await process_frame
 	gs.set("muted", was_muted)

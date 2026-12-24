@@ -194,6 +194,8 @@ func _ready() -> void:
 	GameState.settings_changed.connect(_on_settings_changed)
 	resized.connect(_on_viewport_resized)
 
+	for nav_btn in [_back_to_books_btn, _coin_pill, _shop_btn, _my_art_btn]:
+		UITheme.mark_nav_silent(nav_btn)
 	_back_to_books_btn.pressed.connect(_on_back_to_books_pressed)
 	_coin_pill.pressed.connect(_on_shop_pressed)
 	_shop_btn.pressed.connect(_on_shop_pressed)
@@ -518,7 +520,7 @@ func _ensure_category_bar() -> void:
 	_home_mode_packages_btn.focus_mode = Control.FOCUS_NONE
 	_home_mode_packages_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_home_mode_packages_btn.add_theme_font_size_override("font_size", 12 if is_phone else 13)
-	UITheme.attach_button_feedback(_home_mode_packages_btn)
+	UITheme.attach_button_feedback(_home_mode_packages_btn, false, true)
 	_home_mode_packages_btn.pressed.connect(func() -> void:
 		_on_home_browse_mode_selected("packages")
 	)
@@ -532,7 +534,7 @@ func _ensure_category_bar() -> void:
 	_home_mode_all_btn.focus_mode = Control.FOCUS_NONE
 	_home_mode_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_home_mode_all_btn.add_theme_font_size_override("font_size", 12 if is_phone else 13)
-	UITheme.attach_button_feedback(_home_mode_all_btn)
+	UITheme.attach_button_feedback(_home_mode_all_btn, false, true)
 	_home_mode_all_btn.pressed.connect(func() -> void:
 		_on_home_browse_mode_selected("all")
 	)
@@ -710,7 +712,7 @@ func _refresh_category_bar() -> void:
 			btn.custom_minimum_size = Vector2(0, 38)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			btn.focus_mode = Control.FOCUS_NONE
-			UITheme.attach_button_feedback(btn)
+			UITheme.attach_button_feedback(btn, false, true)
 			var c_copy := cat
 			btn.pressed.connect(func() -> void:
 				_on_category_selected(c_copy)
@@ -740,7 +742,6 @@ func _on_home_browse_mode_selected(mode: String) -> void:
 		return
 	_home_browse_mode = mode
 	_showing_framed_only = false
-	AudioManager.play_button_tap()
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
@@ -752,7 +753,6 @@ func _on_category_selected(cat: String) -> void:
 	_home_browse_mode = "all"
 	_showing_framed_only = false
 	_active_category = cat
-	AudioManager.play_button_tap()
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
@@ -1195,9 +1195,8 @@ func _build_todays_picture_card() -> void:
 		action_btn.custom_minimum_size = Vector2(132, 44)
 	action_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(action_btn, tokens, not is_done, 22)
-	UITheme.attach_button_feedback(action_btn)
+	UITheme.attach_button_feedback(action_btn, false, true)
 	action_btn.pressed.connect(func() -> void:
-		AudioManager.play_button_tap()
 		_open_canvas(str(item.get("dir", "")))
 	)
 	hbox.add_child(action_btn)
@@ -1356,7 +1355,6 @@ func _build_continue_painting_card() -> void:
 					if event.position.distance_to(start_v as Vector2) < 14.0:
 						var target_dir := str(_continue_painting_card.get_meta("canvas_dir", ""))
 						if not target_dir.is_empty():
-							AudioManager.play_button_tap()
 							_open_canvas(target_dir)
 			elif event is InputEventScreenTouch:
 				if event.pressed:
@@ -1366,7 +1364,6 @@ func _build_continue_painting_card() -> void:
 					if event.position.distance_to(start_v as Vector2) < 14.0:
 						var target_dir := str(_continue_painting_card.get_meta("canvas_dir", ""))
 						if not target_dir.is_empty():
-							AudioManager.play_button_tap()
 							_open_canvas(target_dir)
 		)
 	_continue_painting_card.set_meta("canvas_dir", dir_copy)
@@ -1472,9 +1469,8 @@ func _build_continue_painting_card() -> void:
 	resume_btn.focus_mode = Control.FOCUS_NONE
 	resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	UITheme.apply_pill_button(resume_btn, tokens, true, 19)
-	UITheme.attach_button_feedback(resume_btn)
+	UITheme.attach_button_feedback(resume_btn, false, true)
 	resume_btn.pressed.connect(func() -> void:
-		AudioManager.play_button_tap()
 		_open_canvas(dir_copy)
 	)
 	row.add_child(resume_btn)
@@ -2020,6 +2016,7 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 	open_btn.text = "Open Book"
 	open_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 48)
 	UITheme.apply_pill_button(open_btn, tokens, true, 22)
+	UITheme.mark_nav_silent(open_btn)
 	open_btn.pressed.connect(func(): _open_world_book(pack_id))
 	vbox.add_child(open_btn)
 
@@ -2535,7 +2532,6 @@ func _build_shop() -> void:
 					press_state["pos"] = global_pos
 				elif press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
 					press_state["pos"] = Vector2(-1, -1)
-					AudioManager.play_button_tap()
 					_show_store_pack_preview(pack_copy_for_preview, true)
 				else:
 					press_state["pos"] = Vector2(-1, -1)
@@ -2550,7 +2546,6 @@ func _build_shop() -> void:
 						press_state["pos"] = global_pos
 					elif press_state["pos"].x >= 0.0 and global_pos.distance_to(press_state["pos"]) <= 18.0:
 						press_state["pos"] = Vector2(-1, -1)
-						AudioManager.play_button_tap()
 						_show_store_pack_preview(pack_copy_for_preview, true)
 					else:
 						press_state["pos"] = Vector2(-1, -1)
@@ -2642,6 +2637,8 @@ func _build_shop() -> void:
 func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_canvases: Array, tokens: Dictionary, close_preview_on_open: bool = false) -> void:
 	action_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.attach_button_feedback(action_btn)
+	if action_btn.has_meta("_nav_silent"):
+		action_btn.remove_meta("_nav_silent")
 	var pid := str(pack.get("id", ""))
 	var p_cat := str(pack.get("category", ""))
 	var p_price := GameState.get_display_price(str(pack.get("iap_sku", "")), str(pack.get("price_usd", "$0.99")))
@@ -2651,6 +2648,7 @@ func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_ca
 		UITheme.apply_pill_button(action_btn, tokens, false, 18)
 		if pack_canvases.size() > 0:
 			action_btn.text = "Owned · Open in Library"
+			UITheme.mark_nav_silent(action_btn)
 			var target_cat := p_cat
 			action_btn.pressed.connect(func() -> void:
 				if close_preview_on_open:
@@ -3493,9 +3491,8 @@ func _build_daily_calendar() -> void:
 		cta.custom_minimum_size = Vector2(0, 46) if is_phone else Vector2(196, 48)
 		cta.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_BEGIN
 		UITheme.apply_pill_button(cta, tokens, not today_done, 22)
-		UITheme.attach_button_feedback(cta)
+		UITheme.attach_button_feedback(cta, false, true)
 		cta.pressed.connect(func() -> void:
-			AudioManager.play_button_tap()
 			GameState.active_daily_calendar_date = today_key
 			_open_canvas(str(today_item.get("dir", "")))
 		)
@@ -3629,11 +3626,10 @@ func _build_daily_calendar() -> void:
 		cell.add_theme_stylebox_override("pressed", cell_sb)
 		cell.add_theme_stylebox_override("disabled", cell_sb)
 		if not cell.disabled:
-			UITheme.attach_button_feedback(cell)
+			UITheme.attach_button_feedback(cell, false, true)
 			var target_dir := str(day_item.get("dir", ""))
 			var cell_dk := dk
 			cell.pressed.connect(func() -> void:
-				AudioManager.play_button_tap()
 				GameState.active_daily_calendar_date = cell_dk
 				_open_canvas(target_dir)
 			)
@@ -3885,10 +3881,9 @@ func _build_create_studio() -> void:
 			view_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			view_btn.focus_mode = Control.FOCUS_NONE
 			UITheme.apply_pill_button(view_btn, tokens, true, 18)
-			UITheme.attach_button_feedback(view_btn)
+			UITheme.attach_button_feedback(view_btn, false, true)
 			var item_copy := item.duplicate(true)
 			view_btn.pressed.connect(func() -> void:
-				AudioManager.play_button_tap()
 				if is_done:
 					_open_my_art_lightbox(item_copy, tex)
 				else:
@@ -3918,7 +3913,6 @@ func _build_create_studio() -> void:
 						press_state["pos"] = te.position
 					elif press_state["pos"].x >= 0.0 and te.position.distance_to(press_state["pos"]) <= 18.0:
 						press_state["pos"] = Vector2(-1, -1)
-						AudioManager.play_button_tap()
 						_open_canvas(target_dir)
 					else:
 						press_state["pos"] = Vector2(-1, -1)
@@ -3929,7 +3923,6 @@ func _build_create_studio() -> void:
 							press_state["pos"] = mb.position
 						elif press_state["pos"].x >= 0.0 and mb.position.distance_to(press_state["pos"]) <= 18.0:
 							press_state["pos"] = Vector2(-1, -1)
-							AudioManager.play_button_tap()
 							_open_canvas(target_dir)
 						else:
 							press_state["pos"] = Vector2(-1, -1)
@@ -4010,6 +4003,7 @@ func _build_my_art() -> void:
 			pick_ip.custom_minimum_size = Vector2(200 if is_phone else 220, 46 if is_phone else 52)
 			pick_ip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			UITheme.apply_pill_button(pick_ip, tokens, true, 24)
+			UITheme.mark_nav_silent(pick_ip)
 			pick_ip.pressed.connect(_on_back_to_books_pressed)
 			vb_ip.add_child(pick_ip)
 			_cards_grid.add_child(empty_ip)
@@ -4102,10 +4096,9 @@ func _build_my_art() -> void:
 			cont_btn.text = "Continue"
 			cont_btn.custom_minimum_size = Vector2(0, 46)
 			UITheme.apply_pill_button(cont_btn, tokens, true, 20)
-			UITheme.attach_button_feedback(cont_btn)
+			UITheme.attach_button_feedback(cont_btn, false, true)
 			var target_dir := str(item.get("dir", ""))
 			cont_btn.pressed.connect(func() -> void:
-				AudioManager.play_button_tap()
 				_open_canvas(target_dir)
 			)
 			action_row.add_child(cont_btn)
@@ -4169,6 +4162,7 @@ func _build_my_art() -> void:
 		pick_btn.custom_minimum_size = Vector2(200 if is_phone else 220, 46 if is_phone else 52)
 		pick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		UITheme.apply_pill_button(pick_btn, tokens, true, 24)
+		UITheme.mark_nav_silent(pick_btn)
 		pick_btn.pressed.connect(_on_back_to_books_pressed)
 		vbox.add_child(pick_btn)
 
@@ -5853,9 +5847,8 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		go_btn.focus_mode = Control.FOCUS_NONE
 		UITheme.apply_pill_button(go_btn, tokens, true, 18)
-		UITheme.attach_button_feedback(go_btn)
+		UITheme.attach_button_feedback(go_btn, false, true)
 		go_btn.pressed.connect(func() -> void:
-			AudioManager.play_button_tap()
 			_on_studio_tab_pressed("create")
 		)
 		outer_vb.add_child(go_btn)
@@ -5918,19 +5911,16 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		go_btn.custom_minimum_size = Vector2(110, 40)
 		go_btn.focus_mode = Control.FOCUS_NONE
 		UITheme.apply_pill_button(go_btn, tokens, true, 18)
-		UITheme.attach_button_feedback(go_btn)
+		UITheme.attach_button_feedback(go_btn, false, true)
 		go_btn.pressed.connect(func() -> void:
-			AudioManager.play_button_tap()
 			_on_studio_tab_pressed("create")
 		)
 		right_vb.add_child(go_btn)
 
 	_create_photo_studio_card.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
-			AudioManager.play_button_tap()
 			_on_studio_tab_pressed("create")
 		elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
-			AudioManager.play_button_tap()
 			_on_studio_tab_pressed("create")
 	)
 

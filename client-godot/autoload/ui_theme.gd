@@ -110,10 +110,19 @@ static func pulse_scale(ctrl: Control, peak: float = 1.08, duration: float = 0.1
 
 
 ## silent: keep haptics and pulse but play no tap sound (used for navigation).
+## Navigation buttons keep haptics and pulse but play no tap. Stored as meta so it
+## survives restyling (apply_pill_button re-runs attach_button_feedback).
+static func mark_nav_silent(btn: Button) -> void:
+	if btn != null:
+		btn.set_meta("_nav_silent", true)
+
+
 static func attach_button_feedback(btn: Button, heavy: bool = false, silent: bool = false) -> void:
 	if btn == null or btn.has_meta("_feedback_wired"):
 		return
 	btn.set_meta("_feedback_wired", true)
+	if silent:
+		mark_nav_silent(btn)
 
 	btn.button_down.connect(func() -> void:
 		if not is_instance_valid(btn) or not btn.is_inside_tree() or btn.disabled:
@@ -121,7 +130,7 @@ static func attach_button_feedback(btn: Button, heavy: bool = false, silent: boo
 		var tree := Engine.get_main_loop() as SceneTree
 		if tree != null and tree.root != null:
 			var am := tree.root.get_node_or_null("AudioManager")
-			if not silent and am != null and am.has_method("play_button_tap"):
+			if not btn.has_meta("_nav_silent") and am != null and am.has_method("play_button_tap"):
 				am.call("play_button_tap")
 			var bridge := tree.root.get_node_or_null("IOSBridge")
 			if bridge != null and bridge.has_method("trigger_haptic"):
