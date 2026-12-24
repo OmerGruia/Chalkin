@@ -47,7 +47,7 @@ A full Godot re-export can remove this setting, so check step 4 again after one.
 ## C. Set up the store
 
 1. App Store Connect > **Business**: accept the **Paid Applications Agreement** and fill in tax and banking.
-2. Create the app with bundle ID `com.omergruia.chalkin`, then the 18 in-app purchases listed in `docs/APP_STORE_LISTING.md`. The IDs must match exactly.
+2. Create the app with bundle ID `com.omergruia.chalkin`, then every in-app purchase listed in `docs/APP_STORE_LISTING.md`. The IDs must match exactly.
 3. **Users and Access > Sandbox**: create a test account.
 4. On the device: **Settings > Developer > Sandbox Apple Account**, and sign in with it.
 5. In Xcode, make sure StoreKit Configuration is **None**, then Archive and upload to **TestFlight**. TestFlight purchases are free.
