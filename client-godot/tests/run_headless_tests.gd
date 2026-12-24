@@ -48,6 +48,7 @@ func _run_all() -> void:
 	await _test_welcome_gift(game_state, asset_cache)
 	await _test_launch_promo(game_state, asset_cache)
 	await _test_stripped_engine_compatibility(asset_cache)
+	await _test_feel_fixes(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -3592,3 +3593,68 @@ func _test_navigation_is_silent() -> void:
 		canvas_inst.queue_free()
 		await process_frame
 	gs.set("muted", was_muted)
+
+
+# Painting-screen feel fixes (review 2026-12-24, FEEL-*).
+func _feel_open_canvas(gs: Node, dir: String) -> Node:
+	gs.selected_canvas_dir = dir
+	var inst := (load("res://scenes/canvas/canvas_view.tscn") as PackedScene).instantiate()
+	root.add_child(inst)
+	await process_frame
+	await process_frame
+	return inst
+
+
+func _feel_fill(cv: Node, r: Dictionary) -> void:
+	var uv: Array = r["centroid_uv"]
+	cv.call("_apply_paint_action", int(r["id"]), Vector2(float(uv[0]), float(uv[1])), cv.call("_get_palette_hex", int(r["target_palette_idx"])), 0)
+
+
+func _test_feel_fixes(gs: Node) -> void:
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_coins: int = gs.coins
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_kumquat_bonsai")
+	var regions: Array = cv.get("_regions_list")
+	_assert(not regions.is_empty(), "Feel: test canvas loaded")
+	if regions.is_empty():
+		cv.queue_free()
+		return
+
+	# FEEL-1: the fill that finishes a colour is recognised, so it sends only the success haptic.
+	var by_pal := {}
+	for r in regions:
+		var pi := int(r["target_palette_idx"])
+		if not by_pal.has(pi):
+			by_pal[pi] = []
+		(by_pal[pi] as Array).append(r)
+	var pal := -1
+	for pi in by_pal.keys():
+		if (by_pal[pi] as Array).size() >= 2 and not bool(cv.call("_is_palette_locked", pi)):
+			pal = int(pi)
+			break
+	var regs: Array = by_pal.get(pal, [])
+	for i in range(1, regs.size()):
+		_feel_fill(cv, regs[i])
+	var last_rid := int((regs[0] as Dictionary)["id"])
+	(cv.get("_region_state") as Dictionary)[last_rid] = {"hex": cv.call("_get_palette_hex", pal), "tex": 0, "ts": 0}
+	_assert(bool(cv.call("_fill_finishes_swatch", last_rid)), "Feel: finishing fill of a colour is detected (success haptic only)")
+	(cv.get("_region_state") as Dictionary).erase(last_rid)
+	_assert(not bool(cv.call("_fill_finishes_swatch", last_rid)), "Feel: a non-finishing fill is not treated as finishing")
+
+	# SHOP-4: out-of-hints buy buttons read the bundle prices.
+	cv.call("_show_out_of_hints_modal")
+	var b1 := cv.find_child("QuickBuyHint1Btn", true, false) as Button
+	var b5 := cv.find_child("QuickBuyHint5Btn", true, false) as Button
+	var p1 := int(gs.get_hint_bundle("hint_1").get("price", -1))
+	var p5 := int(gs.get_hint_bundle("hint_5").get("price", -1))
+	_assert(b1 != null and b1.text == "1 Hint · %d Coins" % p1, "Feel/SHOP-4: 1-hint button shows bundle price", b1.text if b1 != null else "null")
+	_assert(b5 != null and b5.text == "5 Hints · %d Coins" % p5, "Feel/SHOP-4: 5-hint button shows bundle price", b5.text if b5 != null else "null")
+	cv.call("_close_out_of_hints_modal")
+
+	cv.queue_free()
+	await process_frame
+	gs.coins = orig_coins
+	gs.ftue_completed = orig_ftue
+	gs.selected_canvas_dir = orig_dir

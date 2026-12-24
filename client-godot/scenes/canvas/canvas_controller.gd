@@ -384,7 +384,7 @@ func _on_stamp_wax_seal_pressed() -> void:
 		return
 	_wax_seal_stamped = true
 	AudioManager.play_wax_seal()
-	IOSBridge.trigger_haptic("medium")
+	IOSBridge.trigger_haptic("wax_seal")
 	UITheme.trigger_haptic(22, 0.65)
 
 	if _wax_seal_stamp != null:
@@ -1495,7 +1495,7 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 		if _is_palette_locked(_active_palette_idx):
 			if not is_drag_sweep:
 				AudioManager.play_error_tap()
-				IOSBridge.trigger_haptic("error")
+				IOSBridge.trigger_haptic("selection")
 			return
 		var match_hit := _find_nearest_matching_region(screen_pos, 14.0)
 		var match_rid := int(match_hit.get("rid", 0))
@@ -1521,7 +1521,7 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 		var target_idx := int(direct_reg.get("target_palette_idx", 1))
 		if target_idx != _active_palette_idx and not _is_region_filled(direct_rid):
 			AudioManager.play_error_tap()
-			IOSBridge.trigger_haptic("error")
+			IOSBridge.trigger_haptic("selection")
 			_spawn_chalk_ring(screen_pos, Color("#C46B50"))
 			_label_overlay.pulse_region(direct_rid)
 			_nudge_palette_swatch(target_idx)
@@ -1581,7 +1581,10 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 		var world_pos := Vector2(tap_uv.x * _canvas_size.x, tap_uv.y * _canvas_size.y)
 		_spawn_pigment_sparkles(world_pos, fill_col)
 		AudioManager.play_fill_note()
-		IOSBridge.trigger_haptic("light")
+		# The finishing fill of a colour (or the picture) gets the "success" haptic instead.
+		# Both go out in the same frame and the native 40 ms throttle would drop the second.
+		if not _fill_finishes_swatch(rid):
+			IOSBridge.trigger_haptic("light")
 
 	_history.append({
 		"r": rid,
@@ -2369,9 +2372,11 @@ func _show_out_of_hints_modal() -> void:
 
 	var buy1_btn := Button.new()
 	buy1_btn.name = "QuickBuyHint1Btn"
-	buy1_btn.text = "1 Hint · 5 Coins"
+	var price1 := int(GameState.get_hint_bundle("hint_1").get("price", 5))
+	var price5 := int(GameState.get_hint_bundle("hint_5").get("price", 20))
+	buy1_btn.text = "1 Hint · %d Coins" % price1
 	buy1_btn.custom_minimum_size = Vector2(0, 44)
-	buy1_btn.disabled = GameState.coins < 5
+	buy1_btn.disabled = GameState.coins < price1
 	UITheme.apply_pill_button(buy1_btn, tokens, true, 18)
 	UITheme.attach_button_feedback(buy1_btn)
 	buy1_btn.pressed.connect(func() -> void:
@@ -2387,9 +2392,9 @@ func _show_out_of_hints_modal() -> void:
 
 	var buy5_btn := Button.new()
 	buy5_btn.name = "QuickBuyHint5Btn"
-	buy5_btn.text = "5 Hints · 20 Coins"
+	buy5_btn.text = "5 Hints · %d Coins" % price5
 	buy5_btn.custom_minimum_size = Vector2(0, 44)
-	buy5_btn.disabled = GameState.coins < 20
+	buy5_btn.disabled = GameState.coins < price5
 	UITheme.apply_pill_button(buy5_btn, tokens, false, 18)
 	UITheme.attach_button_feedback(buy5_btn)
 	buy5_btn.pressed.connect(func() -> void:
@@ -2403,7 +2408,7 @@ func _show_out_of_hints_modal() -> void:
 	)
 	vbox.add_child(buy5_btn)
 
-	if GameState.coins < 5:
+	if GameState.coins < price1:
 		var earn_lbl := Label.new()
 		earn_lbl.text = "Complete a painting to earn 15–40 coins."
 		earn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2912,6 +2917,15 @@ func _is_swatch_complete(palette_idx: int) -> bool:
 			if not _is_region_filled(int(r["id"])):
 				return false
 	return total > 0
+
+
+func _fill_finishes_swatch(rid: int) -> bool:
+	if _mode != "paint_by_number":
+		return false
+	var reg: Dictionary = _regions_by_id.get(rid, {})
+	if reg.is_empty():
+		return false
+	return _is_swatch_complete(int(reg.get("target_palette_idx", -1)))
 
 
 func _count_remaining_for_swatch(palette_idx: int) -> int:
