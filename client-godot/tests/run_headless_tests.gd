@@ -4110,6 +4110,11 @@ func _test_feel_fixes(gs: Node) -> void:
 	fcard.free()
 	_assert(FileAccess.file_exists(str(film.call("music_file"))), "Film: the music is copied out for native")
 
+	# An iPad window: the wide layout on a whole screen, a fitted one when narrow or upright.
+	var ut: GDScript = load("res://autoload/ui_theme.gd")
+	_assert(ut.call("tablet_base_size", Vector2(1366, 1024)) == Vector2i(1180, 820) and ut.call("tablet_base_size", Vector2(1133, 744)) == Vector2i(1180, 820), "iPad window: whole screens keep the wide layout")
+	_assert(ut.call("tablet_base_size", Vector2(507, 820)) == Vector2i(507, 820) and ut.call("tablet_base_size", Vector2(820, 1180)) == Vector2i(820, 1180) and ut.call("tablet_base_size", Vector2(320, 820)).x == 375, "iPad window: narrow and upright windows are laid out for their size")
+
 	# The first painting is short, and the bulb is pointed out once after a long pause.
 	gs.ftue_completed = true
 	var orig_bulb: bool = gs.bulb_tip_done

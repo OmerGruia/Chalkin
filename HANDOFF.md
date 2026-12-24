@@ -1,17 +1,17 @@
 # Chalkin — Agent Handoff
 
-**Updated:** 2026-12-22  
-**Branch / HEAD:** `main` @ `5275c0d` (clean, pushed to `origin/main`)  
+**Updated:** 2026-12-25  
+**Branch / HEAD:** `main`, launch polish merged (not pushed); see [plans/05-launch-polish.md](plans/05-launch-polish.md) for what was built and what is left  
 **Bundle ID:** `com.omergruia.chalkin` · Version `1.0.0` (build `1`) · Team `V8K325A2N2`  
 **Target Devices:**
-- `Omer’s iPad` (iPad Air 11-inch M3): `00008122-001270D9226B801C` — **latest build `5275c0d` (`Debug`) installed & launched**
+- `Omer’s iPad` (iPad Air 11-inch M3): `00008122-001270D9226B801C` — launch polish build (`Debug`), 25 December 2026
 - `Omer’s iPhone` (iPhone 14 Pro): `00008120-000A6D3E1182201E`
 
 ---
 
 ## 1. Current State
 
-- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **896/896** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
+- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **1012/1012** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
 - **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **307 total canvases** with `hero_studio` free 27, **307** `meta.json` files in `packs/`, **36** ODR datasets).
   - Updated in:

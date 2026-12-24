@@ -3687,7 +3687,33 @@ func _update_grid_columns() -> void:
 		_cards_grid.columns = 3
 
 
+## The width the page on screen was built for. A window that changes width (an iPad turned
+## or resized) gets its page built again once it is still.
+var _laid_out_width: float = 0.0
+var _relayout_pending: bool = false
+func _rebuild_after_resize() -> void:
+	if _laid_out_width <= 0.0 or absf(_laid_out_width - size.x) < 8.0:
+		_laid_out_width = size.x
+		return
+	if _relayout_pending:
+		return
+	_relayout_pending = true
+	var seen := -1.0
+	while is_inside_tree() and not is_equal_approx(seen, size.x):
+		seen = size.x
+		await get_tree().create_timer(0.12).timeout
+	_relayout_pending = false
+	if not is_inside_tree() or absf(_laid_out_width - size.x) < 8.0:
+		return
+	_laid_out_width = size.x
+	var was_suppressed := _suppress_card_stagger
+	_suppress_card_stagger = true
+	_build_current_view()
+	_suppress_card_stagger = was_suppressed
+
+
 func _on_viewport_resized() -> void:
+	_rebuild_after_resize()
 	var is_phone := UITheme.is_phone_portrait(self)
 	var insets := UITheme.get_safe_insets(self)
 	var bottom_bar_visible := _nav_pill.visible or (_studio_tab_bar != null and _studio_tab_bar.visible)

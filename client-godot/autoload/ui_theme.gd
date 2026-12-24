@@ -716,6 +716,21 @@ static func configure_device_viewport(tree: SceneTree) -> void:
 		tree.root.content_scale_factor = 1.0
 	else:
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+		var fit := func() -> void:
+			var base := tablet_base_size(Vector2(DisplayServer.window_get_size()) / dpi_scale)
+			if tree.root.content_scale_size != base:
+				tree.root.content_scale_size = base
+		fit.call()
+		tree.root.size_changed.connect(fit)
+
+
+## A whole iPad screen shows the 1180x820 layout, a little larger on a big iPad. Newer
+## iPadOS may put the app in a narrow or upright window: there the pages are laid out for
+## the room they have, at normal size, instead of shrinking the wide layout into it.
+static func tablet_base_size(window_pt: Vector2) -> Vector2i:
+	if window_pt.x >= 1000.0 and window_pt.y >= 700.0 and window_pt.x > window_pt.y:
+		return Vector2i(1180, 820)
+	return Vector2i(maxi(375, int(round(window_pt.x))), maxi(560, int(round(window_pt.y))))
 
 
 const LARGER_TEXT_PHONE := 1.12

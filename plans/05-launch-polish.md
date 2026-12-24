@@ -1,6 +1,6 @@
 # Launch polish plan
 
-Written 24 December 2026 against `main` @ `dbf023d`. Nothing in this plan is built yet.
+Written 24 December 2026 against `main` @ `dbf023d`.
 
 **Sources:** three audits that rendered the real game frame by frame on a Mac (iPhone, small iPhone and iPad sizes, day and night), plus a 2-minute performance recording on the owner's iPhone 14 Pro.
 IDs starting `C` (canvas), `H` (home, shop) and `A` (audio, app) come from the audits, `F` is frame rate, `L` is store listing.
@@ -8,10 +8,14 @@ IDs starting `C` (canvas), `H` (home, shop) and `A` (audio, app) come from the a
 **Size:** S = small and contained, M = several places or a new asset, L = a feature of its own. **Impact** is 1 to 5 for the player.
 **◆ D#** = depends on a decision in the table below. The owner answered the main ones on 24 December 2026; the rest use the recommendation until the owner says otherwise.
 
-> **Status:** phase 1 is built on branch `polish/phase-1` (A-1, C-1 to C-6, H-1, H-2, H-3, H-7, H-20, H-37, A-22).
-> Changes from the plan: fill droplets are 3.5-6.5 pt (2-4.5 pt was too small to see), and a reopened finished
-> painting keeps the menu button, because Free Expression and Clear Canvas are only reachable there.
-> A-22 needs `libchalkin_share.a` copied to `build-ios/` with the next iPhone build; it has not run on a phone yet.
+> **Status (25 December 2026):** phases 1 to 6 are built, 1.0 and 1.1 lists alike. Phase 7 is left for a person.
+> **Changes from the plan:** fill droplets are 3.5-6.5 pt; a reopened finished painting keeps its menu button; card art
+> is 480 px, not 560 (+10 MB); the first painting is "First Bloom", 58 shapes and 8 colours, a close-up made by
+> `pipeline-python/scripts/build_first_painting.py`; iPad windows that are narrow or upright get their own layout.
+> **Only a person can check:** haptics and music level on a phone speaker (A-26), 120 Hz (F-2, F-6), line edges at full
+> zoom (C-37), the shared video on a real device, purchases, iPadOS 27 windows (A-21).
+> **Still needed:** the App Store number in `ios_bridge.gd` (`APP_STORE_ID`, A-17), a full Xcode re-export for the sharp
+> launch image, new store screenshots, and the real release day in `LAUNCH_PROMO_START_UTC`.
 
 ## Contents
 
