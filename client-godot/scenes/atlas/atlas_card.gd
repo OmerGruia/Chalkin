@@ -351,6 +351,8 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	bottom_bar.anchor_bottom = 1.0
 	bottom_bar.offset_top = -56.0 if is_phone else -66.0
 	bottom_bar.offset_bottom = 0.0
+	# A two-line title grows the caption band upwards, never past the card.
+	bottom_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var bar_style := StyleBoxFlat.new()
 	bar_style.bg_color = Color(0.11, 0.09, 0.07, 0.84) if is_complete else Color(0.11, 0.09, 0.08, 0.78)
 	if is_complete:
@@ -371,6 +373,10 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_title_label = Label.new()
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
+	# Long titles ("Morning Conservatory") wrap to a second line instead of
+	# being cut; a third line still ends in an ellipsis.
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title_label.max_lines_visible = 2
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	UITheme.apply_serif_title(_title_label, 15 if is_phone else 17)
 	_title_label.add_theme_color_override("font_color", Color("#FAF7F2"))

@@ -45,7 +45,7 @@ visible = false
 custom_minimum_size = Vector2(104, 48)
 layout_mode = 2
 size_flags_vertical = 4
-text = "Books"
+text = "Library"
 
 [node name="TitleVBox" type="VBoxContainer" parent="Margin/VBox/Header"]
 layout_mode = 2

@@ -140,6 +140,11 @@ var _active_category: String = "All"
 var _home_browse_mode: String = "packages"
 var _showing_framed_only: bool = false
 var _world_books_empty: bool = false
+## My Studio shows a single empty-state card (centred, one column on iPad).
+var _my_art_empty: bool = false
+## The player has finished or started a painting; My Studio then drops the
+## Create-from-Photo card, which the Create tab already offers.
+var _my_art_has_art: bool = false
 var _category_bar_row: HBoxContainer = null
 var _home_mode_group: HBoxContainer = null
 var _home_mode_packages_btn: Button = null
@@ -256,9 +261,9 @@ func _ready() -> void:
 		header.add_theme_constant_override("separation", 8 if is_phone else 10)
 	_shop_btn.visible = false
 	_my_art_btn.visible = false
-	_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 42)
+	_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 44)
 	_coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 42)
+	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 44)
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_ensure_studio_tab_bar()
 	if not IOSBridge.photo_picked.is_connected(_on_ios_photo_picked):
@@ -482,7 +487,7 @@ func _build_current_view() -> void:
 		if _category_bar != null and _category_bar.get_parent() != _category_bar_row:
 			_category_bar.visible = _category_bar_row.visible and (_home_browse_mode != "packages")
 	if _create_photo_studio_card != null:
-		_create_photo_studio_card.visible = (_view_mode == "my_art")
+		_create_photo_studio_card.visible = (_view_mode == "my_art") and not _my_art_has_art
 	if _my_studio_bar != null:
 		_my_studio_bar.visible = (_view_mode == "my_art")
 	if _studio_tab_bar != null:
@@ -546,7 +551,7 @@ func _ensure_category_bar() -> void:
 
 	_home_mode_all_btn = Button.new()
 	_home_mode_all_btn.name = "HomeModeAllButton"
-	_home_mode_all_btn.text = "All"
+	_home_mode_all_btn.text = "Paintings"
 	_home_mode_all_btn.custom_minimum_size = Vector2(48, 44)
 	_home_mode_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_home_mode_all_btn.focus_mode = Control.FOCUS_NONE
@@ -727,7 +732,7 @@ func _refresh_category_bar() -> void:
 			var btn := Button.new()
 			btn.text = cat
 			btn.mouse_filter = Control.MOUSE_FILTER_PASS
-			btn.custom_minimum_size = Vector2(0, 44)
+			btn.custom_minimum_size = Vector2(UITheme.MIN_TAP, UITheme.MIN_TAP)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			btn.focus_mode = Control.FOCUS_NONE
 			UITheme.attach_button_feedback(btn, false, true)
@@ -847,7 +852,7 @@ func _ensure_studio_tab_bar() -> void:
 		var btn := Button.new()
 		btn.name = "%sTabButton" % str(t["label"]).replace(" ", "")
 		btn.text = str(t["label"])
-		btn.custom_minimum_size = Vector2(114, 42)
+		btn.custom_minimum_size = Vector2(114, 44)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.focus_mode = Control.FOCUS_NONE
 		UITheme.attach_button_feedback(btn, false, true)
@@ -945,7 +950,7 @@ func _update_studio_tab_bar_theme() -> void:
 						btn.add_theme_stylebox_override(st_name, sb_copy)
 			else:
 				btn.text = str(entry.get("label", ""))
-				btn.custom_minimum_size = Vector2(114, 42)
+				btn.custom_minimum_size = Vector2(114, 44)
 				btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 				btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 				btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -970,7 +975,7 @@ func _ensure_my_studio_bar() -> void:
 		var btn := Button.new()
 		btn.name = "%sFilterButton" % filter_name.replace(" ", "")
 		btn.text = filter_name
-		btn.custom_minimum_size = Vector2(132, 38)
+		btn.custom_minimum_size = Vector2(132, 44)
 		btn.focus_mode = Control.FOCUS_NONE
 		UITheme.attach_button_feedback(btn)
 		btn.pressed.connect(func() -> void:
@@ -998,7 +1003,7 @@ func _update_my_studio_bar_theme() -> void:
 	for filter_name in _my_studio_buttons.keys():
 		var btn: Button = _my_studio_buttons[filter_name] as Button
 		if btn != null:
-			btn.custom_minimum_size = Vector2(0, 44) if is_phone else Vector2(132, 38)
+			btn.custom_minimum_size = Vector2(0, 44) if is_phone else Vector2(132, 44)
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_phone else Control.SIZE_SHRINK_BEGIN
 			UITheme.apply_pill_button(btn, tokens, filter_name == _my_studio_filter, 19)
 
@@ -1479,7 +1484,7 @@ func _build_continue_painting_card() -> void:
 
 	var prog_lbl := Label.new()
 	prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prog_lbl.text = "%d%% complete" % pct
+	prog_lbl.text = "%d%% painted" % pct
 	prog_lbl.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 	prog_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 	info.add_child(prog_lbl)
@@ -1510,7 +1515,7 @@ func _build_continue_painting_card() -> void:
 	var resume_btn := Button.new()
 	resume_btn.name = "ContinueResumeButton"
 	resume_btn.text = "Resume"
-	resume_btn.custom_minimum_size = Vector2(82 if is_phone else 96, 38 if is_phone else 40)
+	resume_btn.custom_minimum_size = Vector2(82 if is_phone else 96, UITheme.MIN_TAP)
 	resume_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	resume_btn.focus_mode = Control.FOCUS_NONE
 	resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1530,7 +1535,8 @@ func _make_library_package_card(
 	cover_paths: Array[String],
 	subtitle_override: String,
 	tokens: Dictionary,
-	on_tap: Callable
+	on_tap: Callable,
+	deferred_covers: Variant = null
 ) -> PanelContainer:
 	var is_phone := UITheme.is_phone_portrait(self)
 	var card := PanelContainer.new()
@@ -1589,10 +1595,9 @@ func _make_library_package_card(
 
 	if not cover_paths.is_empty():
 		for ci in range(mini(3, cover_paths.size())):
-			var c_tex := _load_texture(cover_paths[ci])
 			var slot := TextureRect.new()
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			slot.texture = c_tex
+			slot.texture = _load_texture(cover_paths[ci])
 			slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1602,12 +1607,13 @@ func _make_library_package_card(
 		for ci in range(mini(3, canvases.size())):
 			var c_entry: Dictionary = canvases[ci]
 			var c_dir := str(c_entry.get("dir", ""))
-			var c_tex: Texture2D = _load_texture(str(c_entry.get("thumb_path", c_dir + "/thumb.webp")))
-			if c_tex == null:
-				c_tex = _load_texture(c_dir + "/art_color.webp")
+			var c_thumb := str(c_entry.get("thumb_path", c_dir + "/thumb.webp"))
 			var slot := TextureRect.new()
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			slot.texture = c_tex
+			if deferred_covers != null and not _tex_cache.has(c_thumb):
+				deferred_covers.append({"slot": slot, "thumb_path": c_thumb, "dir": c_dir})
+			else:
+				slot.texture = _load_pack_cover(c_thumb, c_dir)
 			slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1702,6 +1708,10 @@ func _build_world_books() -> void:
 			func() -> void:
 				_open_world_book("hero_studio")
 		))
+		# The first screenful loads right away; later covers stream in so a big
+		# collection does not freeze the first frame.
+		var is_headless := DisplayServer.get_name() == "headless"
+		var deferred_covers: Array[Dictionary] = []
 		for pack in GameState.get_store_painting_packs():
 			var pid := str(pack.get("id", ""))
 			if pid.is_empty() or not GameState.has_store_pack(pid):
@@ -1709,6 +1719,7 @@ func _build_world_books() -> void:
 			var p_canvases := AssetCache.list_store_pack_canvases(pid)
 			if p_canvases.is_empty():
 				continue
+			var load_now := is_headless or _cards_grid.get_child_count() < 6
 			var p_title := str(pack.get("title", pid))
 			var p_accent := Color(str(pack.get("accent_hex", "#5B8A78")))
 			var pid_copy := pid
@@ -1721,8 +1732,14 @@ func _build_world_books() -> void:
 				"",
 				tokens,
 				func() -> void:
-					_open_world_book(pid_copy)
+					_open_world_book(pid_copy),
+				null if load_now else deferred_covers
 			))
+		if not deferred_covers.is_empty():
+			_load_pack_covers_async(build_gen, deferred_covers)
+		var teaser := _make_more_worlds_card(tokens)
+		if teaser != null:
+			_cards_grid.add_child(teaser)
 		_animate_cards_stagger()
 		return
 
@@ -1796,6 +1813,50 @@ func _build_world_books() -> void:
 	_animate_cards_stagger()
 
 
+## First run (only the free package owned): a quiet card with art from the
+## Shop's packs, so the Library is not a lone card on an empty page. Opens the
+## Shop. Returns null once the player owns any store pack or the Shop is empty.
+func _make_more_worlds_card(tokens: Dictionary) -> PanelContainer:
+	if GameState.has_studio_pass():
+		return null
+	for pack in GameState.get_store_painting_packs():
+		if GameState.has_store_pack(str(pack.get("id", ""))):
+			return null
+	var unowned := GameState.get_unowned_store_packs()
+	if unowned.is_empty():
+		return null
+	var covers: Array[String] = []
+	for pack in unowned:
+		var pcs := AssetCache.list_store_pack_canvases(str(pack.get("id", "")))
+		if not pcs.is_empty():
+			covers.append(str((pcs[0] as Dictionary).get("thumb_path", "")))
+		if covers.size() >= 3:
+			break
+	var sub := "%d %s in the Shop" % [unowned.size(), "pack" if unowned.size() == 1 else "packs"]
+	var card := _make_library_package_card("more_worlds", "More Worlds", Color("#5B8A78"), [], covers, sub, tokens,
+		func() -> void:
+			_on_studio_tab_pressed("shop")
+	)
+	card.name = "LibraryMoreWorldsCard"
+	return card
+
+
+func _load_pack_cover(thumb_path: String, canvas_dir: String) -> Texture2D:
+	var tex := _load_texture(thumb_path)
+	return tex if tex != null else _load_texture(canvas_dir + "/art_color.webp")
+
+
+func _load_pack_covers_async(build_gen: int, deferred: Array[Dictionary]) -> void:
+	for i in range(deferred.size()):
+		if i % 6 == 0:
+			await get_tree().process_frame
+			if not is_inside_tree() or _view_build_gen != build_gen:
+				return
+		var slot: Variant = deferred[i]["slot"]
+		if is_instance_valid(slot):
+			(slot as TextureRect).texture = _load_pack_cover(str(deferred[i]["thumb_path"]), str(deferred[i]["dir"]))
+
+
 func _load_world_book_textures_async(build_gen: int, deferred_items: Array[Dictionary]) -> void:
 	for i in range(0, deferred_items.size(), 6):
 		if not is_inside_tree() or _view_build_gen != build_gen:
@@ -1865,7 +1926,7 @@ func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 	var browse_btn := Button.new()
 	browse_btn.text = "Browse Library"
-	browse_btn.custom_minimum_size = Vector2(160, 46 if is_phone else 42)
+	browse_btn.custom_minimum_size = Vector2(160, 46 if is_phone else 44)
 	browse_btn.focus_mode = Control.FOCUS_NONE
 	browse_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	UITheme.apply_pill_button(browse_btn, tokens, true, 21)
@@ -1926,7 +1987,7 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 	var view_framed_btn := Button.new()
 	view_framed_btn.text = "View Framed"
-	view_framed_btn.custom_minimum_size = Vector2(0 if is_phone else 150, 46 if is_phone else 42)
+	view_framed_btn.custom_minimum_size = Vector2(0 if is_phone else 150, 46 if is_phone else 44)
 	if is_phone:
 		view_framed_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	view_framed_btn.focus_mode = Control.FOCUS_NONE
@@ -1944,7 +2005,7 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 
 	var show_btn := Button.new()
 	show_btn.text = "Show Completed"
-	show_btn.custom_minimum_size = Vector2(0 if is_phone else 160, 46 if is_phone else 42)
+	show_btn.custom_minimum_size = Vector2(0 if is_phone else 160, 46 if is_phone else 44)
 	if is_phone:
 		show_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	show_btn.focus_mode = Control.FOCUS_NONE
@@ -2900,7 +2961,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 	var close_btn := Button.new()
 	close_btn.name = "PackPreviewCloseButton"
 	close_btn.text = "✕"
-	close_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
+	close_btn.custom_minimum_size = Vector2(44, 44)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	UITheme.apply_pill_button(close_btn, tokens, false, 20)
 	UITheme.attach_button_feedback(close_btn)
@@ -3671,12 +3732,29 @@ func _show_shop_toast(msg: String) -> void:
 		_shop_toast_label.add_theme_font_size_override("font_size", 14)
 		_shop_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		m.add_child(_shop_toast_label)
-	_shop_toast.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
+	# Opaque, lifted pill that sits just above the tab bar, clear of the header
+	# and of the first shop card (it used to be see-through over the content).
+	var toast_sb := UITheme.make_frosted_pill(tokens, 20)
+	toast_sb.bg_color.a = 1.0
+	toast_sb.border_color.a = 1.0
+	toast_sb.shadow_size = 12
+	toast_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.18)
+	_shop_toast.add_theme_stylebox_override("panel", toast_sb)
 	_shop_toast_label.add_theme_color_override("font_color", tokens["text"])
 	_shop_toast_label.text = msg
-	var toast_top := 72.0 + float(UITheme.get_safe_insets(self).get("top", 0.0))
-	_shop_toast.offset_top = toast_top
-	_shop_toast.offset_bottom = toast_top + 40.0
+	var vp_size := size if size.x > 0.0 else get_viewport_rect().size
+	var toast_w := minf(360.0, vp_size.x - 32.0)
+	var clear_bottom := float(UITheme.get_safe_insets(self).get("bottom", 0.0)) + 24.0
+	if _studio_tab_bar != null and is_instance_valid(_studio_tab_bar) and _studio_tab_bar.is_visible_in_tree():
+		clear_bottom = maxf(clear_bottom, vp_size.y - _studio_tab_bar.get_global_rect().position.y + 12.0)
+	_shop_toast.anchor_top = 1.0
+	_shop_toast.anchor_bottom = 1.0
+	_shop_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_shop_toast.offset_left = -toast_w * 0.5
+	_shop_toast.offset_right = toast_w * 0.5
+	_shop_toast.offset_bottom = -clear_bottom
+	_shop_toast.offset_top = -clear_bottom - 40.0
+	move_child(_shop_toast, get_child_count() - 1)
 	_shop_toast.visible = true
 	_shop_toast.modulate.a = 1.0
 	if _shop_toast_tween != null and _shop_toast_tween.is_valid():
@@ -4185,7 +4263,7 @@ func _build_create_studio() -> void:
 
 			var prog_lbl := Label.new()
 			prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			prog_lbl.text = "Gilded & Framed" if is_done else ("%d%% Colored" % int(round(prog * 100.0)))
+			prog_lbl.text = "Framed" if is_done else ("%d%% painted" % int(round(prog * 100.0)))
 			prog_lbl.add_theme_font_size_override("font_size", 13)
 			prog_lbl.add_theme_color_override("font_color", Color("#B58425") if is_done else tokens["text_muted"])
 			info_vb.add_child(prog_lbl)
@@ -4193,7 +4271,7 @@ func _build_create_studio() -> void:
 			var view_btn := Button.new()
 			view_btn.name = "ViewCustomPhoto_%s" % cid
 			view_btn.text = "View" if is_done else "Open"
-			view_btn.custom_minimum_size = Vector2(68, 44 if is_phone else 36)
+			view_btn.custom_minimum_size = Vector2(68, UITheme.MIN_TAP)
 			view_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			view_btn.focus_mode = Control.FOCUS_NONE
 			UITheme.apply_pill_button(view_btn, tokens, true, 18)
@@ -4210,7 +4288,7 @@ func _build_create_studio() -> void:
 			var del_btn := Button.new()
 			del_btn.name = "DeleteCustomPhoto_%s" % cid
 			del_btn.text = "Delete"
-			del_btn.custom_minimum_size = Vector2(76, 44 if is_phone else 36)
+			del_btn.custom_minimum_size = Vector2(76, UITheme.MIN_TAP)
 			del_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			del_btn.focus_mode = Control.FOCUS_NONE
 			UITheme.apply_pill_button(del_btn, tokens, false, 18)
@@ -4254,8 +4332,7 @@ func _build_my_art() -> void:
 
 	var tokens := GameState.get_tokens()
 	_ensure_create_photo_studio_card(tokens)
-	if _create_photo_studio_card != null:
-		_create_photo_studio_card.visible = (_view_mode == "my_art")
+	_my_art_empty = false
 
 	var finished_items: Array[Dictionary] = []
 	var in_progress_items: Array[Dictionary] = []
@@ -4276,6 +4353,9 @@ func _build_my_art() -> void:
 			ip["_progress"] = prog
 			in_progress_items.append(ip)
 
+	_my_art_has_art = not finished_items.is_empty() or not in_progress_items.is_empty()
+	if _create_photo_studio_card != null:
+		_create_photo_studio_card.visible = (_view_mode == "my_art") and not _my_art_has_art
 	if _my_studio_filter.is_empty():
 		_my_studio_filter = "Completed" if not finished_items.is_empty() else "In Progress"
 	_update_my_studio_bar_theme()
@@ -4286,8 +4366,7 @@ func _build_my_art() -> void:
 			var empty_ip := PanelContainer.new()
 			empty_ip.name = "MyStudioInProgressEmpty"
 			empty_ip.mouse_filter = Control.MOUSE_FILTER_PASS
-			empty_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			empty_ip.custom_minimum_size = Vector2(0, 220) if is_phone else Vector2(360, 260)
+			_style_my_art_empty_card(empty_ip, is_phone)
 			empty_ip.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 			var m_ip := MarginContainer.new()
 			m_ip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4396,7 +4475,7 @@ func _build_my_art() -> void:
 
 			var prog_lbl := Label.new()
 			prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			prog_lbl.text = "%d%% Colored" % int(round(prog * 100.0))
+			prog_lbl.text = "%d%% painted" % int(round(prog * 100.0))
 			prog_lbl.add_theme_font_size_override("font_size", 14)
 			prog_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 			vbox.add_child(prog_lbl)
@@ -4442,8 +4521,7 @@ func _build_my_art() -> void:
 		var empty_card := PanelContainer.new()
 		empty_card.name = "MyArtEmptyCard"
 		empty_card.mouse_filter = Control.MOUSE_FILTER_PASS
-		empty_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		empty_card.custom_minimum_size = Vector2(0, 220) if is_phone else Vector2(360, 260)
+		_style_my_art_empty_card(empty_card, is_phone)
 		empty_card.add_theme_stylebox_override("panel", UITheme.make_paper_card(tokens, 16))
 		var margin := MarginContainer.new()
 		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4595,6 +4673,21 @@ func _build_my_art() -> void:
 	_animate_cards_stagger()
 
 
+## Empty states fill the width on phones; on iPad they sit centred at a calm
+## reading width instead of hugging the top-left of an empty page.
+func _style_my_art_empty_card(card: Control, is_phone: bool) -> void:
+	_my_art_empty = true
+	_cards_grid.columns = 1
+	if is_phone:
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0, 220)
+	else:
+		# EXPAND lets the single grid column take the full width; SHRINK_CENTER
+		# then centres the card inside it.
+		card.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+		card.custom_minimum_size = Vector2(520, 260)
+
+
 func _make_wax_seal_badge(tokens: Dictionary) -> PanelContainer:
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4611,7 +4704,7 @@ func _make_wax_seal_badge(tokens: Dictionary) -> PanelContainer:
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.custom_minimum_size = Vector2(14, 14)
-	icon_rect.modulate = tokens.get("bg", Color("#FAF7F2"))
+	icon_rect.modulate = UITheme.ON_ACCENT_LIGHT
 	icon_rect.texture = UITheme.load_icon("check")
 	badge.add_child(icon_rect)
 	return badge
@@ -4847,7 +4940,7 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	btn_row.add_child(close_btn)
 
 	var paint_again_btn := Button.new()
-	paint_again_btn.text = "Restart" if lb_phone else "Paint Again"
+	paint_again_btn.text = "Paint Again"
 	paint_again_btn.custom_minimum_size = Vector2(0 if lb_phone else 150, 46 if lb_phone else 50)
 	if lb_phone:
 		paint_again_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5175,6 +5268,9 @@ func _update_grid_columns() -> void:
 		else:
 			_cards_grid.columns = 4
 		return
+	if _view_mode == "my_art" and _my_art_empty:
+		_cards_grid.columns = 1
+		return
 	if _view_mode == "gallery" and (_active_pack_id == "hero_studio" or not GameState.get_store_pack_meta(_active_pack_id).is_empty()):
 		if w < 720.0:
 			_cards_grid.columns = 2
@@ -5214,8 +5310,10 @@ func _on_viewport_resized() -> void:
 			cards_margin.add_theme_constant_override("margin_top", 4)
 			cards_margin.add_theme_constant_override("margin_bottom", 12)
 		else:
-			cards_margin.add_theme_constant_override("margin_left", 16)
-			cards_margin.add_theme_constant_override("margin_right", 16)
+			# Same 2 pt as phones: cards line up with the title and filter row
+			# (the 8 pt card shadow fades out within that edge).
+			cards_margin.add_theme_constant_override("margin_left", 2)
+			cards_margin.add_theme_constant_override("margin_right", 2)
 			cards_margin.add_theme_constant_override("margin_top", 12)
 			cards_margin.add_theme_constant_override("margin_bottom", 18)
 	if _cards_grid != null:
@@ -5231,17 +5329,17 @@ func _on_viewport_resized() -> void:
 	_update_my_studio_bar_theme()
 	_sync_profile_drawer()
 	if _coin_pill != null:
-		_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 42)
+		_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 44)
 	if _settings_btn != null:
 		var tokens := GameState.get_tokens()
-		_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 42)
+		_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 44)
 		UITheme.set_button_icon(_settings_btn, "profile", tokens, false, is_phone)
 		_settings_btn.text = "" if is_phone else "Settings"
 	if _back_to_books_btn != null:
 		var tokens := GameState.get_tokens()
-		_back_to_books_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 42)
+		_back_to_books_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 44)
 		UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, is_phone)
-		_back_to_books_btn.text = "" if is_phone else "Books"
+		_back_to_books_btn.text = "" if is_phone else "Library"
 	if _dust_motes != null:
 		_dust_motes.position = Vector2(size.x * 0.28, size.y * 0.24)
 		_dust_motes.emission_rect_extents = Vector2(maxf(180.0, size.x * 0.28), maxf(140.0, size.y * 0.24))
@@ -5753,7 +5851,7 @@ func _sync_profile_drawer() -> void:
 			column.add_child(sc)
 			sc.add_child(raw_vbox)
 	if _close_drawer_btn != null:
-		_close_drawer_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(40, 40)
+		_close_drawer_btn.custom_minimum_size = Vector2(44, 44)
 
 	_ensure_profile_sfx_toggle()
 	_ensure_profile_about_section()
@@ -5843,7 +5941,7 @@ func _ensure_profile_about_section() -> void:
 			b.name = bd[0]
 			b.text = bd[1]
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.custom_minimum_size = Vector2(0, 44 if is_phone else 38)
+			b.custom_minimum_size = Vector2(0, UITheme.MIN_TAP)
 			b.pressed.connect(bd[2])
 			grid.add_child(b)
 
@@ -5867,8 +5965,16 @@ func _ensure_profile_about_section() -> void:
 		for child in grid_node.get_children():
 			var b := child as Button
 			if b != null:
-				b.custom_minimum_size = Vector2(0, 44 if is_phone else 38)
+				b.custom_minimum_size = Vector2(0, UITheme.MIN_TAP)
 				UITheme.apply_pill_button(b, tokens, false, 14)
+	# The destructive Reset row lives at the very bottom, under About & Help,
+	# just above the version line.
+	var reset_sep := content_vbox.get_node_or_null("ResetSep")
+	var ver_node := content_vbox.get_node_or_null("AboutVersionLabel")
+	if reset_sep != null and _reset_progress_btn != null and ver_node != null:
+		content_vbox.move_child(reset_sep, -1)
+		content_vbox.move_child(_reset_progress_btn, -1)
+		content_vbox.move_child(ver_node, -1)
 
 
 func _on_about_how_to_play_pressed() -> void:
@@ -6013,7 +6119,7 @@ func _show_info_modal(title_text: String, body_text: String, action_label: Strin
 		var act_btn := Button.new()
 		act_btn.text = action_label
 		act_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		act_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
+		act_btn.custom_minimum_size = Vector2(0, UITheme.MIN_TAP)
 		UITheme.apply_pill_button(act_btn, tokens, false, 15)
 		act_btn.pressed.connect(action_cb)
 		btn_row.add_child(act_btn)
@@ -6021,7 +6127,7 @@ func _show_info_modal(title_text: String, body_text: String, action_label: Strin
 	var close_btn := Button.new()
 	close_btn.text = "Close"
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
+	close_btn.custom_minimum_size = Vector2(0, UITheme.MIN_TAP)
 	UITheme.apply_pill_button(close_btn, tokens, true, 16)
 	close_btn.pressed.connect(func() -> void:
 		overlay.queue_free()
@@ -6090,11 +6196,11 @@ func _apply_theme() -> void:
 	var is_phone := UITheme.is_phone_portrait(self)
 	UITheme.apply_pill_button(_back_to_books_btn, tokens, false, 22)
 	UITheme.set_button_icon(_back_to_books_btn, "back", tokens, false, is_phone)
-	_back_to_books_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 42)
-	_back_to_books_btn.text = "" if is_phone else "Books"
+	_back_to_books_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(0, 44)
+	_back_to_books_btn.text = "" if is_phone else "Library"
 	if _create_photo_header_btn != null:
 		_create_photo_header_btn.visible = false
-	_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 42)
+	_coin_pill.custom_minimum_size = Vector2(72, 44) if is_phone else Vector2(96, 44)
 	_coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(_coin_pill, tokens, false, 21)
 	_coin_pill.add_theme_color_override("icon_normal_color", Color.WHITE)
@@ -6103,7 +6209,7 @@ func _apply_theme() -> void:
 	_update_coin_pill()
 	_shop_btn.visible = false
 	_my_art_btn.visible = false
-	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 42)
+	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 44)
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(_settings_btn, tokens, false, 21)
 	UITheme.set_button_icon(_settings_btn, "profile", tokens, false, is_phone)
@@ -6124,7 +6230,7 @@ func _apply_theme() -> void:
 	UITheme.set_button_icon(_close_drawer_btn, "close", tokens, false, true)
 	UITheme.apply_pill_button(_handedness_btn, tokens, false, 16)
 	UITheme.apply_pill_button(_apple_signin_btn, tokens, false, 16)
-	UITheme.apply_pill_button(_reset_progress_btn, tokens, false, 16)
+	UITheme.apply_danger_button(_reset_progress_btn, tokens, 16, "clear")
 
 	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]
 	if _hide_completed_check != null:
@@ -6147,7 +6253,7 @@ func _ensure_create_photo_header_btn() -> void:
 	_create_photo_header_btn = Button.new()
 	_create_photo_header_btn.name = "CreatePhotoHeaderButton"
 	_create_photo_header_btn.text = "+ Photo"
-	_create_photo_header_btn.custom_minimum_size = Vector2(96, 40)
+	_create_photo_header_btn.custom_minimum_size = Vector2(96, 44)
 	_create_photo_header_btn.focus_mode = Control.FOCUS_NONE
 	_create_photo_header_btn.visible = (_view_mode == "worlds")
 	UITheme.apply_pill_button(_create_photo_header_btn, tokens, false, 18)
@@ -6313,7 +6419,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 
 		var go_btn := Button.new()
 		go_btn.text = "Create"
-		go_btn.custom_minimum_size = Vector2(110, 40)
+		go_btn.custom_minimum_size = Vector2(110, 44)
 		go_btn.focus_mode = Control.FOCUS_NONE
 		UITheme.apply_pill_button(go_btn, tokens, true, 18)
 		UITheme.attach_button_feedback(go_btn, false, true)
@@ -6650,7 +6756,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var zoom_out_btn := Button.new()
 	zoom_out_btn.text = "−"
-	zoom_out_btn.custom_minimum_size = Vector2(44, 40 if is_phone else 36)
+	zoom_out_btn.custom_minimum_size = Vector2(44, 44)
 	zoom_out_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(zoom_out_btn, tokens, false, 16)
 	zoom_out_btn.pressed.connect(func() -> void:
@@ -6661,7 +6767,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var zoom_reset_btn := Button.new()
 	zoom_reset_btn.text = "Reset"
-	zoom_reset_btn.custom_minimum_size = Vector2(76, 40 if is_phone else 36)
+	zoom_reset_btn.custom_minimum_size = Vector2(76, 44)
 	zoom_reset_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(zoom_reset_btn, tokens, false, 16)
 	zoom_reset_btn.pressed.connect(func() -> void:
@@ -6673,7 +6779,7 @@ func _show_photo_prep_modal(preview_path: String) -> void:
 
 	var zoom_in_btn := Button.new()
 	zoom_in_btn.text = "+"
-	zoom_in_btn.custom_minimum_size = Vector2(44, 40 if is_phone else 36)
+	zoom_in_btn.custom_minimum_size = Vector2(44, 44)
 	zoom_in_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_pill_button(zoom_in_btn, tokens, false, 16)
 	zoom_in_btn.pressed.connect(func() -> void:
