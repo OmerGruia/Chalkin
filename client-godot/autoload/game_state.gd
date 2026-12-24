@@ -351,6 +351,8 @@ var unlocked_mixes_by_canvas: Dictionary = {}
 var newly_completed_canvas_id: String = ""
 var selected_canvas_dir: String = "res://assets/mock_canvases/ftue_sunlit_fern"
 var last_home_pack_id: String = ""
+## Session only (never saved): where Home was when a painting opened, so Back returns there.
+var home_return_state: Dictionary = {}
 var atlas_entered_this_session: bool = false
 var last_canvas_dir: String = ""
 var last_canvas_title: String = ""

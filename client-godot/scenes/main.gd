@@ -245,6 +245,7 @@ func _ready() -> void:
 		_view_mode = "gallery"
 	else:
 		_view_mode = "worlds"
+	var return_scroll := _apply_home_return_state()
 
 	AudioManager.set_world_biome(_active_pack_id)
 
@@ -273,9 +274,12 @@ func _ready() -> void:
 	if GameState.pending_open_shop:
 		GameState.pending_open_shop = false
 		_view_mode = "shop"
+		return_scroll = -1
 	TransitionManager.set_launch_progress(0.45, "Loading library...")
 	_build_current_view()
 	_apply_theme()
+	if return_scroll > 0:
+		_restore_home_scroll(return_scroll)
 	TransitionManager.set_launch_progress(0.70, "Preparing canvases...")
 
 	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and GameState.last_home_pack_id.is_empty():
@@ -890,8 +894,8 @@ func _on_studio_tab_pressed(target_mode: String) -> void:
 	var old_idx := int(TAB_ORDER.get(_view_mode, 0))
 	var new_idx := int(TAB_ORDER.get(target_mode, 0))
 	var slide := -1.0 if new_idx >= old_idx else 1.0
-	if target_mode == "worlds":
-		GameState.last_home_pack_id = ""
+	# Every tab leaves the pack, even when tapped during the pack's fade-out.
+	GameState.last_home_pack_id = ""
 	_view_mode = target_mode
 	_update_studio_tab_bar_theme()
 	_update_header_for_view()
@@ -1299,6 +1303,7 @@ func _find_continue_painting_item() -> Dictionary:
 	var best_item: Dictionary = {}
 	var best_progress := 0.0
 	var best_mtime := -1
+	var last_dir := GameState.last_canvas_dir
 	for item in candidates:
 		var cid := str(item.get("id", ""))
 		if cid.is_empty():
@@ -1306,8 +1311,14 @@ func _find_continue_painting_item() -> Dictionary:
 		var prog := GameState.get_canvas_completion(cid)
 		if prog <= 0.005 or prog >= 0.999:
 			continue
-		var save_path := "user://saves/%s.json" % cid
-		var mtime := int(FileAccess.get_modified_time(save_path)) if FileAccess.file_exists(save_path) else 0
+		# The painting opened last wins; otherwise the newest save file.
+		if not last_dir.is_empty() and str(item.get("dir", "")) == last_dir:
+			return {"item": item, "progress": prog}
+		var mtime := 0
+		for save_mode in ["paint_by_number", "free_expression"]:
+			var save_path := GameState.get_save_path(cid, save_mode)
+			if FileAccess.file_exists(save_path):
+				mtime = maxi(mtime, int(FileAccess.get_modified_time(save_path)))
 		if best_item.is_empty() or mtime > best_mtime or (mtime == best_mtime and prog > best_progress):
 			best_item = item
 			best_progress = prog
@@ -4230,7 +4241,7 @@ func _build_my_art() -> void:
 	var in_progress_items: Array[Dictionary] = []
 	var all_candidates: Array[Dictionary] = []
 	all_candidates.append_array(AssetCache.list_custom_canvases())
-	all_candidates.append_array(AssetCache.list_hero_canvases())
+	all_candidates.append_array(AssetCache.list_all_library_canvases())
 
 	for item in all_candidates:
 		var cid := str(item.get("id", ""))
@@ -5312,7 +5323,60 @@ func _open_canvas(canvas_dir: String) -> void:
 		if typeof(parsed) == TYPE_DICTIONARY:
 			title = str(parsed.get("title", ""))
 	GameState.set_last_canvas(canvas_dir, title)
+	_capture_home_return_state()
 	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", title)
+
+
+## Remembers where Home was (session only) so Back from the painting returns there.
+func _capture_home_return_state() -> void:
+	GameState.home_return_state = {
+		"view_mode": _view_mode,
+		"pack_id": _active_pack_id,
+		"browse_mode": _home_browse_mode,
+		"category": _active_category,
+		"framed_only": _showing_framed_only,
+		"my_studio_filter": _my_studio_filter,
+		"scroll": _cards_scroll.scroll_vertical if _cards_scroll != null else 0,
+	}
+
+
+## Applies and clears the state saved by _capture_home_return_state.
+## Returns the scroll offset to restore, or -1 when there was nothing to apply.
+func _apply_home_return_state() -> int:
+	var st: Dictionary = GameState.home_return_state
+	if st.is_empty():
+		return -1
+	GameState.home_return_state = {}
+	var mode := str(st.get("view_mode", "worlds"))
+	var pack_id := str(st.get("pack_id", "hero_studio"))
+	if mode == "gallery":
+		if pack_id == "hero_studio" or not GameState.get_store_pack_meta(pack_id).is_empty():
+			_active_pack_id = pack_id
+		else:
+			mode = "worlds"
+	elif mode == "daily" and not GameState.daily_studio_enabled:
+		mode = "worlds"
+	elif not mode in ["worlds", "daily", "create", "shop", "my_art"]:
+		mode = "worlds"
+	_view_mode = mode
+	GameState.last_home_pack_id = _active_pack_id if mode == "gallery" else ""
+	var browse := str(st.get("browse_mode", "packages"))
+	_home_browse_mode = browse if browse in ["packages", "all"] else "packages"
+	_active_category = str(st.get("category", "All"))
+	_showing_framed_only = bool(st.get("framed_only", false))
+	_my_studio_filter = str(st.get("my_studio_filter", ""))
+	return maxi(0, int(st.get("scroll", 0)))
+
+
+## The grid gets its final height over a few frames (cards resize deferred).
+func _restore_home_scroll(target: int) -> void:
+	for i in range(8):
+		await get_tree().process_frame
+		if not is_inside_tree() or _cards_scroll == null:
+			return
+		_cards_scroll.scroll_vertical = target
+		if i >= 2 and _cards_scroll.scroll_vertical == target:
+			return
 
 
 func _resolve_pack_display_title(pack_id: String) -> String:
