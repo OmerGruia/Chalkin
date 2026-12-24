@@ -5,6 +5,9 @@ signal settings_changed
 ## Emitted when the grant ledger changes or its first native read finishes.
 ## `ownership_changed` is true when settings_changed was emitted as well.
 signal grants_changed(ownership_changed: bool)
+## A ledger merge replaced this device's welcome gift with an earlier claim
+## from another device. `old_lost` is true when the old pack is no longer owned.
+signal welcome_gift_replaced(old_pack_id: String, new_pack_id: String, old_lost: bool)
 
 const GRANTS_DIR := "user://grants/"
 const GRANT_LEDGER_PATH := "user://grants/ledger.json"
@@ -12,6 +15,12 @@ const GRANT_STATE_PATH := "user://grants/state.json"
 ## On iOS the gift is not offered until the Keychain/iCloud copy has been read,
 ## or this many seconds have passed, so a reinstall never flashes the offer.
 const GRANT_NATIVE_READ_TIMEOUT_SEC := 4.0
+## On a new device iCloud may not have delivered the ledger yet when the first
+## native read answers ("kvs_pending"). The gift then waits for the first
+## external iCloud update or this many seconds from launch. Once either has
+## happened it is remembered, so later launches never wait (this also bounds
+## the wait to one launch when the iCloud entitlement is missing).
+const GRANT_ICLOUD_SYNC_TIMEOUT_SEC := 12.0
 
 const SAVES_DIR := "user://saves/"
 const SETTINGS_PATH := "user://settings.json"
@@ -387,7 +396,12 @@ var _grant_ledger_ready: bool = false
 var welcome_gift_popup_shown: bool = false
 ## Test hook: overrides the clock used for claimed_at (Unix seconds, 0 = real time).
 var grant_clock_override: int = 0
-const _RESET_KEEP_VARS := ["_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override"]
+## Persisted: the first iCloud sync was seen, or waiting for it timed out once.
+var icloud_initial_sync_done: bool = false
+var _grant_native_replied: bool = false
+## Test hook: how many times the merged ledger was (or on iOS would be) sent to native.
+var _grant_push_count: int = 0
+const _RESET_KEEP_VARS := ["_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count"]
 
 
 func _notification(what: int) -> void:
@@ -418,7 +432,8 @@ func _connect_ios_iap() -> void:
 		bridge.grant_ledger_received.connect(apply_remote_grant_ledger)
 	if OS.get_name() == "iOS" and bridge.has_method("request_grant_ledger_read") and not _grant_ledger_ready:
 		bridge.request_grant_ledger_read()
-		get_tree().create_timer(GRANT_NATIVE_READ_TIMEOUT_SEC).timeout.connect(_mark_grant_ledger_ready)
+		get_tree().create_timer(GRANT_NATIVE_READ_TIMEOUT_SEC).timeout.connect(_on_grant_native_read_timeout)
+		get_tree().create_timer(GRANT_ICLOUD_SYNC_TIMEOUT_SEC).timeout.connect(_on_icloud_sync_timeout)
 	if OS.get_name() == "iOS" and bridge.has_method("fetch_iap_products"):
 		bridge.fetch_iap_products(get_all_iap_skus())
 
@@ -1219,6 +1234,7 @@ func load_grant_ledger() -> void:
 	_set_grant_ledger(GrantLedger.normalize(parsed))
 	var st := _read_json_dict_with_backup(GRANT_STATE_PATH)
 	welcome_gift_popup_shown = bool(st.get("welcome_popup_shown", false))
+	icloud_initial_sync_done = bool(st.get("icloud_initial_sync_done", false))
 	if OS.get_name() != "iOS":
 		_grant_ledger_ready = true
 
@@ -1233,10 +1249,14 @@ func _set_grant_ledger(ledger: Dictionary) -> void:
 func _save_grant_files() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(GRANTS_DIR))
 	_write_json_atomic(GRANT_LEDGER_PATH, GrantLedger.to_json(grant_ledger))
-	_write_json_atomic(GRANT_STATE_PATH, JSON.stringify({"welcome_popup_shown": welcome_gift_popup_shown}))
+	_write_json_atomic(GRANT_STATE_PATH, JSON.stringify({
+		"welcome_popup_shown": welcome_gift_popup_shown,
+		"icloud_initial_sync_done": icloud_initial_sync_done,
+	}))
 
 
 func _push_grant_ledger_to_native() -> void:
+	_grant_push_count += 1
 	if OS.get_name() != "iOS":
 		return
 	var bridge := get_node_or_null("/root/IOSBridge")
@@ -1246,15 +1266,25 @@ func _push_grant_ledger_to_native() -> void:
 
 ## Merges a copy of the ledger from the Keychain / iCloud (or a test) into the
 ## local one. Called for the first native read, every external iCloud change
-## and every native write confirmation. Returns true if the local ledger changed.
-func apply_remote_grant_ledger(remote: Variant, _reason: String = "") -> bool:
+## and every native write confirmation. `kvs_pending` means iCloud is signed in
+## but has not delivered anything yet on this device. Returns true if the local
+## ledger changed.
+func apply_remote_grant_ledger(remote: Variant, reason: String = "", kvs_pending: bool = false) -> bool:
 	var remote_norm := GrantLedger.normalize(remote)
 	var merged := GrantLedger.merge(grant_ledger, remote_norm)
 	var changed := not GrantLedger.equals(merged, grant_ledger)
 	var was_ready := _grant_ledger_ready
-	_grant_ledger_ready = true
+	var old_gift := GrantLedger.gift_pack_id(grant_ledger)
+	_grant_native_replied = true
+	var state_dirty := false
+	if reason == "external" and not icloud_initial_sync_done:
+		icloud_initial_sync_done = true
+		state_dirty = true
+	if not _grant_ledger_ready and (not kvs_pending or icloud_initial_sync_done):
+		_grant_ledger_ready = true
 	if changed:
 		_set_grant_ledger(merged)
+	if changed or state_dirty:
 		_save_grant_files()
 	# The native copy is missing something we have: send the merged ledger back.
 	if not GrantLedger.equals(merged, remote_norm):
@@ -1262,7 +1292,10 @@ func apply_remote_grant_ledger(remote: Variant, _reason: String = "") -> bool:
 	if changed:
 		# Ownership may have changed (a grant arrived, or a merge dropped one).
 		settings_changed.emit()
-	if changed or not was_ready:
+		var new_gift := GrantLedger.gift_pack_id(merged)
+		if not old_gift.is_empty() and new_gift != old_gift:
+			welcome_gift_replaced.emit(old_gift, new_gift, not has_store_pack(old_gift))
+	if changed or was_ready != _grant_ledger_ready:
 		grants_changed.emit(changed)
 	return changed
 
@@ -1272,6 +1305,22 @@ func _mark_grant_ledger_ready() -> void:
 		return
 	_grant_ledger_ready = true
 	grants_changed.emit(false)
+
+
+## No answer from native at all (no plugin, or it failed): offer from the local copy.
+func _on_grant_native_read_timeout() -> void:
+	if not _grant_native_replied:
+		_mark_grant_ledger_ready()
+
+
+## Native answered "kvs_pending" and iCloud never delivered: stop waiting and
+## remember it so the next launches do not wait again.
+func _on_icloud_sync_timeout() -> void:
+	if _grant_ledger_ready:
+		return
+	icloud_initial_sync_done = true
+	_save_grant_files()
+	_mark_grant_ledger_ready()
 
 
 func is_grant_ledger_ready() -> bool:

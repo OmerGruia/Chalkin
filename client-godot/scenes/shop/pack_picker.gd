@@ -29,7 +29,7 @@ const TAP_SLOP := 18.0
 
 var eyebrow: String = "A gift for you"
 var heading: String = "Choose your free pack"
-var subheading: String = "Pick any one painting pack. It's yours to keep."
+var subheading: String = "Pick any pack you like. It's yours to keep."
 ## "%s" is replaced by the pack title.
 var confirm_format: String = "Unlock %s for free?"
 var confirm_button_text: String = "Unlock Free"
@@ -309,14 +309,22 @@ func _show_list() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, _content_h)
 	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	_style_slim_scrollbar(scroll.get_v_scroll_bar())
 	_step_root.add_child(scroll)
+
+	# Gap between the rows and the slim scrollbar.
+	var list_margin := MarginContainer.new()
+	list_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	list_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_margin.add_theme_constant_override("margin_right", 10)
+	scroll.add_child(list_margin)
 
 	var list := VBoxContainer.new()
 	list.name = "PackPickerList"
 	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 8)
-	scroll.add_child(list)
+	list_margin.add_child(list)
 
 	if packs.is_empty():
 		var none := Label.new()
@@ -331,6 +339,27 @@ func _show_list() -> void:
 		var row := _make_row(p)
 		list.add_child(row)
 		_rows.append(row)
+
+
+## A 4pt rounded grabber on a transparent track.
+func _style_slim_scrollbar(bar: ScrollBar) -> void:
+	if bar == null:
+		return
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0, 0, 0, 0)
+	track.content_margin_left = 2
+	track.content_margin_right = 2
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("scroll_focus", track)
+	var muted: Color = _tokens["text_muted"]
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color(muted.r, muted.g, muted.b, 0.35 if state == "grabber" else 0.55)
+		g.set_corner_radius_all(2)
+		g.content_margin_left = 2
+		g.content_margin_right = 2
+		bar.add_theme_stylebox_override(state, g)
+	bar.custom_minimum_size.x = 4
 
 
 func _make_row(pack: Dictionary) -> Control:

@@ -98,7 +98,11 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 
 **Ledger:** `client-godot/autoload/grant_ledger.gd` (format, merge rules) + `GameState` grant API. Stored in `user://grants/ledger.json` (kept by Reset Progress), the Keychain (service `com.omergruia.chalkin.grants`, account `grant_ledger_v1`, `kSecAttrAccessibleAfterFirstUnlock`, not synchronizable) and iCloud key-value storage (key `chalkin.grant_ledger.v1`). Native code: `client-godot/ios/plugins/chalkin_share/chalkin_grants.swift`; IPC files `.grant_ledger_read_request`, `.grant_ledger_write_request`, `.grant_ledger_update` in `Documents/exports/`.
 
-**Until iCloud is enabled** the Keychain copy alone keeps the gift across reinstalls on the same device; a second device can claim again. Nothing errors or crashes without the entitlement.
+**Merge rules:** entries are checked for shape only, so gifts and bonus picks for packs this build does not know (from a newer app version) are kept and still count as "gift claimed"; they just grant nothing until the pack exists. Union of bonus entries; on a conflict the earliest `claimed_at` wins, then the smaller `pack_id`. Godot and Swift implement the same rules and produce identical JSON.
+
+**First-sync gate:** on iOS the gift is offered only after the first native read. If that read reports `kvs_pending` (signed in to iCloud, no iCloud value yet, no iCloud change seen since launch), the offer also waits for the first external iCloud update or 12 s from launch, whichever comes first. Either outcome is saved in `user://grants/state.json`, so only the first launch can wait. If iCloud delivers an earlier claim after the offer was shown, the merge swaps the gift, a short notice explains it, and an open celebration for the old pack is closed.
+
+**Until the iCloud entitlement is added** (expected, not yet verified on device): the iCloud key-value calls should do nothing, so the Keychain copy alone keeps the gift across reinstalls on the same device and a second device can claim again. If `ubiquityIdentityToken` is non-nil without the entitlement, the first launch waits at most 12 s before offering the gift, and never again.
 
 ### Enable iCloud key-value storage (after Apple Developer enrollment is approved)
 
@@ -115,7 +119,7 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 4. A full Godot re-export (`--export-debug "iOS"`) rewrites the Xcode project: re-check the entitlement afterwards (or add it to the iOS export preset's additional entitlements).
 5. **Two-device test** (same Apple ID, iCloud on both, fresh installs):
    1. Device A: open Shop → popup → choose pack X → celebration. Force-quit.
-   2. Device B: open Shop within a minute or two. Expected: no popup and no gift card; pack X is owned (Library shows it). If B opened the store first, the card disappears and X appears when the iCloud change arrives.
+   2. Device B: open Shop shortly after launch. Expected: for up to 12 s after launch the store shows neither popup nor gift card while B waits for iCloud's first sync; once the sync arrives, pack X is owned (Library shows it) and nothing is offered. If iCloud takes longer than 12 s, B may show the offer; when the sync arrives the offer closes (or, if B already claimed pack Y, Y is replaced by X with a short notice and Y's progress is kept).
    3. Offline conflict: put both devices in Airplane Mode, claim X on A, then Y on B; go online and reopen the app on both. Expected: both end with whichever claim was earlier; the other device loses its pack unless it was bought (its painting progress stays).
    4. Delete and reinstall on A: no popup, pack still owned (Keychain), even with iCloud off.
    5. Settings → Reset Progress on A: gift pack still owned, gift not offered again.

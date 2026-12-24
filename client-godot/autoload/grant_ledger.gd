@@ -15,7 +15,9 @@ class_name GrantLedger
 ##   - bonus entries are the union of both sides' keys;
 ##   - when both sides hold an entry for the same slot (the gift, or one bonus
 ##     source SKU) the earliest `claimed_at` wins, then the smaller `pack_id`.
-## Unknown pack ids, unknown source SKUs and malformed entries are dropped.
+## Only malformed entries are dropped. Unknown pack ids and source SKUs (from a
+## newer app version) are kept, exactly like the native Swift copy, so Godot and
+## native always agree; they grant nothing until this build knows the pack.
 
 const VERSION := 1
 
@@ -34,16 +36,7 @@ static func default_pack_ids() -> Dictionary:
 	return out
 
 
-static func default_source_skus() -> Dictionary:
-	var out := {}
-	for pack in GameState.STORE_PAINTING_PACKS:
-		var sku := str(pack.get("iap_sku", ""))
-		if not sku.is_empty():
-			out[sku] = true
-	return out
-
-
-static func _norm_entry(raw: Variant, valid_ids: Dictionary) -> Dictionary:
+static func _norm_entry(raw: Variant) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return {}
 	var d := raw as Dictionary
@@ -51,7 +44,7 @@ static func _norm_entry(raw: Variant, valid_ids: Dictionary) -> Dictionary:
 	if typeof(pid_v) != TYPE_STRING:
 		return {}
 	var pid := str(pid_v).strip_edges()
-	if pid.is_empty() or not valid_ids.has(pid):
+	if pid.is_empty():
 		return {}
 	var at_v: Variant = d.get("claimed_at", null)
 	var at := -1
@@ -66,17 +59,16 @@ static func _norm_entry(raw: Variant, valid_ids: Dictionary) -> Dictionary:
 	return {"pack_id": pid, "claimed_at": at}
 
 
-## Returns a clean ledger. Anything that is not a valid ledger becomes empty.
-static func normalize(raw: Variant, valid_ids: Dictionary = {}, valid_skus: Dictionary = {}) -> Dictionary:
-	if valid_ids.is_empty():
-		valid_ids = default_pack_ids()
-	if valid_skus.is_empty():
-		valid_skus = default_source_skus()
+## Returns a clean ledger. Only the shape is checked: entries for pack ids or
+## source SKUs this build does not know (e.g. added by a newer app version) are
+## kept, so every copy can converge and a future gift still counts as claimed.
+## Anything that is not a valid ledger becomes empty.
+static func normalize(raw: Variant) -> Dictionary:
 	var out := empty()
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
 	var d := raw as Dictionary
-	var gift := _norm_entry(d.get("gift", null), valid_ids)
+	var gift := _norm_entry(d.get("gift", null))
 	if not gift.is_empty():
 		out["gift"] = gift
 	var bonus_v: Variant = d.get("bonus", null)
@@ -86,9 +78,9 @@ static func normalize(raw: Variant, valid_ids: Dictionary = {}, valid_skus: Dict
 			if typeof(k) != TYPE_STRING:
 				continue
 			var sku := str(k).strip_edges()
-			if not valid_skus.has(sku):
+			if sku.is_empty():
 				continue
-			var e := _norm_entry((bonus_v as Dictionary)[k], valid_ids)
+			var e := _norm_entry((bonus_v as Dictionary)[k])
 			if not e.is_empty():
 				bonus_out[sku] = e
 	return out
@@ -111,9 +103,9 @@ static func _pick(a: Dictionary, b: Dictionary) -> Dictionary:
 	return a.duplicate() if _wins(a, b) else b.duplicate()
 
 
-static func merge(a: Variant, b: Variant, valid_ids: Dictionary = {}, valid_skus: Dictionary = {}) -> Dictionary:
-	var na := normalize(a, valid_ids, valid_skus)
-	var nb := normalize(b, valid_ids, valid_skus)
+static func merge(a: Variant, b: Variant) -> Dictionary:
+	var na := normalize(a)
+	var nb := normalize(b)
 	var out := empty()
 	var gift := _pick(na.get("gift", {}), nb.get("gift", {}))
 	if not gift.is_empty():
@@ -157,11 +149,14 @@ static func gift_pack_id(ledger: Dictionary) -> String:
 	return str((ledger["gift"] as Dictionary).get("pack_id", ""))
 
 
-## Every pack id the ledger grants (gift + bonus), sorted, without duplicates.
-static func granted_pack_ids(ledger: Dictionary) -> Array[String]:
+## Every pack id the ledger grants (gift + bonus) that this build knows,
+## sorted, without duplicates. Unknown ids stay in the ledger but grant nothing.
+static func granted_pack_ids(ledger: Dictionary, valid_ids: Dictionary = {}) -> Array[String]:
+	if valid_ids.is_empty():
+		valid_ids = default_pack_ids()
 	var seen := {}
 	var gp := gift_pack_id(ledger)
-	if not gp.is_empty():
+	if valid_ids.has(gp):
 		seen[gp] = true
 	var bonus_v: Variant = ledger.get("bonus", {})
 	if typeof(bonus_v) == TYPE_DICTIONARY:
@@ -169,7 +164,7 @@ static func granted_pack_ids(ledger: Dictionary) -> Array[String]:
 			var e: Variant = (bonus_v as Dictionary)[k]
 			if typeof(e) == TYPE_DICTIONARY:
 				var pid := str((e as Dictionary).get("pack_id", ""))
-				if not pid.is_empty():
+				if valid_ids.has(pid):
 					seen[pid] = true
 	var out: Array[String] = []
 	for k in seen.keys():

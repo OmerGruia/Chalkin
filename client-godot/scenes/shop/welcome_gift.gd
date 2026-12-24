@@ -29,6 +29,12 @@ func _ready() -> void:
 	name = "WelcomeGift"
 	if not GameState.grants_changed.is_connected(_on_grants_changed):
 		GameState.grants_changed.connect(_on_grants_changed)
+	# Any loss of eligibility (Studio Pass bought, last pack owned, a late
+	# iCloud update) withdraws an offer that is on screen.
+	if not GameState.settings_changed.is_connected(_withdraw_if_ineligible):
+		GameState.settings_changed.connect(_withdraw_if_ineligible)
+	if not GameState.welcome_gift_replaced.is_connected(_on_gift_replaced):
+		GameState.welcome_gift_replaced.connect(_on_gift_replaced)
 
 
 static func gift_accent(tokens: Dictionary) -> Color:
@@ -62,6 +68,8 @@ func _host_busy() -> bool:
 	if host == null or not is_instance_valid(host):
 		return true
 	if is_popup_open() or is_picker_open():
+		return true
+	if IOSBridge.is_purchase_in_flight():
 		return true
 	if host.has_method("is_celebration_open") and host.call("is_celebration_open"):
 		return true
@@ -103,16 +111,47 @@ func maybe_show_popup() -> bool:
 
 
 func _on_grants_changed(_ownership_changed: bool = false) -> void:
-	# A late Keychain / iCloud update can show the gift was already claimed
-	# (reinstall, another device): withdraw any offer that is on screen.
+	_withdraw_if_ineligible()
+
+
+## Closes the popup / picker when the gift can no longer be claimed.
+func _withdraw_if_ineligible() -> void:
 	if GameState.can_claim_welcome_gift():
 		return
+	var had_offer := is_popup_open() or is_picker_open()
 	if is_popup_open():
 		_close_popup()
 	if is_picker_open():
 		_picker.close("dismiss")
-		if GameState.is_welcome_gift_claimed():
-			_toast("Your free pack has already been claimed.")
+	if had_offer:
+		_toast(ineligible_message())
+
+
+## Short reason the gift is not available right now.
+func ineligible_message() -> String:
+	if GameState.is_welcome_gift_claimed():
+		return "Your free pack has already been claimed."
+	if GameState.has_studio_pass() or GameState.get_unowned_store_packs().is_empty():
+		return "You already have every pack, so there's nothing left to gift."
+	return "Your free pack isn't ready yet. Please try again in a moment."
+
+
+## Another device claimed the gift earlier, so the merge replaced ours.
+func _on_gift_replaced(old_pack_id: String, new_pack_id: String, old_lost: bool) -> void:
+	var new_title := str(GameState.get_store_pack_meta(new_pack_id).get("title", ""))
+	if old_lost and host != null and is_instance_valid(host):
+		# Never leave a celebration open for a pack that is locked again.
+		if host.has_method("is_celebration_open") and host.call("is_celebration_open") and str(host.get("_celebration_key")) == old_pack_id:
+			var cel: Variant = host.get("_celebration_layer")
+			if cel is Object and is_instance_valid(cel):
+				cel.close("dismiss")
+	if not old_lost:
+		return
+	var old_title := str(GameState.get_store_pack_meta(old_pack_id).get("title", "your first pick"))
+	if new_title.is_empty():
+		_toast("Your free pack was already chosen on another device. %s is locked again; your progress is kept." % old_title)
+	else:
+		_toast("Your free pack was chosen on another device: %s. Your %s progress is kept." % [new_title, old_title])
 
 
 # ---------------------------------------------------------------- popup
@@ -200,7 +239,8 @@ func show_popup() -> bool:
 	var body := Label.new()
 	body.name = "WelcomeGiftBody"
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.text = "A gift for you: choose any painting pack, free."
+	# Break after the colon so the line never ends on a lone "free."
+	body.text = "A gift for you:\nchoose any painting pack, free."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_size_override("font_size", 15 if is_phone else 16)
@@ -368,14 +408,14 @@ func open_picker() -> bool:
 	if host == null or not is_instance_valid(host) or is_picker_open():
 		return false
 	if not GameState.can_claim_welcome_gift():
-		_toast("Your free pack has already been claimed.")
+		_toast(ineligible_message())
 		return false
 	var picker := PackPicker.new()
 	picker.name = "WelcomeGiftPicker"
 	picker.setup({
 		"eyebrow": "Welcome gift",
 		"heading": "Choose your free pack",
-		"subheading": "Pick any one painting pack. It's yours to keep.",
+		"subheading": "Pick any pack you like. It's yours to keep.",
 		"confirm_format": "Unlock %s for free?",
 		"confirm_button_text": "Unlock Free",
 		"packs": GameState.get_unowned_store_packs(),
@@ -393,7 +433,7 @@ func open_picker() -> bool:
 
 func _on_pack_chosen(pack_id: String) -> void:
 	if not GameState.claim_welcome_gift(pack_id):
-		_toast("That pack can't be claimed as a gift right now.")
+		_toast(ineligible_message())
 		return
 	var shown := false
 	if host != null and is_instance_valid(host) and host.has_method("_celebrate_pack_unlock"):

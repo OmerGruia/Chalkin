@@ -3390,7 +3390,9 @@ func _celebrate_pack_unlock(pack_id: String, source: String = "purchase", option
 	return _show_celebration(pid, config, func(action: String) -> void:
 		if action == "primary" and not override_primary:
 			_close_store_pack_preview()
-			_open_world_book(pid_copy)
+			# A ledger merge can take a gift back while the overlay is open.
+			if GameState.has_store_pack(pid_copy):
+				_open_world_book(pid_copy)
 		if user_cb.is_valid():
 			user_cb.call(action)
 	)
@@ -3539,6 +3541,7 @@ func _show_shop_toast(msg: String) -> void:
 		_shop_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_shop_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_shop_toast_label.add_theme_font_size_override("font_size", 14)
+		_shop_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		m.add_child(_shop_toast_label)
 	_shop_toast.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
 	_shop_toast_label.add_theme_color_override("font_color", tokens["text"])
@@ -3548,7 +3551,8 @@ func _show_shop_toast(msg: String) -> void:
 	if _shop_toast_tween != null and _shop_toast_tween.is_valid():
 		_shop_toast_tween.kill()
 	_shop_toast_tween = create_tween()
-	_shop_toast_tween.tween_interval(1.8)
+	# Longer notices stay up longer (about 25 characters per second).
+	_shop_toast_tween.tween_interval(clampf(float(msg.length()) / 25.0, 1.8, 5.0))
 	if not GameState.reduced_motion:
 		_shop_toast_tween.tween_property(_shop_toast, "modulate:a", 0.0, 0.35)
 	_shop_toast_tween.tween_callback(func() -> void:

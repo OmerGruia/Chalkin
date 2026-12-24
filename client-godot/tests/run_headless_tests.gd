@@ -439,19 +439,25 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	_assert(GL.to_json(expected) == GL.to_json(GL.parse(GL.to_json(expected))), "Ledger JSON round-trips with stable key order")
 
 	# 3. Corrupt data is tolerated
-	var corrupt_cases: Array = [null, 42, "x", [], {"gift": "nope"}, {"gift": {"pack_id": "__nope__", "claimed_at": 1}},
+	var corrupt_cases: Array = [null, 42, "x", [], {"gift": "nope"}, {"gift": {"pack_id": "  ", "claimed_at": 1}},
 		{"gift": {"pack_id": p0, "claimed_at": -5}}, {"gift": {"pack_id": p0, "claimed_at": true}}, {"gift": {"pack_id": p0}},
-		{"gift": {"pack_id": 7, "claimed_at": 1}}, {"bonus": {"com.example.unknown": {"pack_id": p0, "claimed_at": 1}}},
+		{"gift": {"pack_id": 7, "claimed_at": 1}}, {"bonus": {"": {"pack_id": p0, "claimed_at": 1}}},
 		{"bonus": {s0: {"pack_id": p0, "claimed_at": "soon"}}}, {"bonus": [1, 2]}, {"gift": {"pack_id": p0, "claimed_at": INF}}]
 	var corrupt_ok := true
 	for c in corrupt_cases:
 		var n: Dictionary = GL.normalize(c)
 		if GL.has_gift(n) or not (n["bonus"] as Dictionary).is_empty():
 			corrupt_ok = false
-	_assert(corrupt_ok, "Malformed ledgers, unknown packs and unknown SKUs are dropped")
+	_assert(corrupt_ok, "Malformed ledgers and entries are dropped")
 	_assert(GL.parse("{not json").is_empty() == false and not GL.has_gift(GL.parse("{not json")), "Unparseable ledger text becomes an empty ledger")
-	var mixed: Dictionary = GL.normalize({"gift": {"pack_id": p0, "claimed_at": 12.9}, "bonus": {s1: {"pack_id": "__bad__", "claimed_at": 1}, s2: {"pack_id": p1, "claimed_at": 3}}})
+	var mixed: Dictionary = GL.normalize({"gift": {"pack_id": p0, "claimed_at": 12.9}, "bonus": {s1: {"pack_id": "", "claimed_at": 1}, s2: {"pack_id": p1, "claimed_at": 3}}})
 	_assert(GL.gift_pack_id(mixed) == p0 and int(mixed["gift"]["claimed_at"]) == 12 and (mixed["bonus"] as Dictionary).size() == 1, "Valid entries survive next to corrupt ones")
+	# Entries from a newer app version (unknown pack id or SKU) are kept, but grant nothing here
+	var future: Dictionary = GL.normalize({"gift": {"pack_id": "pack_from_v2", "claimed_at": 9}, "bonus": {"com.omergruia.chalkin.pack.future": {"pack_id": "pack_future", "claimed_at": 4}, s0: {"pack_id": p1, "claimed_at": 6}}})
+	_assert(GL.gift_pack_id(future) == "pack_from_v2" and GL.has_gift(future), "A gift for a future pack id is kept and counts as claimed")
+	_assert((future["bonus"] as Dictionary).has("com.omergruia.chalkin.pack.future"), "A bonus for a future SKU is kept")
+	var future_granted: Array = GL.granted_pack_ids(future)
+	_assert(future_granted.size() == 1 and future_granted[0] == p1, "Only catalogue packs are granted from a ledger with future entries", str(future_granted))
 	# Corrupt local file on disk loads as empty without crashing
 	_grant_set_state(gs, {})
 	var f := FileAccess.open(gs.GRANT_LEDGER_PATH, FileAccess.WRITE)
@@ -507,11 +513,13 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	gs.owned_packs.assign(["starter_conservatory"])
 	gs._is_loading_settings = false
 	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 500}})
-	gs.save_submission_state("gift_progress_probe", {"filled": [1, 2]})
-	var probe_path: String = gs.get_save_path("gift_progress_probe")
+	var replaced: Array = []
+	var on_replaced := func(o: String, n: String, lost: bool) -> void: replaced.append([o, n, lost])
+	gs.welcome_gift_replaced.connect(on_replaced)
 	var changed: bool = gs.apply_remote_grant_ledger({"v": 1, "gift": {"pack_id": gift_b, "claimed_at": 100}, "bonus": {}})
+	gs.welcome_gift_replaced.disconnect(on_replaced)
 	_assert(changed and gs.has_store_pack(gift_b) and not gs.has_store_pack(gift_a), "Earlier claim from another device replaces this device's gift")
-	_assert(FileAccess.file_exists(probe_path), "Dropping a grant never deletes painting progress")
+	_assert(replaced.size() == 1 and replaced[0][0] == gift_a and replaced[0][1] == gift_b and replaced[0][2], "Replacing the gift reports the old pack as lost", str(replaced))
 	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 500}})
 	gs._is_loading_settings = true
 	gs.owned_packs.append(gift_a)
@@ -538,6 +546,75 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	gs._grant_ledger_ready = false
 	bridge.handle_grant_ledger_update("{corrupt")
 	_assert(gs.is_grant_ledger_ready() and gs.can_claim_welcome_gift(), "A corrupt native payload still finishes the first read")
+
+	# 7b. A future gift (unknown pack id) blocks a second claim and converges with native
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	_grant_set_state(gs, {})
+	gs.apply_remote_grant_ledger({"v": 1, "gift": {"pack_id": "pack_from_v2", "claimed_at": 20}, "bonus": {}}, "external")
+	_assert(gs.is_welcome_gift_claimed() and not gs.can_claim_welcome_gift(), "A gift claimed for a future pack counts as claimed")
+	_assert(not gs.claim_welcome_gift(gift_a) and not gs.has_store_pack("pack_from_v2"), "No second gift, and the unknown pack grants nothing")
+	gs.load_grant_ledger()
+	_assert(GL.gift_pack_id(gs.grant_ledger) == "pack_from_v2", "The future gift survives saving and reloading")
+	# Convergence: Godot and a simulated native copy (same merge as Swift) stop writing after one round
+	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 500}, "bonus": {"com.omergruia.chalkin.pack.future": {"pack_id": "pack_future", "claimed_at": 8}}})
+	var native: Dictionary = GL.normalize({"gift": {"pack_id": "pack_from_v2", "claimed_at": 100}, "bonus": {s1: {"pack_id": "pack_future_2", "claimed_at": 3}}})
+	var pushes_before: int = gs._grant_push_count
+	var rounds := 0
+	while rounds < 6:
+		rounds += 1
+		var before: int = gs._grant_push_count
+		gs.apply_remote_grant_ledger(native, "write")
+		if gs._grant_push_count == before:
+			break
+		native = GL.merge(native, gs.grant_ledger)
+	_assert(rounds <= 2 and gs._grant_push_count - pushes_before <= 1, "Godot and native converge with at most one write back", "rounds=%d pushes=%d" % [rounds, gs._grant_push_count - pushes_before])
+	_assert(GL.equals(native, gs.grant_ledger) and GL.gift_pack_id(native) == "pack_from_v2", "Converged copies are identical and keep the future entries")
+	var steady: int = gs._grant_push_count
+	gs.apply_remote_grant_ledger(native, "external")
+	_assert(gs._grant_push_count == steady, "An equal native copy triggers no further writes")
+
+	# 7c. First iCloud sync gate
+	_grant_set_state(gs, {})
+	gs.icloud_initial_sync_done = false
+	gs._grant_ledger_ready = false
+	gs._grant_native_replied = false
+	gs.apply_remote_grant_ledger({}, "launch", true)
+	_assert(not gs.is_grant_ledger_ready() and not gs.can_claim_welcome_gift(), "kvs_pending keeps the gift hidden until iCloud syncs")
+	gs._on_grant_native_read_timeout()
+	_assert(not gs.is_grant_ledger_ready(), "The native-read timeout does not open the gate after a kvs_pending reply")
+	gs.apply_remote_grant_ledger({}, "external")
+	_assert(gs.is_grant_ledger_ready() and gs.icloud_initial_sync_done, "The first external iCloud update opens the gate")
+	gs.load_grant_ledger()
+	_assert(gs.icloud_initial_sync_done, "First iCloud sync is remembered across launches")
+	gs._grant_ledger_ready = false
+	gs.apply_remote_grant_ledger({}, "launch", true)
+	_assert(gs.is_grant_ledger_ready(), "Later launches do not wait for iCloud again")
+	gs.icloud_initial_sync_done = false
+	gs._grant_ledger_ready = false
+	gs.apply_remote_grant_ledger({}, "launch", true)
+	gs._on_icloud_sync_timeout()
+	_assert(gs.is_grant_ledger_ready() and gs.icloud_initial_sync_done, "Without any iCloud update the gate opens after the timeout, once")
+	gs.load_grant_ledger()
+	_assert(gs.icloud_initial_sync_done, "The timed-out wait is remembered, so no launch waits forever")
+	gs._grant_ledger_ready = false
+	gs._grant_native_replied = false
+	gs._on_grant_native_read_timeout()
+	_assert(gs.is_grant_ledger_ready(), "No native reply at all opens the gate after the read timeout")
+	# Bridge: the update file is claimed by rename, parsed, and removed
+	var got: Array = []
+	var on_got := func(l: Dictionary, r: String, k: bool) -> void: got.append([l, r, k])
+	bridge.grant_ledger_received.connect(on_got)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports"))
+	var uf := FileAccess.open(bridge.GRANT_UPDATE_PATH, FileAccess.WRITE)
+	uf.store_string(JSON.stringify({"ledger": {"v": 1, "bonus": {}}, "reason": "launch", "kvs_pending": true}))
+	uf.close()
+	bridge._poll_grant_ledger_update()
+	bridge.grant_ledger_received.disconnect(on_got)
+	_assert(got.size() == 1 and got[0][1] == "launch" and got[0][2] == true, "Bridge passes kvs_pending through", str(got))
+	_assert(not FileAccess.file_exists(bridge.GRANT_UPDATE_PATH) and not FileAccess.file_exists(bridge.GRANT_UPDATE_CLAIMED_PATH), "Bridge consumes the update file via a claimed copy")
+	gs._grant_ledger_ready = true
 
 	# 8. Studio Pass owners and owners of every pack are not offered the gift
 	_grant_set_state(gs, {})
@@ -679,6 +756,61 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	_assert(not wg.is_picker_open(), "A late iCloud update closes the open picker")
 	_assert(gs.has_store_pack(gift_a) and main_inst.find_child("WelcomeGiftStoreCard", true, false) == null, "Late update grants the pack and hides the card")
 	_assert(not main_inst.call("is_celebration_open"), "A synced gift from another device is not celebrated")
+
+	# 11b. A merge that takes back this device's gift closes its celebration and explains it
+	_grant_set_state(gs, {}, true)
+	_assert(gs.claim_welcome_gift(gift_a), "Claim for the replacement test")
+	_assert(main_inst.call("_celebrate_pack_unlock", gift_a, "gift"), "Gift celebration is open")
+	gs.apply_remote_grant_ledger({"v": 1, "gift": {"pack_id": gift_b, "claimed_at": 1}, "bonus": {}}, "external")
+	await process_frame
+	_assert(not main_inst.call("is_celebration_open"), "Replacing the gift closes the old pack's celebration")
+	var toast_lbl: Label = main_inst.get("_shop_toast_label")
+	_assert(toast_lbl != null and toast_lbl.text.contains("another device") and toast_lbl.text.contains(str(gs.get_store_pack_meta(gift_b).get("title", ""))), "A short notice explains the replaced gift", toast_lbl.text if toast_lbl != null else "")
+	_assert(gs.has_store_pack(gift_b) and not gs.has_store_pack(gift_a), "The earlier claim's pack is the gift now")
+	# "Start Painting" never opens a pack that is locked again
+	_grant_set_state(gs, {"gift": {"pack_id": gift_a, "claimed_at": 500}}, true)
+	main_inst.set("_active_pack_id", "")
+	_assert(main_inst.call("_celebrate_pack_unlock", gift_a, "gift"), "Celebration for the guard test")
+	var guard_cel: CanvasLayer = main_inst.get("_celebration_layer")
+	gs._set_grant_ledger(GL.normalize({"gift": {"pack_id": gift_b, "claimed_at": 1}}))
+	if guard_cel != null:
+		guard_cel.skip()
+		guard_cel.advance(1.0)
+		guard_cel.get_primary_button().emit_signal("pressed")
+	await process_frame
+	_assert(str(main_inst.get("_active_pack_id")) != gift_a, "Start Painting does not open a pack that is no longer owned")
+	main_inst.set("_view_mode", "shop")
+	main_inst.call("_build_current_view")
+	await process_frame
+
+	# 11c. Busy states and withdrawal for any loss of eligibility
+	_grant_set_state(gs, {}, false)
+	var iapb := root.get_node("IOSBridge")
+	iapb._waiting_for_iap_purchase = true
+	_assert(not wg.maybe_show_popup(), "No welcome popup while a purchase is in flight")
+	iapb._waiting_for_iap_purchase = false
+	_assert(wg.maybe_show_popup(), "Popup shows once the purchase is done")
+	gs.unlock_studio_pass()
+	await process_frame
+	_assert(not wg.is_popup_open(), "Buying Studio Pass withdraws the open popup")
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs._is_loading_settings = false
+	gs.settings_changed.emit()
+	_assert(wg.open_picker(), "Picker opens for the withdrawal test")
+	var pk: CanvasLayer = wg.get_picker()
+	var vbar: ScrollBar = (pk.find_child("PackPickerScroll", true, false) as ScrollContainer).get_v_scroll_bar() if pk != null else null
+	_assert(vbar != null and vbar.get_combined_minimum_size().x <= 6.0, "Picker scrollbar is slim", str(vbar.get_combined_minimum_size().x) if vbar != null else "")
+	gs.unlock_studio_pass()
+	await process_frame
+	_assert(not wg.is_picker_open(), "Buying Studio Pass withdraws the open picker")
+	_assert(toast_lbl != null and toast_lbl.text == wg.ineligible_message() and not toast_lbl.text.contains("claimed"), "Withdrawal shows a neutral message when the gift was never claimed", toast_lbl.text if toast_lbl != null else "")
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs._is_loading_settings = false
+	gs._grant_ledger_ready = false
+	_assert(not wg.open_picker() and toast_lbl.text.contains("isn't ready"), "Opening the picker before the ledger is ready explains why")
+	gs._grant_ledger_ready = true
 
 	# 12. Studio Pass hides card and popup
 	_grant_set_state(gs, {}, false)

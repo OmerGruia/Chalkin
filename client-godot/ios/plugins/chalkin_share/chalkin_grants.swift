@@ -25,6 +25,11 @@ private enum ChalkinGrantLedger {
     // Only touched on `queue`.
     nonisolated(unsafe) static var exportsDir: String = ""
     nonisolated(unsafe) static var observer: NSObjectProtocol?
+    /// An external iCloud change (initial sync, server change, account change)
+    /// has arrived since launch.
+    nonisolated(unsafe) static var initialSyncSeen: Bool = false
+    nonisolated(unsafe) static var retryScheduled: Bool = false
+    static let retryDelaySec: Double = 30
 
     // MARK: - Merge (mirrors GrantLedger.merge)
 
@@ -121,31 +126,54 @@ private enum ChalkinGrantLedger {
         ]
     }
 
-    static func keychainRead() -> String? {
+    enum KeychainRead {
+        case found(String)
+        case missing
+        case failed(OSStatus)
+    }
+
+    static func keychainRead() -> KeychainRead {
         var query = keychainBaseQuery()
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        switch status {
+        case errSecSuccess:
+            guard let data = result as? Data, let text = String(data: data, encoding: .utf8) else {
+                // Unreadable bytes: treat as corrupt (empty) so the merged ledger replaces it.
+                return .found("")
+            }
+            return .found(text)
+        case errSecItemNotFound:
+            return .missing
+        default:
+            NSLog("[Chalkin] grant ledger: Keychain read failed (OSStatus %d)", Int(status))
+            return .failed(status)
+        }
     }
 
-    static func keychainWrite(_ json: String) {
-        guard let data = json.data(using: .utf8) else { return }
+    /// Returns true only if the item was really stored.
+    static func keychainWrite(_ json: String) -> Bool {
+        guard let data = json.data(using: .utf8) else { return false }
         let attrs: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
         ]
-        let status = SecItemUpdate(keychainBaseQuery() as CFDictionary, attrs as CFDictionary)
+        var status = SecItemUpdate(keychainBaseQuery() as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
             var add = keychainBaseQuery()
             for (k, v) in attrs {
                 add[k] = v
             }
             add[kSecAttrSynchronizable as String] = kCFBooleanFalse
-            _ = SecItemAdd(add as CFDictionary, nil)
+            status = SecItemAdd(add as CFDictionary, nil)
         }
+        if status != errSecSuccess {
+            NSLog("[Chalkin] grant ledger: Keychain write failed (OSStatus %d)", Int(status))
+            return false
+        }
+        return true
     }
 
     // MARK: - iCloud key-value storage
@@ -154,10 +182,16 @@ private enum ChalkinGrantLedger {
         return NSUbiquitousKeyValueStore.default.string(forKey: kvsKey)
     }
 
-    static func kvsWrite(_ json: String) {
+    /// `synchronize()` only reports whether the value reached the local
+    /// store's disk cache; iCloud upload happens later.
+    static func kvsWrite(_ json: String) -> Bool {
         let store = NSUbiquitousKeyValueStore.default
         store.set(json, forKey: kvsKey)
-        store.synchronize()
+        let ok = store.synchronize()
+        if !ok {
+            NSLog("[Chalkin] grant ledger: iCloud key-value synchronize() returned false")
+        }
+        return ok
     }
 
     // MARK: - Reconcile
@@ -173,6 +207,7 @@ private enum ChalkinGrantLedger {
             queue: nil
         ) { _ in
             queue.async {
+                initialSyncSeen = true
                 reconcile(incoming: nil, reason: "external")
             }
         }
@@ -182,23 +217,49 @@ private enum ChalkinGrantLedger {
     /// Must run on `queue`.
     static func reconcile(incoming: Any?, reason: String) {
         guard !exportsDir.isEmpty else { return }
-        let kcText = keychainRead()
+        let kcResult = keychainRead()
+        var kcText: String? = nil
+        var keychainReadable = true
+        switch kcResult {
+        case .found(let text):
+            kcText = text
+        case .missing:
+            kcText = nil
+        case .failed:
+            keychainReadable = false
+        }
         let kvText = kvsRead()
         let kc = normalize(parse(kcText))
         let kv = normalize(parse(kvText))
         let merged = merge(merge(kc, kv), incoming)
         let mergedJSON = canonicalJSON(merged)
-        if canonicalJSON(kc) != mergedJSON {
-            keychainWrite(mergedJSON)
+        // Never write the Keychain item when it could not be read: that would
+        // overwrite entries we have not merged. Retry later instead.
+        var keychainStored = keychainReadable && canonicalJSON(kc) == mergedJSON
+        if keychainReadable && !keychainStored {
+            keychainStored = keychainWrite(mergedJSON)
         }
-        if canonicalJSON(kv) != mergedJSON {
-            kvsWrite(mergedJSON)
+        var kvsStored = canonicalJSON(kv) == mergedJSON
+        if !kvsStored {
+            kvsStored = kvsWrite(mergedJSON)
         }
+        if (!keychainStored || !kvsStored) && !retryScheduled {
+            retryScheduled = true
+            queue.asyncAfter(deadline: .now() + retryDelaySec) {
+                retryScheduled = false
+                reconcile(incoming: nil, reason: "retry")
+            }
+        }
+        let icloudSignedIn = FileManager.default.ubiquityIdentityToken != nil
         let updatePath = (exportsDir as NSString).appendingPathComponent(".grant_ledger_update")
         let payload: [String: Any] = [
             "ledger": merged,
             "reason": reason,
-            "icloud": FileManager.default.ubiquityIdentityToken != nil,
+            "icloud": icloudSignedIn,
+            // Signed in to iCloud, but nothing has arrived from it yet on this
+            // device: Godot holds the welcome gift offer for a short while.
+            "kvs_pending": icloudSignedIn && kvText == nil && !initialSyncSeen,
+            "stored": ["keychain": keychainStored, "icloud": kvsStored],
         ]
         guard JSONSerialization.isValidJSONObject(payload),
               let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),

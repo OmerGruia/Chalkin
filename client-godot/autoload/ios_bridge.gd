@@ -10,7 +10,8 @@ signal odr_pack_ready(pack_id: String, status: String, error: String)
 signal odr_pack_progress(pack_id: String, fraction: float)
 ## A copy of the grant ledger from the Keychain / iCloud key-value store.
 ## `ledger` is an empty Dictionary when nothing is stored natively yet.
-signal grant_ledger_received(ledger: Dictionary, reason: String)
+## `kvs_pending`: iCloud is signed in but has not delivered a value yet.
+signal grant_ledger_received(ledger: Dictionary, reason: String, kvs_pending: bool)
 
 const PHOTO_PICK_REQ_TMP := "user://exports/.photo_pick_request.tmp"
 const PHOTO_PICK_REQ_PATH := "user://exports/.photo_pick_request"
@@ -43,6 +44,10 @@ const GRANT_READ_REQ_PATH := "user://exports/.grant_ledger_read_request"
 const GRANT_WRITE_REQ_TMP := "user://exports/.grant_ledger_write_request.tmp"
 const GRANT_WRITE_REQ_PATH := "user://exports/.grant_ledger_write_request"
 const GRANT_UPDATE_PATH := "user://exports/.grant_ledger_update"
+## The update file is renamed here before reading, so a newer update written by
+## native between our read and delete can never be lost.
+const GRANT_UPDATE_CLAIMED_PATH := "user://exports/.grant_ledger_update.claimed"
+const GRANT_READ_TIMEOUT_MS := 4000
 
 const IPC_TIMEOUT_MS := 30000
 const INTERACTIVE_IAP_TIMEOUT_MS := 180000
@@ -71,6 +76,7 @@ var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
 var last_iap_restore_error: String = ""
 var _waiting_for_grant_read: bool = false
+var _grant_read_started_ms: int = 0
 
 
 func _ready() -> void:
@@ -201,6 +207,9 @@ func _process(delta: float) -> void:
 		# The first ledger read gates the welcome gift, so poll it every frame.
 		if _waiting_for_grant_read:
 			_poll_grant_ledger_update()
+			# Stop fast polling; a late reply is still picked up by the slow poll.
+			if _waiting_for_grant_read and (now_ms - _grant_read_started_ms) > GRANT_READ_TIMEOUT_MS:
+				_waiting_for_grant_read = false
 		if _iap_poll_accum >= IAP_POLL_INTERVAL_SEC:
 			_iap_poll_accum = 0.0
 			_poll_grant_ledger_update()
@@ -219,8 +228,11 @@ func _process(delta: float) -> void:
 func _poll_grant_ledger_update() -> void:
 	if not FileAccess.file_exists(GRANT_UPDATE_PATH):
 		return
-	var text: String = FileAccess.get_file_as_string(GRANT_UPDATE_PATH)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GRANT_UPDATE_PATH))
+	var claimed := ProjectSettings.globalize_path(GRANT_UPDATE_CLAIMED_PATH)
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(GRANT_UPDATE_PATH), claimed) != OK:
+		return
+	var text: String = FileAccess.get_file_as_string(GRANT_UPDATE_CLAIMED_PATH)
+	DirAccess.remove_absolute(claimed)
 	handle_grant_ledger_update(text)
 
 
@@ -231,13 +243,15 @@ func handle_grant_ledger_update(text: String) -> void:
 	var parsed: Variant = JSON.parse_string(text)
 	var ledger: Dictionary = {}
 	var reason := "unknown"
+	var kvs_pending := false
 	if typeof(parsed) == TYPE_DICTIONARY:
 		var d := parsed as Dictionary
 		reason = str(d.get("reason", reason))
+		kvs_pending = d.get("kvs_pending", false) == true
 		var l: Variant = d.get("ledger", null)
 		if typeof(l) == TYPE_DICTIONARY:
 			ledger = l
-	grant_ledger_received.emit(ledger, reason)
+	grant_ledger_received.emit(ledger, reason, kvs_pending)
 
 
 func request_grant_ledger_read() -> void:
@@ -246,6 +260,7 @@ func request_grant_ledger_read() -> void:
 	if FileAccess.file_exists(GRANT_UPDATE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GRANT_UPDATE_PATH))
 	_waiting_for_grant_read = true
+	_grant_read_started_ms = Time.get_ticks_msec()
 	if not _write_ipc_request(GRANT_READ_REQ_TMP, GRANT_READ_REQ_PATH, "1"):
 		_waiting_for_grant_read = false
 
