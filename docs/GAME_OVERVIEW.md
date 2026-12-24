@@ -238,7 +238,7 @@ Managed by [`client-godot/autoload/transition_manager.gd`](file:///Users/omergru
   - C-major pentatonic fill notes (`C5–E6`) with combo streak progression (`1.8 s` reset window).
   - 3 biome ambient loops (`ambience_conservatory.wav`, `ambience_archipelago.wav`, `ambience_observatory.wav`) mapped per pack.
   - 3 zen musical phrases (`zen_phrase_1..3.wav`).
-  - Tactile foley: `foley_button_tap.wav`, `foley_page_turn.wav`, `foley_wax_seal.wav`, `stinger_complete.wav`.
+  - Tactile foley: `foley_button_tap.wav`, `foley_wax_seal.wav`, `stinger_complete.wav`.
 - **Fonts (`client-godot/assets/fonts/`):** `Lora-Variable.ttf` (serif headings) + `PlusJakartaSans-Variable.ttf` (UI body/controls).
 - **Icons (`client-godot/assets/icons/`):** 17 crisp monochrome SVGs (`atlas`, `back`, `check`, `clear`, `close`, `daily`, `hint`, `ink`, `menu`, `mix`, `packs`, `party`, `profile`, `redo`, `swap`, `undo`).
 - **Accessibility:**

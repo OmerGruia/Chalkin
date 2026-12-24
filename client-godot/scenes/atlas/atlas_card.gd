@@ -534,7 +534,6 @@ func _trigger_open() -> void:
 			UITheme.pulse_scale(_unlock_row, 1.05, 0.16)
 		AudioManager.play_button_tap()
 		return
-	AudioManager.play_page_turn()
 	UITheme.trigger_haptic(10, 0.3)
 	IOSBridge.trigger_haptic("light")
 	open_requested.emit(_canvas_dir)

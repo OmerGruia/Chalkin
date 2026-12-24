@@ -831,7 +831,7 @@ func _ensure_studio_tab_bar() -> void:
 		btn.custom_minimum_size = Vector2(114, 42)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.focus_mode = Control.FOCUS_NONE
-		UITheme.attach_button_feedback(btn)
+		UITheme.attach_button_feedback(btn, false, true)
 		btn.pressed.connect(func() -> void:
 			_on_studio_tab_pressed(mode)
 		)
@@ -880,7 +880,6 @@ func _on_studio_tab_pressed(target_mode: String) -> void:
 	_view_mode = target_mode
 	_update_studio_tab_bar_theme()
 	_update_header_for_view()
-	AudioManager.play_page_turn()
 	await _animate_view_switch(slide)
 
 
@@ -2037,7 +2036,6 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 					card.set_meta("_press_pos", Vector2(-1.0, -1.0))
 					if start_pos.x >= 0.0 and mb.global_position.distance_to(start_pos) <= 14.0:
 						card.accept_event()
-						AudioManager.play_button_tap()
 						_open_world_book(pack_id)
 		elif event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch
@@ -2050,7 +2048,6 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 				card.set_meta("_press_pos", Vector2(-1.0, -1.0))
 				if start_pos.x >= 0.0 and global_pos.distance_to(start_pos) <= 18.0:
 					card.accept_event()
-					AudioManager.play_button_tap()
 					_open_world_book(pack_id)
 	)
 
@@ -2064,7 +2061,6 @@ func _open_world_book(pack_id: String) -> void:
 	GameState.last_home_pack_id = pack_id
 	_view_mode = "gallery"
 	AudioManager.set_world_biome(pack_id)
-	AudioManager.play_page_turn()
 	await _animate_view_switch(-1.0)
 
 
@@ -2073,7 +2069,6 @@ func _on_back_to_books_pressed() -> void:
 		return
 	GameState.last_home_pack_id = ""
 	_view_mode = "worlds"
-	AudioManager.play_page_turn()
 	await _animate_view_switch(1.0)
 
 
@@ -2081,7 +2076,6 @@ func _on_my_art_pressed() -> void:
 	if _transitioning_view or _view_mode == "my_art":
 		return
 	_view_mode = "my_art"
-	AudioManager.play_page_turn()
 	await _animate_view_switch(-1.0)
 
 
@@ -2089,7 +2083,6 @@ func _on_shop_pressed() -> void:
 	if _transitioning_view or _view_mode == "shop":
 		return
 	_view_mode = "shop"
-	AudioManager.play_page_turn()
 	await _animate_view_switch(-1.0)
 
 

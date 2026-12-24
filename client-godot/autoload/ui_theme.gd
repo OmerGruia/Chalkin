@@ -109,7 +109,8 @@ static func pulse_scale(ctrl: Control, peak: float = 1.08, duration: float = 0.1
 	tw.tween_property(ctrl, "scale", Vector2.ONE, maxf(0.02, duration - half)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-static func attach_button_feedback(btn: Button, heavy: bool = false) -> void:
+## silent: keep haptics and pulse but play no tap sound (used for navigation).
+static func attach_button_feedback(btn: Button, heavy: bool = false, silent: bool = false) -> void:
 	if btn == null or btn.has_meta("_feedback_wired"):
 		return
 	btn.set_meta("_feedback_wired", true)
@@ -120,7 +121,7 @@ static func attach_button_feedback(btn: Button, heavy: bool = false) -> void:
 		var tree := Engine.get_main_loop() as SceneTree
 		if tree != null and tree.root != null:
 			var am := tree.root.get_node_or_null("AudioManager")
-			if am != null and am.has_method("play_button_tap"):
+			if not silent and am != null and am.has_method("play_button_tap"):
 				am.call("play_button_tap")
 			var bridge := tree.root.get_node_or_null("IOSBridge")
 			if bridge != null and bridge.has_method("trigger_haptic"):
