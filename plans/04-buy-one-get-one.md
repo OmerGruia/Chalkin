@@ -15,3 +15,9 @@
 
 ## Tests
 Window edges in UTC, empty date in release and debug, one bonus per SKU, unused pick after promo end, refund before and after picking, gift not claimed, Studio Pass, last packs, several picks, Ask to Buy, reinstall.
+
+## Added after the celebration review
+- A purchase can succeed after the bridge's 180s timeout, or after Ask to Buy approval. Ownership then arrives only through `iap_entitlements_updated`, with nothing in flight. Celebrate and offer the free pick from the newly owned SKUs in that update. Exclude restores and the first sync after launch or reinstall, and never celebrate the same unlock twice.
+- After that timeout the Swift side may still have `purchaseInFlight == true`, and it silently ignores new requests. Return a clear error instead.
+- Do not store the picker in `_iap_modal_layer`; showing a celebration frees that layer.
+- `closed` does not fire if the overlay is freed by scene teardown. Save the unused pick before opening the celebration.

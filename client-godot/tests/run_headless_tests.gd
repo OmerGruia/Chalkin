@@ -333,6 +333,35 @@ func _test_unlock_celebration(gs: Node, ac: Node) -> void:
 		gift_cel.close("dismiss")
 	_assert(not main_inst.call("_celebrate_pack_unlock", "__no_such_pack__", "bonus"), "Unknown pack ids are not celebrated")
 
+	# 9. A second purchase must not replace the one in flight
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	var iap_bridge := root.get_node("IOSBridge")
+	var second_cb := {"n": 0}
+	var second := func() -> void: second_cb["n"] += 1
+	main_inst.set("_pending_iap_sku", pets_sku)
+	main_inst.set("_pending_iap_callback", Callable())
+	iap_bridge._waiting_for_iap_purchase = true
+	_assert(not main_inst.call("_start_iap_purchase", gs.STUDIO_PASS_SKU, second), "A second purchase is refused while one is in flight")
+	iap_bridge._waiting_for_iap_purchase = false
+	_assert(main_inst.get("_pending_iap_sku") == pets_sku and not gs.has_studio_pass(), "The purchase in flight keeps its SKU")
+	gs.apply_storekit_entitlements([pets_sku], false)
+	main_inst.call("_on_ios_iap_purchase_result", "ok", pets_sku)
+	_assert(main_inst.call("is_celebration_open"), "The first purchase still celebrates")
+	if main_inst.call("is_celebration_open"):
+		var cel9: CanvasLayer = main_inst.get("_celebration_layer")
+		cel9.close("secondary")
+	_assert(second_cb["n"] == 0, "The refused purchase's callback never runs")
+
+	# 10. Only a matching success runs the callback
+	for bad in [["cancel", ""], ["error", "Nope"], ["pending", ""], ["ok", pets_sku]]:
+		main_inst.set("_pending_iap_sku", gs.STUDIO_PASS_SKU)
+		main_inst.set("_pending_iap_callback", second)
+		main_inst.call("_on_ios_iap_purchase_result", bad[0], bad[1])
+	_assert(second_cb["n"] == 0 and not main_inst.call("is_celebration_open"), "Cancel, error, pending and mismatched results neither celebrate nor run the callback")
+
 	main_inst.queue_free()
 	await process_frame
 	gs._is_loading_settings = true

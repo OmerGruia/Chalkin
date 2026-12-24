@@ -3149,9 +3149,7 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 			layer.queue_free()
 		if _iap_modal_layer == layer:
 			_iap_modal_layer = null
-		_pending_iap_sku = GameState.STUDIO_PASS_SKU
-		_pending_iap_callback = on_unlocked
-		IOSBridge.purchase_iap(GameState.STUDIO_PASS_SKU)
+		_start_iap_purchase(GameState.STUDIO_PASS_SKU, on_unlocked)
 	)
 	btn_row.add_child(confirm_btn)
 
@@ -3266,9 +3264,7 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 			layer.queue_free()
 		if _iap_modal_layer == layer:
 			_iap_modal_layer = null
-		_pending_iap_sku = p_sku
-		_pending_iap_callback = Callable()
-		IOSBridge.purchase_iap(p_sku)
+		_start_iap_purchase(p_sku)
 	)
 	btn_row.add_child(confirm_btn)
 
@@ -3276,6 +3272,18 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 		scrim.modulate.a = 0.0
 		var tw := layer.create_tween()
 		tw.tween_property(scrim, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Starts a purchase unless one is already running. The bridge drops a second
+## request, so the pending SKU and callback of the first must not be replaced.
+func _start_iap_purchase(sku: String, on_unlocked: Callable = Callable()) -> bool:
+	if IOSBridge.is_purchase_in_flight():
+		_show_shop_toast("A purchase is already in progress.")
+		return false
+	_pending_iap_sku = sku
+	_pending_iap_callback = on_unlocked
+	IOSBridge.purchase_iap(sku)
+	return true
 
 
 func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
@@ -3289,13 +3297,13 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 		# matches the purchase in flight; otherwise only on a fresh unlock.
 		var matches_in_flight := not in_flight_sku.is_empty() and sku_or_error == in_flight_sku
 		var run_cb := func(_action: String = "") -> void:
-			if cb.is_valid():
+			if matches_in_flight and cb.is_valid():
 				cb.call()
 		var celebrated := false
 		if sku_or_error == GameState.STUDIO_PASS_SKU:
 			var newly := GameState.unlock_studio_pass()
 			if matches_in_flight or newly:
-				celebrated = _celebrate_studio_pass_unlock("purchase", {"on_closed": run_cb, "continue_only": cb.is_valid()})
+				celebrated = _celebrate_studio_pass_unlock("purchase", {"on_closed": run_cb, "continue_only": matches_in_flight and cb.is_valid()})
 				if not celebrated and newly:
 					AudioManager.play_wax_seal()
 					_show_shop_toast("Studio Pass unlocked — everything is yours!")

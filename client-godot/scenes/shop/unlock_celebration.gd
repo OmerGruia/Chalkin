@@ -114,6 +114,8 @@ func _ready() -> void:
 	name = "UnlockCelebration" if name.begins_with("@") or name.is_empty() else name
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_reduced_motion = bool(GameState.reduced_motion)
+	# A hardware keyboard must not press whatever had focus behind the overlay.
+	get_viewport().gui_release_focus()
 	_stagger = compute_stagger(entries.size())
 	_build()
 	for i in range(_tiles.size()):
@@ -178,16 +180,14 @@ func advance(delta: float) -> void:
 	_step(delta)
 
 
-## Closes the overlay. Ignored after the first call.
+## Closes the overlay. Ignored after the first call. `closed` does not fire if the
+## overlay is freed by scene teardown, so never keep unsaved state in its callback.
 func close(action: String) -> void:
 	if _closed:
 		return
 	_closed = true
 	_buttons_enabled = false
-	if is_instance_valid(_root):
-		_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if is_instance_valid(_scrim):
-		_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The scrim keeps blocking input until the fade-out ends and this layer frees.
 	_set_buttons_interactive(false)
 	closed.emit(action)
 	if not is_inside_tree():
@@ -648,6 +648,8 @@ func _maybe_enable_buttons(at_time: float) -> void:
 		return
 	_buttons_enabled = true
 	_set_buttons_interactive(true)
+	if is_instance_valid(_primary_btn) and _primary_btn.is_inside_tree() and _primary_btn.focus_mode != Control.FOCUS_NONE:
+		_primary_btn.grab_focus(true)
 
 
 func _set_tile_progress(t: Dictionary, p: float) -> void:

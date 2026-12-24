@@ -258,6 +258,10 @@ func fetch_iap_products(skus: Array[String]) -> void:
 		_waiting_for_iap_products = false
 
 
+func is_purchase_in_flight() -> bool:
+	return _waiting_for_iap_purchase
+
+
 func purchase_iap(sku: String) -> void:
 	if sku.is_empty():
 		iap_purchase_result.emit("error", "Missing product identifier.")
