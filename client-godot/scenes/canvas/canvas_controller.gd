@@ -1636,12 +1636,12 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_update_edge_cue()
+	# The completion % rides along with the debounced canvas save: set_canvas_completion
+	# writes the whole settings file, which ran several times per sweep.
+	_completion_dirty = true
 	_save_state()
 
 	var filled_count := _count_filled_regions()
-	if _mode == "paint_by_number" and not _regions_list.is_empty() and not party_mode and not GameState.active_daily_mode:
-		var pct := float(filled_count) / float(_regions_list.size())
-		GameState.set_canvas_completion(_canvas_id, pct)
 
 	if _ftue_active and new_hex != null:
 		_ftue_taps += 1
@@ -3171,6 +3171,16 @@ func _build_state_payload() -> Dictionary:
 
 var _save_dirty: bool = false
 var _save_debounce_timer: float = 0.0
+var _completion_dirty: bool = false
+
+
+func _flush_completion() -> void:
+	if not _completion_dirty:
+		return
+	_completion_dirty = false
+	if _mode != "paint_by_number" or _regions_list.is_empty() or party_mode or GameState.active_daily_mode or _canvas_id.is_empty():
+		return
+	GameState.set_canvas_completion(_canvas_id, float(_count_filled_regions()) / float(_regions_list.size()))
 
 
 func _flush_pending_save() -> void:
@@ -3182,6 +3192,7 @@ func _flush_pending_save() -> void:
 		return
 	var payload := _build_state_payload()
 	GameState.save_submission_state(_canvas_id, payload, _mode)
+	_flush_completion()
 
 
 func _save_state(immediate: bool = false) -> void:
@@ -3192,6 +3203,7 @@ func _save_state(immediate: bool = false) -> void:
 		_save_debounce_timer = 0.0
 		var payload := _build_state_payload()
 		GameState.save_submission_state(_canvas_id, payload, _mode)
+		_flush_completion()
 	else:
 		_save_dirty = true
 		_save_debounce_timer = SAVE_DEBOUNCE_SEC
@@ -4008,6 +4020,14 @@ func _update_edge_cue() -> void:
 		if vis_rect.has_point(sp):
 			_hide_edge_cue()
 			return
+		# A shape whose centroid is off screen can still be partly visible: no cue then.
+		var bb: Variant = r.get("bbox_uv", null)
+		if typeof(bb) == TYPE_ARRAY and (bb as Array).size() >= 4:
+			var b0 := xform * Vector2(float(bb[0]) * _canvas_size.x, float(bb[1]) * _canvas_size.y)
+			var b1 := xform * Vector2(float(bb[2]) * _canvas_size.x, float(bb[3]) * _canvas_size.y)
+			if Rect2(b0, b1 - b0).abs().intersects(vis_rect):
+				_hide_edge_cue()
+				return
 		var d := sp.distance_to(vis_center)
 		if d < closest_dist:
 			closest_dist = d

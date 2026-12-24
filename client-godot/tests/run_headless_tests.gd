@@ -3782,6 +3782,52 @@ func _test_feel_fixes(gs: Node) -> void:
 	_assert(spark != null and absf(spark.scale_amount_min * 2.0 - 3.5) < 0.01, "Feel: fill sparkles scale with 1/zoom", str(spark.scale_amount_min) if spark != null else "null")
 	gs.reduced_motion = orig_rm
 
+	# CANVAS-6: the completion % still lands with the (debounced) canvas save.
+	var filled_n := int(cv.call("_count_filled_regions"))
+	_assert(not bool(cv.get("_completion_dirty")) and absf(float(gs.completed_canvases.get(cid, -1.0)) - float(filled_n) / float(regions.size())) < 0.001, "Feel/CANVAS-6: completion % saved with the canvas save", str(gs.completed_canvases.get(cid, -1.0)))
+
+	# FEEL-14: no "More" cue while a matching shape is partly on screen.
+	gs.reduced_motion = true
+	var cue_pal := -1
+	for pi in by_pal.keys():
+		var pidx := int(pi)
+		if pidx != pal and not bool(cv.call("_is_palette_locked", pidx)) and int(cv.call("_count_remaining_for_swatch", pidx)) > 0:
+			cue_pal = pidx
+			break
+	if cue_pal >= 0:
+		var big_r: Dictionary = {}
+		for r in by_pal[cue_pal]:
+			if bool(cv.call("_is_region_filled", int(r["id"]))):
+				continue
+			if big_r.is_empty() or float(r["bbox_uv"][2]) - float(r["bbox_uv"][0]) > float(big_r["bbox_uv"][2]) - float(big_r["bbox_uv"][0]):
+				big_r = r
+		for r in by_pal[cue_pal]:
+			if int(r["id"]) != int(big_r["id"]) and not bool(cv.call("_is_region_filled", int(r["id"]))):
+				_feel_fill(cv, r)
+		cv.set("_active_palette_idx", cue_pal)
+		gs.extra_hints = 5
+		var csz: Vector2 = cv.get("_canvas_size")
+		var z := float(cam.call("get_focus_zoom"))
+		cam.call("_set_zoom_scalar", z)
+		var vis: Rect2 = cv.call("_get_canvas_visible_rect")
+		var vp_half: Vector2 = cv.get_viewport().get_visible_rect().size * 0.5
+		var cwp := Vector2(float(big_r["centroid_uv"][0]) * csz.x, float(big_r["centroid_uv"][1]) * csz.y)
+		var bb_w_screen := (float(big_r["bbox_uv"][2]) - float(big_r["centroid_uv"][0])) * csz.x * z
+		# Centroid just past the right edge; the bbox's left part stays on screen.
+		var want_sp := Vector2(vis.end.x + 4.0, vis.get_center().y)
+		cam.position = cwp - (want_sp - vp_half) / z
+		await process_frame
+		cv.call("_update_edge_cue")
+		var cue := cv.find_child("EdgeCueButton", true, false) as Button
+		_assert(cue != null and not cue.visible, "Feel: no More cue while the matching shape is partly visible")
+		# Far away: the cue comes back.
+		cam.position = cwp - (Vector2(vis.end.x + 4.0 + bb_w_screen * 4.0 + vis.size.x, vis.get_center().y) - vp_half) / z
+		await process_frame
+		cv.call("_update_edge_cue")
+		_assert(cue != null and cue.visible, "Feel: More cue shows when the matching shape is fully off screen")
+		gs.extra_hints = orig_extra
+	gs.reduced_motion = orig_rm
+
 	cv.queue_free()
 	await process_frame
 	gs.coins = orig_coins
