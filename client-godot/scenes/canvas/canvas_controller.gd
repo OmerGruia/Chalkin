@@ -1225,7 +1225,8 @@ func _process(delta: float) -> void:
 
 	# Commit single-finger touch after 0.055s grace window in Free Expression mode only
 	# (In Paint-by-Number mode, regions only fill on deliberate tap release so swiping never cheats)
-	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
+	# Not while zoomed in: there a one-finger drag pans, so only a tap (on release) paints.
+	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and not _camera.is_zoomed_in() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
 		_commit_pending_touch()
 
 	# Hint highlight timeout
@@ -1350,12 +1351,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_last_swept_region_id = 0
 			_update_loupe(Vector2.ZERO, false)
 			return
+		# Zoomed in (both modes): a finger drag is a pan, never paint. Stylus still paints.
+		if _camera.is_zoomed_in() and not _camera.is_stylus_event_index(de.index):
+			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
+				_cancel_pending_touch()
+			_update_loupe(Vector2.ZERO, false)
+			return
 		if _mode == "paint_by_number":
-			if _camera.is_zoomed_in() and not _camera.is_stylus_event_index(de.index):
-				if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
-					_cancel_pending_touch()
-				_update_loupe(Vector2.ZERO, false)
-				return
 			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 				_commit_pending_touch(true)
 				_try_paint_at_screen_pos(de.position, true)
@@ -1384,6 +1386,16 @@ func _commit_pending_touch(is_drag_sweep: bool = false) -> void:
 
 func _cancel_pending_touch() -> void:
 	_pending_touch_id = -1
+
+
+# Ends any in-flight stroke. Used when a reveal/timelapse starts mid-drag, because
+# _unhandled_input ignores the release while _timelapse_active (left the loupe frozen on screen).
+func _end_stroke() -> void:
+	_cancel_pending_touch()
+	_is_painting = false
+	_last_swept_region_id = 0
+	_ftue_drag_swept_count = 0
+	_update_loupe(Vector2.ZERO, false)
 
 
 func _is_primary_press(event: InputEvent) -> bool:
@@ -1617,6 +1629,7 @@ func _handle_canvas_completed() -> void:
 	if _completed_this_session:
 		return
 	_completed_this_session = true
+	_end_stroke()
 	_update_zoom_pill_state()
 	GameState.set_canvas_completion(_canvas_id, 1.0)
 	GameState.newly_completed_canvas_id = _canvas_id
@@ -3220,9 +3233,20 @@ func _on_viewport_resized() -> void:
 	_apply_safe_area_insets()
 	_update_responsive_layout()
 	call_deferred("_position_zoom_pill")
-	call_deferred("_sync_camera_bounds", false)
+	_refit_after_resize()
 	if _mixing_dish != null and _mixing_dish.visible:
 		call_deferred("_position_mixing_dish")
+
+
+# Rotation/resize: wait one frame so containers have laid out (a deferred call read the
+# old CanvasAreaSpacer rect and kept the previous orientation's home zoom). A player who
+# was at the fitted view gets the new fit; a zoomed-in player keeps their zoom.
+func _refit_after_resize() -> void:
+	var was_home: bool = _camera != null and not _camera.is_zoomed_in()
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	_sync_camera_bounds(was_home and not _timelapse_active)
 
 
 func _apply_safe_area_insets() -> void:
@@ -3802,7 +3826,7 @@ func _setup_loupe() -> void:
 func _update_loupe(screen_pos: Vector2, active: bool) -> void:
 	if _loupe_ctrl == null:
 		return
-	if not active or not GameState.magnifying_loupe_enabled or GameState.reduced_motion or DisplayServer.get_name() == "headless":
+	if not active or _timelapse_active or _completed_this_session or not GameState.magnifying_loupe_enabled or GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		_loupe_ctrl.visible = false
 		return
 	var vp_size := get_viewport_rect().size
