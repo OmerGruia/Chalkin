@@ -155,12 +155,12 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$0.99` | **16** | 158–317 | Sunlit rooms, cafés & quiet hideaways |
 | `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$0.99` | **12** | 101–315 | Woodland wildlife & iconic travel scenes |
 | `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$0.99` | **11** | 153–318 | Celestial nights, portraits & courtyards |
-| `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 157–300 | Pets · Breeze, Relaxing, Masterpiece |
-| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **7** | 137–315 | Marine · Breeze, Relaxing, Masterpiece |
-| `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 233–320 | Fantasy · Relaxing, Masterpiece |
-| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **10** | 229–318 | Clockwork · Relaxing, Masterpiece |
-| `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 157–230 | Desert Modern · Breeze, Relaxing |
-| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 234–320 | Winter · Relaxing, Masterpiece |
+| `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 157–300 | Pets · Breeze, Masterpiece |
+| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **7** | 137–315 | Marine · Breeze, Masterpiece |
+| `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 233–320 | Fantasy · Masterpiece |
+| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **10** | 229–318 | Clockwork · Masterpiece |
+| `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 157–230 | Desert Modern · Breeze, Masterpiece |
+| `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 234–320 | Winter · Masterpiece |
 | `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **15** | 136–318 | Twilight · Breeze, Relaxing, Masterpiece |
 | `pack_sunlit_hilltowns` | **Sunlit Hilltowns** | Store Pack | `$0.99` | **8** | 120–209 | Hilltowns · Breeze, Relaxing |
 | `pack_grand_alpine_hotel` | **Grand Alpine Hotel** | Store Pack | `$0.99` | **8** | 173–207 | Alpine Hotel · Relaxing |
@@ -188,7 +188,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **6** | 149–209 | Aviation · Breeze, Relaxing |
 | `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **7** | 134–206 | Surf Coast · Breeze, Relaxing |
 
-**Difficulty rule (all packs):** fewer than 171 regions is Breeze, 171–259 is Relaxing, 260 or more is Masterpiece. `scripts/apply_difficulty_labels.py` applies it.
+**Difficulty rule (all packs):** fewer than 171 regions is Breeze, 171–219 is Relaxing, 220 or more is Masterpiece. `scripts/apply_difficulty_labels.py` applies it. Cards show 1, 2 or 3 brushstrokes in sage, dusty blue or plum, and finished paintings get an oak, silver or gold frame (`scenes/atlas/difficulty_tier.gd`).
 
 *(Total `meta.json` files: `306` inside `client-godot/assets/packs/` — `26` free + `280` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
@@ -215,7 +215,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 - **HUD Behavior:**
   - `HintButton` shows `"Hint 3"` / `"Hint 0"` (muted at `0`). Free during FTUE (`ftue_sunlit_fern`).
   - Resolves hint target *before* consuming (no-op taps never burn a hint).
-  - `EdgeCueButton` (`"More →"`) consumes 1 hint on tap and **hides automatically when `0` hints remain**.
+  - `EdgeCueButton` (bulb icon, `"1 · More →"`) consumes 1 hint on tap, shows that price, and **hides automatically when `0` hints remain**.
   - Tapping `HintButton` at `0` opens `OutOfHintsModalLayer` with quick coin-buy (`1 Hint · 5` / `5 Hints · 20`, auto-triggering the hint after purchase) and `"Visit Shop"` deep-link (`GameState.pending_open_shop`).
 
 ### Swatch Trays (Legacy Store View)

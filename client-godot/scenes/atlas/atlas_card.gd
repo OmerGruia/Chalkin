@@ -6,6 +6,7 @@ signal unlock_early_toggled
 signal unlock_coins_requested(canvas_id: String, region_count: int)
 signal unlock_ad_requested(canvas_id: String)
 
+const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
 const ORGANIC_TILTS := [-0.8, 0.5, -0.5]
 static var _coin_dot_icon_cache: ImageTexture = null
 
@@ -241,46 +242,63 @@ func setup(
 	animate_reveal(progress, animate_from_zero, reduced_motion)
 
 
+## Inner frame lines of a finished painting. Breeze: a plain line. Relaxing:
+## small corner brackets. Masterpiece: double line, ornate corners, slow shimmer.
 class _GildedFrameOverlay extends Control:
-	func _init() -> void:
+	const SHIMMER := "shader_type canvas_item;
+varying vec2 pos;
+void vertex() { pos = VERTEX; }
+void fragment() {
+	float d = fract((pos.x + pos.y * 0.6) / 1100.0 - TIME / 6.0);
+	float band = smoothstep(0.42, 0.5, d) * smoothstep(0.58, 0.5, d);
+	COLOR.rgb = mix(COLOR.rgb, vec3(1.0, 0.98, 0.90), band * 0.9);
+	COLOR.a = min(1.0, COLOR.a + band * 0.3 * COLOR.a);
+}"
+	static var _shimmer_mat: ShaderMaterial = null
+	var _tier := 1
+
+	func _init(tier: int, shimmer: bool) -> void:
+		_tier = tier
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if shimmer and tier == 2:
+			if _shimmer_mat == null:
+				_shimmer_mat = ShaderMaterial.new()
+				_shimmer_mat.shader = Shader.new()
+				_shimmer_mat.shader.code = SHIMMER
+			material = _shimmer_mat
+
+	func _diamond(c: Vector2, d: float, col: Color) -> void:
+		draw_colored_polygon(PackedVector2Array([
+			c + Vector2(0.0, -d), c + Vector2(d, 0.0), c + Vector2(0.0, d), c + Vector2(-d, 0.0),
+		]), col)
 
 	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		if w < 40.0 or h < 40.0:
+		if size.x < 40.0 or size.y < 40.0:
 			return
-		var inset := 7.0
-		var r := Rect2(inset, inset, w - inset * 2.0, h - inset * 2.0)
-		var gold_light := Color(0.97, 0.87, 0.60, 0.78)
-		var gold_rich := Color(0.84, 0.65, 0.28, 0.92)
-
-		# Inner champagne-gold museum hairline
-		draw_rect(r, gold_light, false, 1.4, true)
-
-		# Four gilded corner filigree brackets + diamond finials
-		var arm := 16.0
-		var corners := [
-			[Vector2(r.position.x, r.position.y), Vector2(1.0, 0.0), Vector2(0.0, 1.0)],
-			[Vector2(r.end.x, r.position.y), Vector2(-1.0, 0.0), Vector2(0.0, 1.0)],
-			[Vector2(r.position.x, r.end.y), Vector2(1.0, 0.0), Vector2(0.0, -1.0)],
-			[Vector2(r.end.x, r.end.y), Vector2(-1.0, 0.0), Vector2(0.0, -1.0)],
-		]
-		for c in corners:
+		var look: Dictionary = DifficultyTier.FRAMES[_tier]
+		var light: Color = look["light"]
+		var rich: Color = look["rich"]
+		var r := Rect2(Vector2.ZERO, size).grow(-7.0)
+		draw_rect(r, light, false, 1.4, true)
+		if _tier == 0:
+			return
+		if _tier == 2:
+			draw_rect(r.grow(-4.0), rich, false, 1.2, true)
+		var arm := 24.0 if _tier == 2 else 12.0
+		for c in [
+			[r.position, Vector2(1, 1)], [Vector2(r.end.x, r.position.y), Vector2(-1, 1)],
+			[Vector2(r.position.x, r.end.y), Vector2(1, -1)], [r.end, Vector2(-1, -1)],
+		]:
 			var p: Vector2 = c[0]
-			var dx: Vector2 = c[1]
-			var dy: Vector2 = c[2]
-			draw_line(p, p + dx * arm, gold_rich, 2.6, true)
-			draw_line(p, p + dy * arm, gold_rich, 2.6, true)
-			var inner_p := p + dx * 4.5 + dy * 4.5
-			var dm := 2.8
-			var pts := PackedVector2Array([
-				inner_p + Vector2(0.0, -dm),
-				inner_p + Vector2(dm, 0.0),
-				inner_p + Vector2(0.0, dm),
-				inner_p + Vector2(-dm, 0.0),
-			])
-			draw_colored_polygon(pts, gold_light)
+			var dir: Vector2 = c[1]
+			var w := 3.4 if _tier == 2 else 2.4
+			draw_line(p, p + Vector2(dir.x * arm, 0), rich, w, true)
+			draw_line(p, p + Vector2(0, dir.y * arm), rich, w, true)
+			if _tier == 2:
+				_diamond(p + dir * 9.0, 4.4, rich)
+				_diamond(p + dir * 9.0, 2.2, light)
+				_diamond(p + Vector2(dir.x * (arm + 4.0), 0), 2.6, light)
+				_diamond(p + Vector2(0, dir.y * (arm + 4.0)), 2.6, light)
 
 
 func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
@@ -294,15 +312,17 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_on_card_resized()
 
 	var is_complete := progress >= 0.999
+	var tier := DifficultyTier.tier_of(item)
+	var frame: Dictionary = DifficultyTier.FRAMES[tier]
 	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color("#3A2B16") if is_complete else tokens.get("surface", Color("#FAF7F2"))
+	card_style.bg_color = frame["mat"] if is_complete else tokens.get("surface", Color("#FAF7F2"))
 	if is_complete:
-		# BTD6-inspired Prestige Gilded Border for completed masterpieces
-		card_style.border_color = Color("#D8A94B")
-		card_style.set_border_width_all(4)
+		# Finished paintings get a frame by difficulty: oak, silver or gold.
+		card_style.border_color = frame["border"]
+		card_style.set_border_width_all(int(frame["width"]))
 		card_style.set_content_margin_all(3)
 		card_style.set_corner_radius_all(18)
-		card_style.shadow_color = Color(0.84, 0.65, 0.28, 0.44)
+		card_style.shadow_color = frame["glow"]
 		card_style.shadow_size = 18
 		card_style.shadow_offset = Vector2(0, 4)
 	else:
@@ -357,11 +377,17 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	bar_style.bg_color = Color(0.11, 0.09, 0.07, 0.84) if is_complete else Color(0.11, 0.09, 0.08, 0.78)
 	if is_complete:
 		bar_style.border_width_top = 1
-		bar_style.border_color = Color(0.90, 0.75, 0.41, 0.75)
+		bar_style.border_color = frame["light"]
 	bar_style.content_margin_left = 10 if is_phone else 12
 	bar_style.content_margin_right = 10 if is_phone else 12
 	bar_style.content_margin_top = 6 if is_phone else 8
 	bar_style.content_margin_bottom = 8 if is_phone else 10
+	if is_complete:
+		# Keep the caption clear of the frame lines and corners.
+		var side := 23.0 if tier == 2 else 15.0
+		bar_style.content_margin_left = side
+		bar_style.content_margin_right = side
+		bar_style.content_margin_bottom = 15
 	bottom_bar.add_theme_stylebox_override("panel", bar_style)
 	root_ctrl.add_child(bottom_bar)
 
@@ -387,11 +413,12 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	meta_row.add_theme_constant_override("separation", 6)
 	bvbox.add_child(meta_row)
 
+	meta_row.add_child(DifficultyTier.new(tier, true))
 	_badge_label = Label.new()
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge_label.text = str(item.get("difficulty", item.get("badge", "Relaxing")))
 	_badge_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
-	_badge_label.add_theme_color_override("font_color", Color("#E8DFD1"))
+	_badge_label.add_theme_color_override("font_color", DifficultyTier.ON_DARK[tier])
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meta_row.add_child(_badge_label)
 
@@ -399,12 +426,12 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		var framed_lbl := Label.new()
 		framed_lbl.name = "FramedBadge"
 		framed_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		framed_lbl.text = "★ Framed"
+		framed_lbl.text = "★" if is_phone else "★ Framed"
 		framed_lbl.add_theme_font_size_override("font_size", 11 if is_phone else 12)
-		framed_lbl.add_theme_color_override("font_color", Color("#F5DC9B"))
+		framed_lbl.add_theme_color_override("font_color", frame["text"])
 		meta_row.add_child(framed_lbl)
 
-		var filigree := _GildedFrameOverlay.new()
+		var filigree := _GildedFrameOverlay.new(tier, not _reduced_motion)
 		filigree.name = "GildedFrameOverlay"
 		filigree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		root_ctrl.add_child(filigree)
@@ -426,7 +453,7 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		_progress_label = Label.new()
 		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
-		_progress_label.text = "%d%%" % pct if pct > 0 else "In progress"
+		_progress_label.text = "%d%%" % pct if pct > 0 else "<1%"
 		_progress_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		_progress_label.add_theme_color_override("font_color", Color("#F2CC8F"))
 		meta_row.add_child(_progress_label)

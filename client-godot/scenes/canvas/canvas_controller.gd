@@ -1331,7 +1331,32 @@ func _process(delta: float) -> void:
 var _swallow_press_until_release: bool = false
 
 
+## Tap during the finishing replay or art reveal: jump to the finished picture.
+func _skip_finish_animation() -> void:
+	if _timelapse_active:
+		_timelapse_idx = _timelapse_events.size()
+		for i in range(BLOOM_SLOTS):
+			_bloom_region_ids[i] = 0
+		_push_bloom_uniforms()
+		_finish_timelapse()
+	if _reveal_tween != null and _reveal_tween.is_valid():
+		_set_art_reveal(1.0)
+		_reveal_celebration_banner()
+
+
+func _is_finish_animating() -> bool:
+	return _timelapse_active or (_reveal_tween != null and _reveal_tween.is_valid())
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	# The short wait keeps a quick extra paint tap from skipping by accident.
+	if _is_finish_animating() and _is_primary_press(event) and not _clear_confirm.visible \
+			and not (_timelapse_active and _timelapse_elapsed < 0.4):
+		_swallow_press_until_release = true
+		get_viewport().set_input_as_handled()
+		# Deferred: a touch also arrives as a mouse press, which must not hit the banner.
+		_skip_finish_animation.call_deferred()
+		return
 	if _timelapse_active or _clear_confirm.visible:
 		return
 
@@ -3970,12 +3995,13 @@ func _setup_edge_cue() -> void:
 		return
 	_edge_cue_btn = Button.new()
 	_edge_cue_btn.name = "EdgeCueButton"
-	_edge_cue_btn.custom_minimum_size = Vector2(96, 38)
+	_edge_cue_btn.custom_minimum_size = Vector2(96, 44)
 	_edge_cue_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_edge_cue_btn.focus_mode = Control.FOCUS_NONE
 	_edge_cue_btn.visible = false
-	_edge_cue_btn.text = "More →"
+	_edge_cue_btn.text = "1 · More →"
 	UITheme.apply_pill_button(_edge_cue_btn, GameState.get_tokens(), false, 19)
+	UITheme.set_button_icon(_edge_cue_btn, "hint", GameState.get_tokens(), false, false)
 	UITheme.attach_button_feedback(_edge_cue_btn)
 	_edge_cue_btn.pressed.connect(_on_edge_cue_pressed)
 	_hud_layer.add_child(_edge_cue_btn)
@@ -4092,13 +4118,15 @@ func _update_edge_cue() -> void:
 		return
 
 	_edge_cue_target_wp = closest_wp
+	# Jumping there spends a hint, so the pill shows the price (free in the tutorial).
+	var cost := "" if _is_free_ftue_hints() else "1 · "
 	var delta := closest_screen - vis_center
 	var nx := absf(delta.x) / maxf(1.0, vis_rect.size.x * 0.5)
 	var ny := absf(delta.y) / maxf(1.0, vis_rect.size.y * 0.5)
 	if nx >= ny:
-		_edge_cue_btn.text = "More →" if delta.x >= 0.0 else "← More"
+		_edge_cue_btn.text = cost + ("More →" if delta.x >= 0.0 else "← More")
 	else:
-		_edge_cue_btn.text = "↓ More" if delta.y >= 0.0 else "↑ More"
+		_edge_cue_btn.text = cost + ("↓ More" if delta.y >= 0.0 else "↑ More")
 	_edge_cue_btn.reset_size()
 	var btn_sz := _edge_cue_btn.get_combined_minimum_size()
 	var pad := 10.0 if UITheme.is_phone_portrait(self) else 14.0

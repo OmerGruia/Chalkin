@@ -1,5 +1,6 @@
 extends Control
 
+const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
 const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
 const TAB_ORDER := {"worlds": 0, "daily": 1, "create": 2, "shop": 3, "my_art": 4}
 const UnlockCelebration := preload("res://scenes/shop/unlock_celebration.gd")
@@ -3124,8 +3125,15 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 				cap_diff.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				cap_diff.text = c_diff
 				cap_diff.add_theme_font_size_override("font_size", 11)
-				cap_diff.add_theme_color_override("font_color", tokens["text_muted"])
-				cap_v.add_child(cap_diff)
+				var diff_tier := DifficultyTier.tier_of(c_entry)
+				var night := (tokens["surface"] as Color).get_luminance() < 0.4
+				cap_diff.add_theme_color_override("font_color", (DifficultyTier.ON_DARK if night else DifficultyTier.ON_LIGHT)[diff_tier])
+				var diff_row := HBoxContainer.new()
+				diff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				diff_row.add_theme_constant_override("separation", 5)
+				diff_row.add_child(DifficultyTier.new(diff_tier, night))
+				diff_row.add_child(cap_diff)
+				cap_v.add_child(diff_row)
 
 	# 3. Footer
 	var footer_btn := Button.new()

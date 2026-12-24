@@ -8,7 +8,7 @@ LABELS = ("Breeze", "Relaxing", "Masterpiece")
 
 
 def label_for(regions: int) -> str:
-    return "Breeze" if regions < 171 else "Relaxing" if regions < 260 else "Masterpiece"
+    return "Breeze" if regions < 171 else "Relaxing" if regions < 220 else "Masterpiece"
 
 
 def relabel(entry: dict, label: str) -> None:

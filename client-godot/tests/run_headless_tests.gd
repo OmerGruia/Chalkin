@@ -2528,7 +2528,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 			continue
 		for entry in (man as Dictionary).get("canvases", []):
 			var rc := int(entry.get("region_count", 0))
-			if str(entry.get("difficulty", "")) != ("Breeze" if rc < 171 else "Relaxing" if rc < 260 else "Masterpiece"):
+			if str(entry.get("difficulty", "")) != ("Breeze" if rc < 171 else "Relaxing" if rc < 220 else "Masterpiece"):
 				mislabelled.append(str(entry.get("canvas_id", "")))
 	_assert(mislabelled.is_empty(), "Difficulty labels follow the one region-count rule", ", ".join(mislabelled))
 	# The typed counts and "N ..." subtitles in the shop must match the shipped art.
@@ -3860,11 +3860,16 @@ func _test_feel_fixes(gs: Node) -> void:
 		await process_frame
 		cv.call("_update_edge_cue")
 		_assert(cue != null and cue.visible, "Feel: More cue shows when the matching shape is fully off screen")
+		_assert(cue != null and cue.text.begins_with("1 · ") and cue.icon != null, "Feel: More cue shows that it costs one hint")
 		gs.extra_hints = orig_extra
 	gs.reduced_motion = orig_rm
 
 	cv.queue_free()
 	await process_frame
+
+	# Difficulty look: every label has its own frame; unknown labels are Relaxing.
+	var tier_script: GDScript = load("res://scenes/atlas/difficulty_tier.gd")
+	_assert(tier_script.tier_of({"difficulty": "Breeze"}) == 0 and tier_script.tier_of({"difficulty": "Masterpiece"}) == 2 and tier_script.tier_of({"badge": "Custom"}) == 1, "Difficulty: labels map to oak, gold and silver tiers")
 
 	# FEEL-11: the first-session coach ends with a zoom tip that a zoom dismisses.
 	gs.ftue_completed = false
