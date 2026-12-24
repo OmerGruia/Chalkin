@@ -58,6 +58,7 @@ func _run_all() -> void:
 	await _test_tap_guard()
 	await _test_polish_motion(game_state)
 	await _test_polish_canvas(game_state)
+	_test_polish_sound(game_state)
 	await _test_smooth_scroll(game_state)
 	await _test_library_pack_order(game_state, asset_cache)
 	await _test_polish_finish(game_state)
@@ -3638,6 +3639,7 @@ func _test_navigation_is_silent() -> void:
 
 	# Control: a plain tap still uses a foley player, so the checks below are meaningful.
 	_reset_foley_players(am)
+	am.set("_last_button_tap_time", -10.0)
 	am.call("play_button_tap")
 	_assert(_foley_started(am), "play_button_tap still starts a foley player (control)")
 
@@ -4604,6 +4606,70 @@ func _test_polish_motion(gs: Node) -> void:
 	_assert(str(m.get("_view_mode")) == "shop", "Tabs: tapping the lit tab leaves the pack", str(m.get("_view_mode")))
 	m.queue_free()
 	await process_frame
+
+
+func _test_polish_sound(gs: Node) -> void:
+	var am := root.get_node("AudioManager")
+	for path: String in am.get("NOTE_PATHS"):
+		_assert(ResourceLoader.exists(path), "Sound: %s exists" % path.get_file())
+	# Every sound the script asks for has a file.
+	var src := FileAccess.get_file_as_string("res://autoload/audio_manager.gd")
+	var re := RegEx.create_from_string("_play_sfx\\(\"([a-z_]+)\"")
+	var missing: Array[String] = []
+	var found := 0
+	for m in re.search_all(src):
+		found += 1
+		if not ResourceLoader.exists("res://assets/audio/%s.wav" % m.get_string(1)):
+			missing.append(m.get_string(1))
+	for n in ["milestone_1", "milestone_2", "milestone_3", "switch_on", "switch_off"]:
+		if not ResourceLoader.exists("res://assets/audio/%s.wav" % n):
+			missing.append(n)
+	_assert(found >= 14 and missing.is_empty(), "Sound: every effect has its file", "found %d, missing %s" % [found, missing])
+
+	# Notes climb once, then wander in the top five and never repeat at once.
+	am.set("_wandering", false)
+	var idx := 0
+	var climbed: Array[int] = [0]
+	for i in range(7):
+		idx = int(am.call("next_note_index", idx))
+		climbed.append(idx)
+	_assert(climbed == ([0, 1, 2, 3, 4, 5, 6, 7] as Array[int]), "Sound: fill notes climb first", str(climbed))
+	var ok := true
+	for i in range(200):
+		var next := int(am.call("next_note_index", idx))
+		ok = ok and next != idx and next >= 3 and next <= 7
+		idx = next
+	_assert(ok, "Sound: then they wander within the top five notes")
+	am.set("_wandering", false)
+
+	var last: Array[int] = []
+	ok = true
+	for i in range(100):
+		var p := int(am.call("pick_phrase"))
+		ok = ok and not last.has(p)
+		last.append(p)
+		if last.size() > 3:
+			last.pop_front()
+	_assert(ok, "Sound: no music phrase returns within three")
+
+	# The two switches are independent, and another app's music silences only ours.
+	var was_muted: bool = gs.muted
+	var was_ambient: bool = gs.ambient_enabled
+	gs.muted = true
+	gs.ambient_enabled = true
+	_assert(bool(am.call("is_music_on")), "Sound: Music keeps playing with Sound Effects off")
+	am.call("set_other_audio", true)
+	_assert(not bool(am.call("is_music_on")), "Sound: music pauses while another app plays")
+	gs.muted = false
+	_reset_foley_players(am)
+	am.call("play_swatch_pick")
+	_assert(_foley_started(am), "Sound: effects still play while another app plays")
+	am.call("set_other_audio", false)
+	am.call("hold_music", 5.0)
+	_assert(not (am.get("_music_player") as AudioStreamPlayer).playing, "Sound: phrases stay quiet during the finish")
+	am.set("_music_hold", 0.0)
+	gs.muted = was_muted
+	gs.ambient_enabled = was_ambient
 
 
 func _test_polish_canvas(gs: Node) -> void:

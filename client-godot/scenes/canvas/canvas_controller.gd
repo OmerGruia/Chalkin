@@ -1055,6 +1055,9 @@ func _setup_mixing_dish() -> void:
 func _connect_ui() -> void:
 	UITheme.mark_nav_silent(_back_btn)
 	UITheme.mark_nav_silent(_return_atlas_btn)
+	# These answer with their own sound.
+	for own: Button in [_undo_btn, _redo_btn, _hint_btn, _confirm_clear_btn, _night_btn, _symbols_btn, _mute_btn]:
+		UITheme.mark_nav_silent(own)
 	_back_btn.pressed.connect(_on_back_pressed)
 	_return_atlas_btn.pressed.connect(_on_back_pressed)
 	_replay_timelapse_btn.pressed.connect(_on_timelapse_pressed)
@@ -1082,16 +1085,19 @@ func _connect_ui() -> void:
 	_night_btn.pressed.connect(func():
 		LookFade.cover(self)
 		GameState.night_mode = not GameState.night_mode
+		AudioManager.play_switch(GameState.night_mode)
 		_refresh_hud_labels()
 	)
 	_symbols_btn.pressed.connect(func():
 		GameState.colorblind_symbols = not GameState.colorblind_symbols
+		AudioManager.play_switch(GameState.colorblind_symbols)
 		_label_overlay.set_display_flags(_mode == "paint_by_number", GameState.colorblind_symbols)
 		_rebuild_palette_buttons()
 		_refresh_hud_labels()
 	)
 	_mute_btn.pressed.connect(func():
 		GameState.muted = not GameState.muted
+		AudioManager.play_switch(not GameState.muted)
 		_refresh_hud_labels()
 	)
 	_clear_btn.pressed.connect(_on_clear_requested)
@@ -1518,6 +1524,7 @@ func _skip_finish_animation() -> void:
 		_finish_timelapse()
 	if _reveal_tween != null and _reveal_tween.is_valid():
 		_set_art_reveal(1.0)
+		_play_finish_music()
 		_reveal_celebration_banner()
 
 
@@ -2004,7 +2011,8 @@ func _handle_canvas_completed() -> void:
 	# Music starts with the artwork and petals fly as it completes, not over line art.
 	_pending_finish_music = true
 	_pending_confetti = true
-	IOSBridge.trigger_haptic("success")
+	AudioManager.hold_music(14.0)
+	IOSBridge.trigger_haptic("canvas_complete")
 	_start_living_breath()
 	_hide_edge_cue()
 	_camera.reset_zoom()
@@ -2185,6 +2193,7 @@ func _on_undo_pressed() -> void:
 		return
 	if _undo_stack.is_empty() or _timelapse_active:
 		return
+	AudioManager.play_undo()
 	var act: Dictionary = _undo_stack.pop_back()
 	_redo_stack.append(act)
 	var rid := int(act["region_id"])
@@ -2274,6 +2283,7 @@ func _on_redo_pressed() -> void:
 		return
 	if _redo_stack.is_empty() or _timelapse_active:
 		return
+	AudioManager.play_redo()
 	var act: Dictionary = _redo_stack.pop_back()
 	_undo_stack.append(act)
 	var rid := int(act["region_id"])
@@ -2673,10 +2683,12 @@ func _on_hint_pressed() -> void:
 
 	if not _is_free_ftue_hints():
 		if GameState.get_total_hints_remaining() <= 0:
+			AudioManager.play_out_of_hints()
 			_show_out_of_hints_modal()
 			return
 		if not GameState.consume_hint():
 			return
+	AudioManager.play_hint()
 
 	if not best_region.is_empty():
 		if switch_to_idx >= 0:
@@ -2815,7 +2827,7 @@ func _show_out_of_hints_modal() -> void:
 	UITheme.attach_button_feedback(buy1_btn)
 	buy1_btn.pressed.connect(func() -> void:
 		if GameState.buy_hint_bundle("hint_1"):
-			AudioManager.play_wax_seal()
+			AudioManager.play_coin_spend()
 			_close_out_of_hints_modal()
 			_update_hint_button_badge()
 			_update_edge_cue()
@@ -2833,7 +2845,7 @@ func _show_out_of_hints_modal() -> void:
 	UITheme.attach_button_feedback(buy5_btn)
 	buy5_btn.pressed.connect(func() -> void:
 		if GameState.buy_hint_bundle("hint_5"):
-			AudioManager.play_wax_seal()
+			AudioManager.play_coin_spend()
 			_close_out_of_hints_modal()
 			_update_hint_button_badge()
 			_update_edge_cue()
@@ -3134,21 +3146,25 @@ func _finish_timelapse() -> void:
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
 	var is_complete := _regions_list.size() > 0 and _count_filled_regions() >= _regions_list.size()
-	_play_finish_music()
 	if is_complete and _has_art_color:
 		_reset_soften_lines()
 		if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 			_set_art_reveal(1.0)
+			_play_finish_music()
 			_reveal_celebration_banner()
 		else:
 			if _reveal_tween != null and _reveal_tween.is_valid():
 				_reveal_tween.kill()
 			_apply_art_reveal(0.0)
+			AudioManager.play_art_reveal()
 			_reveal_tween = create_tween()
 			_reveal_tween.tween_method(_apply_art_reveal, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			# The wash rises first; the music opens as the picture appears.
+			_reveal_tween.parallel().tween_callback(_play_finish_music).set_delay(0.42)
 			_reveal_tween.parallel().tween_callback(_fire_pending_confetti).set_delay(1.0)
 			_reveal_tween.tween_callback(_reveal_celebration_banner)
 	else:
+		_play_finish_music()
 		_reveal_celebration_banner()
 
 
@@ -4392,6 +4408,7 @@ func _spawn_pigment_sparkles(world_pos: Vector2, fill_color: Color, rich: bool =
 func _spawn_completion_confetti() -> void:
 	if GameState.reduced_motion or _hud_layer == null:
 		return
+	AudioManager.play_confetti()
 	var confetti_colors := [
 		Color("#E9C46A"),
 		Color("#81B29A"),

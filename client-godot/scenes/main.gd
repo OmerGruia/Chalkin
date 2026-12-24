@@ -2850,7 +2850,7 @@ func _build_shop() -> void:
 		UITheme.attach_button_feedback(buy_btn)
 		buy_btn.pressed.connect(func() -> void:
 			if GameState.buy_hint_bundle(bid):
-				AudioManager.play_wax_seal()
+				AudioManager.play_coin_spend()
 				_show_shop_toast("Added +%d %s!" % [cnt, "hint" if cnt == 1 else "hints"])
 		)
 		h_layout.add_child(buy_btn)
@@ -3324,7 +3324,7 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 				if celebrated:
 					GameState.celebrated_unlock_skus[sku_or_error] = true
 				if not celebrated and newly:
-					AudioManager.play_wax_seal()
+					AudioManager.play_unlock()
 					_show_shop_toast("Studio Pass unlocked — everything is yours!")
 		else:
 			var newly := GameState.unlock_store_pack_with_iap(sku_or_error)
@@ -3339,7 +3339,7 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 				if celebrated:
 					GameState.celebrated_unlock_skus[sku_or_error] = true
 			if not celebrated and newly:
-				AudioManager.play_wax_seal()
+				AudioManager.play_unlock()
 				_show_shop_toast("Painting package unlocked!")
 		if not celebrated:
 			run_cb.call()
@@ -3370,7 +3370,7 @@ func _on_store_unlocked_late(skus: Array) -> void:
 	if todo.has(GameState.STUDIO_PASS_SKU):
 		GameState.celebrated_unlock_skus[GameState.STUDIO_PASS_SKU] = true
 		if busy or not _celebrate_studio_pass_unlock("purchase"):
-			AudioManager.play_wax_seal()
+			AudioManager.play_unlock()
 			_show_shop_toast("Studio Pass unlocked — everything is yours!")
 		return
 	# Prefer a purchase that earned a pick, so its celebration can offer it.
@@ -3387,7 +3387,7 @@ func _on_store_unlocked_late(skus: Array) -> void:
 		var opts: Dictionary = _launch_offer.purchase_celebration_options(sku, {}) if _launch_offer != null else {}
 		shown = _celebrate_pack_unlock(pid, "purchase", opts)
 	if not shown:
-		AudioManager.play_wax_seal()
+		AudioManager.play_unlock()
 		_show_shop_toast("Painting package unlocked!")
 
 
@@ -3441,6 +3441,7 @@ func _celebrate_pack_unlock(pack_id: String, source: String = "purchase", option
 		"primary_text": str(options.get("primary_text", "Start Painting")),
 		"secondary_text": str(options.get("secondary_text", "Keep Browsing")),
 		"primary_nav_silent": bool(options.get("primary_nav_silent", false)),
+		"gift": source == "gift" or source == "bonus",
 	}
 	var pid_copy := pid
 	var override_primary := bool(options.get("override_primary", false))
@@ -3554,7 +3555,7 @@ func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
 		var changed := GameState.apply_storekit_entitlements(owned_skus, false) or GameState.last_restore_changed
 		GameState.last_restore_changed = false
 		if changed:
-			AudioManager.play_wax_seal()
+			AudioManager.play_unlock()
 			_show_shop_toast("Purchases restored!")
 		elif owned_skus.is_empty():
 			_show_shop_toast("No previous purchases found.")
@@ -3563,7 +3564,7 @@ func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
 	else:
 		var restored := GameState.restore_store_packs(GameState.ad_unlocked_pack_ids)
 		if restored > 0:
-			AudioManager.play_wax_seal()
+			AudioManager.play_unlock()
 			_show_shop_toast("Restored %d painting package(s)" % restored)
 		else:
 			_show_shop_toast("All purchases are up to date")
@@ -5033,7 +5034,7 @@ func _build_cards() -> void:
 			var cost := GameState.get_canvas_unlock_cost(r_cnt)
 			if GameState.coins >= cost:
 				_unlock_in_flight = true
-				AudioManager.play_wax_seal()
+				AudioManager.play_coin_spend()
 				var state := {"done": false}
 				var commit_fn := func() -> void:
 					if state["done"]:
@@ -5713,6 +5714,7 @@ func _sync_profile_drawer() -> void:
 	_ensure_profile_about_section()
 	for check in _profile_drawer.find_children("", "CheckButton", true, false):
 		SwitchKnob.on_check(check as CheckButton).set_tokens(GameState.get_tokens())
+		_wire_switch_feedback(check as CheckButton)
 
 	_profile_drawer.reset_size()
 	var max_h := maxf(240.0, vp_size.y - top_inset - bottom_inset - (32.0 if is_phone else 48.0))
@@ -5734,6 +5736,19 @@ func _sync_profile_drawer() -> void:
 		_profile_drawer.offset_bottom = offset_y + min_h * 0.5
 
 
+func _wire_switch_feedback(check: CheckButton) -> void:
+	if check.has_meta("_switch_feedback"):
+		return
+	check.set_meta("_switch_feedback", true)
+	check.toggled.connect(func(on: bool) -> void:
+		if _syncing_drawer:
+			return
+		AudioManager.play_switch(on)
+		IOSBridge.trigger_haptic("selection")
+		UITheme.trigger_haptic(8, 0.25)
+	)
+
+
 func _ensure_profile_sfx_toggle() -> void:
 	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as VBoxContainer
 	if content_vbox == null:
@@ -5743,7 +5758,7 @@ func _ensure_profile_sfx_toggle() -> void:
 	if sfx_chk == null:
 		sfx_chk = CheckButton.new()
 		sfx_chk.name = "SfxCheck"
-		sfx_chk.text = "Sound"
+		sfx_chk.text = "Sound Effects"
 		sfx_chk.custom_minimum_size = Vector2(0, 44)
 		sfx_chk.toggled.connect(func(pressed: bool) -> void:
 			if not _syncing_drawer:

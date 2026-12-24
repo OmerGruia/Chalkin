@@ -276,7 +276,7 @@ text = "AUDIO & FEEL"
 [node name="AmbientCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "Relaxing Music"
+text = "Music"
 
 [node name="HapticsCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 custom_minimum_size = Vector2(0, 44)

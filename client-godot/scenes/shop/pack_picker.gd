@@ -462,6 +462,7 @@ func _make_row(pack: Dictionary) -> Control:
 				if not GameState.reduced_motion:
 					UITheme.pulse_scale(row, 1.02, 0.14)
 				UITheme.trigger_haptic(8, 0.25)
+				IOSBridge.trigger_haptic("selection")
 				select_pack(pid)
 	)
 	row.mouse_exited.connect(func() -> void: row.add_theme_stylebox_override("panel", normal))

@@ -40,6 +40,8 @@ var secondary_text: String = ""
 ## The primary button only opens another screen (e.g. the bonus pack picker):
 ## mark it as silent navigation instead of a heavy confirm tap.
 var primary_nav_silent: bool = false
+## A present opens with rustling paper instead of the seal.
+var is_gift: bool = false
 ## Optional Callable(path: String) -> Texture2D, so the host can share its cache.
 var texture_loader: Callable = Callable()
 ## Wording for the finished counter, e.g. "paintings" or "packs".
@@ -96,6 +98,7 @@ func setup(config: Dictionary) -> void:
 	secondary_text = str(config.get("secondary_text", secondary_text))
 	primary_nav_silent = bool(config.get("primary_nav_silent", primary_nav_silent))
 	item_noun = str(config.get("item_noun", item_noun))
+	is_gift = bool(config.get("gift", is_gift))
 	var loader: Variant = config.get("texture_loader", Callable())
 	if loader is Callable:
 		texture_loader = loader
@@ -127,7 +130,10 @@ func _ready() -> void:
 		_textures_pending.append(i)
 	_scrim_from = Modal.take_over_scrim()
 	set_meta("modal_scrim", _scrim)
-	AudioManager.play_wax_seal()
+	if is_gift:
+		AudioManager.play_gift()
+	else:
+		AudioManager.play_wax_seal()
 	if _reduced_motion:
 		_reveal_all_instantly()
 		_finish()
@@ -593,12 +599,15 @@ func _finish() -> void:
 	_update_counter()
 	if not _chime_played and not _reduced_motion:
 		_chime_played = true
-		AudioManager.play_swatch_complete()
+		IOSBridge.trigger_haptic("success")
+		UITheme.trigger_haptic(24, 0.6)
+		AudioManager.play_unlock_arpeggio()
 	if not _reduced_motion and is_instance_valid(_confetti) and DisplayServer.get_name() != "headless":
 		var origin := Vector2(_confetti.size.x * 0.5, _confetti.size.y * 0.38)
 		if is_instance_valid(_card) and _card.size.y > 0.0:
 			var r := _card.get_global_rect()
 			origin = Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y * 0.3)
+		AudioManager.play_confetti()
 		(_confetti as _Confetti).burst(origin, accent, 54)
 	if is_instance_valid(_scroll) and _scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 		_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -619,7 +628,8 @@ func _apply_frame() -> void:
 		if a >= 1.0:
 			if not _chime_played:
 				_chime_played = true
-				AudioManager.play_swatch_complete()
+				IOSBridge.trigger_haptic("success")
+				AudioManager.play_unlock_arpeggio()
 			_maybe_enable_buttons(REDUCED_MOTION_FADE)
 		return
 

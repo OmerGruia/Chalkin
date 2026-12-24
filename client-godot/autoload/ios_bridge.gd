@@ -75,7 +75,7 @@ const PHOTO_BUILD_TIMEOUT_MS := 120000
 const ODR_TIMEOUT_MS := 180000
 const IAP_POLL_INTERVAL_SEC := 1.5
 ## Haptics that must never be replaced by a light tick in the one-slot request file.
-const STRONG_HAPTICS := ["success", "region_complete", "wax_seal", "error", "medium"]
+const STRONG_HAPTICS := ["success", "canvas_complete", "region_complete", "wax_seal", "error", "medium"]
 ## A light tick this soon after a strong haptic is skipped: native may not have
 ## read the strong request yet, and the tick would overwrite it.
 const STRONG_HAPTIC_GUARD_MS := 120

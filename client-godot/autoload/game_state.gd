@@ -1478,6 +1478,7 @@ func save_settings() -> void:
 		"palette_on_right": palette_on_right,
 		"muted": muted,
 		"ambient_enabled": ambient_enabled,
+		"music_split": true,
 		"haptics_enabled": haptics_enabled,
 		"magnifying_loupe_enabled": magnifying_loupe_enabled,
 		"hide_completed_canvases": hide_completed_canvases,
@@ -1537,6 +1538,9 @@ func load_settings() -> void:
 	palette_on_right = bool(parsed.get("palette_on_right", true))
 	muted = bool(parsed.get("muted", false))
 	ambient_enabled = bool(parsed.get("ambient_enabled", true))
+	# "Sound" used to silence the music as well: whoever had it off keeps a silent app.
+	if muted and not parsed.has("music_split"):
+		ambient_enabled = false
 	haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	magnifying_loupe_enabled = bool(parsed.get("magnifying_loupe_enabled", false))
 	hide_completed_canvases = bool(parsed.get("hide_completed_canvases", false))

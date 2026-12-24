@@ -102,7 +102,7 @@ func show_rewarded_ad(reason_label: String, on_rewarded: Callable) -> void:
 		if state["cancelled"] or not is_instance_valid(layer) or layer.is_queued_for_deletion():
 			return
 		_active_layer = null
-		AudioManager.play_wax_seal()
+		AudioManager.play_unlock()
 		if on_rewarded.is_valid():
 			on_rewarded.call()
 		layer.queue_free()

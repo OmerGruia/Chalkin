@@ -1,27 +1,36 @@
 extends Node
+## Music, ambience and every sound effect.
+## "Music" (ambience and phrases) and "Sound Effects" are separate switches:
+## GameState.ambient_enabled and GameState.muted. Effects come from scripts/build_sounds.py
+## and share one scale with the music, D major pentatonic.
 
-const SAMPLE_RATE := 44100.0
 const STREAK_RESET_SEC := 1.8
 const FILL_NOTE_COOLDOWN_SEC := 0.042
-const BRUSH_DAB_DUR := 0.022
-const AMBIENCE_TARGET_DB := -10.0
-const AMBIENCE_DUCK_DB := -18.0
+const AMBIENCE_TARGET_DB := -7.0
+const AMBIENCE_DUCK_DB := -16.0
 const SILENT_DB := -60.0
-const MAX_VOICES := 10
-const NOTE_RELEASE_SEC := 0.01
 const BUTTON_TAP_DEBOUNCE_SEC := 0.12
+const NOTE_VOICES := 12
+const NOTE_DB := -5.0
+const NOTE_RING_SEC := 0.45
+## A tiny detune keeps repeated notes alive; 4 cents is below what clashes.
+const MAX_DETUNE_CENTS := 4.0
+## Notes climb to the top, then wander inside the highest five.
+const WANDER_FROM := 3
+const PHRASE_GAP_SEC := Vector2(20.0, 45.0)
+const PHRASE_MEMORY := 3
 
-# C-major pentatonic scale from C5 to E6
-const PENTATONIC_HZ := [
-	523.25, # C5
-	587.33, # D5
-	659.25, # E5
-	783.99, # G5
-	880.00, # A5
-	1046.50, # C6
-	1174.66, # D6
-	1318.51, # E6
+const NOTE_PATHS := [
+	"res://assets/audio/note_0.wav", # D5
+	"res://assets/audio/note_1.wav", # E5
+	"res://assets/audio/note_2.wav", # F#5
+	"res://assets/audio/note_3.wav", # A5
+	"res://assets/audio/note_4.wav", # B5
+	"res://assets/audio/note_5.wav", # D6
+	"res://assets/audio/note_6.wav", # E6
+	"res://assets/audio/note_7.wav", # F#6
 ]
+const NOTE_DAB_PATH := "res://assets/audio/note_dab.wav"
 
 const BIOME_AMBIENCE_PATHS := {
 	"starter_conservatory": "res://assets/audio/ambience_conservatory.ogg",
@@ -45,25 +54,26 @@ const ZEN_PHRASE_PATHS := [
 	"res://assets/audio/zen_phrase_1.ogg",
 	"res://assets/audio/zen_phrase_2.ogg",
 	"res://assets/audio/zen_phrase_3.ogg",
+	"res://assets/audio/zen_phrase_4.ogg",
+	"res://assets/audio/zen_phrase_5.ogg",
+	"res://assets/audio/zen_phrase_6.ogg",
+	"res://assets/audio/zen_phrase_7.ogg",
+	"res://assets/audio/zen_phrase_8.ogg",
+	"res://assets/audio/zen_phrase_9.ogg",
 ]
 
+const SFX_DIR := "res://assets/audio/"
 const FOLEY_BUTTON_TAP_PATH := "res://assets/audio/foley_button_tap.wav"
 const FOLEY_WAX_SEAL_PATH := "res://assets/audio/foley_wax_seal.wav"
 const STINGER_COMPLETE_PATH := "res://assets/audio/stinger_complete.ogg"
 
-var _player: AudioStreamPlayer
-var _playback: AudioStreamGeneratorPlayback
-var _voice_count: int = 0
-var _v_kind: PackedInt32Array = PackedInt32Array() # 0=marimba, 1=dab
-var _v_freq: PackedFloat32Array = PackedFloat32Array()
-var _v_dur: PackedFloat32Array = PackedFloat32Array()
-var _v_amp: PackedFloat32Array = PackedFloat32Array()
-var _v_t: PackedFloat32Array = PackedFloat32Array()
-var _v_delay: PackedFloat32Array = PackedFloat32Array()
-var _v_lp: PackedFloat32Array = PackedFloat32Array()
-var _v_prev_lp: PackedFloat32Array = PackedFloat32Array()
-var _out_buf: PackedVector2Array = PackedVector2Array()
+## Fill notes: a polyphonic player starts each one at once, however many still ring.
+var _note_player: AudioStreamPlayer
+var _notes: Array[AudioStream] = []
+var _note_dab: AudioStream = null
+var _note_ends: Array[float] = []
 var _streak_idx: int = 0
+var _wandering: bool = false
 var _last_note_time: float = -10.0
 var _last_fill_note_time: float = -10.0
 var _duck_timer: float = 0.0
@@ -78,7 +88,12 @@ var _stream_cache: Dictionary = {}
 var _current_biome_id: String = "starter_conservatory"
 var _target_biome_stream: AudioStream = null
 var _ambience_crossfading: bool = false
-var _next_zen_phrase_in: float = 5.0
+var _next_zen_phrase_in: float = 6.0
+var _recent_phrases: Array[int] = []
+var _music_hold: float = 0.0
+var _music_tween: Tween
+## The player is listening to something else: keep the effects, leave out the music.
+var _other_audio: bool = false
 var _ambience_tween: Tween
 var _app_paused: bool = false
 var _last_button_tap_time: float = -10.0
@@ -100,26 +115,16 @@ func _ensure_audio_buses() -> void:
 
 func _ready() -> void:
 	_ensure_audio_buses()
-	_v_kind.resize(MAX_VOICES)
-	_v_freq.resize(MAX_VOICES)
-	_v_dur.resize(MAX_VOICES)
-	_v_amp.resize(MAX_VOICES)
-	_v_t.resize(MAX_VOICES)
-	_v_delay.resize(MAX_VOICES)
-	_v_lp.resize(MAX_VOICES)
-	_v_prev_lp.resize(MAX_VOICES)
-
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = SAMPLE_RATE
-	gen.buffer_length = 0.05
-
-	_player = AudioStreamPlayer.new()
-	_player.stream = gen
-	_player.bus = "SFX"
-	_player.volume_db = -6.0
-	add_child(_player)
-	_player.play()
-	_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
+	for path: String in NOTE_PATHS:
+		_notes.append(_load_audio_stream(path))
+	_note_dab = _load_audio_stream(NOTE_DAB_PATH)
+	var poly := AudioStreamPolyphonic.new()
+	poly.polyphony = NOTE_VOICES * 2
+	_note_player = AudioStreamPlayer.new()
+	_note_player.stream = poly
+	_note_player.bus = "SFX"
+	add_child(_note_player)
+	_note_player.play()
 
 	_ambience_player = AudioStreamPlayer.new()
 	_ambience_player.bus = "Ambience"
@@ -131,7 +136,7 @@ func _ready() -> void:
 	_music_player.volume_db = -10.0
 	add_child(_music_player)
 
-	for _i in range(3):
+	for _i in range(6):
 		var fp := AudioStreamPlayer.new()
 		fp.bus = "Foley"
 		fp.volume_db = -5.0
@@ -153,13 +158,11 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_app_paused = true
-			_voice_count = 0
 			if _ambience_tween != null and _ambience_tween.is_valid():
 				_ambience_tween.kill()
 				_ambience_tween = null
-			# clear_buffer() errors while the generator is active; stopping drops the buffer and resume restarts it.
-			if _player != null and is_instance_valid(_player) and _player.playing:
-				_player.stop()
+			if _note_player != null and is_instance_valid(_note_player):
+				_note_player.stop()
 			# A killed crossfade tween never runs its callback: finish the swap now so the flag cannot stick.
 			if _ambience_crossfading:
 				_ambience_crossfading = false
@@ -176,11 +179,8 @@ func _notification(what: int) -> void:
 					fp.stop()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			_app_paused = false
-			if _player != null and is_instance_valid(_player):
-				_player.stream_paused = false
-				if not _player.playing:
-					_player.play()
-					_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
+			if _note_player != null and is_instance_valid(_note_player) and not _note_player.playing:
+				_note_player.play()
 			if _ambience_player != null and is_instance_valid(_ambience_player):
 				_ambience_player.stream_paused = false
 			if _music_player != null and is_instance_valid(_music_player):
@@ -198,9 +198,13 @@ func _exit_tree() -> void:
 	if _ambience_tween != null and _ambience_tween.is_valid():
 		_ambience_tween.kill()
 	_ambience_tween = null
-	_playback = null
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = null
+	_notes.clear()
+	_note_dab = null
 	_target_biome_stream = null
-	for p in [_player, _ambience_player, _music_player, _stinger_player]:
+	for p in [_note_player, _ambience_player, _music_player, _stinger_player]:
 		if p != null and is_instance_valid(p):
 			p.stop()
 			p.stream = null
@@ -223,92 +227,58 @@ func _load_audio_stream(res_path: String) -> AudioStream:
 	return stream
 
 
+func is_music_on() -> bool:
+	return GameState.ambient_enabled and not _other_audio
+
+
+## iOS says whether another app is playing (its "secondary audio should be silenced" hint).
+func set_other_audio(playing: bool) -> void:
+	if _other_audio == playing:
+		return
+	_other_audio = playing
+	_sync_ambience_state()
+
+
 func _process(delta: float) -> void:
 	if _app_paused:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_note_time > STREAK_RESET_SEC:
 		_streak_idx = 0
+		_wandering = false
 
-	var allow_ambient := GameState.ambient_enabled and not GameState.muted
-	if not allow_ambient:
-		if _music_player != null and _music_player.playing:
-			_music_player.stop()
-	else:
+	if _music_hold > 0.0:
+		_music_hold -= delta
+	elif is_music_on():
 		_next_zen_phrase_in -= delta
 		if _next_zen_phrase_in <= 0.0:
-			_trigger_zen_phrase()
-			_next_zen_phrase_in = randf_range(7.0, 13.0)
+			var length := _trigger_zen_phrase()
+			_next_zen_phrase_in = length + randf_range(PHRASE_GAP_SEC.x, PHRASE_GAP_SEC.y)
 
 	if _duck_timer > 0.0:
 		_duck_timer -= delta
-		if _duck_timer <= 0.0 and allow_ambient and not _ambience_crossfading and _ambience_player != null and _ambience_player.playing:
+		if _duck_timer <= 0.0 and is_music_on() and not _ambience_crossfading and _ambience_player != null and _ambience_player.playing:
 			if DisplayServer.get_name() == "headless":
 				_ambience_player.volume_db = AMBIENCE_TARGET_DB
 			else:
-				_fade_ambience_to(AMBIENCE_TARGET_DB, 0.6)
+				_fade_ambience_to(AMBIENCE_TARGET_DB, 1.2)
 
-	if GameState.muted:
-		_voice_count = 0
-		if _stinger_player != null and _stinger_player.playing:
-			_stinger_player.stop()
-		for fp in _foley_players:
-			if fp.playing:
-				fp.stop()
 
-	if _playback == null or _voice_count <= 0:
+# ---------------------------------------------------------------- painting
+
+## Overlapping notes share the room: each one still ringing takes 1.2 dB off the next.
+func _play_note(idx: int, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if _note_player == null or not _note_player.playing or idx >= _notes.size() or _notes[idx] == null:
 		return
-
-	var frames_avail := _playback.get_frames_available()
-	if frames_avail <= 0:
+	var now := Time.get_ticks_msec() / 1000.0
+	_note_ends = _note_ends.filter(func(t: float) -> bool: return t > now)
+	if _note_ends.size() >= NOTE_VOICES:
 		return
-
-	var dt := 1.0 / SAMPLE_RATE
-	if _out_buf.size() != frames_avail:
-		_out_buf.resize(frames_avail)
-	for f in range(frames_avail):
-		var mix := 0.0
-		var i := _voice_count - 1
-		while i >= 0:
-			var delay := _v_delay[i]
-			if delay > 0.0:
-				_v_delay[i] = delay - dt
-				i -= 1
-				continue
-			var t := _v_t[i]
-			var dur := _v_dur[i]
-			if t >= dur:
-				_remove_voice_at(i)
-				i -= 1
-				continue
-
-			var amp := _v_amp[i]
-			if _v_kind[i] == 1:
-				# 22ms band-limited soft noise burst simulating dry pastel/watercolor dab on cotton paper
-				var raw_noise := randf_range(-1.0, 1.0)
-				var prev_lp := _v_lp[i]
-				var lp := lerpf(prev_lp, raw_noise, 0.24)
-				var hp := lp - _v_prev_lp[i] * 0.72
-				_v_lp[i] = lp
-				_v_prev_lp[i] = lp
-				var dab_attack := clampf(t / 0.002, 0.0, 1.0)
-				var dab_decay := exp(-t * 140.0) * clampf(1.0 - t / dur, 0.0, 1.0)
-				mix += hp * dab_attack * dab_decay * amp
-			else:
-				var freq := _v_freq[i]
-				# Marimba-like envelope: crisp attack (4ms) + warm exponential decay
-				var attack := clampf(t / 0.004, 0.0, 1.0)
-				var decay := exp(-t * 9.5)
-				var release := clampf((dur - t) / NOTE_RELEASE_SEC, 0.0, 1.0)
-				var env := attack * decay * release
-				var overtone := sin(TAU * freq * 4.0 * t) * 0.18 * exp(-t * 24.0)
-				mix += (sin(TAU * freq * t) + overtone) * env * amp
-			_v_t[i] = t + dt
-			i -= 1
-
-		mix = clampf(mix, -0.85, 0.85)
-		_out_buf[f] = Vector2(mix, mix)
-	_playback.push_buffer(_out_buf)
+	var playback := _note_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
+	if playback == null:
+		return
+	playback.play_stream(_notes[idx], 0.0, NOTE_DB + volume_db - 1.2 * minf(6.0, _note_ends.size()), pitch)
+	_note_ends.append(now + NOTE_RING_SEC)
 
 
 func play_fill_note() -> void:
@@ -320,33 +290,97 @@ func play_fill_note() -> void:
 	_last_fill_note_time = now
 	if now - _last_note_time > STREAK_RESET_SEC:
 		_streak_idx = 0
+		_wandering = false
 	_last_note_time = now
+	_play_note(_streak_idx, 0.0, pow(2.0, randf_range(-MAX_DETUNE_CENTS, MAX_DETUNE_CENTS) / 1200.0))
+	_streak_idx = next_note_index(_streak_idx)
+	if _note_dab != null and _note_player != null and _note_player.playing:
+		var playback := _note_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
+		if playback != null:
+			playback.play_stream(_note_dab, 0.0, NOTE_DB, randf_range(0.92, 1.08))
 
-	var freq: float = PENTATONIC_HZ[_streak_idx % PENTATONIC_HZ.size()] * randf_range(0.992, 1.008)
-	_streak_idx = mini(_streak_idx + 1, PENTATONIC_HZ.size() - 1)
-	# Smooth Watercolor: velvety marimba + soft wet brush dab
-	_spawn_voice(freq, 0.34, 0.28)
-	_spawn_brush_dab(0.14)
+
+## One step up until the top five notes, then small steps inside them; never the same twice.
+func next_note_index(idx: int) -> int:
+	var top := NOTE_PATHS.size() - 1
+	if idx < WANDER_FROM:
+		return idx + 1
+	if idx >= top:
+		_wandering = true
+	if _wandering:
+		var options: Array[int] = []
+		for step: int in [-2, -1, 1, 2]:
+			if idx + step >= WANDER_FROM and idx + step <= top:
+				options.append(idx + step)
+		return options.pick_random()
+	return idx + 1
 
 
 func play_swatch_complete() -> void:
 	if GameState.muted:
 		return
-	var now := Time.get_ticks_msec() / 1000.0
-	_last_note_time = now
-	var root: float = PENTATONIC_HZ[mini(_streak_idx, PENTATONIC_HZ.size() - 1)]
-	var fifth: float = root * 1.4983
-	_spawn_voice(root, 0.45, 0.24)
-	_spawn_voice(fifth, 0.52, 0.20)
+	_last_note_time = Time.get_ticks_msec() / 1000.0
+	var root := mini(_streak_idx, _notes.size() - 1)
+	_play_note(root, -1.0)
+	_play_note(root, -2.5, 1.4983)
+
+
+func play_swatch_pick() -> void:
+	_play_sfx("ui_pick", -9.0)
 
 
 func play_error_tap() -> void:
-	if GameState.muted:
+	_play_sfx("ui_tock", -5.0, randf_range(0.97, 1.03))
+
+
+func play_undo() -> void:
+	_play_sfx("ui_undo", -7.0)
+
+
+func play_redo() -> void:
+	_play_sfx("ui_redo", -7.0)
+
+
+func play_clear() -> void:
+	_play_sfx("ui_clear", -5.0)
+
+
+func play_hint() -> void:
+	_play_sfx("hint_shimmer", -6.0)
+
+
+func play_out_of_hints() -> void:
+	_play_sfx("hint_empty", -5.0)
+
+
+func play_milestone(quarter: int) -> void:
+	_play_sfx("milestone_%d" % clampi(quarter, 1, 3), -5.0)
+
+
+# ---------------------------------------------------------------- the finish
+
+## Keeps phrases quiet for `sec`, fading out one that is playing.
+func hold_music(sec: float) -> void:
+	_music_hold = maxf(_music_hold, sec)
+	_next_zen_phrase_in = maxf(_next_zen_phrase_in, PHRASE_GAP_SEC.x)
+	if _music_player == null or not _music_player.playing:
 		return
-	_spawn_voice(165.0 * randf_range(0.97, 1.03), 0.10, 0.14)
+	if DisplayServer.get_name() == "headless":
+		_music_player.stop()
+		return
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music_player, "volume_db", SILENT_DB, 0.9)
+	_music_tween.tween_callback(_music_player.stop)
+
+
+func play_art_reveal() -> void:
+	_play_sfx("art_reveal", -5.0)
 
 
 func play_canvas_complete() -> void:
+	hold_music(12.0)
 	if GameState.muted:
 		return
 	var stinger := _load_audio_stream(STINGER_COMPLETE_PATH)
@@ -356,48 +390,58 @@ func play_canvas_complete() -> void:
 		_stinger_player.play()
 		# Briefly duck ambient bed so completion stinger reads clearly
 		_duck_timer = maxf(2.4, stinger.get_length())
-		if _ambience_player != null and _ambience_player.playing and GameState.ambient_enabled:
+		if _ambience_player != null and _ambience_player.playing and is_music_on():
 			if DisplayServer.get_name() == "headless":
 				_ambience_player.volume_db = AMBIENCE_DUCK_DB
 			else:
 				_fade_ambience_to(AMBIENCE_DUCK_DB, 0.18)
 
 
-func _play_foley(res_path: String, pitch: float = 1.0) -> void:
-	if GameState.muted or _foley_players.is_empty():
-		return
-	var sfx := _load_audio_stream(res_path)
-	if sfx == null:
-		return
-	var fp := _foley_players[_foley_rr_idx % _foley_players.size()]
-	_foley_rr_idx = (_foley_rr_idx + 1) % _foley_players.size()
-	fp.stream = sfx
-	fp.pitch_scale = pitch
-	fp.play()
-
-
-func play_coin_tick(_step: int) -> void:
-	pass
+func play_confetti() -> void:
+	_play_sfx("confetti_puff", -6.0)
 
 
 func play_ready_chime() -> void:
-	pass
-
-
-func play_milestone(_quarter: int) -> void:
-	pass
-
-
-func play_swatch_pick() -> void:
-	pass
-
-
-func play_clear() -> void:
-	pass
+	_play_sfx("ready_chime", -5.0)
 
 
 func play_wax_seal() -> void:
 	_play_foley(FOLEY_WAX_SEAL_PATH, randf_range(0.97, 1.03))
+
+
+# ---------------------------------------------------------------- shop and settings
+
+## One plink per step while a coin counter runs; the pitch rises gently.
+func play_coin_tick(step: int) -> void:
+	_play_sfx("coin_plink", -10.0, 1.0 + 0.012 * float(mini(step, 12)))
+
+
+func play_coin_gain() -> void:
+	_play_sfx("coin_gain", -6.0)
+
+
+func play_coin_spend() -> void:
+	_play_sfx("coin_spend", -6.0)
+
+
+func play_switch(on: bool) -> void:
+	_play_sfx("switch_on" if on else "switch_off", -5.0)
+
+
+func play_gift() -> void:
+	_play_sfx("gift_rustle", -5.0)
+
+
+func play_unlock_arpeggio() -> void:
+	_play_sfx("unlock_arpeggio", -5.0)
+
+
+## Something was unlocked without its own window: seal, then the arpeggio.
+func play_unlock() -> void:
+	play_wax_seal()
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	get_tree().create_timer(0.22).timeout.connect(play_unlock_arpeggio)
 
 
 func play_button_tap() -> void:
@@ -407,6 +451,44 @@ func play_button_tap() -> void:
 		return
 	_last_button_tap_time = now
 	_play_foley(FOLEY_BUTTON_TAP_PATH, randf_range(0.96, 1.04))
+
+
+func _play_sfx(sound: String, volume_db: float, pitch: float = 1.0) -> void:
+	_play_foley(SFX_DIR + sound + ".wav", pitch, volume_db)
+
+
+func _play_foley(res_path: String, pitch: float = 1.0, volume_db: float = -5.0) -> void:
+	if GameState.muted or _foley_players.is_empty():
+		return
+	var sfx := _load_audio_stream(res_path)
+	if sfx == null:
+		return
+	# A free player first, so a long chime is not cut by the next tap.
+	var fp: AudioStreamPlayer = null
+	for i in range(_foley_players.size()):
+		var other := _foley_players[(_foley_rr_idx + i) % _foley_players.size()]
+		if not other.playing:
+			fp = other
+			_foley_rr_idx = (_foley_rr_idx + i + 1) % _foley_players.size()
+			break
+	if fp == null:
+		fp = _foley_players[_foley_rr_idx]
+		_foley_rr_idx = (_foley_rr_idx + 1) % _foley_players.size()
+	fp.stream = sfx
+	fp.pitch_scale = pitch
+	fp.volume_db = volume_db
+	fp.play()
+
+
+func _stop_effects() -> void:
+	if _stinger_player != null and _stinger_player.playing:
+		_stinger_player.stop()
+	for fp in _foley_players:
+		if fp.playing:
+			fp.stop()
+	if _note_player != null and _note_player.playing:
+		_note_player.stop()
+		_note_player.play()
 
 
 func set_world_biome(biome_id: String) -> void:
@@ -453,23 +535,18 @@ func _pack_biome_theme(pack_id: String) -> String:
 func _sync_ambience_state() -> void:
 	if _ambience_player == null:
 		return
-	var allow_ambient := GameState.ambient_enabled and not GameState.muted
-	if not allow_ambient:
+	if GameState.muted:
+		_stop_effects()
+	if not is_music_on():
 		_ambience_crossfading = false
 		if _music_player != null and _music_player.playing:
 			_music_player.stop()
-		if GameState.muted:
-			if _stinger_player != null and _stinger_player.playing:
-				_stinger_player.stop()
-			for fp in _foley_players:
-				if fp.playing:
-					fp.stop()
 		if DisplayServer.get_name() == "headless":
 			_ambience_player.volume_db = SILENT_DB
 			_ambience_player.stop()
 		elif _ambience_player.playing:
 			_fade_ambience_to(SILENT_DB, 0.4, func() -> void:
-				if is_instance_valid(_ambience_player) and (GameState.muted or not GameState.ambient_enabled):
+				if is_instance_valid(_ambience_player) and not is_music_on():
 					_ambience_player.stop()
 			)
 		return
@@ -501,61 +578,27 @@ func _fade_ambience_to(target_db: float, duration: float, on_done: Callable = Ca
 		_ambience_tween.finished.connect(on_done)
 
 
-func _trigger_zen_phrase() -> void:
-	if GameState.muted or not GameState.ambient_enabled or _music_player == null:
-		return
-	if _music_player.playing:
-		return
-	var path: String = ZEN_PHRASE_PATHS[randi() % ZEN_PHRASE_PATHS.size()]
-	var stream := _load_audio_stream(path)
-	if stream != null:
-		_music_player.stream = stream
-		_music_player.pitch_scale = 1.0
-		_music_player.play()
+## Starts a phrase that was not one of the last three. Returns its length.
+func _trigger_zen_phrase() -> float:
+	if not is_music_on() or _music_player == null or _music_player.playing:
+		return 0.0
+	var idx := pick_phrase()
+	var stream := _load_audio_stream(ZEN_PHRASE_PATHS[idx])
+	if stream == null:
+		return 0.0
+	_music_player.stream = stream
+	_music_player.volume_db = -8.0
+	_music_player.play()
+	return stream.get_length()
 
 
-func _remove_voice_at(idx: int) -> void:
-	var last := _voice_count - 1
-	if idx < last:
-		_v_kind[idx] = _v_kind[last]
-		_v_freq[idx] = _v_freq[last]
-		_v_dur[idx] = _v_dur[last]
-		_v_amp[idx] = _v_amp[last]
-		_v_t[idx] = _v_t[last]
-		_v_delay[idx] = _v_delay[last]
-		_v_lp[idx] = _v_lp[last]
-		_v_prev_lp[idx] = _v_prev_lp[last]
-	_voice_count = maxi(0, last)
-
-
-func _evict_sfx_voices() -> void:
-	if _voice_count >= MAX_VOICES:
-		_remove_voice_at(0)
-
-
-func _spawn_voice(freq: float, dur: float, amp: float, delay: float = 0.0) -> void:
-	_evict_sfx_voices()
-	var idx := _voice_count
-	_v_kind[idx] = 0
-	_v_freq[idx] = freq
-	_v_dur[idx] = dur
-	_v_amp[idx] = amp
-	_v_t[idx] = 0.0
-	_v_delay[idx] = delay
-	_v_lp[idx] = 0.0
-	_v_prev_lp[idx] = 0.0
-	_voice_count += 1
-
-
-func _spawn_brush_dab(amp: float, delay: float = 0.0) -> void:
-	_evict_sfx_voices()
-	var idx := _voice_count
-	_v_kind[idx] = 1
-	_v_freq[idx] = 0.0
-	_v_dur[idx] = BRUSH_DAB_DUR
-	_v_amp[idx] = amp
-	_v_t[idx] = 0.0
-	_v_delay[idx] = delay
-	_v_lp[idx] = 0.0
-	_v_prev_lp[idx] = 0.0
-	_voice_count += 1
+func pick_phrase() -> int:
+	var options: Array[int] = []
+	for i in range(ZEN_PHRASE_PATHS.size()):
+		if not _recent_phrases.has(i):
+			options.append(i)
+	var idx: int = options.pick_random()
+	_recent_phrases.append(idx)
+	if _recent_phrases.size() > PHRASE_MEMORY:
+		_recent_phrases.pop_front()
+	return idx

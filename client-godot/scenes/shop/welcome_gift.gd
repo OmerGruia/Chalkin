@@ -411,7 +411,7 @@ func _on_pack_chosen(pack_id: String) -> void:
 	if host != null and is_instance_valid(host) and host.has_method("_celebrate_pack_unlock"):
 		shown = bool(host.call("_celebrate_pack_unlock", pack_id, "gift"))
 	if not shown:
-		AudioManager.play_wax_seal()
+		AudioManager.play_unlock()
 		_toast("Your free pack is unlocked!")
 
 

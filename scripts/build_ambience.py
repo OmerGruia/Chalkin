@@ -68,6 +68,15 @@ def compose(cfg: dict) -> np.ndarray:
         tone *= np.clip(t / cfg["attack"], 0, 1) * np.clip((7 - t) / 1.0, 0, 1)
         add(buf, int(pos * SR), tone * rng.uniform(0.32, 0.55), rng.uniform(0.32, 0.68))
         pos += rng.uniform(*cfg["gap"])
+    # A few quiet notes at 600 to 1200 Hz: a phone speaker drops most of what is below.
+    high = np.random.default_rng(cfg["seed"] + 100)
+    pos = 3.0
+    while pos < LENGTH / SR - 1.0:
+        f = hz(int(high.choice((3, 4, 5, 6))))
+        t = np.arange(int(4 * SR)) / SR
+        tone = np.sin(2 * np.pi * f * t) * np.exp(-t / 1.1) * np.clip(t / 0.03, 0, 1) * np.clip((4 - t) / 0.5, 0, 1)
+        add(buf, int(pos * SR), tone * high.uniform(0.14, 0.22), high.uniform(0.25, 0.75))
+        pos += high.uniform(3.0, 6.5)
     # Soft room: wrapped convolution keeps the loop seamless.
     n = int(2.6 * SR)
     freqs = np.fft.rfftfreq(LENGTH, 1 / SR)
