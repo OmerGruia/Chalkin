@@ -3792,11 +3792,13 @@ func _spawn_pigment_sparkles(world_pos: Vector2, fill_color: Color) -> void:
 	p.explosiveness = 0.92
 	p.spread = 180.0
 	p.gravity = Vector2.ZERO
-	p.initial_velocity_min = 45.0
-	p.initial_velocity_max = 120.0
-	p.scale_amount_min = 3.5
-	p.scale_amount_max = 7.0
-	var spark_col := fill_color.lightened(0.18)
+	# World-space particles: divide by zoom so they stay 3.5-7 pt on screen at any zoom.
+	var k := 1.0 / maxf(_camera.zoom.x if _camera != null else 1.0, 0.2)
+	p.initial_velocity_min = 45.0 * k
+	p.initial_velocity_max = 120.0 * k
+	p.scale_amount_min = 3.5 * k
+	p.scale_amount_max = 7.0 * k
+	var spark_col := fill_color.lightened(0.45)
 	p.color = spark_col
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
@@ -3810,9 +3812,7 @@ func _spawn_pigment_sparkles(world_pos: Vector2, fill_color: Color) -> void:
 
 
 func _spawn_completion_confetti() -> void:
-	if GameState.reduced_motion:
-		return
-	if _canvas_sprite == null or _canvas_sprite.get_parent() == null:
+	if GameState.reduced_motion or _hud_layer == null:
 		return
 	var confetti_colors := [
 		Color("#E9C46A"),
@@ -3820,28 +3820,31 @@ func _spawn_completion_confetti() -> void:
 		Color("#E07A5F"),
 		Color("#6B9AC4"),
 	]
-	var center := _canvas_size * 0.5
+	# Screen space (HUD layer): in canvas pixels the burst was 1-3 pt specks at the fitted view.
+	var vis := _get_canvas_visible_rect()
+	var origin := Vector2(vis.get_center().x, vis.position.y + vis.size.y * 0.4)
 	for col in confetti_colors:
 		var p := CPUParticles2D.new()
-		p.position = center
+		p.name = "CompletionConfetti"
+		p.position = origin
 		p.one_shot = true
 		p.emitting = true
-		p.amount = 7
-		p.lifetime = 1.1
+		p.amount = 18
+		p.lifetime = 1.6
 		p.explosiveness = 0.9
 		p.spread = 180.0
-		p.gravity = Vector2(0.0, 90.0)
-		p.initial_velocity_min = 90.0
-		p.initial_velocity_max = 220.0
-		p.scale_amount_min = 4.5
-		p.scale_amount_max = 8.5
+		p.gravity = Vector2(0.0, 520.0)
+		p.initial_velocity_min = 260.0
+		p.initial_velocity_max = 520.0
+		p.scale_amount_min = 6.0
+		p.scale_amount_max = 11.0
 		p.color = col
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
 		ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
 		p.color_ramp = ramp
-		_canvas_sprite.get_parent().add_child(p)
-		get_tree().create_timer(1.3).timeout.connect(func():
+		_hud_layer.add_child(p)
+		get_tree().create_timer(1.8).timeout.connect(func():
 			if is_instance_valid(p):
 				p.queue_free()
 		)

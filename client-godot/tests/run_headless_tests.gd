@@ -3761,6 +3761,27 @@ func _test_feel_fixes(gs: Node) -> void:
 	cv.call("_save_pending_completion_thumbnail")
 	_assert(FileAccess.file_exists(thumb) and not bool(cv.get("_pending_completion_thumbnail")), "Feel: deferred completion thumbnail is saved after the reveal")
 
+	# FEEL-10: confetti lives in screen space; sparkles keep a constant on-screen size.
+	gs.reduced_motion = false
+	var hud := cv.get("_hud_layer") as CanvasLayer
+	cv.call("_spawn_completion_confetti")
+	var confetti := 0
+	for ch in hud.get_children():
+		if ch is CPUParticles2D and str(ch.name).begins_with("CompletionConfetti"):
+			confetti += 1
+			_assert((ch as CPUParticles2D).scale_amount_min >= 6.0, "Feel: confetti pieces are at least 6 pt")
+			break
+	_assert(confetti > 0, "Feel: completion confetti spawns on the HUD layer")
+	cam.call("_set_zoom_scalar", 2.0)
+	var spr_parent: Node = (cv.get("_canvas_sprite") as Node).get_parent()
+	cv.call("_spawn_pigment_sparkles", Vector2(100, 100), Color("#C46B50"))
+	var spark: CPUParticles2D = null
+	for ch in spr_parent.get_children():
+		if ch is CPUParticles2D:
+			spark = ch
+	_assert(spark != null and absf(spark.scale_amount_min * 2.0 - 3.5) < 0.01, "Feel: fill sparkles scale with 1/zoom", str(spark.scale_amount_min) if spark != null else "null")
+	gs.reduced_motion = orig_rm
+
 	cv.queue_free()
 	await process_frame
 	gs.coins = orig_coins
