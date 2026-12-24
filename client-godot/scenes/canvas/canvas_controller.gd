@@ -67,6 +67,7 @@ const TOUCH_DRAG_COMMIT_PX := 6.0
 @onready var _confirm_clear_btn: Button = $HUDLayer/ClearConfirm/ConfirmMargin/ConfirmVBox/ConfirmButtons/ConfirmClearButton
 
 var _submit_daily_btn: Button
+var _clear_scrim: ColorRect
 var _daily_theme_label: Label
 var _submit_party_btn: Button = null
 var _party_banner_label: Label = null
@@ -460,7 +461,7 @@ func _fit_celebration_banner_size() -> void:
 		banner_vbox.add_child(hbox)
 		banner_vbox.move_child(hbox, row_idx)
 		buttons_row = hbox
-	var btn_h := 38.0 if is_phone else 40.0
+	var btn_h := 44.0
 	for b_node in [_save_picture_btn, _share_video_btn, _soften_lines_btn, _replay_timelapse_btn, _next_canvas_btn, _return_atlas_btn]:
 		var b := b_node as Button
 		if b != null:
@@ -475,7 +476,7 @@ func _fit_celebration_banner_size() -> void:
 						sb_copy.content_margin_right = 12
 						sb_copy.content_margin_top = 4
 						sb_copy.content_margin_bottom = 4
-						sb_copy.set_corner_radius_all(19)
+						sb_copy.set_corner_radius_all(22)
 						b.add_theme_stylebox_override(st_name, sb_copy)
 	if is_phone and buttons_row != null:
 		for ch in buttons_row.get_children():
@@ -1275,16 +1276,32 @@ func _process(delta: float) -> void:
 			_finish_timelapse()
 
 
+var _swallow_press_until_release: bool = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _timelapse_active or _clear_confirm.visible:
 		return
 
 	if _is_primary_press(event):
 		var press_pos := _get_event_pos(event)
+		var closed_popup := false
 		if _studio_menu.visible and not _studio_menu.get_global_rect().has_point(press_pos):
 			_studio_menu.visible = false
+			closed_popup = true
 		if _mixing_dish != null and _mixing_dish.visible and not _mixing_dish.get_global_rect().has_point(press_pos):
 			_mixing_dish.visible = false
+			closed_popup = true
+		if closed_popup:
+			# The tap that closes a popup must not also paint. A touch arrives twice
+			# (touch + emulated mouse), so swallow this whole gesture.
+			_swallow_press_until_release = true
+	if _swallow_press_until_release:
+		var released := (event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed) \
+			or (event is InputEventMouseButton and not (event as InputEventMouseButton).pressed)
+		if released:
+			_swallow_press_until_release = false
+		return
 
 	if _camera.handle_input_event(event):
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
@@ -1502,7 +1519,7 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 		if direct_reg.is_empty():
 			return
 		var target_idx := int(direct_reg.get("target_palette_idx", 1))
-		if target_idx != _active_palette_idx:
+		if target_idx != _active_palette_idx and not _is_region_filled(direct_rid):
 			AudioManager.play_error_tap()
 			IOSBridge.trigger_haptic("error")
 			_spawn_chalk_ring(screen_pos, Color("#C46B50"))
@@ -2343,7 +2360,7 @@ func _show_out_of_hints_modal() -> void:
 	vbox.add_child(title_lbl)
 
 	var sub_lbl := Label.new()
-	sub_lbl.text = "3 free hints refresh tomorrow · %d coins" % GameState.coins
+	sub_lbl.text = "%d free hints refresh tomorrow · %d coins" % [GameState.get_daily_free_hints_limit(), GameState.coins]
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub_lbl.add_theme_font_size_override("font_size", 13)
@@ -3511,7 +3528,29 @@ func _on_clear_requested() -> void:
 	_studio_menu.visible = false
 	if _timelapse_active or (party_mode and party_modifiers.has("no_undo")):
 		return
+	_show_clear_scrim()
 	_clear_confirm.visible = true
+
+
+## Dims and blocks the HUD while "Start Fresh?" is open; a tap outside cancels.
+func _show_clear_scrim() -> void:
+	if _clear_scrim == null:
+		_clear_scrim = ColorRect.new()
+		_clear_scrim.name = "ClearScrim"
+		_clear_scrim.color = Color(0.0, 0.0, 0.0, 0.45)
+		_clear_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+		_clear_scrim.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and not (event as InputEventMouseButton).pressed:
+				_clear_confirm.visible = false
+		)
+		_clear_confirm.get_parent().add_child(_clear_scrim)
+		_clear_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_clear_confirm.visibility_changed.connect(func() -> void:
+			_clear_scrim.visible = _clear_confirm.visible
+		)
+	_clear_scrim.get_parent().move_child(_clear_scrim, -1)
+	_clear_confirm.get_parent().move_child(_clear_confirm, -1)
+	_clear_scrim.visible = true
 
 
 func _refresh_hud_labels() -> void:
@@ -3520,7 +3559,7 @@ func _refresh_hud_labels() -> void:
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	_night_btn.text = "Night Mode: On" if GameState.night_mode else "Night Mode: Off"
 	_symbols_btn.text = "Colorblind Symbols: On" if GameState.colorblind_symbols else "Colorblind Symbols: Off"
-	_mute_btn.text = "Mute Audio: On" if GameState.muted else "Mute Audio: Off"
+	_mute_btn.text = "Sound: Off" if GameState.muted else "Sound: On"
 	_undo_btn.disabled = _undo_stack.is_empty() or (party_mode and party_modifiers.has("no_undo"))
 	_redo_btn.disabled = _redo_stack.is_empty() or (party_mode and party_modifiers.has("no_undo"))
 	_timelapse_btn.disabled = _history.is_empty() or _timelapse_active

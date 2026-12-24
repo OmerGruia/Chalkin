@@ -515,7 +515,7 @@ func _ensure_category_bar() -> void:
 	_category_bar_row.name = "CategoryBarRow"
 	_category_bar_row.add_theme_constant_override("separation", 4 if is_phone else 8)
 	_category_bar_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar_row.custom_minimum_size = Vector2(0, 40 if is_phone else 42)
+	_category_bar_row.custom_minimum_size = Vector2(0, 44)
 	vbox.add_child(_category_bar_row)
 	vbox.move_child(_category_bar_row, _cards_scroll.get_index())
 
@@ -529,7 +529,7 @@ func _ensure_category_bar() -> void:
 	_home_mode_packages_btn = Button.new()
 	_home_mode_packages_btn.name = "HomeModePackagesButton"
 	_home_mode_packages_btn.text = "Packages"
-	_home_mode_packages_btn.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
+	_home_mode_packages_btn.custom_minimum_size = Vector2(0, 44)
 	_home_mode_packages_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_home_mode_packages_btn.focus_mode = Control.FOCUS_NONE
 	_home_mode_packages_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -543,7 +543,7 @@ func _ensure_category_bar() -> void:
 	_home_mode_all_btn = Button.new()
 	_home_mode_all_btn.name = "HomeModeAllButton"
 	_home_mode_all_btn.text = "All"
-	_home_mode_all_btn.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
+	_home_mode_all_btn.custom_minimum_size = Vector2(48, 44)
 	_home_mode_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_home_mode_all_btn.focus_mode = Control.FOCUS_NONE
 	_home_mode_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -563,7 +563,7 @@ func _ensure_category_bar() -> void:
 	_category_bar = ScrollContainer.new()
 	_category_bar.name = "CategoryBar"
 	_category_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_category_bar.custom_minimum_size = Vector2(0, 40 if is_phone else 42)
+	_category_bar.custom_minimum_size = Vector2(0, 44)
 	_category_bar.scroll_deadzone = 12
 	_category_bar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_category_bar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -582,7 +582,7 @@ func _ensure_category_bar() -> void:
 
 	_hide_completed_btn = Button.new()
 	_hide_completed_btn.name = "HideCompletedButton"
-	_hide_completed_btn.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
+	_hide_completed_btn.custom_minimum_size = Vector2(0, 44)
 	_hide_completed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hide_completed_btn.focus_mode = Control.FOCUS_NONE
 	_hide_completed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -593,7 +593,7 @@ func _ensure_category_bar() -> void:
 
 	_framed_counter_pill = Button.new()
 	_framed_counter_pill.name = "FramedCounterPill"
-	_framed_counter_pill.custom_minimum_size = Vector2(0, 36 if is_phone else 38)
+	_framed_counter_pill.custom_minimum_size = Vector2(0, 44)
 	_framed_counter_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_framed_counter_pill.focus_mode = Control.FOCUS_NONE
 	_framed_counter_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -614,9 +614,9 @@ func _sync_category_bar_layout() -> void:
 		return
 	var utility_cluster := _category_bar_row.get_node_or_null("CategoryUtilityCluster") as HBoxContainer
 	if is_phone:
-		_category_bar_row.custom_minimum_size = Vector2(0, 40)
+		_category_bar_row.custom_minimum_size = Vector2(0, 44)
 		_category_bar_row.add_theme_constant_override("separation", 4)
-		_category_bar.custom_minimum_size = Vector2(0, 40)
+		_category_bar.custom_minimum_size = Vector2(0, 44)
 		_category_hbox.add_theme_constant_override("separation", 6)
 		if _category_bar.get_parent() == _category_bar_row:
 			_category_bar_row.remove_child(_category_bar)
@@ -626,10 +626,10 @@ func _sync_category_bar_layout() -> void:
 		if _home_mode_group != null:
 			_home_mode_group.add_theme_constant_override("separation", 4)
 		if _home_mode_packages_btn != null:
-			_home_mode_packages_btn.custom_minimum_size = Vector2(0, 36)
+			_home_mode_packages_btn.custom_minimum_size = Vector2(0, 44)
 			_home_mode_packages_btn.add_theme_font_size_override("font_size", 12)
 		if _home_mode_all_btn != null:
-			_home_mode_all_btn.custom_minimum_size = Vector2(0, 36)
+			_home_mode_all_btn.custom_minimum_size = Vector2(48, 44)
 			_home_mode_all_btn.add_theme_font_size_override("font_size", 12)
 		if _home_mode_spacer != null:
 			_home_mode_spacer.visible = true
@@ -641,19 +641,19 @@ func _sync_category_bar_layout() -> void:
 			utility_cluster.add_theme_constant_override("separation", 5)
 			utility_cluster.visible = true
 		if _hide_completed_btn != null:
-			_hide_completed_btn.custom_minimum_size = Vector2(0, 36)
+			_hide_completed_btn.custom_minimum_size = Vector2(0, 44)
 			_hide_completed_btn.add_theme_font_size_override("font_size", 12)
 		if _framed_counter_pill != null:
-			_framed_counter_pill.custom_minimum_size = Vector2(0, 36)
+			_framed_counter_pill.custom_minimum_size = Vector2(0, 44)
 			_framed_counter_pill.add_theme_font_size_override("font_size", 12)
 		for btn in _category_buttons.values():
 			if is_instance_valid(btn):
-				(btn as Button).custom_minimum_size = Vector2(0, 38)
+				(btn as Button).custom_minimum_size = Vector2(0, 44)
 				(btn as Button).add_theme_font_size_override("font_size", 13)
 	else:
-		_category_bar_row.custom_minimum_size = Vector2(0, 42)
+		_category_bar_row.custom_minimum_size = Vector2(0, 44)
 		_category_bar_row.add_theme_constant_override("separation", 8)
-		_category_bar.custom_minimum_size = Vector2(0, 42)
+		_category_bar.custom_minimum_size = Vector2(0, 44)
 		_category_hbox.add_theme_constant_override("separation", 8)
 		if _category_bar.get_parent() == vbox:
 			vbox.remove_child(_category_bar)
@@ -664,10 +664,10 @@ func _sync_category_bar_layout() -> void:
 		if _home_mode_group != null:
 			_home_mode_group.add_theme_constant_override("separation", 4)
 		if _home_mode_packages_btn != null:
-			_home_mode_packages_btn.custom_minimum_size = Vector2(0, 38)
+			_home_mode_packages_btn.custom_minimum_size = Vector2(0, 44)
 			_home_mode_packages_btn.add_theme_font_size_override("font_size", 13)
 		if _home_mode_all_btn != null:
-			_home_mode_all_btn.custom_minimum_size = Vector2(0, 38)
+			_home_mode_all_btn.custom_minimum_size = Vector2(48, 44)
 			_home_mode_all_btn.add_theme_font_size_override("font_size", 13)
 		if _home_mode_spacer != null:
 			_home_mode_spacer.visible = (_home_browse_mode == "packages")
@@ -679,14 +679,14 @@ func _sync_category_bar_layout() -> void:
 			utility_cluster.add_theme_constant_override("separation", 6)
 			utility_cluster.visible = true
 		if _hide_completed_btn != null:
-			_hide_completed_btn.custom_minimum_size = Vector2(0, 38)
+			_hide_completed_btn.custom_minimum_size = Vector2(0, 44)
 			_hide_completed_btn.add_theme_font_size_override("font_size", 13)
 		if _framed_counter_pill != null:
-			_framed_counter_pill.custom_minimum_size = Vector2(0, 38)
+			_framed_counter_pill.custom_minimum_size = Vector2(0, 44)
 			_framed_counter_pill.add_theme_font_size_override("font_size", 13)
 		for btn in _category_buttons.values():
 			if is_instance_valid(btn):
-				(btn as Button).custom_minimum_size = Vector2(0, 38)
+				(btn as Button).custom_minimum_size = Vector2(0, 44)
 	_update_framed_counter()
 	_update_category_bar_theme()
 
@@ -723,7 +723,7 @@ func _refresh_category_bar() -> void:
 			var btn := Button.new()
 			btn.text = cat
 			btn.mouse_filter = Control.MOUSE_FILTER_PASS
-			btn.custom_minimum_size = Vector2(0, 38)
+			btn.custom_minimum_size = Vector2(0, 44)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			btn.focus_mode = Control.FOCUS_NONE
 			UITheme.attach_button_feedback(btn, false, true)
@@ -832,11 +832,12 @@ func _ensure_studio_tab_bar() -> void:
 
 	var tabs := [
 		{"mode": "worlds", "label": "Library", "short_label": "Library", "icon": "atlas"},
-		{"mode": "daily", "label": "Daily", "short_label": "Daily", "icon": "daily"},
 		{"mode": "create", "label": "+ Create", "short_label": "Create", "icon": "mix"},
 		{"mode": "shop", "label": "Shop", "short_label": "Shop", "icon": "packs"},
 		{"mode": "my_art", "label": "My Studio", "short_label": "Studio", "icon": "ink"},
 	]
+	if GameState.daily_studio_enabled:
+		tabs.insert(1, {"mode": "daily", "label": "Daily", "short_label": "Daily", "icon": "daily"})
 	for t in tabs:
 		var mode: String = str(t["mode"])
 		var btn := Button.new()
@@ -1008,7 +1009,7 @@ func _update_category_bar_theme() -> void:
 	var apply_row_pill := func(btn: Button, primary: bool) -> void:
 		if btn == null:
 			return
-		UITheme.apply_pill_button(btn, tokens, primary, 18 if is_phone else 19)
+		UITheme.apply_pill_button(btn, tokens, primary, 22)
 		btn.add_theme_font_size_override("font_size", compact_font)
 		if is_phone:
 			for sb_name in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -1027,7 +1028,7 @@ func _update_category_bar_theme() -> void:
 	for cat in _category_buttons.keys():
 		var btn: Button = _category_buttons[cat] as Button
 		if btn != null:
-			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 19)
+			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 22)
 	if _hide_completed_btn != null:
 		apply_row_pill.call(_hide_completed_btn, GameState.hide_completed_canvases)
 		_update_hide_completed_btn_text()
@@ -1038,7 +1039,7 @@ func _update_category_bar_theme() -> void:
 			sb.bg_color = bg
 			sb.border_color = border
 			sb.set_border_width_all(1)
-			sb.set_corner_radius_all(18 if is_phone else 19)
+			sb.set_corner_radius_all(22)
 			sb.content_margin_left = 10 if is_phone else 12
 			sb.content_margin_right = 10 if is_phone else 12
 			sb.content_margin_top = 5 if is_phone else 6
@@ -2264,7 +2265,8 @@ func _build_shop() -> void:
 		sp_painting_total += int(_sp.get("expected_count", 0))
 	var pass_desc := Label.new()
 	pass_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pass_desc.text = "Unlock all %d packs (%d paintings), unlimited Create from Photo, and 6 daily free hints." % [sp_pack_count, sp_painting_total]
+	var pass_line := "All %d packs (%d paintings), unlimited Create from Photo, and 6 daily free hints." if GameState.studio_pass_owned else "Unlock all %d packs (%d paintings), unlimited Create from Photo, and 6 daily free hints."
+	pass_desc.text = pass_line % [sp_pack_count, sp_painting_total]
 	pass_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pass_desc.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 	pass_desc.add_theme_color_override("font_color", tokens["text_muted"])
@@ -2313,7 +2315,7 @@ func _build_shop() -> void:
 	restore_btn.text = "Restoring..." if _iap_restore_pending else ("Restore" if is_phone else "Restore Purchases")
 	restore_btn.disabled = _iap_restore_pending
 	restore_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-	restore_btn.custom_minimum_size = Vector2(0, 38 if is_phone else 36)
+	restore_btn.custom_minimum_size = Vector2(0, 44)
 	restore_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(restore_btn, tokens, false, 16)
 	if is_phone:
@@ -2666,8 +2668,8 @@ func _build_shop() -> void:
 
 		var buy_btn := Button.new()
 		buy_btn.name = "BuyHintBtn_%s" % bid
-		buy_btn.text = "Buy · %d" % price
-		buy_btn.custom_minimum_size = Vector2(108, 44) if is_phone else Vector2(0, 40)
+		buy_btn.text = "%d coins" % price
+		buy_btn.custom_minimum_size = Vector2(108, 44) if is_phone else Vector2(0, 44)
 		if is_phone:
 			buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy_btn.disabled = GameState.coins < price
@@ -2691,7 +2693,6 @@ func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_ca
 	if action_btn.has_meta("_nav_silent"):
 		action_btn.remove_meta("_nav_silent")
 	var pid := str(pack.get("id", ""))
-	var p_cat := str(pack.get("category", ""))
 	var p_price := GameState.get_display_price(str(pack.get("iap_sku", "")), str(pack.get("price_usd", "$0.99")))
 	var p_owned := GameState.has_store_pack(pid)
 	if p_owned:
@@ -2700,14 +2701,10 @@ func _configure_pack_action_button(action_btn: Button, pack: Dictionary, pack_ca
 		if pack_canvases.size() > 0:
 			action_btn.text = "Owned · Open in Library"
 			UITheme.mark_nav_silent(action_btn)
-			var target_cat := p_cat
 			action_btn.pressed.connect(func() -> void:
 				if close_preview_on_open:
 					_close_store_pack_preview()
-				_view_mode = "worlds"
-				_showing_framed_only = false
-				_active_category = target_cat
-				_build_current_view()
+				_open_world_book(pid)
 			)
 		else:
 			action_btn.text = "Owned · Art Arriving Soon"
@@ -3646,6 +3643,9 @@ func _show_shop_toast(msg: String) -> void:
 	_shop_toast.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 20))
 	_shop_toast_label.add_theme_color_override("font_color", tokens["text"])
 	_shop_toast_label.text = msg
+	var toast_top := 72.0 + float(UITheme.get_safe_insets(self).get("top", 0.0))
+	_shop_toast.offset_top = toast_top
+	_shop_toast.offset_bottom = toast_top + 40.0
 	_shop_toast.visible = true
 	_shop_toast.modulate.a = 1.0
 	if _shop_toast_tween != null and _shop_toast_tween.is_valid():
@@ -5682,7 +5682,7 @@ func _ensure_profile_sfx_toggle() -> void:
 	if sfx_chk == null:
 		sfx_chk = CheckButton.new()
 		sfx_chk.name = "SfxCheck"
-		sfx_chk.text = "Sound Effects"
+		sfx_chk.text = "Sound"
 		sfx_chk.custom_minimum_size = Vector2(0, 44)
 		sfx_chk.toggled.connect(func(pressed: bool) -> void:
 			if not _syncing_drawer:

@@ -1253,7 +1253,7 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		_assert(grid != null and grid.get_child_count() == 5, "Settings About section has 5 buttons")
 		_assert(rate_btn != null, "AboutRateBtn exists in ProfileDrawer")
 		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
-		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound Effects toggle matches GameState.muted")
+		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound toggle matches GameState.muted")
 		main_node._show_info_modal("Credits & Licenses", "Test body")
 		var modal := main_node.get_node_or_null("SettingsInfoModal")
 		_assert(modal != null, "Settings info modal opens")
@@ -2349,6 +2349,8 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(str(gs.daily_completed_dates.get("2026-12-15", "")) == "hero_camellia_teacup", "GameState.daily_completed_dates persists across load_settings()")
 
 	var s2_main_scene := load("res://scenes/main.tscn") as PackedScene
+	_assert(not gs.daily_studio_enabled, "Daily Studio is off by default")
+	gs.daily_studio_enabled = true
 	var s2_main_inst := s2_main_scene.instantiate()
 	root.add_child(s2_main_inst)
 	await process_frame
@@ -2356,7 +2358,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(tab_bar is PanelContainer, "Main creates StudioTabBar")
 	_assert((s2_main_inst as Control).layout_direction == Control.LAYOUT_DIRECTION_LTR, "Main.layout_direction is locked to LTR")
 	var tab_btns := s2_main_inst.get("_studio_tab_buttons") as Dictionary
-	_assert(tab_btns.has("worlds") and tab_btns.has("daily") and tab_btns.has("create") and tab_btns.has("shop") and tab_btns.has("my_art"), "StudioTabBar has all 5 tabs (worlds, daily, create, shop, my_art)")
+	_assert(tab_btns.has("worlds") and tab_btns.has("daily") and tab_btns.has("create") and tab_btns.has("shop") and tab_btns.has("my_art"), "StudioTabBar has all 5 tabs when Daily Studio is enabled")
 	var s2_coin_pill := s2_main_inst.get("_coin_pill") as Button
 	var s2_settings_btn := s2_main_inst.get("_settings_btn") as Button
 	var s2_shop_btn := s2_main_inst.get_node_or_null("Margin/VBox/Header/ShopButton") as Control
@@ -2367,6 +2369,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(str(s2_main_inst.get("_view_mode")) == "daily", "Main switches cleanly to 'daily' view mode")
 	var daily_cal_card: Node = s2_main_inst.find_child("DailyCalendarCard", true, false)
 	_assert(daily_cal_card is PanelContainer, "Main builds DailyCalendarCard in 'daily' view mode")
+	gs.daily_studio_enabled = false
 	s2_main_inst.queue_free()
 	await process_frame
 
@@ -3220,7 +3223,7 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 		var bar_w := tab_bar.offset_right - tab_bar.offset_left
 		_assert(bar_w <= 393.0, "StudioTabBar width fits 393pt", str(bar_w))
 		var tab_btns: Dictionary = main_inst.get("_studio_tab_buttons")
-		_assert(tab_btns.size() == 5, "StudioTabBar has 5 tab buttons", str(tab_btns.size()))
+		_assert(tab_btns.size() == 4 and not tab_btns.has("daily"), "StudioTabBar has 4 tabs without Daily", str(tab_btns.size()))
 		for mode in tab_btns.keys():
 			var btn := (tab_btns[mode] as Dictionary).get("btn") as Button
 			if btn != null:

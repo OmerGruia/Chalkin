@@ -263,7 +263,7 @@ text = "Colorblind Symbols: Off"
 custom_minimum_size = Vector2(236, 44)
 layout_mode = 2
 alignment = 0
-text = "Mute Audio: Off"
+text = "Sound: On"
 
 [node name="MenuSep2" type="HSeparator" parent="HUDLayer/StudioMenu/MenuMargin/MenuVBox"]
 layout_mode = 2

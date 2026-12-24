@@ -66,7 +66,6 @@ Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celes
   - Optional magnifying loupe for tiny details
   - Wax-seal gallery framing
   - Save finished art or share smooth timelapse videos
-  - Daily Studio canvas & streak calendar
 ```
 
 ---
@@ -79,7 +78,7 @@ Welcome to Chalkin v1.0.0!
 • 17 themed add-on packs & one-time $9.99 Lifetime Studio Pass (no subscription)
 • Universal iPhone (Portrait) and iPad (Landscape) layouts
 • Private on-device Create from Photo studio
-• CoreHaptics feedback, Night Mode, Daily Studio, and timelapse video export
+• CoreHaptics feedback, Night Mode, and timelapse video export
 • 100% ad-free and offline
 ```
 
@@ -159,7 +158,6 @@ Drop raw PNGs into `marketing/raw_screenshots_iphone/`:
 3. `03_reveal.png` — **Completed painting** with the finished watercolor reveal + compact bottom celebration banner.
 4. `04_create_photo.png` — **Create Studio** showing your framed custom photo painting (*My luci* black cat looks great!).
 5. `05_shop.png` — **Studio Shop** showing the gilded **$9.99 Chalkin Studio Pass** hero card + top packs.
-6. `06_daily.png` — **Daily Studio** with Today's canvas card & monthly calendar.
 
 ### Refreshed iPad Screenshots (Landscape, `Omer’s iPad` Air 11" M3)
 Drop raw PNGs into `marketing/raw_screenshots/` (replacing old Dec 19 shots):
@@ -168,6 +166,6 @@ Drop raw PNGs into `marketing/raw_screenshots/` (replacing old Dec 19 shots):
 3. `03_library.png` — Library grid showing 4-col watercolor cards & categories.
 4. `04_shop.png` — Studio Shop with the **$9.99 Chalkin Studio Pass** hero card + themed packs.
 5. `05_create_photo.png` — Create Studio with a framed custom photo painting.
-6. `06_daily.png` — Daily Studio & calendar (or a **Night Mode** painting shot!).
+6. `06_night.png` — a **Night Mode** painting shot (Daily is off for 1.0)
 
 *(Tip: Turn on clean status bar time or Airplane Mode if you want ultra-clean top bars; no sensitive info visible.)*

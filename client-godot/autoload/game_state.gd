@@ -390,6 +390,9 @@ var coin_reward_claimed: Dictionary = {}
 var daily_completed_dates: Dictionary = {}
 var active_daily_calendar_date: String = ""
 var daily_enabled: bool = false
+## The Daily tab (today's picture and calendar) is off until there is a content
+## plan for it: 31 free paintings repeat every month.
+var daily_studio_enabled: bool = false
 var party_enabled: bool = false
 var packs_store_enabled: bool = false
 var mixing_enabled: bool = false
