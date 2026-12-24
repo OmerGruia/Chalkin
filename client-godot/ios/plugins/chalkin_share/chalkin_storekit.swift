@@ -7,6 +7,8 @@ private enum ChalkinStoreKitBridge {
     private static var updatesTask: Task<Void, Never>?
     private static var purchaseInFlight: Bool = false
     private static var restoreInFlight: Bool = false
+    /// Serializes read-merge-write of `.iap_entitlements_update`.
+    private static let updateFileLock = NSLock()
 
     static func atomicWrite(path: String, content: String) {
         let tmpPath = path + ".tmp"
@@ -55,6 +57,58 @@ private enum ChalkinStoreKitBridge {
         return Int64(secs.rounded(.down))
     }
 
+    /// Products whose StoreKit history has an explicit, verified revocation
+    /// (refund, or Family Sharing access withdrawn) and that are not owned
+    /// through any other current transaction. A product that is merely
+    /// missing from `currentEntitlements` (offline, empty snapshot) is never
+    /// reported: only a transaction with a `revocationDate` counts.
+    static func collectRevokedProducts(owned: [String]) async -> [String] {
+        var revoked: [String] = []
+        for await result in Transaction.all {
+            guard case .verified(let transaction) = result, transaction.revocationDate != nil else {
+                continue
+            }
+            let pid = transaction.productID
+            if !owned.contains(pid) && !revoked.contains(pid) {
+                revoked.append(pid)
+            }
+        }
+        return revoked
+    }
+
+    /// Writes an entitlements update without losing an earlier one Godot has
+    /// not read yet (it polls every 1.5 s): `revoked` lists are merged, and an
+    /// unread `initial` flag is kept. `skus`/`purchases` are full snapshots, so
+    /// the newest wins. A SKU owned again in the newest snapshot is dropped
+    /// from `revoked`.
+    static func writeEntitlementsUpdate(path: String, skus: [String], purchases: [String: Int64], revoked: [String], initial: Bool) {
+        updateFileLock.lock()
+        defer { updateFileLock.unlock() }
+        var mergedRevoked: [String] = []
+        var mergedInitial = initial
+        if let data = FileManager.default.contents(atPath: path),
+           let old = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            if let oldRevoked = old["revoked"] as? [String] {
+                mergedRevoked.append(contentsOf: oldRevoked)
+            }
+            if (old["initial"] as? Bool) == true {
+                mergedInitial = true
+            }
+        }
+        for sku in revoked where !mergedRevoked.contains(sku) {
+            mergedRevoked.append(sku)
+        }
+        mergedRevoked.removeAll { skus.contains($0) }
+        var payload: [String: Any] = ["skus": skus, "purchases": purchases]
+        if !mergedRevoked.isEmpty {
+            payload["revoked"] = mergedRevoked
+        }
+        if mergedInitial {
+            payload["initial"] = true
+        }
+        writeJSON(path: path, object: payload)
+    }
+
     static func startListening(exportsDir: String) {
         lock.lock()
         let alreadyRunning = updatesTask != nil
@@ -63,18 +117,21 @@ private enum ChalkinStoreKitBridge {
                 let updatePath = (exportsDir as NSString).appendingPathComponent(".iap_entitlements_update")
                 // Emit initial entitlements on launch so refunded/synced items reconcile.
                 // "initial" tells Godot not to celebrate anything in it.
+                // Revocations already in the history (refunds or Family Sharing
+                // changes made while the app was closed) ride along with it.
                 let initial = await collectCurrentEntitlements()
-                writeJSON(path: updatePath, object: ["skus": initial.skus, "purchases": initial.dates, "initial": true])
+                let historyRevoked = await collectRevokedProducts(owned: initial.skus)
+                writeEntitlementsUpdate(path: updatePath, skus: initial.skus, purchases: initial.dates, revoked: historyRevoked, initial: true)
 
                 for await result in Transaction.updates {
                     if case .verified(let transaction) = result {
                         await transaction.finish()
                         let owned = await collectCurrentEntitlements()
-                        if transaction.revocationDate != nil {
-                            writeJSON(path: updatePath, object: ["skus": owned.skus, "purchases": owned.dates, "revoked": [transaction.productID]])
-                        } else {
-                            writeJSON(path: updatePath, object: ["skus": owned.skus, "purchases": owned.dates])
-                        }
+                        // Only an explicit, verified revocation, and only if no
+                        // other transaction (e.g. the player's own purchase next
+                        // to a withdrawn Family Sharing copy) still grants it.
+                        let revoked = (transaction.revocationDate != nil && !owned.skus.contains(transaction.productID)) ? [transaction.productID] : []
+                        writeEntitlementsUpdate(path: updatePath, skus: owned.skus, purchases: owned.dates, revoked: revoked, initial: false)
                     }
                 }
             }

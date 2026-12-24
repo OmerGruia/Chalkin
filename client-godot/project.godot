@@ -36,6 +36,7 @@ AdManager="*res://autoload/ad_manager.gd"
 
 [display]
 
+window/ios/suppress_ui_gesture=false
 window/size/viewport_width=1180
 window/size/viewport_height=820
 window/stretch/mode="canvas_items"

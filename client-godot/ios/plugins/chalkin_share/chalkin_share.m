@@ -7,6 +7,10 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <CoreHaptics/CoreHaptics.h>
 #import <StoreKit/StoreKit.h>
+#import <ImageIO/ImageIO.h>
+// Autolink ImageIO (memory-light photo previews) so an already exported Xcode
+// project links it without a re-export; Swift objects autolink the same way.
+__asm__(".linker_option \"-framework\", \"ImageIO\"");
 #import <objc/runtime.h>
 #import "chalkin_photo_seg.h"
 
@@ -25,7 +29,9 @@ void chalkin_grants_stop(void);
 #endif
 
 static dispatch_source_t s_dir_watcher = nil;
-static int s_dir_fd = -1;
+// All watcher work (events, restarts) runs on this serial queue.
+static dispatch_queue_t s_watch_queue = nil;
+static NSString *s_exports_dir = nil;
 static BOOL s_defer_bottom_edge = NO;
 static UIRectEdge (*s_orig_preferred_edges)(id, SEL) = NULL;
 static Class s_swizzled_vc_class = Nil;
@@ -62,10 +68,62 @@ static UIImage *chalkin_downscale_oriented_image(UIImage *img, CGFloat maxDim) {
     UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat defaultFormat];
     fmt.scale = 1.0;
     fmt.opaque = YES;
+    fmt.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:target format:fmt];
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull ctx) {
+        // Transparent pixels become white paper, never black.
+        [[UIColor whiteColor] setFill];
+        UIRectFill(CGRectMake(0, 0, target.width, target.height));
         [img drawInRect:CGRectMake(0, 0, target.width, target.height)];
     }];
+}
+
+/// Memory-light preview: ImageIO decodes straight to <= maxDim pixels (EXIF
+/// orientation applied), so a 48 MP HEIC or a panorama never decodes at full
+/// size (~350 MB for 36 MP with UIImage, ~40 MB this way). Returns JPEG data
+/// on white paper, or nil if the file is not a decodable image.
+static NSData *chalkin_preview_jpeg_from_url(NSURL *url, CGFloat maxDim) {
+    if (url == nil) return nil;
+    NSDictionary *srcOpts = @{(id)kCGImageSourceShouldCache: @NO};
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, (__bridge CFDictionaryRef)srcOpts);
+    if (src == NULL) return nil;
+    NSDictionary *thumbOpts = @{
+        (id)kCGImageSourceThumbnailMaxPixelSize: @(maxDim),
+        (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (id)kCGImageSourceShouldCacheImmediately: @YES
+    };
+    CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)thumbOpts);
+    CFRelease(src);
+    if (thumb == NULL) return nil;
+    // Flatten onto white paper in a plain 8-bit sRGB bitmap (transparent
+    // pixels must not turn black in the JPEG). A UIGraphicsImageRenderer here
+    // costs ~130 MB more for a 36 MP HEIC thumbnail (measured).
+    size_t w = CGImageGetWidth(thumb);
+    size_t h = CGImageGetHeight(thumb);
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = (cs != NULL) ? CGBitmapContextCreate(NULL, w, h, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaNoneSkipLast) : NULL;
+    if (cs != NULL) CGColorSpaceRelease(cs);
+    if (ctx == NULL) {
+        CGImageRelease(thumb);
+        return nil;
+    }
+    CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+    CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+    CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), thumb);
+    CGImageRelease(thumb);
+    CGImageRef flat = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    if (flat == NULL) return nil;
+    NSData *jpg = UIImageJPEGRepresentation([UIImage imageWithCGImage:flat], 0.90);
+    CGImageRelease(flat);
+    return jpg;
+}
+
+static NSString *chalkin_one_line(NSString *msg, NSString *fallback) {
+    NSString *m = [msg stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (m.length == 0) return fallback;
+    return [[m componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
 }
 
 @interface ChalkinPhotoPickerBridge : NSObject <PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
@@ -76,56 +134,101 @@ static ChalkinPhotoPickerBridge *s_picker_bridge = nil;
 
 @implementation ChalkinPhotoPickerBridge
 
-- (void)finishWithImage:(UIImage *)img {
-    NSString *readyPath = [self.exportsDir stringByAppendingPathComponent:@".photo_pick_ready"];
-    if (img == nil) {
-        chalkin_atomic_write_string(readyPath, @"CANCEL\n");
+- (void)clearBridge {
+    dispatch_async(dispatch_get_main_queue(), ^{
         s_picker_bridge = nil;
+    });
+}
+
+- (void)finishWithCancel {
+    chalkin_atomic_write_string([self.exportsDir stringByAppendingPathComponent:@".photo_pick_ready"], @"CANCEL\n");
+    [self clearBridge];
+}
+
+- (void)finishWithError:(NSString *)msg {
+    NSString *line = chalkin_one_line(msg, @"This photo couldn't be loaded. If it's in iCloud, check your connection and try again.");
+    chalkin_atomic_write_string([self.exportsDir stringByAppendingPathComponent:@".photo_pick_ready"], [NSString stringWithFormat:@"ERR\n%@\n", line]);
+    [self clearBridge];
+}
+
+- (void)finishWithJPEG:(NSData *)jpg {
+    NSString *readyPath = [self.exportsDir stringByAppendingPathComponent:@".photo_pick_ready"];
+    NSString *previewPath = [self.exportsDir stringByAppendingPathComponent:@".photo_preview.jpg"];
+    if (jpg != nil && [jpg writeToFile:previewPath atomically:YES]) {
+        chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", previewPath]);
+    } else {
+        chalkin_atomic_write_string(readyPath, @"ERR\nCould not save preview photo.\n");
+    }
+    [self clearBridge];
+}
+
+/// Camera capture and the UIImage fallback (already decoded, usually 12 MP).
+- (void)finishWithImage:(UIImage *)img {
+    if (img == nil) {
+        [self finishWithError:nil];
         return;
     }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
             UIImage *clean = chalkin_downscale_oriented_image(img, 1600.0);
-            NSString *previewPath = [self.exportsDir stringByAppendingPathComponent:@".photo_preview.jpg"];
-            NSData *jpg = UIImageJPEGRepresentation(clean, 0.90);
-            if (jpg != nil && [jpg writeToFile:previewPath atomically:YES]) {
-                chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", previewPath]);
-            } else {
-                chalkin_atomic_write_string(readyPath, @"ERR\nCould not save preview photo.\n");
-            }
-            dispatch_async(dispatch_get_main_queue(), ^{
-                s_picker_bridge = nil;
-            });
+            [self finishWithJPEG:(clean != nil ? UIImageJPEGRepresentation(clean, 0.90) : nil)];
         }
     });
+}
+
+- (void)loadImageObjectFrom:(NSItemProvider *)provider fileError:(NSError *)fileError {
+    if (![provider canLoadObjectOfClass:[UIImage class]]) {
+        [self finishWithError:fileError.localizedDescription];
+        return;
+    }
+    [provider loadObjectOfClass:[UIImage class] completionHandler:^(__kindof id<NSItemProviderReading> _Nullable object, NSError * _Nullable error) {
+        if ([object isKindOfClass:[UIImage class]]) {
+            [self finishWithImage:(UIImage *)object];
+        } else {
+            [self finishWithError:(error ?: fileError).localizedDescription];
+        }
+    }];
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
     [picker dismissViewControllerAnimated:YES completion:nil];
     if (results.count == 0) {
-        [self finishWithImage:nil];
+        [self finishWithCancel];
         return;
     }
     NSItemProvider *provider = results.firstObject.itemProvider;
-    if ([provider canLoadObjectOfClass:[UIImage class]]) {
-        [provider loadObjectOfClass:[UIImage class] completionHandler:^(__kindof id<NSItemProviderReading> _Nullable object, NSError * _Nullable error) {
-            UIImage *img = [object isKindOfClass:[UIImage class]] ? (UIImage *)object : nil;
-            [self finishWithImage:img];
-        }];
-    } else {
-        [self finishWithImage:nil];
+    NSString *imageType = @"public.image";
+    if (![provider hasItemConformingToTypeIdentifier:imageType]) {
+        [self loadImageObjectFrom:provider fileError:nil];
+        return;
     }
+    [provider loadFileRepresentationForTypeIdentifier:imageType completionHandler:^(NSURL * _Nullable url, NSError * _Nullable error) {
+        // The file only exists until this handler returns: decode it here.
+        NSData *jpg = nil;
+        @autoreleasepool {
+            jpg = chalkin_preview_jpeg_from_url(url, 1600.0);
+        }
+        if (jpg != nil) {
+            [self finishWithJPEG:jpg];
+        } else {
+            [self loadImageObjectFrom:provider fileError:error];
+        }
+    }];
 }
 
 - (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> *)info {
     [picker dismissViewControllerAnimated:YES completion:nil];
     UIImage *img = info[UIImagePickerControllerOriginalImage];
+    if (img == nil) {
+        [self finishWithError:@"Could not read the photo from the camera."];
+        return;
+    }
     [self finishWithImage:img];
 }
 
 - (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
     [picker dismissViewControllerAnimated:YES completion:nil];
-    [self finishWithImage:nil];
+    [self finishWithCancel];
 }
 
 @end
@@ -144,6 +247,12 @@ static void chalkin_present_photo_picker(NSString *source, NSString *exportsDir)
         if ([source isEqualToString:@"camera"]) {
             if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera]) {
                 chalkin_atomic_write_string(readyPath, @"ERR\nCamera is not available on this device.\n");
+                s_picker_bridge = nil;
+                return;
+            }
+            AVAuthorizationStatus camStatus = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+            if (camStatus == AVAuthorizationStatusDenied || camStatus == AVAuthorizationStatusRestricted) {
+                chalkin_atomic_write_string(readyPath, @"ERR\nCamera access is off for Chalkin. You can turn it on in Settings > Chalkin.\n");
                 s_picker_bridge = nil;
                 return;
             }
@@ -213,10 +322,11 @@ static UIRectEdge chalkin_swizzled_preferred_edges(id self, SEL _cmd) {
     return UIRectEdgeNone;
 }
 
+/// Installs the bottom-edge override on the root view controller's class.
+/// Godot 4.7 re-installs its own implementation on that class in viewDidAppear
+/// and on every screen_set_orientation, so this is re-checked on every toggle
+/// instead of once: if the current IMP is not ours, it becomes the new original.
 static void chalkin_ensure_edge_swizzle(void) {
-    if (s_swizzled_vc_class != Nil) {
-        return;
-    }
     UIViewController *rootVC = chalkin_root_view_controller();
     if (rootVC == nil) {
         return;
@@ -227,9 +337,15 @@ static void chalkin_ensure_edge_swizzle(void) {
     if (method == NULL) {
         return;
     }
-    s_orig_preferred_edges = (UIRectEdge (*)(id, SEL))method_getImplementation(method);
+    IMP current = method_getImplementation(method);
+    if (cls == s_swizzled_vc_class && current == (IMP)chalkin_swizzled_preferred_edges) {
+        return;
+    }
+    if (current != (IMP)chalkin_swizzled_preferred_edges) {
+        s_orig_preferred_edges = (UIRectEdge (*)(id, SEL))current;
+    }
     if (!class_addMethod(cls, sel, (IMP)chalkin_swizzled_preferred_edges, method_getTypeEncoding(method))) {
-        method_setImplementation(method, (IMP)chalkin_swizzled_preferred_edges);
+        method_setImplementation(class_getInstanceMethod(cls, sel), (IMP)chalkin_swizzled_preferred_edges);
     }
     s_swizzled_vc_class = cls;
 }
@@ -361,8 +477,13 @@ static CHHapticEvent *chalkin_transient_event(NSTimeInterval time, float intensi
 static void chalkin_trigger_haptic(NSString *kind) {
     NSString *k = kind.lowercaseString ?: @"tap";
     dispatch_async(dispatch_get_main_queue(), ^{
+        // Only light ticks are rate-limited: success, region_complete,
+        // wax_seal, error and medium always play, even right after a tap.
+        BOOL lightTick = [k isEqualToString:@"fill_soft"] || [k isEqualToString:@"tap"] ||
+                         [k isEqualToString:@"light"] || [k isEqualToString:@"palette_tick"] ||
+                         [k isEqualToString:@"selection"];
         CFTimeInterval now = CACurrentMediaTime();
-        if (now - s_last_haptic_time < 0.04) {
+        if (lightTick && now - s_last_haptic_time < 0.04) {
             return;
         }
         s_last_haptic_time = now;
@@ -591,11 +712,32 @@ static BOOL chalkin_is_safe_tar_path(NSString *relPath) {
     return YES;
 }
 
+static BOOL chalkin_write_tar_entry(const uint8_t *bytes, NSUInteger offset, NSUInteger size, NSString *fullPath, NSString **outError) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *parentDir = [fullPath stringByDeletingLastPathComponent];
+    if (![fm createDirectoryAtPath:parentDir withIntermediateDirectories:YES attributes:nil error:nil]) {
+        if (outError) *outError = @"Could not create pack subdirectory.";
+        return NO;
+    }
+    NSData *fileData = [NSData dataWithBytesNoCopy:(void *)(bytes + offset) length:size freeWhenDone:NO];
+    NSError *writeErr = nil;
+    if (![fileData writeToFile:fullPath options:NSDataWritingAtomic error:&writeErr]) {
+        if (outError) *outError = writeErr.localizedDescription ?: @"Could not write pack file.";
+        return NO;
+    }
+    return YES;
+}
+
+/// Extracts a ustar archive. Godot treats a canvas as installed once its
+/// meta.json exists, so every meta.json is written only after all other files
+/// succeeded: a download cut short (disk full, app killed) never leaves a
+/// canvas that looks installed but has no line art or id map.
 static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSString **outError) {
     const uint8_t *bytes = (const uint8_t *)tarData.bytes;
     NSUInteger totalLen = tarData.length;
     NSUInteger offset = 0;
     NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableArray<NSArray *> *deferredMeta = [NSMutableArray array];
 
     if (![fm createDirectoryAtPath:destDir withIntermediateDirectories:YES attributes:nil error:nil]) {
         if (outError) *outError = @"Could not create destination packs directory.";
@@ -642,15 +784,9 @@ static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSStr
                 return NO;
             }
             NSString *fullPath = [destDir stringByAppendingPathComponent:relPath];
-            NSString *parentDir = [fullPath stringByDeletingLastPathComponent];
-            if (![fm createDirectoryAtPath:parentDir withIntermediateDirectories:YES attributes:nil error:nil]) {
-                if (outError) *outError = @"Could not create pack subdirectory.";
-                return NO;
-            }
-            NSData *fileData = [NSData dataWithBytesNoCopy:(void *)(bytes + offset) length:(NSUInteger)fileSize freeWhenDone:NO];
-            NSError *writeErr = nil;
-            if (![fileData writeToFile:fullPath options:NSDataWritingAtomic error:&writeErr]) {
-                if (outError) *outError = writeErr.localizedDescription ?: @"Could not write pack file.";
+            if ([relPath.lastPathComponent isEqualToString:@"meta.json"]) {
+                [deferredMeta addObject:@[fullPath, @(offset), @((NSUInteger)fileSize)]];
+            } else if (!chalkin_write_tar_entry(bytes, offset, (NSUInteger)fileSize, fullPath, outError)) {
                 return NO;
             }
         } else if (typeflag == '5') {
@@ -664,6 +800,11 @@ static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSStr
         offset += padded;
     }
 
+    for (NSArray *entry in deferredMeta) {
+        if (!chalkin_write_tar_entry(bytes, [entry[1] unsignedIntegerValue], [entry[2] unsignedIntegerValue], entry[0], outError)) {
+            return NO;
+        }
+    }
     return YES;
 }
 
@@ -710,6 +851,9 @@ static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString
                 BOOL ok = chalkin_extract_ustar_data(asset.data, destDir, &extractErr);
                 [req endAccessingResources];
                 if (ok) {
+                    // Re-downloadable content: keep it out of the user's iCloud backup.
+                    NSURL *packURL = [NSURL fileURLWithPath:[destDir stringByAppendingPathComponent:packId] isDirectory:YES];
+                    [packURL setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
                     chalkin_atomic_write_string(progressPath, @"1.000\n");
                     chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", packId]);
                 } else {
@@ -913,8 +1057,62 @@ static void chalkin_check_share_request(NSString *exportsDir) {
     }
 }
 
+static void chalkin_start_dir_watcher(void);
+
+/// The exports folder was deleted or renamed (e.g. GameState.reset_all_progress
+/// wipes user://exports and recreates it): watch the new folder, or no request
+/// would ever be seen again until relaunch. Runs on s_watch_queue.
+static void chalkin_restart_dir_watcher_later(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), s_watch_queue, ^{
+        if (s_dir_watcher == nil && s_exports_dir != nil) {
+            chalkin_start_dir_watcher();
+        }
+    });
+}
+
+/// Runs on s_watch_queue (or before it is used, from init).
+static void chalkin_start_dir_watcher(void) {
+    NSString *exportsDir = s_exports_dir;
+    [[NSFileManager defaultManager] createDirectoryAtPath:exportsDir
+                              withIntermediateDirectories:YES
+                                               attributes:nil
+                                                    error:nil];
+    int fd = open(exportsDir.fileSystemRepresentation, O_EVTONLY);
+    if (fd < 0) {
+        chalkin_restart_dir_watcher_later();
+        return;
+    }
+    const unsigned long goneMask = DISPATCH_VNODE_DELETE | DISPATCH_VNODE_RENAME | DISPATCH_VNODE_REVOKE;
+    dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE, (uintptr_t)fd, DISPATCH_VNODE_WRITE | goneMask, s_watch_queue);
+    if (src == nil) {
+        close(fd);
+        return;
+    }
+    dispatch_source_set_event_handler(src, ^{
+        unsigned long flags = dispatch_source_get_data(src);
+        if ((flags & goneMask) != 0) {
+            dispatch_source_cancel(src);
+            if (s_dir_watcher == src) {
+                s_dir_watcher = nil;
+            }
+            chalkin_restart_dir_watcher_later();
+            return;
+        }
+        chalkin_check_share_request(exportsDir);
+    });
+    dispatch_source_set_cancel_handler(src, ^{
+        close(fd);
+    });
+    s_dir_watcher = src;
+    dispatch_resume(src);
+    // Pick up anything written while no watcher was armed.
+    dispatch_async(s_watch_queue, ^{
+        chalkin_check_share_request(exportsDir);
+    });
+}
+
 void chalkin_share_init(void) {
-    if (s_dir_watcher != nil) {
+    if (s_watch_queue != nil) {
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -930,34 +1128,22 @@ void chalkin_share_init(void) {
                                                attributes:nil
                                                     error:nil];
     chalkin_sk_start(exportsDir.UTF8String);
-    s_dir_fd = open(exportsDir.fileSystemRepresentation, O_EVTONLY);
-    if (s_dir_fd < 0) {
-        return;
-    }
-    dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
-    s_dir_watcher = dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE, (uintptr_t)s_dir_fd, DISPATCH_VNODE_WRITE, q);
-    if (s_dir_watcher == nil) {
-        close(s_dir_fd);
-        s_dir_fd = -1;
-        return;
-    }
-    dispatch_source_set_event_handler(s_dir_watcher, ^{
-        chalkin_check_share_request(exportsDir);
+    s_exports_dir = [exportsDir copy];
+    s_watch_queue = dispatch_queue_create("com.omergruia.chalkin.exports_watch", DISPATCH_QUEUE_SERIAL);
+    dispatch_async(s_watch_queue, ^{
+        chalkin_start_dir_watcher();
     });
-    int fd_copy = s_dir_fd;
-    dispatch_source_set_cancel_handler(s_dir_watcher, ^{
-        if (fd_copy >= 0) {
-            close(fd_copy);
-        }
-    });
-    dispatch_resume(s_dir_watcher);
 }
 
 void chalkin_share_deinit(void) {
-    if (s_dir_watcher != nil) {
-        dispatch_source_cancel(s_dir_watcher);
-        s_dir_watcher = nil;
-        s_dir_fd = -1;
+    if (s_watch_queue != nil) {
+        dispatch_sync(s_watch_queue, ^{
+            s_exports_dir = nil;
+            if (s_dir_watcher != nil) {
+                dispatch_source_cancel(s_dir_watcher);
+                s_dir_watcher = nil;
+            }
+        });
     }
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     if (s_haptic_bg_observer != nil) {

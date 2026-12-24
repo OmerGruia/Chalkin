@@ -1094,7 +1094,7 @@ func _test_launch_promo(gs: Node, ac: Node) -> void:
 	bridge.iap_purchase_result.disconnect(on_res)
 	gs.store_unlocked_late.disconnect(on_late)
 	var sk_src := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_storekit.swift")
-	_assert(sk_src.contains("originalPurchaseDate") and sk_src.contains("ownershipType == .purchased") and sk_src.contains("\"initial\": true") and sk_src.contains("BUSY"), "Native StoreKit sends purchase dates, skips family sharing, flags the launch snapshot and answers when busy")
+	_assert(sk_src.contains("originalPurchaseDate") and sk_src.contains("ownershipType == .purchased") and sk_src.contains("payload[\"initial\"] = true") and sk_src.contains("initial: true") and sk_src.contains("BUSY"), "Native StoreKit sends purchase dates, skips family sharing, flags the launch snapshot and answers when busy")
 	var gr_src := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_grants.swift")
 	_assert(gr_src.contains("maxRetriesPerLaunch") and gr_src.contains("if !keychainStored && !retryScheduled && retryCount < maxRetriesPerLaunch"), "Native ledger retries are capped and ignore iCloud-only failures")
 
