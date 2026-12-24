@@ -7,12 +7,14 @@ class_name LaunchPromo
 ## the window; the device clock is only used to decide whether to advertise.
 ##
 ## IMPORTANT: set LAUNCH_PROMO_START_UTC to the release day ("YYYY-MM-DD")
-## before submitting. Empty means OFF in release builds and ON in debug builds
-## (debug: every purchase counts, and the "Ends" date is 30 days from today).
+## before submitting. Empty means OFF in every exported app, including Debug
+## builds on a device, and ON only when run from the Godot editor binary
+## (there, every purchase counts, and the "Ends" date is 30 days from today).
 
 const LAUNCH_PROMO_START_UTC := ""
 const DURATION_DAYS := 30
 const DAY_SEC := 86400
+const PURCHASE_GRACE_SEC := 2 * DAY_SEC
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -38,10 +40,10 @@ static func parse_start_utc(date_str: String) -> int:
 
 
 ## {"start": int, "end": int (exclusive), "debug": bool}, or {} when the
-## promotion is off. `now` only matters for the debug window's end date.
-static func window(start_str: String, is_debug: bool, now: int) -> Dictionary:
+## promotion is off. `now` only matters for the editor window's end date.
+static func window(start_str: String, is_editor: bool, now: int) -> Dictionary:
 	if start_str.strip_edges().is_empty():
-		if not is_debug:
+		if not is_editor:
 			return {}
 		var today := now - posmod(now, DAY_SEC)
 		return {"start": 0, "end": today + DURATION_DAYS * DAY_SEC, "debug": true}
@@ -57,11 +59,29 @@ static func contains(win: Dictionary, t: int) -> bool:
 	return t >= int(win.get("start", 0)) and t < int(win.get("end", 0))
 
 
-## "Ends Jan 30": the local calendar day of the last second of the window.
+## True if a purchase dated `t` by StoreKit earns a pick. The grace period covers
+## purchases that were advertised in time but dated later: a slow payment sheet,
+## Ask to Buy approved the next day, or a device clock that runs behind.
+static func purchase_counts(win: Dictionary, t: int) -> bool:
+	if win.is_empty() or t <= 0:
+		return false
+	return t >= int(win.get("start", 0)) and t < int(win.get("end", 0)) + PURCHASE_GRACE_SEC
+
+
+## Advertising stops at the last local midnight that falls inside the window, so
+## the advertised last day is always a full day wherever the player is.
+static func advertise_end(win: Dictionary, bias_minutes: int) -> int:
+	if win.is_empty():
+		return 0
+	var local_end := int(win.get("end", 0)) + bias_minutes * 60
+	return local_end - posmod(local_end, DAY_SEC) - bias_minutes * 60
+
+
+## "Ends Jan 30": the last full local day of the offer.
 ## `bias_minutes` is the local offset from UTC (Time.get_time_zone_from_system).
 static func end_label(win: Dictionary, bias_minutes: int) -> String:
 	if win.is_empty():
 		return ""
-	var last := int(win.get("end", 0)) - 1 + bias_minutes * 60
+	var last := advertise_end(win, bias_minutes) + bias_minutes * 60 - 1
 	var d := Time.get_datetime_dict_from_unix_time(last)
 	return "Ends %s %d" % [MONTHS[clampi(int(d["month"]) - 1, 0, 11)], int(d["day"])]

@@ -905,11 +905,19 @@ func _test_launch_promo(gs: Node, ac: Node) -> void:
 	_assert(LP.contains(win, start) and not LP.contains(win, start - 1), "Window starts exactly at 00:00:00 UTC")
 	_assert(LP.contains(win, int(win["end"]) - 1) and not LP.contains(win, int(win["end"])), "Window ends exactly 30 days later (exclusive)")
 	_assert(LP.window("2027-02-30", false, 0).is_empty() and LP.window("27-1-1", true, 0).is_empty(), "Invalid start dates turn the promo off")
-	_assert(LP.window("", false, 1800000000).is_empty(), "Empty start date: off in release builds")
+	_assert(LP.window("", false, 1800000000).is_empty(), "Empty start date: off in exported builds")
+	_assert(not FileAccess.get_file_as_string("res://autoload/game_state.gd").contains("LAUNCH_PROMO_START_UTC, OS.is_debug_build()"), "The promo never switches on from the engine's debug flag")
+	var ends_ok := true
+	for bias in [-720, -480, 0, 120, 330, 540, 840]:
+		var stop: int = LP.advertise_end(win, bias)
+		if posmod(stop + bias * 60, 86400) != 0 or stop > int(win["end"]) or stop <= int(win["end"]) - 86400:
+			ends_ok = false
+	_assert(ends_ok, "Advertising stops at local midnight inside the window in every time zone")
+	_assert(LP.purchase_counts(win, int(win["end"]) + 86400) and not LP.purchase_counts(win, int(win["end"]) + 2 * 86400) and not LP.purchase_counts(win, int(win["start"]) - 1), "Purchases dated up to 48 h after the end still earn a pick")
 	var dbg: Dictionary = LP.window("", true, 1800000000)
 	_assert(not dbg.is_empty() and LP.contains(dbg, 1800000000) and LP.contains(dbg, 1) and int(dbg["end"]) > 1800000000 + 29 * 86400, "Empty start date: on in debug builds")
 	_assert(LP.LAUNCH_PROMO_START_UTC == "" or LP.parse_start_utc(LP.LAUNCH_PROMO_START_UTC) > 0, "LAUNCH_PROMO_START_UTC is empty or a valid date")
-	_assert(LP.end_label(win, 0) == "Ends Feb 8" and LP.end_label(win, -480) == "Ends Feb 8" and LP.end_label(win, 540) == "Ends Feb 9", "End date is the local day of the last second", LP.end_label(win, 540))
+	_assert(LP.end_label(win, 0) == "Ends Feb 8" and LP.end_label(win, -480) == "Ends Feb 7" and LP.end_label(win, 120) == "Ends Feb 8" and LP.end_label(win, 540) == "Ends Feb 8", "End date is the last full local day inside the window", LP.end_label(win, 540))
 
 	# 2. Advertising conditions
 	var S := start
@@ -1037,6 +1045,8 @@ func _test_launch_promo(gs: Node, ac: Node) -> void:
 	_assert(gs.get_unused_promo_picks() == [skus[2]] and gs.has_store_pack(ids[4]), "After reinstall only the unused pick comes back")
 	gs.reset_all_progress()
 	_assert(int(gs.promo_purchase_dates.get(skus[2], 0)) == S + 6, "Reset Progress keeps purchase dates")
+	_assert(gs.owned_packs.has(ids[1]) and gs.owned_packs.has(ids[2]), "Reset Progress keeps purchased packs")
+	_assert(gs.get_unused_promo_picks() == [skus[2]] and not gs.promo_sku_earns_bonus(skus[2]), "Reset Progress keeps the unused pick and does not advertise an owned pack")
 	gs.load_grant_ledger()
 	_assert(int(gs.promo_purchase_dates.get(skus[2], 0)) == S + 6, "Purchase dates survive Reset Progress and reload")
 

@@ -180,7 +180,7 @@ static func pick_card_title(count: int) -> String:
 ## The slim card shown at the top of the store while a pick is unused.
 func make_pick_card(tokens: Dictionary, is_phone: bool) -> Control:
 	var acc := accent(tokens)
-	var count := GameState.get_unused_promo_picks().size()
+	var count := mini(GameState.get_unused_promo_picks().size(), GameState.get_unowned_store_packs().size())
 	var card := PanelContainer.new()
 	card.name = "LaunchOfferPickCard"
 	card.mouse_filter = Control.MOUSE_FILTER_PASS

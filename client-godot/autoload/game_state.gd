@@ -425,7 +425,8 @@ var _next_snapshot_initial: bool = false
 var _storekit_current_skus: Dictionary = {}
 ## SKUs whose unlock was celebrated this session (never celebrate twice).
 var celebrated_unlock_skus: Dictionary = {}
-const _RESET_KEEP_VARS := ["_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus"]
+## Purchases are not progress: Reset Progress keeps them, like the grant ledger.
+const _RESET_KEEP_VARS := ["owned_packs", "studio_pass_owned", "_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus"]
 
 
 func _notification(what: int) -> void:
@@ -562,7 +563,7 @@ func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
 
 ## Erases all local progress (saves, custom photos, thumbnails, coins, unlocks, settings)
 ## and returns every GameState variable to its default, as on a fresh install.
-## Bundled/downloaded art packs are kept so nothing needs re-downloading.
+## Purchases, gift and bonus packs are kept, and so are bundled/downloaded art packs.
 func reset_all_progress() -> void:
 	# The grant ledger is not progress: gift and bonus packs come back and the
 	# gift cannot be claimed again.
@@ -1556,17 +1557,21 @@ func _pack_id_for_sku(sku: String) -> String:
 func get_promo_window() -> Dictionary:
 	if not promo_window_override.is_empty():
 		return {} if promo_window_override.get("off", false) else promo_window_override
-	return LaunchPromo.window(LaunchPromo.LAUNCH_PROMO_START_UTC, OS.is_debug_build(), _promo_now())
+	return LaunchPromo.window(LaunchPromo.LAUNCH_PROMO_START_UTC, OS.has_feature("editor"), _promo_now())
 
 
 ## By the device clock; only used to decide whether to advertise.
 func is_promo_active_now() -> bool:
-	return LaunchPromo.contains(get_promo_window(), _promo_now())
+	var win := get_promo_window()
+	return LaunchPromo.contains(win, _promo_now()) and _promo_now() < LaunchPromo.advertise_end(win, _local_bias_minutes())
 
 
 func get_promo_end_label() -> String:
-	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
-	return LaunchPromo.end_label(get_promo_window(), bias)
+	return LaunchPromo.end_label(get_promo_window(), _local_bias_minutes())
+
+
+func _local_bias_minutes() -> int:
+	return int(Time.get_time_zone_from_system().get("bias", 0))
 
 
 ## Stores StoreKit purchase dates ({sku: unix seconds}). StoreKit is the
@@ -1601,7 +1606,7 @@ func is_promo_eligible_sku(sku: String) -> bool:
 		return false
 	if _storekit_snapshot_seen and not _storekit_current_skus.has(sku):
 		return false
-	return LaunchPromo.contains(get_promo_window(), int(promo_purchase_dates.get(sku, 0)))
+	return LaunchPromo.purchase_counts(get_promo_window(), int(promo_purchase_dates.get(sku, 0)))
 
 
 ## Source SKUs with an earned but unused pick, oldest purchase first. Empty

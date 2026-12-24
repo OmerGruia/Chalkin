@@ -143,15 +143,15 @@ Rebuilding the Swift objects is not byte-identical: only the 16-byte `__LLVM,__s
 
 ## 7. Launch Offer: Buy 1 Pack, Get 1 Free
 
-> **Before submission: set `LAUNCH_PROMO_START_UTC`** in `client-godot/autoload/launch_promo.gd` to the release day, e.g. `const LAUNCH_PROMO_START_UTC := "2027-01-15"`. The window is that day 00:00 UTC + 30 days (exclusive). **Empty = off in Release builds and on in Debug builds** (Debug: every purchase counts and "Ends" is 30 days from today). An invalid date turns the offer off. Also swap in the listing copy in `docs/APP_STORE_LISTING.md` → "Launch Offer" for the 30 days.
+> **Before submission: set `LAUNCH_PROMO_START_UTC`** in `client-godot/autoload/launch_promo.gd` to the release day, e.g. `const LAUNCH_PROMO_START_UTC := "2027-01-15"`. The window is that day 00:00 UTC + 30 days (exclusive). **Empty = off in every exported app, including Debug builds on a device**; it is on only when run from the Godot editor binary (there every purchase counts and "Ends" is 30 days from today). To test on a device, set a real date. An invalid date turns the offer off. Also swap in the listing copy in `docs/APP_STORE_LISTING.md` → "Launch Offer" for the 30 days.
 
-**Credits come from purchases.** Each owned single-pack SKU whose StoreKit `originalPurchaseDate` is inside the window earns one pick, keyed by that SKU in the ledger's `bonus` map (`GrantLedger.with_bonus`). An unused pick = eligible SKU with no ledger entry. Purchase dates are saved in `user://grants/state.json` (`promo_purchase_dates`, kept by Reset Progress) and StoreKit resends them after a reinstall. Off iOS the purchase time is "now".
+**Credits come from purchases.** Each owned single-pack SKU whose StoreKit `originalPurchaseDate` is inside the window, or up to 48 hours after it (slow payment sheet, Ask to Buy), earns one pick, keyed by that SKU in the ledger's `bonus` map (`GrantLedger.with_bonus`). An unused pick = eligible SKU with no ledger entry. Purchase dates are saved in `user://grants/state.json` (`promo_purchase_dates`, kept by Reset Progress) and StoreKit resends them after a reinstall. Off iOS the purchase time is "now".
 
 - Eligible SKU (`GameState.is_promo_eligible_sku`): a store pack SKU, still owned as a purchase (`owned_packs`), present in this session's latest StoreKit snapshot (so a refund while the app was closed closes the pick), not also a gift/bonus pack, and its date inside the window. Studio Pass and family-shared transactions get no date, so they earn nothing.
 - Picks are hidden until the ledger's first native read (`is_grant_ledger_ready`), so a reinstall or a second device never offers a pick that was used already; a pick made on another device arrives through the ledger merge and closes the pick here. If two devices pick different packs for the same purchase, the earliest claim wins and a notice explains it (`bonus_pick_replaced`).
 - **Refunds:** a chosen bonus pack is permanent; the ledger entry stays, so buying the same pack again earns nothing.
 
-**Offer shown** (banner, "+1 free" tags, confirm line) only when all hold: monetization on, no Studio Pass, ledger ready, welcome gift claimed, device clock inside the window, and the next purchase really earns a pack: the pack is unowned, its SKU has no ledger entry, and after buying it at least (waiting picks + 1) unowned packs with art remain (`GameState.promo_sku_earns_bonus`). The banner shows if any pack qualifies; tags go only on qualifying packs.
+**Offer shown** (banner, "+1 free" tags, confirm line) only when all hold: monetization on, no Studio Pass, ledger ready, welcome gift claimed, device clock inside the window (advertising stops at the last local midnight before the end, so "Ends <date>" is always a full day), and the next purchase really earns a pack: the pack is unowned, its SKU has no ledger entry, and after buying it at least (waiting picks + 1) unowned packs with art remain (`GameState.promo_sku_earns_bonus`). The banner shows if any pack qualifies; tags go only on qualifying packs.
 
 **Flow:** purchase → celebration with "Choose Your Free Pack" (+ "Later") → PackPicker → `_celebrate_pack_unlock(id, "bonus")`. Closing early leaves "You have 1 free pack to choose" at the top of the store (counts several picks). The pick is derived from saved data, so a scene teardown loses nothing. UI lives in `client-godot/scenes/shop/launch_offer.gd`.
 
@@ -162,7 +162,7 @@ Rebuilding the Swift objects is not byte-identical: only the 16-byte `__LLVM,__s
 **Grant ledger retries:** `chalkin_grants.swift` retries a failed reconcile after 30 s at most 3 times per launch, and only for Keychain failures; iCloud-only failures (e.g. no entitlement) wait for the next write or external change.
 
 **Device test (after IAP is live; Sandbox account):**
-1. Claim the welcome gift, open Shop: banner "Launch offer: buy 1 pack, get 1 free · Ends <date>", "+1 free" on unowned packs.
+1. Set `LAUNCH_PROMO_START_UTC` to today or earlier (within 30 days). Claim the welcome gift, open Shop: banner "Launch offer: buy 1 pack, get 1 free · Ends <date>", "+1 free" on unowned packs.
 2. Buy a pack → "Choose Your Free Pack" → pick → bonus celebration. Buy another, tap "Later": the store card appears; force-quit and relaunch: the card is still there.
 3. Delete and reinstall: the used pick is not offered again; an unused one comes back after the ledger read.
 4. Ask to Buy (Sandbox child account): "Purchase pending approval." → approve → celebration with the free pick.
