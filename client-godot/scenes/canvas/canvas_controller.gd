@@ -3,6 +3,8 @@ extends Control
 signal party_back_requested
 signal party_submit_requested(payload: Dictionary)
 
+const PaintParticles := preload("res://scenes/canvas/paint_particles.gd")
+
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.52
 const BLOOM_DURATION_TIMELAPSE := 0.14
@@ -124,6 +126,16 @@ var _timelapse_events: Array[Dictionary] = []
 var _timelapse_idx: int = 0
 var _timelapse_elapsed: float = 0.0
 var _timelapse_step_sec: float = 0.08
+# The replay starts with a lead: hold on the full picture, then the colours fade softly
+# back to line art. _timelapse_active is already true, so input stays blocked.
+const FINISH_HOLD_SEC := 0.6
+const FILL_FADE_SEC := 0.35
+const FINISH_SKIP_GUARD_SEC := 0.4
+var _replay_lead_active: bool = false
+var _replay_lead_tween: Tween = null
+var _finish_anim_elapsed: float = 0.0
+# A finished painting that was reopened: artwork and finish card, no palette.
+var _finished_view: bool = false
 
 var _mixing_dish: MixingDish
 var _has_mix_swatches: bool = false
@@ -148,6 +160,11 @@ var _soften_lines_tween: Tween = null
 var _reveal_tween: Tween = null
 var _art_reveal_progress: float = 0.0
 var _swatch_scroll_tween: Tween = null
+var _swatch_peek_home: int = -1
+var _banner_bottom_off: float = 0.0
+var _banner_fit_serial: int = 0
+var _banner_grow_from_top: float = NAN
+var _banner_rise_tween: Tween = null
 var _wax_seal_stamped: bool = false
 
 var _living_breath_tween: Tween = null
@@ -411,6 +428,17 @@ func _on_stamp_wax_seal_pressed() -> void:
 			tw.tween_property(_wax_seal_stamp, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(_wax_seal_stamp, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
+	_show_stamped_controls()
+	call_deferred("_fit_celebration_banner_size")
+	if GameState.should_prompt_review():
+		GameState.mark_review_prompted()
+		IOSBridge.request_review()
+
+
+## The card after stamping: seal, painting name, and every action.
+func _show_stamped_controls() -> void:
+	if _wax_seal_stamp != null:
+		_wax_seal_stamp.visible = true
 	if _stamp_seal_btn != null:
 		_stamp_seal_btn.visible = false
 	# Keep the painting's name line so the card still says what was finished.
@@ -425,10 +453,6 @@ func _on_stamp_wax_seal_pressed() -> void:
 	_next_canvas_btn.visible = not _find_next_canvas_entry().is_empty()
 	_return_atlas_btn.visible = true
 	_replay_timelapse_btn.visible = true
-	call_deferred("_fit_celebration_banner_size")
-	if GameState.should_prompt_review():
-		GameState.mark_review_prompted()
-		IOSBridge.request_review()
 
 
 func _fit_celebration_banner_size() -> void:
@@ -492,6 +516,12 @@ func _fit_celebration_banner_size() -> void:
 		for ch in buttons_row.get_children():
 			if ch is Control and ch.name == "WaxSealStamp":
 				(ch as Control).custom_minimum_size = Vector2(36, 36)
+	# A card already on screen that needs more room rises to it; its top edge never jumps.
+	var old_top := NAN
+	if _celebration_banner.visible and _celebration_banner.modulate.a > 0.9 and not GameState.reduced_motion and DisplayServer.get_name() != "headless":
+		old_top = _celebration_banner.offset_top
+	if _banner_rise_tween != null and _banner_rise_tween.is_valid():
+		_banner_rise_tween.kill()
 	_celebration_banner.custom_minimum_size = Vector2.ZERO
 	_celebration_banner.reset_size()
 	var min_sz := _celebration_banner.get_combined_minimum_size()
@@ -532,28 +562,46 @@ func _fit_celebration_banner_size() -> void:
 		target_h = extra_v + flow_h
 	var insets := UITheme.get_safe_insets(self)
 	var bottom_pad := float(insets.get("bottom", 0.0))
-	var bottom_off := (-8.0 - bottom_pad) if is_phone else (-10.0 - bottom_pad)
-	_celebration_banner.offset_bottom = bottom_off
+	_banner_bottom_off = (-8.0 - bottom_pad) if is_phone else (-10.0 - bottom_pad)
 	_celebration_banner.offset_left = -target_w * 0.5
 	_celebration_banner.offset_right = target_w * 0.5
-	_celebration_banner.offset_top = bottom_off - target_h
-	_celebration_banner.size = Vector2(target_w, target_h)
-	call_deferred("_settle_banner_height")
-	call_deferred("_refit_glide")
+	_banner_grow_from_top = old_top
+	_place_banner(target_h, maxf(0.0, old_top - (_banner_bottom_off - target_h)) if is_finite(old_top) else 0.0)
+	_settle_banner_height.call_deferred()
+
+
+## Puts the card at its resting place, `lowered` points further down (it rises from there).
+func _place_banner(h: float, lowered: float) -> void:
+	_celebration_banner.offset_bottom = _banner_bottom_off + lowered
+	_celebration_banner.offset_top = _banner_bottom_off + lowered - h
 
 
 # The phone height above is an estimate of how the buttons wrap. Once the flow
-# has its real width, take the real minimum height so no empty band is left.
+# has its real width, take the real minimum height so no empty band is left. The
+# picture is refitted only then: refitting to the estimate left it too high.
 func _settle_banner_height() -> void:
 	if _celebration_banner == null or not is_instance_valid(_celebration_banner) or not is_inside_tree():
 		return
+	_banner_fit_serial += 1
+	var serial := _banner_fit_serial
 	await get_tree().process_frame
-	if not is_instance_valid(_celebration_banner):
+	if not is_inside_tree() or not is_instance_valid(_celebration_banner) or serial != _banner_fit_serial:
 		return
-	var real_h := _celebration_banner.get_combined_minimum_size().y
-	if real_h > 0.0 and absf(real_h - _celebration_banner.size.y) > 1.0:
-		_celebration_banner.offset_top = _celebration_banner.offset_bottom - real_h
-		_celebration_banner.size.y = real_h
+	var h := _celebration_banner.get_combined_minimum_size().y
+	if h <= 0.0:
+		h = _celebration_banner.size.y
+	_place_banner(h, 0.0)
+	_refit_glide()
+	if not is_finite(_banner_grow_from_top):
+		return
+	var lowered := _banner_grow_from_top - (_banner_bottom_off - h)
+	_banner_grow_from_top = NAN
+	if lowered <= 1.0:
+		return
+	_place_banner(h, lowered)
+	_banner_rise_tween = create_tween()
+	_banner_rise_tween.tween_method(func(v: float) -> void: _place_banner(h, v), lowered, 0.0, 0.24) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 # Refit around the banner and glide home. configure_bounds(reset_view=true) would kill
@@ -852,7 +900,7 @@ func _on_share_video_pressed() -> void:
 	_sharing_video = true
 	if _share_video_btn != null:
 		_share_video_btn.disabled = true
-		_share_video_btn.text = "Video..."
+		_share_video_btn.text = "Making…"
 	if DisplayServer.get_name() != "headless":
 		await get_tree().process_frame
 
@@ -880,13 +928,22 @@ func _on_share_video_pressed() -> void:
 			return
 
 	var out_mp4 := "user://exports/%s_timelapse.mp4" % _canvas_id.validate_filename()
-	IOSBridge.share_timelapse_video(frames_user_dir, out_mp4, 12)
 	AudioManager.play_button_tap()
+	# The button stays busy until native has encoded the file and opened the share sheet.
+	if IOSBridge.share_timelapse_video(frames_user_dir, out_mp4, 12):
+		if not IOSBridge.video_share_result.is_connected(_on_video_share_result):
+			IOSBridge.video_share_result.connect(_on_video_share_result, CONNECT_ONE_SHOT)
+	else:
+		_on_video_share_result("error")
 
+
+func _on_video_share_result(status: String) -> void:
+	_sharing_video = false
 	if _share_video_btn != null:
 		_share_video_btn.text = "Video"
 		_share_video_btn.disabled = false
-	_sharing_video = false
+	if status != "ok":
+		_show_calm_toast("Couldn't make the video. Please try again.")
 
 
 func _reset_soften_lines() -> void:
@@ -1030,6 +1087,7 @@ func _connect_ui() -> void:
 	_redo_btn.pressed.connect(_on_redo_pressed)
 	_hint_btn.pressed.connect(_on_hint_pressed)
 	_menu_btn.pressed.connect(_on_menu_pressed)
+	_palette_scroll.scroll_started.connect(_cancel_swatch_peek)
 	_mix_btn.pressed.connect(_on_mix_btn_pressed)
 
 	_mode_btn.pressed.connect(func():
@@ -1307,6 +1365,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_shader_mat.set_shader_parameter("soft_lineart", int(_meta.get("pipeline_version", 1)) >= 2)
 	_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
 	_shader_mat.set_shader_parameter("living_breath", 0.0)
+	_shader_mat.set_shader_parameter("fill_fade", 0.0)
 	_reset_soften_lines()
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
 	_shader_mat.set_shader_parameter("reduced_motion", GameState.reduced_motion)
@@ -1363,8 +1422,8 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_rebuild_palette_buttons()
 	_sync_selected_palette_shader()
 	_sync_label_overlay()
-	# Always show the sectioned colored painting when reopening a canvas;
-	# original artwork reveal only plays during the completion animation.
+	# A finished painting opens on the sectioned colours, then _enter_finished_view
+	# (below) reveals the artwork.
 	_set_art_reveal(0.0)
 
 	_ftue_active = (bool(_meta.get("is_ftue", false)) or _canvas_id == "hero_camellia_teacup") and not GameState.ftue_completed
@@ -1374,11 +1433,14 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_ftue_sweep_dismissed = false
 	_ftue_sweep_chip.visible = false
 	_celebration_banner.visible = false
+	_finished_view = false
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
 		_start_living_breath()
+		_enter_finished_view()
 	else:
 		_stop_living_breath()
-	if _ftue_active:
+	if _ftue_active and not _finished_view:
+		GameState.ftue_seen = true
 		_active_palette_idx = 1
 		_highlighted_palette_idx = 1
 		_hint_timer = 9999.0
@@ -1417,7 +1479,7 @@ func _process(delta: float) -> void:
 				_shader_mat.set_shader_parameter("hint_region_id", 0)
 
 	# Commit completed blooms to lut_color_tex
-	var bloom_dur := BLOOM_DURATION_TIMELAPSE if _timelapse_active else BLOOM_DURATION_DEFAULT
+	var bloom_dur := BLOOM_DURATION_TIMELAPSE if _timelapse_active and not _replay_lead_active else BLOOM_DURATION_DEFAULT
 	var lut_dirty := false
 	var uniform_dirty := false
 	for i in range(BLOOM_SLOTS):
@@ -1436,6 +1498,8 @@ func _process(delta: float) -> void:
 
 	# Timelapse replay step
 	if _timelapse_active:
+		_finish_anim_elapsed += delta
+	if _timelapse_active and not _replay_lead_active:
 		_timelapse_elapsed += delta
 		while _timelapse_idx < _timelapse_events.size() and _timelapse_elapsed >= float(_timelapse_idx) * _timelapse_step_sec:
 			var ev := _timelapse_events[_timelapse_idx]
@@ -1460,6 +1524,7 @@ var _swallow_press_until_release: bool = false
 ## Tap during the finishing replay or art reveal: jump to the finished picture.
 func _skip_finish_animation() -> void:
 	if _timelapse_active:
+		_end_replay_lead()
 		_timelapse_idx = _timelapse_events.size()
 		for i in range(BLOOM_SLOTS):
 			_bloom_region_ids[i] = 0
@@ -1477,7 +1542,7 @@ func _is_finish_animating() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	# The short wait keeps a quick extra paint tap from skipping by accident.
 	if _is_finish_animating() and _is_primary_press(event) and not _clear_confirm.visible \
-			and not (_timelapse_active and _timelapse_elapsed < 0.4):
+			and not (_timelapse_active and _finish_anim_elapsed < FINISH_SKIP_GUARD_SEC):
 		_swallow_press_until_release = true
 		get_viewport().set_input_as_handled()
 		# Deferred: a touch also arrives as a mouse press, which must not hit the banner.
@@ -1910,8 +1975,12 @@ func _handle_canvas_completed() -> void:
 	_pending_celebration_reveal = defer_banner
 	_pending_completion_thumbnail = defer_banner
 	if defer_banner:
-		_play_bottom_up_reveal()
+		_play_bottom_up_reveal(FINISH_HOLD_SEC)
 	else:
+		# Land the last fill now: the artwork only shows on committed regions, and the
+		# selected colour must not hatch over the finished picture.
+		_commit_all_fills()
+		_sync_selected_palette_shader()
 		_save_colored_thumbnail()
 		_set_art_reveal(1.0)
 	_set_celebration_hud_dimmed(true)
@@ -2124,7 +2193,9 @@ func _on_undo_pressed() -> void:
 				_completed_this_session = false
 				_wax_seal_stamped = false
 				_celebration_banner.visible = false
+				_leave_finished_view()
 				_set_celebration_hud_dimmed(false)
+				_sync_selected_palette_shader()
 
 
 func _on_redo_pressed() -> void:
@@ -2195,7 +2266,9 @@ func _on_clear_pressed() -> void:
 	_reset_soften_lines()
 	_set_art_reveal(0.0)
 	_celebration_banner.visible = false
+	_leave_finished_view()
 	_set_celebration_hud_dimmed(false)
+	_sync_selected_palette_shader()
 	var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
 	if FileAccess.file_exists(thumb_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
@@ -2228,9 +2301,16 @@ func _on_mode_pressed() -> void:
 			_active_palette_idx = int(eff_palette[0].get("idx", 1))
 	_undo_stack.clear()
 	_redo_stack.clear()
+	if _finished_view:
+		_leave_finished_view()
+		_completed_this_session = false
+		_celebration_banner.visible = false
+		_set_art_reveal(0.0)
+		_set_celebration_hud_dimmed(false)
 	_load_saved_state_for_mode(_mode)
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
 		_start_living_breath()
+		_enter_finished_view()
 	else:
 		_stop_living_breath()
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
@@ -2441,8 +2521,7 @@ func _start_living_breath() -> void:
 		motes.initial_velocity_min = 4.0
 		motes.initial_velocity_max = 12.0
 		motes.spread = 180.0
-		motes.scale_amount_min = 4.0
-		motes.scale_amount_max = 7.0
+		PaintParticles.style(motes, PaintParticles.drop_texture(), 2.5, 4.5, 1.0 / maxf(_camera.zoom.x if _camera != null else 1.0, 0.2))
 		motes.color = Color(0.95, 0.85, 0.55, 0.45)
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.0))
@@ -2738,7 +2817,9 @@ func _save_pending_completion_thumbnail() -> void:
 	_save_colored_thumbnail()
 
 
-func _play_bottom_up_reveal() -> void:
+## Fades the colours out softly (after `hold_sec` on the full picture), paints them back
+## from the bottom up, then reveals the artwork and the finish card.
+func _play_bottom_up_reveal(hold_sec: float = 0.0) -> void:
 	if _timelapse_active:
 		return
 	var ordered := _build_bottom_up_events()
@@ -2747,21 +2828,14 @@ func _play_bottom_up_reveal() -> void:
 	if _celebration_banner != null and _celebration_banner.visible:
 		_pending_celebration_reveal = true
 		_celebration_banner.visible = false
-	_set_art_reveal(0.0)
 	_timelapse_active = true
+	_finish_anim_elapsed = 0.0
 	_update_zoom_pill_state()
 	_timelapse_events = ordered
 	_timelapse_idx = 0
 	_timelapse_elapsed = 0.0
 	var total_dur := 1.5
 	_timelapse_step_sec = total_dur / maxf(1.0, float(_timelapse_events.size()))
-
-	for i in range(BLOOM_SLOTS):
-		_bloom_region_ids[i] = 0
-	_push_bloom_uniforms()
-	_lut_color_img.fill(Color(0, 0, 0, 0))
-	_lut_color_tex.update(_lut_color_img)
-	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
 	if _soften_lines_tween != null and _soften_lines_tween.is_valid():
 		_soften_lines_tween.kill()
 	_shader_mat.set_shader_parameter("lineart_opacity", 1.0)
@@ -2769,6 +2843,103 @@ func _play_bottom_up_reveal() -> void:
 	_hide_edge_cue()
 	_sync_selected_palette_shader()
 	_refresh_hud_labels()
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_start_replay_fills()
+		return
+	_replay_lead_active = true
+	_replay_lead_tween = create_tween()
+	if hold_sec > 0.0:
+		_replay_lead_tween.tween_interval(hold_sec)
+	_replay_lead_tween.tween_method(func(v: float) -> void:
+		_shader_mat.set_shader_parameter("fill_fade", v)
+	, 0.0, 1.0, FILL_FADE_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_replay_lead_tween.tween_callback(_start_replay_fills)
+
+
+func _start_replay_fills() -> void:
+	_set_art_reveal(0.0)
+	for i in range(BLOOM_SLOTS):
+		_bloom_region_ids[i] = 0
+	_push_bloom_uniforms()
+	_lut_color_img.fill(Color(0, 0, 0, 0))
+	_lut_color_tex.update(_lut_color_img)
+	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_TIMELAPSE)
+	_end_replay_lead()
+
+
+func _end_replay_lead() -> void:
+	if _replay_lead_tween != null and _replay_lead_tween.is_valid():
+		_replay_lead_tween.kill()
+	_replay_lead_tween = null
+	_replay_lead_active = false
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("fill_fade", 0.0)
+
+
+## Ends every running bloom and writes the painted colours straight to the canvas.
+func _commit_all_fills() -> void:
+	for i in range(BLOOM_SLOTS):
+		_bloom_region_ids[i] = 0
+	_push_bloom_uniforms()
+	_restore_lut_from_region_state()
+
+
+## Reopening a finished painting: a moment on the flat colours, then the artwork and the
+## stamped card. No confetti, coins or sound; that was the finish itself.
+func _enter_finished_view() -> void:
+	if party_mode or GameState.active_daily_mode:
+		return
+	_finished_view = true
+	_completed_this_session = true
+	_wax_seal_stamped = true
+	_pending_completion_thumbnail = false
+	_reset_soften_lines()
+	_completion_subtitle_label.text = str(_meta.get("title", _canvas_id))
+	if _wax_seal_stamp != null:
+		_wax_seal_stamp.scale = Vector2.ONE
+		_wax_seal_stamp.modulate.a = 1.0
+	_show_stamped_controls()
+	_celebration_banner.visible = false
+	_celebration_banner.modulate.a = 0.0
+	# The menu stays reachable: Free Expression and Start Fresh live there.
+	if _hud_dim_tween != null and _hud_dim_tween.is_valid():
+		_hud_dim_tween.kill()
+	_palette_rail.visible = false
+	_undo_btn.visible = false
+	_redo_btn.visible = false
+	_refresh_hud_labels()
+	_sync_selected_palette_shader()
+	_update_zoom_pill_state()
+	_hide_edge_cue()
+	_pending_celebration_reveal = true
+	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
+		_set_art_reveal(1.0 if _has_art_color else 0.0)
+		_reveal_celebration_banner()
+		return
+	_reveal_tween = create_tween()
+	# The scene curtain covers the first 0.36 s.
+	_reveal_tween.tween_interval(0.75)
+	if _has_art_color:
+		_reveal_tween.tween_method(_apply_art_reveal, 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_reveal_tween.tween_callback(_reveal_celebration_banner)
+
+
+## Gives the tools back; the caller hides the card and restores the palette.
+func _leave_finished_view() -> void:
+	if not _finished_view:
+		return
+	_finished_view = false
+	_wax_seal_stamped = false
+	_pending_celebration_reveal = false
+	_undo_btn.visible = true
+	_redo_btn.visible = true
+	_refresh_hud_labels()
+
+
+func _apply_art_reveal(v: float) -> void:
+	_art_reveal_progress = v
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("reveal_progress", v)
 
 
 func _on_timelapse_pressed() -> void:
@@ -2780,6 +2951,7 @@ func _on_timelapse_pressed() -> void:
 	if _history.is_empty():
 		return
 	_timelapse_active = true
+	_finish_anim_elapsed = 0.0
 	_update_zoom_pill_state()
 	_timelapse_events = _history.duplicate(true)
 	_timelapse_idx = 0
@@ -2819,14 +2991,9 @@ func _finish_timelapse() -> void:
 		else:
 			if _reveal_tween != null and _reveal_tween.is_valid():
 				_reveal_tween.kill()
-			_art_reveal_progress = 0.0
-			_shader_mat.set_shader_parameter("reveal_progress", 0.0)
+			_apply_art_reveal(0.0)
 			_reveal_tween = create_tween()
-			_reveal_tween.tween_method(func(v: float) -> void:
-				_art_reveal_progress = v
-				if _shader_mat != null:
-					_shader_mat.set_shader_parameter("reveal_progress", v)
-			, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_reveal_tween.tween_method(_apply_art_reveal, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			_reveal_tween.tween_callback(_reveal_celebration_banner)
 	else:
 		_reveal_celebration_banner()
@@ -3021,6 +3188,42 @@ func _check_swatch_completion(palette_idx: int) -> void:
 				return
 
 
+func _get_swatch_target_scroll(target_btn: Control) -> float:
+	var vis_w := _palette_scroll.size.x
+	var max_scroll := maxf(0.0, _palette_list.size.x - vis_w)
+	return clampf(target_btn.position.x - (vis_w - target_btn.size.x) * 0.5, 0.0, max_scroll)
+
+
+func _is_swatch_in_view(btn: Control) -> bool:
+	if _palette_scroll == null or btn == null or _palette_scroll.size.x <= 0.0:
+		return true
+	var x := btn.position.x - float(_palette_scroll.scroll_horizontal)
+	return x >= -1.0 and x + btn.size.x <= _palette_scroll.size.x + 1.0
+
+
+## Shows an off-screen swatch for a moment, then returns to where the player had the rail.
+func _peek_swatch(btn: Control) -> void:
+	if _swatch_peek_home < 0:
+		_swatch_peek_home = _palette_scroll.scroll_horizontal
+	if _swatch_scroll_tween != null and _swatch_scroll_tween.is_valid():
+		_swatch_scroll_tween.kill()
+	var travel := 0.0 if GameState.reduced_motion else 0.28
+	_swatch_scroll_tween = create_tween()
+	_swatch_scroll_tween.tween_property(_palette_scroll, "scroll_horizontal", int(round(_get_swatch_target_scroll(btn))), travel).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_swatch_scroll_tween.tween_interval(0.7)
+	_swatch_scroll_tween.tween_property(_palette_scroll, "scroll_horizontal", _swatch_peek_home, travel).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_swatch_scroll_tween.tween_callback(func() -> void: _swatch_peek_home = -1)
+
+
+## The player touched the rail: it stays where they put it.
+func _cancel_swatch_peek() -> void:
+	if _swatch_peek_home < 0:
+		return
+	_swatch_peek_home = -1
+	if _swatch_scroll_tween != null and _swatch_scroll_tween.is_valid():
+		_swatch_scroll_tween.kill()
+
+
 func _scroll_swatch_idx_into_view(target_idx: int) -> void:
 	for entry in _palette_buttons:
 		if int(entry["idx"]) == target_idx:
@@ -3034,8 +3237,8 @@ func _scroll_swatch_into_view(target_btn: Control) -> void:
 	var vis_w := _palette_scroll.size.x
 	if vis_w <= 0.0:
 		return
-	var max_scroll := maxf(0.0, _palette_list.size.x - vis_w)
-	var target_scroll := clampf(target_btn.position.x - (vis_w - target_btn.size.x) * 0.5, 0.0, max_scroll)
+	_swatch_peek_home = -1
+	var target_scroll := _get_swatch_target_scroll(target_btn)
 	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
 		_palette_scroll.scroll_horizontal = int(round(target_scroll))
 	else:
@@ -3204,7 +3407,7 @@ func _count_remaining_for_swatch(palette_idx: int) -> int:
 
 func _sync_selected_palette_shader() -> void:
 	var sel := -1
-	if _mode == "paint_by_number" and not _timelapse_active and not _erase_tool and not _is_palette_locked(_active_palette_idx):
+	if _mode == "paint_by_number" and not _timelapse_active and not _completed_this_session and not _erase_tool and not _is_palette_locked(_active_palette_idx):
 		sel = _active_palette_idx
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("selected_palette_idx", sel)
@@ -3273,6 +3476,7 @@ func _rebuild_palette_buttons() -> void:
 			"recipe": recipe,
 		})
 
+		btn.button_down.connect(_cancel_swatch_peek)
 		btn.pressed.connect(func():
 			if _is_palette_locked(idx):
 				if typeof(recipe) == TYPE_ARRAY and _mixing_dish != null:
@@ -3847,7 +4051,7 @@ func _show_clear_scrim() -> void:
 
 func _refresh_hud_labels() -> void:
 	_mode_btn.text = "Mode: Paint-by-Number" if _mode == "paint_by_number" else "Mode: Free Expression"
-	_hint_btn.visible = (_mode == "paint_by_number")
+	_hint_btn.visible = _mode == "paint_by_number" and not _finished_view
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	_night_btn.text = "Night Mode: On" if GameState.night_mode else "Night Mode: Off"
 	_symbols_btn.text = "Colorblind Symbols: On" if GameState.colorblind_symbols else "Colorblind Symbols: Off"
@@ -4003,19 +4207,22 @@ func _spawn_pigment_sparkles(world_pos: Vector2, fill_color: Color) -> void:
 	p.position = world_pos
 	p.one_shot = true
 	p.emitting = true
-	p.amount = 10
+	p.amount = 6
 	p.lifetime = 0.42
 	p.explosiveness = 0.92
 	p.spread = 180.0
 	p.gravity = Vector2.ZERO
-	# World-space particles: divide by zoom so they stay 3.5-7 pt on screen at any zoom.
+	# World-space particles: divide by zoom so they stay 3.5-6.5 pt on screen at any zoom.
 	var k := 1.0 / maxf(_camera.zoom.x if _camera != null else 1.0, 0.2)
 	p.initial_velocity_min = 45.0 * k
 	p.initial_velocity_max = 120.0 * k
-	p.scale_amount_min = 3.5 * k
-	p.scale_amount_max = 7.0 * k
-	var spark_col := fill_color.lightened(0.45)
-	p.color = spark_col
+	PaintParticles.style(p, PaintParticles.drop_texture(), 3.5, 6.5, k)
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.6, 0.9))
+	shrink.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = shrink
+	p.color = fill_color.lightened(0.2)
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
 	ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
@@ -4039,7 +4246,7 @@ func _spawn_completion_confetti() -> void:
 	# Screen space (HUD layer): in canvas pixels the burst was 1-3 pt specks at the fitted view.
 	var vis := _get_canvas_visible_rect()
 	var origin := Vector2(vis.get_center().x, vis.position.y + vis.size.y * 0.4)
-	for col in confetti_colors:
+	for i in range(confetti_colors.size()):
 		var p := CPUParticles2D.new()
 		p.name = "CompletionConfetti"
 		p.position = origin
@@ -4052,9 +4259,14 @@ func _spawn_completion_confetti() -> void:
 		p.gravity = Vector2(0.0, 520.0)
 		p.initial_velocity_min = 260.0
 		p.initial_velocity_max = 520.0
-		p.scale_amount_min = 6.0
-		p.scale_amount_max = 11.0
-		p.color = col
+		p.damping_min = 40.0
+		p.damping_max = 80.0
+		p.angle_min = 0.0
+		p.angle_max = 360.0
+		p.angular_velocity_min = -180.0
+		p.angular_velocity_max = 180.0
+		PaintParticles.style(p, PaintParticles.petal_texture(i), 9.0, 15.0)
+		p.color = confetti_colors[i]
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
 		ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
@@ -4090,13 +4302,15 @@ func _spawn_chalk_ring(screen_pos: Vector2, col: Color) -> void:
 
 
 func _nudge_palette_swatch(target_idx: int) -> void:
-	_scroll_swatch_idx_into_view(target_idx)
-	if DisplayServer.get_name() == "headless":
-		return
 	for entry in _palette_buttons:
 		if int(entry["idx"]) == target_idx:
 			var btn: Button = entry["btn"]
 			if btn == null or not is_instance_valid(btn):
+				return
+			var peeking := not _is_swatch_in_view(btn)
+			if peeking or _swatch_peek_home >= 0:
+				_peek_swatch(btn)
+			if DisplayServer.get_name() == "headless":
 				return
 			if btn.has_meta("_nudge_tween"):
 				var prev: Variant = btn.get_meta("_nudge_tween")
@@ -4107,6 +4321,8 @@ func _nudge_palette_swatch(target_idx: int) -> void:
 			btn.pivot_offset = btn.size * 0.5
 			var tw := btn.create_tween()
 			btn.set_meta("_nudge_tween", tw)
+			if peeking and not GameState.reduced_motion:
+				tw.tween_interval(0.2)
 			if GameState.reduced_motion:
 				tw.tween_property(btn, "modulate", Color(1.0, 0.88, 0.80, 1.0), 0.11).set_trans(Tween.TRANS_SINE)
 				tw.tween_property(btn, "modulate", Color.WHITE, 0.11).set_trans(Tween.TRANS_SINE)

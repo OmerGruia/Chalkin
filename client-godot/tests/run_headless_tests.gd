@@ -1,5 +1,7 @@
 extends SceneTree
 
+const PaintParticles := preload("res://scenes/canvas/paint_particles.gd")
+
 var _passed: int = 0
 var _failed: int = 0
 
@@ -52,6 +54,7 @@ func _run_all() -> void:
 	await _test_feel_fixes(game_state)
 	await _test_visual_fixes(game_state)
 	_test_ios_fixes(asset_cache)
+	await _test_polish_phase1(game_state, asset_cache)
 	await _test_tap_guard()
 	await _test_smooth_scroll(game_state)
 	await _test_library_pack_order(game_state, asset_cache)
@@ -61,6 +64,104 @@ func _run_all() -> void:
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
 	print("========================================")
 	quit(0 if _failed == 0 else 1)
+
+
+## plans/05-launch-polish.md, phase 1.
+func _test_polish_phase1(gs: Node, ac: Node) -> void:
+	var orig_done: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+
+	# A-1: a scene asked for during the launch splash is kept, any other overlap is dropped.
+	var tm := root.get_node("TransitionManager")
+	tm.set("_is_transitioning", true)
+	tm.call("transition_to_scene", "res://scenes/canvas/canvas_view.tscn")
+	_assert(str(tm.get("_scene_after_splash")).is_empty(), "Polish A-1: a request during a normal transition is dropped")
+	tm.set("_startup_active", true)
+	tm.call("transition_to_scene", "res://scenes/canvas/canvas_view.tscn")
+	_assert(str(tm.get("_scene_after_splash")).ends_with("canvas_view.tscn"), "Polish A-1: a request during the launch splash is kept")
+	tm.set("_scene_after_splash", "")
+	tm.set("_startup_active", false)
+	tm.set("_is_transitioning", false)
+
+	# C-4: a finished painting reopens on the artwork and the stamped card.
+	gs.selected_canvas_dir = "res://assets/packs/hero_studio/canvases/hero_camellia_teacup"
+	var packed := load("res://scenes/canvas/canvas_view.tscn") as PackedScene
+	var cv := packed.instantiate() as Control
+	root.add_child(cv)
+	await process_frame
+	cv.call("_on_clear_pressed")
+	_assert(not bool(cv.get("_finished_view")) and (cv.get("_palette_rail") as Control).visible, "Polish C-4: an unfinished painting opens with its palette")
+	var regions: Array = cv.get("_regions_list")
+	var state: Dictionary = cv.get("_region_state")
+	for i in range(1, regions.size()):
+		state[int(regions[i]["id"])] = {"hex": cv.call("_get_palette_hex", int(regions[i]["target_palette_idx"])), "tex": 0, "ts": 1}
+	# C-5: without the replay, the last fill is committed and nothing stays hatched.
+	var last: Dictionary = regions[0]
+	var last_id := int(last["id"])
+	cv.set("_active_palette_idx", int(last["target_palette_idx"]))
+	cv.call("_apply_paint_action", last_id, Vector2(0.5, 0.5), cv.call("_get_palette_hex", int(last["target_palette_idx"])), 0)
+	var lut := cv.get("_lut_color_img") as Image
+	var mat := cv.get("_shader_mat") as ShaderMaterial
+	_assert(bool(cv.get("_completed_this_session")) and lut.get_pixel(last_id & 0xFF, last_id >> 8).a > 0.0, "Polish C-5: the finishing fill is on the canvas before the artwork shows")
+	_assert(int(mat.get_shader_parameter("selected_palette_idx")) == -1, "Polish C-5: no colour is hatched on a finished picture")
+	cv.call("_save_state", true)
+	cv.queue_free()
+	await process_frame
+	cv = packed.instantiate() as Control
+	root.add_child(cv)
+	await process_frame
+	var share := cv.get("_share_video_btn") as Button
+	_assert(bool(cv.get("_finished_view")) and (cv.get("_celebration_banner") as Control).visible and not (cv.get("_palette_rail") as Control).visible, "Polish C-4: a finished painting reopens on the finish card, without the palette")
+	_assert(is_equal_approx(float(cv.get("_art_reveal_progress")), 1.0), "Polish C-4: a finished painting reopens on the artwork")
+	_assert(share.visible and (cv.get("_soften_lines_btn") as Button).text == "Compare" and not (cv.get("_stamp_seal_btn") as Button).visible, "Polish C-4: the reopened card is already stamped")
+
+	# A-22: the Video button waits for the encoder's answer.
+	cv.set("_sharing_video", true)
+	share.disabled = true
+	cv.call("_on_video_share_result", "error")
+	_assert(not share.disabled and share.text == "Video" and (cv.get("_calm_toast") as Control).visible, "Polish A-22: a failed video says so and frees the button")
+	cv.call("_on_mode_pressed")
+	_assert(not bool(cv.get("_finished_view")) and (cv.get("_palette_rail") as Control).visible and (cv.get("_undo_btn") as Control).visible, "Polish C-4: Free Expression from a finished painting gives the tools back")
+	cv.call("_on_mode_pressed")
+	_assert(bool(cv.get("_finished_view")), "Polish C-4: back to Paint-by-Number shows the finished painting again")
+	cv.call("_on_clear_pressed")
+	_assert(not bool(cv.get("_finished_view")) and (cv.get("_hint_btn") as Control).visible, "Polish C-4: Clear leaves the finished view")
+	cv.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.completed_canvases = orig_done
+	gs.ftue_completed = orig_ftue
+
+	# H-1, H-2, H-3, H-20, H-37.
+	var main_inst := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Control
+	root.add_child(main_inst)
+	await process_frame
+	await main_inst.call("_on_shop_pressed")
+	await main_inst.call("_open_world_book", "hero_studio")
+	await main_inst.call("_on_back_to_books_pressed")
+	_assert(str(main_inst.get("_view_mode")) == "shop", "Polish H-20: Back from a pack opened in the Shop returns to the Shop", str(main_inst.get("_view_mode")))
+	await main_inst.call("_on_back_to_books_pressed")
+	_assert(str(main_inst.get("_view_mode")) == "worlds", "Polish H-20: other Back buttons still lead Home")
+	main_inst.call("_show_shop_toast", "Hello")
+	var toast_layer := (main_inst.get("_shop_toast") as Control).get_parent() as CanvasLayer
+	_assert(toast_layer != null and toast_layer.layer > 110, "Polish H-3: toasts sit above every modal")
+	var with_art: Dictionary = {}
+	for p in gs.get_store_painting_packs():
+		if not ac.list_store_pack_canvases(str(p["id"])).is_empty():
+			with_art = p
+			break
+	if not with_art.is_empty():
+		main_inst.call("_show_store_pack_preview", with_art, false)
+		await process_frame
+		await process_frame
+		var tile := main_inst.find_child("PackPreviewGrid", true, false).get_child(0)
+		var title := tile.find_children("*", "Label", true, false)[0] as Label
+		_assert(title.size.y >= 16.0 and not title.text.is_empty(), "Polish H-2: preview tiles show the painting's name", str(title.size.y))
+		main_inst.call("_close_store_pack_preview")
+	main_inst.queue_free()
+	await process_frame
 
 
 func _test_storekit_config_and_bridge(gs: Node) -> void:
@@ -3838,7 +3939,7 @@ func _test_feel_fixes(gs: Node) -> void:
 	for ch in hud.get_children():
 		if ch is CPUParticles2D and str(ch.name).begins_with("CompletionConfetti"):
 			confetti += 1
-			_assert((ch as CPUParticles2D).scale_amount_min >= 6.0, "Feel: confetti pieces are at least 6 pt")
+			_assert(PaintParticles.min_size(ch as CPUParticles2D) >= 6.0 and (ch as CPUParticles2D).texture != null, "Feel: confetti pieces are at least 6 pt")
 			break
 	_assert(confetti > 0, "Feel: completion confetti spawns on the HUD layer")
 	cam.call("_set_zoom_scalar", 2.0)
@@ -3848,7 +3949,7 @@ func _test_feel_fixes(gs: Node) -> void:
 	for ch in spr_parent.get_children():
 		if ch is CPUParticles2D:
 			spark = ch
-	_assert(spark != null and absf(spark.scale_amount_min * 2.0 - 3.5) < 0.01, "Feel: fill sparkles scale with 1/zoom", str(spark.scale_amount_min) if spark != null else "null")
+	_assert(spark != null and spark.texture != null and absf(PaintParticles.min_size(spark) * 2.0 - 3.5) < 0.01, "Feel: fill sparkles scale with 1/zoom", str(spark.scale_amount_min) if spark != null else "null")
 	gs.reduced_motion = orig_rm
 
 	# CANVAS-6: the completion % still lands with the (debounced) canvas save.

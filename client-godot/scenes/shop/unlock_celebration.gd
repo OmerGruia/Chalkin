@@ -412,6 +412,11 @@ func _build() -> void:
 			close("primary")
 	)
 	_footer.add_child(_primary_btn)
+	# Disabled only means "not yet": without this they fade in beige, then flip colour.
+	for b in [_primary_btn, _secondary_btn]:
+		if b != null:
+			b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
+			b.add_theme_color_override("font_disabled_color", b.get_theme_color("font_color"))
 	_set_buttons_interactive(false)
 
 	_confetti = _Confetti.new()

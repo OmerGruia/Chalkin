@@ -32,6 +32,8 @@ uniform highp float current_time = 0.0;
 uniform float living_breath : hint_range(0.0, 1.0) = 0.0;
 uniform float lineart_opacity : hint_range(0.0, 1.0) = 1.0;
 uniform float reveal_progress : hint_range(0.0, 1.0) = 0.0;
+// 1 = every painted region is back to bare paper (soft start of the replay).
+uniform float fill_fade : hint_range(0.0, 1.0) = 0.0;
 
 varying float v_layer_alpha;
 
@@ -216,6 +218,10 @@ void fragment() {
 
 		// Suppress synthetic region outlines once transformed into the authentic original artwork
 		float line_suppress = (has_art_color && use_art_color_direct) ? (1.0 - reveal_mask) : (1.0 - reveal_mask * 0.85);
+		if (fill_fade > 0.001) {
+			fill_rgb = mix(fill_rgb, paper_base_rgb * paper_grain_mod, fill_fade);
+			line_suppress = mix(line_suppress, 1.0, fill_fade);
+		}
 		vec3 out_rgb = mix(fill_rgb, ink.rgb, eff_ink_a * line_suppress);
 		COLOR = vec4(out_rgb, 1.0 * layer_alpha);
 	}
