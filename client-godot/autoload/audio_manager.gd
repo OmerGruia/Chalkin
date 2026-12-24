@@ -8,6 +8,8 @@ const AMBIENCE_TARGET_DB := -14.0
 const AMBIENCE_DUCK_DB := -22.0
 const SILENT_DB := -60.0
 const MAX_VOICES := 10
+const NOTE_RELEASE_SEC := 0.01
+const BUTTON_TAP_DEBOUNCE_SEC := 0.12
 
 # C-major pentatonic scale from C5 to E6
 const PENTATONIC_HZ := [
@@ -31,6 +33,12 @@ const BIOME_AMBIENCE_PATHS := {
 	"pack_clockwork": "res://assets/audio/ambience_observatory.ogg",
 	"pack_desert_modern": "res://assets/audio/ambience_conservatory.ogg",
 	"pack_winter_wonder": "res://assets/audio/ambience_conservatory.ogg",
+}
+
+const THEME_AMBIENCE_PATHS := {
+	"conservatory": "res://assets/audio/ambience_conservatory.ogg",
+	"observatory": "res://assets/audio/ambience_observatory.ogg",
+	"archipelago": "res://assets/audio/ambience_archipelago.ogg",
 }
 
 const ZEN_PHRASE_PATHS := [
@@ -73,6 +81,8 @@ var _ambience_crossfading: bool = false
 var _next_zen_phrase_in: float = 5.0
 var _ambience_tween: Tween
 var _app_paused: bool = false
+var _last_button_tap_time: float = -10.0
+var _biome_theme_cache: Dictionary = {}
 
 
 func _ensure_audio_buses() -> void:
@@ -147,10 +157,14 @@ func _notification(what: int) -> void:
 			if _ambience_tween != null and _ambience_tween.is_valid():
 				_ambience_tween.kill()
 				_ambience_tween = null
-			if _playback != null:
-				_playback.clear_buffer()
+			# clear_buffer() errors while the generator is active; stopping drops the buffer and resume restarts it.
 			if _player != null and is_instance_valid(_player) and _player.playing:
-				_player.stream_paused = true
+				_player.stop()
+			# A killed crossfade tween never runs its callback: finish the swap now so the flag cannot stick.
+			if _ambience_crossfading:
+				_ambience_crossfading = false
+				if _ambience_player != null and is_instance_valid(_ambience_player):
+					_ambience_player.stream = _target_biome_stream
 			if _ambience_player != null and is_instance_valid(_ambience_player) and _ambience_player.playing:
 				_ambience_player.stream_paused = true
 			if _music_player != null and is_instance_valid(_music_player) and _music_player.playing:
@@ -228,7 +242,7 @@ func _process(delta: float) -> void:
 
 	if _duck_timer > 0.0:
 		_duck_timer -= delta
-		if _duck_timer <= 0.0 and allow_ambient and _ambience_player != null and _ambience_player.playing:
+		if _duck_timer <= 0.0 and allow_ambient and not _ambience_crossfading and _ambience_player != null and _ambience_player.playing:
 			if DisplayServer.get_name() == "headless":
 				_ambience_player.volume_db = AMBIENCE_TARGET_DB
 			else:
@@ -236,8 +250,6 @@ func _process(delta: float) -> void:
 
 	if GameState.muted:
 		_voice_count = 0
-		if _playback != null:
-			_playback.clear_buffer()
 		if _stinger_player != null and _stinger_player.playing:
 			_stinger_player.stop()
 		for fp in _foley_players:
@@ -287,7 +299,8 @@ func _process(delta: float) -> void:
 				# Marimba-like envelope: crisp attack (4ms) + warm exponential decay
 				var attack := clampf(t / 0.004, 0.0, 1.0)
 				var decay := exp(-t * 9.5)
-				var env := attack * decay
+				var release := clampf((dur - t) / NOTE_RELEASE_SEC, 0.0, 1.0)
+				var env := attack * decay * release
 				var overtone := sin(TAU * freq * 4.0 * t) * 0.18 * exp(-t * 24.0)
 				mix += (sin(TAU * freq * t) + overtone) * env * amp
 			_v_t[i] = t + dt
@@ -368,12 +381,17 @@ func play_wax_seal() -> void:
 
 
 func play_button_tap() -> void:
+	# UITheme feedback plays on button_down and many pressed handlers call this again: one tap, one sound.
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_button_tap_time < BUTTON_TAP_DEBOUNCE_SEC:
+		return
+	_last_button_tap_time = now
 	_play_foley(FOLEY_BUTTON_TAP_PATH, randf_range(0.96, 1.04))
 
 
 func set_world_biome(biome_id: String) -> void:
 	_current_biome_id = biome_id
-	var path := str(BIOME_AMBIENCE_PATHS.get(biome_id, BIOME_AMBIENCE_PATHS["starter_conservatory"]))
+	var path := str(BIOME_AMBIENCE_PATHS.get(biome_id, THEME_AMBIENCE_PATHS.get(_pack_biome_theme(biome_id), BIOME_AMBIENCE_PATHS["starter_conservatory"])))
 	var next_stream := _load_audio_stream(path)
 	if next_stream is AudioStreamOggVorbis:
 		(next_stream as AudioStreamOggVorbis).loop = true
@@ -397,6 +415,19 @@ func set_world_biome(biome_id: String) -> void:
 			return
 		_ambience_player.stream = next_stream
 	_sync_ambience_state()
+
+
+func _pack_biome_theme(pack_id: String) -> String:
+	if _biome_theme_cache.has(pack_id):
+		return str(_biome_theme_cache[pack_id])
+	var theme := ""
+	var manifest_path := "res://assets/packs/%s/pack_manifest.json" % pack_id
+	if pack_id.is_valid_filename() and FileAccess.file_exists(manifest_path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+		if parsed is Dictionary:
+			theme = str((parsed as Dictionary).get("biome_theme", ""))
+	_biome_theme_cache[pack_id] = theme
+	return theme
 
 
 func _sync_ambience_state() -> void:
