@@ -4,12 +4,19 @@ signal zoom_changed(new_zoom: float)
 signal camera_moved()
 
 const MIN_ZOOM_FLOOR := 0.20
-const MAX_ZOOM := 6.0
+# Absolute zoom ceiling. Past about 3x a 1200x1600 plate only magnifies blur; every
+# shape is already 28 pt or more across at 2.4x. Small plates still get 4x their fit.
+const MAX_ZOOM := 3.0
+const MAX_ZOOM_OVER_HOME := 4.0
 const WHEEL_STEP := 1.12
 const HINT_DURATION := 0.32
-const DOUBLE_TAP_MS := 220
+const DOUBLE_TAP_MS := 300
 const DOUBLE_TAP_DIST := 8.0
-const DOUBLE_TAP_ZOOM := 2.4
+# Double-tap and hint zoom are relative to the fitted view (phone fit is about 0.32).
+const DOUBLE_TAP_ZOOM_OVER_HOME := 3.5
+const FOCUS_ZOOM_OVER_HOME := 3.0
+# Pan glide decay per second. 18 stopped a fast flick within about 55 pt; 5 glides like a scroll view.
+const PAN_GLIDE_DECAY := 5.0
 const PAN_DEADZONE_PX := 20.0
 const MIN_PINCH_DIST_PX := 24.0
 const MAX_PINCH_STEP_FACTOR := 1.35
@@ -26,6 +33,8 @@ var _visible_rect: Rect2 = Rect2()
 var _home_center: Vector2 = Vector2.ZERO
 var _home_zoom: float = 1.0
 var _min_zoom: float = 0.8
+var _max_zoom: float = MAX_ZOOM
+var double_tap_count: int = 0
 var _tween: Tween = null
 var _last_tap_time_ms: int = 0
 var _last_tap_pos: Vector2 = Vector2.ZERO
@@ -119,7 +128,7 @@ func _process(delta: float) -> void:
 			position += _pan_velocity * delta
 			_clamp_position()
 			camera_moved.emit()
-			_pan_velocity = _pan_velocity.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
+			_pan_velocity = _pan_velocity.lerp(Vector2.ZERO, 1.0 - exp(-PAN_GLIDE_DECAY * delta))
 		else:
 			_pan_velocity = Vector2.ZERO
 
@@ -140,6 +149,7 @@ func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset
 	else:
 		_home_zoom = 1.0
 	_min_zoom = minf(0.8, _home_zoom)
+	_max_zoom = maxf(MAX_ZOOM, _home_zoom * MAX_ZOOM_OVER_HOME)
 
 	_home_center = canvas_size * 0.5
 	if vp.x > 0.0 and vp.y > 0.0 and visible_rect.size.x > 0.0 and visible_rect.size.y > 0.0 and _home_zoom > 0.0:
@@ -173,7 +183,7 @@ func reset_zoom() -> void:
 
 
 func zoom_by_factor(factor: float) -> void:
-	var target_z := clampf(zoom.x * factor, _min_zoom, MAX_ZOOM)
+	var target_z := clampf(zoom.x * factor, _min_zoom, _max_zoom)
 	if is_equal_approx(zoom.x, target_z):
 		return
 	_kill_tween()
@@ -188,6 +198,22 @@ func zoom_by_factor(factor: float) -> void:
 	_tween.tween_callback(_clamp_position)
 
 
+func get_max_zoom() -> float:
+	return _max_zoom
+
+
+func get_focus_zoom() -> float:
+	return clampf(_home_zoom * FOCUS_ZOOM_OVER_HOME, _min_zoom, _max_zoom)
+
+
+# True between a touch press and the end of its double-tap window, so a wrong-colour
+# tap can hold its error feedback until we know it was not the first half of a double tap.
+func double_tap_window_left_ms() -> int:
+	if _last_tap_time_ms <= 0:
+		return 0
+	return maxi(0, DOUBLE_TAP_MS - (Time.get_ticks_msec() - _last_tap_time_ms))
+
+
 func is_zoomed_in() -> bool:
 	return zoom.x > _home_zoom * 1.06
 
@@ -195,7 +221,7 @@ func is_zoomed_in() -> bool:
 func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_kill_tween()
 	var clamped_pos := _clamp_world_point(world_pos)
-	var clamped_zoom := clampf(maxf(target_zoom, zoom.x), _min_zoom, MAX_ZOOM)
+	var clamped_zoom := clampf(maxf(target_zoom, zoom.x), _min_zoom, _max_zoom)
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = clamped_pos
 		_set_zoom_scalar(clamped_zoom)
@@ -239,6 +265,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				if _last_tap_time_ms > 0 and (now_ms - _last_tap_time_ms) <= DOUBLE_TAP_MS and te.position.distance_to(_last_tap_pos) <= DOUBLE_TAP_DIST:
 					_last_tap_time_ms = 0
 					_double_tap_touch_idx = te.index
+					double_tap_count += 1
 					_handle_double_tap(te.position)
 					return true
 				_last_tap_time_ms = now_ms
@@ -342,7 +369,7 @@ func _handle_double_tap(screen_pos: Vector2) -> void:
 	if zoom.x > _home_zoom * 1.15:
 		reset_zoom()
 		return
-	var target_z := clampf(maxf(DOUBLE_TAP_ZOOM, _home_zoom * 1.8), _min_zoom, MAX_ZOOM)
+	var target_z := clampf(_home_zoom * DOUBLE_TAP_ZOOM_OVER_HOME, _min_zoom, _max_zoom)
 	var vp_half := get_viewport_rect().size * 0.5
 	var offset_from_center := screen_pos - vp_half
 	var world_tap := position + offset_from_center / zoom.x
@@ -365,7 +392,7 @@ func _handle_double_tap(screen_pos: Vector2) -> void:
 func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:
 	_kill_tween()
 	var old_zoom := zoom.x
-	var new_zoom := clampf(target_zoom, _min_zoom, MAX_ZOOM)
+	var new_zoom := clampf(target_zoom, _min_zoom, _max_zoom)
 	if is_equal_approx(old_zoom, new_zoom):
 		return
 	var vp_half := get_viewport_rect().size * 0.5
@@ -398,7 +425,7 @@ func _clamp_position() -> void:
 
 
 func _set_zoom_scalar(z: float) -> void:
-	var clamped := clampf(z, _min_zoom, MAX_ZOOM)
+	var clamped := clampf(z, _min_zoom, _max_zoom)
 	zoom = Vector2(clamped, clamped)
 	zoom_changed.emit(clamped)
 

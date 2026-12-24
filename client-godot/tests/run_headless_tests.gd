@@ -48,6 +48,7 @@ func _run_all() -> void:
 	await _test_welcome_gift(game_state, asset_cache)
 	await _test_launch_promo(game_state, asset_cache)
 	await _test_stripped_engine_compatibility(asset_cache)
+	await _test_home_fixes(game_state, asset_cache)
 	await _test_feel_fixes(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
@@ -3653,8 +3654,179 @@ func _test_feel_fixes(gs: Node) -> void:
 	_assert(b5 != null and b5.text == "5 Hints · %d Coins" % p5, "Feel/SHOP-4: 5-hint button shows bundle price", b5.text if b5 != null else "null")
 	cv.call("_close_out_of_hints_modal")
 
+	# FEEL-4/5/6/12: camera tuning.
+	var cam := cv.get("_camera") as Camera2D
+	var orig_rm: bool = gs.reduced_motion
+	var home: float = float(cam.get("_home_zoom"))
+	gs.reduced_motion = true
+	cam.call("reset_zoom")
+	var tp := Vector2(200, 300)
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0; ev.position = tp; ev.pressed = true
+	cam.call("handle_input_event", ev)
+	ev = ev.duplicate(); ev.pressed = false
+	cam.call("handle_input_event", ev)
+	cam.set("_last_tap_time_ms", Time.get_ticks_msec() - 260)
+	ev = ev.duplicate(); ev.pressed = true
+	cam.call("handle_input_event", ev)
+	ev = ev.duplicate(); ev.pressed = false
+	cam.call("handle_input_event", ev)
+	var want_dt := clampf(home * 3.5, float(cam.get("_min_zoom")), float(cam.call("get_max_zoom")))
+	_assert(absf(cam.zoom.x - want_dt) < 0.001, "Feel: double tap 260 ms apart zooms to 3.5x fit", "zoom %.3f want %.3f" % [cam.zoom.x, want_dt])
+	cam.call("zoom_by_factor", 100.0)
+	_assert(cam.zoom.x <= maxf(3.0, home * 4.0) + 0.001, "Feel: max zoom capped at max(3, 4x fit)", str(cam.zoom.x))
+	_assert(absf(float(cam.call("get_focus_zoom")) - home * 3.0) < 0.001, "Feel: hint focus zoom is 3x fit")
+	gs.reduced_motion = false
+	cam.call("focus_on_world_point", Vector2(600, 800), home * 3.0)
+	cam.call("_kill_tween")
+	cam.set("_touches", {})
+	var start_x := cam.position.x
+	cam.set("_pan_velocity", Vector2(1000, 0))
+	for i in 120:
+		cam.call("_process", 1.0 / 60.0)
+	var glide := cam.position.x - start_x
+	_assert(glide > 120.0, "Feel: a 1000 px/s flick glides like a scroll view", "glide %.1f" % glide)
+	gs.reduced_motion = true
+
+	# FEEL-5: wrong-colour feedback waits out the double-tap window, and a double tap cancels it.
+	var lo: Node = cv.get("_label_overlay")
+	var other_r: Dictionary = {}
+	for r in regions:
+		if int(r["target_palette_idx"]) != int(cv.get("_active_palette_idx")) and not bool(cv.call("_is_region_filled", int(r["id"]))):
+			other_r = r
+			break
+	var orid := int(other_r.get("id", 0))
+	lo.set("_pulse_rid", -1)
+	cam.set("_last_tap_time_ms", Time.get_ticks_msec())
+	cv.call("_queue_wrong_tap_feedback", tp, orid, int(other_r.get("target_palette_idx", 1)))
+	_assert(int(lo.get("_pulse_rid")) == -1, "Feel: wrong-tap feedback is held during the double-tap window")
+	cam.set("double_tap_count", int(cam.get("double_tap_count")) + 1)
+	await create_timer(0.4).timeout
+	_assert(int(lo.get("_pulse_rid")) == -1, "Feel: a double tap drops the held wrong-tap feedback")
+	cam.set("_last_tap_time_ms", Time.get_ticks_msec())
+	cv.call("_queue_wrong_tap_feedback", tp, orid, int(other_r.get("target_palette_idx", 1)))
+	await create_timer(0.4).timeout
+	_assert(int(lo.get("_pulse_rid")) == orid, "Feel: a single wrong tap still gets its feedback")
+	cam.set("_last_tap_time_ms", 0)
+	lo.set("_pulse_rid", -1)
+	cv.call("_queue_wrong_tap_feedback", tp, orid, int(other_r.get("target_palette_idx", 1)))
+	_assert(int(lo.get("_pulse_rid")) == orid, "Feel: mouse/no pending tap gives wrong-tap feedback at once")
+	gs.reduced_motion = orig_rm
+
 	cv.queue_free()
 	await process_frame
 	gs.coins = orig_coins
 	gs.ftue_completed = orig_ftue
 	gs.selected_canvas_dir = orig_dir
+
+
+func _test_home_fixes(gs: Node, ac: Node) -> void:
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_owned: Array = gs.owned_packs.duplicate()
+	var orig_last_dir: String = gs.last_canvas_dir
+	var orig_last_pack: String = gs.last_home_pack_id
+	var orig_mixes: Dictionary = gs.unlocked_mixes_by_canvas.duplicate(true)
+	var pack_id := "pack_pets"
+	if not gs.owned_packs.has(pack_id):
+		gs.owned_packs.append(pack_id)
+	var pack_items: Array = ac.list_store_pack_canvases(pack_id)
+	var heroes: Array = ac.list_hero_canvases()
+	_assert(pack_items.size() >= 2 and heroes.size() >= 1, "Home fixes: test pack and hero canvases exist")
+	if pack_items.size() < 2 or heroes.is_empty():
+		return
+	var done_id := str(pack_items[0].get("id", ""))
+	var ip_id := str(pack_items[1].get("id", ""))
+	var ip_dir := str(pack_items[1].get("dir", ""))
+	var hero_id := str(heroes[0].get("id", ""))
+	gs.completed_canvases.clear()
+	gs.completed_canvases[done_id] = 1.0
+	gs.completed_canvases[ip_id] = 0.3
+	gs.completed_canvases[hero_id] = 0.6
+
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var m := main_scene.instantiate()
+	root.add_child(m)
+	await process_frame
+	var grid := m.get_node("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
+
+	# HOME-1: My Studio lists pack paintings.
+	m.set("_view_mode", "my_art")
+	m.set("_my_studio_filter", "Completed")
+	m.call("_build_current_view")
+	_assert(grid.get_node_or_null("MyArt_" + done_id) != null, "HOME-1: My Studio Completed shows a finished pack painting")
+	m.set("_my_studio_filter", "In Progress")
+	m.call("_build_current_view")
+	_assert(grid.get_node_or_null("InProgress_" + ip_id) != null, "HOME-1: My Studio In Progress shows a pack painting in progress")
+
+	# HOME-7: Continue Painting prefers the painting opened last, then the newest save.
+	gs.last_canvas_dir = ip_dir
+	var found: Dictionary = m.call("_find_continue_painting_item")
+	_assert(str(found.get("item", {}).get("id", "")) == ip_id, "HOME-7: Continue Painting offers the painting opened last (not the most painted)")
+	gs.last_canvas_dir = ""
+	gs.save_submission_state(ip_id, {"canvas_id": ip_id, "region_state": {}, "history": []}, "paint_by_number")
+	found = m.call("_find_continue_painting_item")
+	_assert(str(found.get("item", {}).get("id", "")) == ip_id, "HOME-7: Continue Painting finds the newest save file (<id>__<mode>.json)")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gs.get_save_path(ip_id, "paint_by_number")))
+
+	# HOME-2: Home state survives the trip to a painting (session only).
+	m.set("_view_mode", "worlds")
+	m.set("_home_browse_mode", "all")
+	m.set("_active_category", "Botanical")
+	m.set("_my_studio_filter", "Completed")
+	m.call("_capture_home_return_state")
+	var st: Dictionary = gs.home_return_state
+	_assert(str(st.get("view_mode", "")) == "worlds" and str(st.get("category", "")) == "Botanical", "HOME-2: opening a painting records the Home view and category")
+	m.queue_free()
+	await process_frame
+	var m2 := main_scene.instantiate()
+	root.add_child(m2)
+	await process_frame
+	_assert(str(m2.get("_view_mode")) == "worlds" and str(m2.get("_home_browse_mode")) == "all" and str(m2.get("_active_category")) == "Botanical" and str(m2.get("_my_studio_filter")) == "Completed", "HOME-2: Home comes back in the same mode, category and My Studio filter")
+	_assert(gs.home_return_state.is_empty(), "HOME-2: the return state is used once")
+	gs.home_return_state = {"view_mode": "my_art", "pack_id": "hero_studio", "scroll": 0}
+	m2.queue_free()
+	await process_frame
+	var m3 := main_scene.instantiate()
+	root.add_child(m3)
+	await process_frame
+	_assert(str(m3.get("_view_mode")) == "my_art", "HOME-2: Back from a painting opened in My Studio returns to My Studio")
+	m3.queue_free()
+	await process_frame
+	gs.home_return_state = {"view_mode": "my_art", "pack_id": "hero_studio", "scroll": 0}
+	gs.pending_open_shop = true
+	var m4 := main_scene.instantiate()
+	root.add_child(m4)
+	await process_frame
+	_assert(str(m4.get("_view_mode")) == "shop", "HOME-2: pending_open_shop still wins over the return state")
+	gs.home_return_state = {"view_mode": "gallery", "pack_id": "no_such_pack", "scroll": 0}
+	_assert(int(m4.call("_apply_home_return_state")) == 0 and str(m4.get("_view_mode")) == "worlds", "HOME-2: an unknown pack falls back to the Library")
+	gs.last_home_pack_id = pack_id
+	await m4.call("_on_studio_tab_pressed", "create")
+	_assert(gs.last_home_pack_id.is_empty(), "HOME-2: any tab leaves the pack, so Back cannot land in a stale pack")
+	m4.queue_free()
+	await process_frame
+
+	# STATE-6: loading settings emits nothing (reset emits once at its end).
+	var emits := [0]
+	var counter := func() -> void: emits[0] += 1
+	gs.settings_changed.connect(counter)
+	gs.night_mode = not gs.night_mode
+	gs.night_mode = not gs.night_mode
+	var after_toggle: int = emits[0]
+	gs.load_settings()
+	gs.settings_changed.disconnect(counter)
+	_assert(after_toggle == 2 and emits[0] == 2, "STATE-6: setters emit normally but not while settings load", "toggle %d, total %d" % [after_toggle, emits[0]])
+
+	# STATE-7: mix unlocks are ints again after a reload.
+	gs.unlocked_mixes_by_canvas = {"mix_test": [2]}
+	gs.save_settings()
+	gs.load_settings()
+	_assert(gs.is_canvas_mix_unlocked("mix_test", 2), "STATE-7: mix unlock survives save/load as an int")
+
+	gs.unlocked_mixes_by_canvas = orig_mixes
+	gs.completed_canvases = orig_completed
+	gs.owned_packs.assign(orig_owned)
+	gs.last_canvas_dir = orig_last_dir
+	gs.last_home_pack_id = orig_last_pack
+	gs.home_return_state = {}
+	gs.save_settings()

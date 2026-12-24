@@ -1520,11 +1520,7 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 			return
 		var target_idx := int(direct_reg.get("target_palette_idx", 1))
 		if target_idx != _active_palette_idx and not _is_region_filled(direct_rid):
-			AudioManager.play_error_tap()
-			IOSBridge.trigger_haptic("selection")
-			_spawn_chalk_ring(screen_pos, Color("#C46B50"))
-			_label_overlay.pulse_region(direct_rid)
-			_nudge_palette_swatch(target_idx)
+			_queue_wrong_tap_feedback(screen_pos, direct_rid, target_idx)
 		return
 
 	var uv := _screen_to_canvas_uv(screen_pos)
@@ -1548,6 +1544,33 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 		if existing.get("hex", null) == hex:
 			return
 		_apply_paint_action(rid, uv, hex, 0)
+
+
+# A wrong-colour touch may be the first half of a double tap (zoom). Hold the error
+# feedback until the double-tap window closes and drop it if the zoom happened.
+var _wrong_tap_serial: int = 0
+
+
+func _queue_wrong_tap_feedback(screen_pos: Vector2, rid: int, target_idx: int) -> void:
+	_wrong_tap_serial += 1
+	var serial := _wrong_tap_serial
+	var wait_ms: int = _camera.double_tap_window_left_ms() if _camera != null and _camera.has_method("double_tap_window_left_ms") else 0
+	if wait_ms > 0:
+		var taps_before: int = int(_camera.get("double_tap_count"))
+		await get_tree().create_timer(float(wait_ms) / 1000.0).timeout
+		if not is_inside_tree() or serial != _wrong_tap_serial or int(_camera.get("double_tap_count")) != taps_before:
+			return
+		if _timelapse_active or _completed_this_session:
+			return
+	_play_wrong_tap_feedback(screen_pos, rid, target_idx)
+
+
+func _play_wrong_tap_feedback(screen_pos: Vector2, rid: int, target_idx: int) -> void:
+	AudioManager.play_error_tap()
+	IOSBridge.trigger_haptic("selection")
+	_spawn_chalk_ring(screen_pos, Color("#C46B50"))
+	_label_overlay.pulse_region(rid)
+	_nudge_palette_swatch(target_idx)
 
 
 func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: int) -> void:
@@ -2138,7 +2161,7 @@ func _update_zoom_pill_state() -> void:
 	var zoomed: bool = _camera.is_zoomed_in()
 	_zoom_out_btn.disabled = _camera.zoom.x <= _camera._min_zoom + 0.01
 	_zoom_fit_btn.visible = true
-	_zoom_in_btn.disabled = _camera.zoom.x >= _camera.MAX_ZOOM - 0.01
+	_zoom_in_btn.disabled = _camera.zoom.x >= _camera.get_max_zoom() - 0.01
 	_zoom_pill.visible = zoomed and not _timelapse_active and not _completed_this_session
 	if _zoom_pill.visible:
 		_position_zoom_pill()
@@ -2294,7 +2317,7 @@ func _on_hint_pressed() -> void:
 		var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
 		var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
 		if _camera != null:
-			_camera.focus_on_world_point(hint_wp, maxf(_camera.zoom.x, 1.85))
+			_camera.focus_on_world_point(hint_wp, maxf(_camera.zoom.x, _camera.get_focus_zoom()))
 	elif not mix_recipe.is_empty():
 		_mixing_dish.visible = true
 		_position_mixing_dish()
@@ -3919,7 +3942,7 @@ func _on_edge_cue_pressed() -> void:
 	if not _is_free_ftue_hints() and not GameState.consume_hint():
 		_hide_edge_cue()
 		return
-	_camera.focus_on_world_point(_edge_cue_target_wp, maxf(_camera.zoom.x, 1.85))
+	_camera.focus_on_world_point(_edge_cue_target_wp, maxf(_camera.zoom.x, _camera.get_focus_zoom()))
 	_hide_edge_cue()
 	_update_hint_button_badge()
 
