@@ -40,6 +40,7 @@ func _run_all() -> void:
 	await _test_iphone_portrait_layout(game_state)
 	await _test_atomic_json_and_about(game_state)
 	_test_storekit_config_and_bridge(game_state)
+	await _test_unlock_celebration(game_state, asset_cache)
 	await _test_stripped_engine_compatibility(asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
@@ -110,6 +111,235 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 	_assert(changed, "apply_storekit_entitlements returns true when unlocking")
 	_assert(gs.has_studio_pass(), "apply_storekit_entitlements unlocks Studio Pass")
 	_assert(gs.owned_packs.has("pack_pets"), "apply_storekit_entitlements unlocks pack_pets")
+
+
+func _count_celebrations(main_inst: Node) -> int:
+	var n := 0
+	for ch in main_inst.get_children():
+		if ch is CanvasLayer and str(ch.name).begins_with("UnlockCelebration") and not ch.is_queued_for_deletion():
+			n += 1
+	return n
+
+
+func _test_unlock_celebration(gs: Node, ac: Node) -> void:
+	var Celebration: GDScript = load("res://scenes/shop/unlock_celebration.gd")
+	_assert(Celebration != null, "unlock_celebration.gd loads")
+	if Celebration == null:
+		return
+	var orig_owned: Array[String] = gs.owned_packs.duplicate()
+	var orig_pass: bool = gs.studio_pass_owned
+	var orig_rm: bool = gs.reduced_motion
+
+	# 1. Total reveal stays within 2.5-4.5 s whatever the count
+	var timing_ok := true
+	for n in [5, 8, 11, 13, 17, 19]:
+		var d: float = Celebration.compute_total_duration(n)
+		if d < 2.5 or d > 4.5:
+			timing_ok = false
+	_assert(timing_ok, "Celebration reveal lasts 2.5-4.5 s for 5..19 tiles", str(Celebration.compute_total_duration(5)) + " / " + str(Celebration.compute_total_duration(19)))
+
+	# 2. Standalone overlay: entry count, timeline, counter, single closed emission
+	gs.reduced_motion = false
+	var entries: Array = []
+	for i in range(8):
+		entries.append({"title": "Painting %d" % (i + 1), "thumb_path": "res://__missing__/thumb_%d.webp" % i})
+	var ov: CanvasLayer = Celebration.new()
+	ov.setup({"heading": "Test Pack", "subheading": "8 new paintings", "accent": Color("#5A8A68"), "entries": entries, "primary_text": "Start Painting", "secondary_text": "Keep Browsing"})
+	var closes: Array[String] = []
+	ov.closed.connect(func(a: String) -> void: closes.append(a))
+	root.add_child(ov)
+	await process_frame
+	ov.set_process(false)
+	_assert(ov.get_tile_count() == 8, "Celebration renders one tile per entry", str(ov.get_tile_count()))
+	_assert(ov.layer >= 106, "Celebration layer sits above IAP modals", str(ov.layer))
+	_assert(not ov.is_finished() and ov.get_revealed_count() == 0, "Celebration starts with all tiles veiled")
+	ov.advance(Celebration.INTRO_DUR + 0.01)
+	_assert(ov.get_revealed_count() == 1, "First tile reveals after the intro", str(ov.get_revealed_count()))
+	_assert(ov.get_counter_text().begins_with("1 of 8"), "Counter reads '1 of 8'", ov.get_counter_text())
+	_assert(ov.get_primary_button() != null and ov.get_primary_button().disabled, "Buttons are disabled during the reveal")
+	ov.advance(Celebration.compute_total_duration(8))
+	_assert(ov.is_finished() and ov.get_revealed_count() == 8, "Timeline finishes with all 8 tiles revealed")
+	_assert(ov.get_counter_text().begins_with("All 8"), "Finished counter reads 'All 8 ...'", ov.get_counter_text())
+	_assert(ov.get_haptic_count() >= 1 and ov.get_haptic_count() <= 8, "Per-tile haptics fire and are rate-limited", str(ov.get_haptic_count()))
+	_assert(not ov.has_texture_at(0), "Missing art falls back to an accent tile without a texture")
+	ov.advance(1.0)
+	_assert(ov.are_buttons_enabled(), "Buttons enable after the reveal ends")
+	ov.get_primary_button().emit_signal("pressed")
+	ov.close("secondary")
+	ov.close("dismiss")
+	_assert(closes.size() == 1 and closes[0] == "primary", "closed emits exactly once with 'primary'", str(closes))
+	await process_frame
+	await process_frame
+	_assert(not is_instance_valid(ov), "Celebration frees itself after closing")
+
+	# 3. Skip: first tap finishes instantly; the same tap never presses a button
+	var ov2: CanvasLayer = Celebration.new()
+	ov2.setup({"heading": "Skip", "entries": entries, "primary_text": "Start Painting", "secondary_text": "Keep Browsing"})
+	var closes2: Array[String] = []
+	ov2.closed.connect(func(a: String) -> void: closes2.append(a))
+	root.add_child(ov2)
+	await process_frame
+	ov2.set_process(false)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(10, 10)
+	ov2._input(press)
+	_assert(ov2.is_finished() and ov2.get_revealed_count() == 8, "First tap skips straight to the finished reveal")
+	_assert(not ov2.are_buttons_enabled(), "Skip tap does not enable buttons immediately")
+	ov2.get_primary_button().emit_signal("pressed")
+	_assert(closes2.is_empty(), "Button press during the skip tap is ignored")
+	ov2.advance(2.0)
+	_assert(not ov2.are_buttons_enabled(), "Buttons stay disabled until the skip tap is released")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = Vector2(10, 10)
+	ov2._input(release)
+	ov2.advance(0.05)
+	_assert(ov2.are_buttons_enabled(), "Buttons enable after the skip tap is released")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	ov2._input(esc)
+	_assert(closes2.size() == 1 and closes2[0] == "dismiss", "ui_cancel after the reveal dismisses once", str(closes2))
+	await process_frame
+
+	# 4. Reduced motion: everything shown at once
+	gs.reduced_motion = true
+	var ov3: CanvasLayer = Celebration.new()
+	ov3.setup({"heading": "Calm", "entries": entries})
+	root.add_child(ov3)
+	await process_frame
+	ov3.set_process(false)
+	_assert(ov3.is_finished() and ov3.get_revealed_count() == 8, "Reduced motion shows every tile at once")
+	_assert(ov3.get_haptic_count() == 0, "Reduced motion fires no per-tile haptics")
+	ov3.advance(1.0)
+	_assert(ov3.are_buttons_enabled(), "Reduced motion enables buttons after the fade")
+	ov3.close("dismiss")
+	gs.reduced_motion = false
+	await process_frame
+
+	# 5. main.gd integration: entitlement-first race, no double celebration, callback once
+	var pets_sku := ""
+	for p in gs.get_store_painting_packs():
+		if str(p.get("id", "")) == "pack_pets":
+			pets_sku = str(p.get("iap_sku", ""))
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var main_inst := main_scene.instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	var cb_count := {"n": 0}
+	var cb := func() -> void: cb_count["n"] += 1
+	# Transaction.updates applied ownership before the purchase result arrived
+	gs.apply_storekit_entitlements([pets_sku], false)
+	_assert(gs.has_store_pack("pack_pets"), "Entitlement update owns pack_pets before the purchase result")
+	main_inst.set("_pending_iap_sku", pets_sku)
+	main_inst.set("_pending_iap_callback", cb)
+	main_inst.call("_on_ios_iap_purchase_result", "ok", pets_sku)
+	_assert(main_inst.call("is_celebration_open"), "Entitlement-first purchase still celebrates")
+	_assert(_count_celebrations(main_inst) == 1, "Exactly one celebration layer is shown", str(_count_celebrations(main_inst)))
+	var cel: CanvasLayer = main_inst.get("_celebration_layer")
+	var pets_canvases: Array = ac.list_store_pack_canvases("pack_pets")
+	_assert(cel != null and cel.get_tile_count() == maxi(1, pets_canvases.size()), "Pack celebration has one tile per painting", str(cel.get_tile_count() if cel != null else -1))
+	_assert(cel != null and cel.get_secondary_button() != null and cel.get_secondary_button().text == "Keep Browsing", "Pack celebration offers Keep Browsing")
+	_assert(cel != null and cel.get_primary_button().text == "Start Painting", "Pack celebration primary is Start Painting")
+	_assert(cb_count["n"] == 0, "Pending purchase callback waits for the celebration to close")
+	# Duplicate success for the same purchase does not celebrate twice
+	main_inst.call("_on_ios_iap_purchase_result", "ok", pets_sku)
+	_assert(_count_celebrations(main_inst) == 1 and main_inst.get("_celebration_layer") == cel, "Duplicate purchase result does not celebrate twice")
+	if cel != null:
+		for _f in range(4):
+			await process_frame
+		cel.set_process(false)
+		_assert(cel.has_texture_at(0) or pets_canvases.is_empty(), "Pack thumbnails load progressively")
+		cel.skip()
+		cel.advance(1.0)
+		cel.get_primary_button().emit_signal("pressed")
+		cel.close("dismiss")
+	_assert(cb_count["n"] == 1, "Pending purchase callback runs exactly once after closing", str(cb_count["n"]))
+	_assert(not main_inst.call("is_celebration_open"), "Celebration closed after primary")
+	await process_frame
+	# Late duplicate after closing: already owned, nothing in flight
+	main_inst.call("_on_ios_iap_purchase_result", "ok", pets_sku)
+	_assert(not main_inst.call("is_celebration_open"), "Late duplicate result for an owned pack does not celebrate")
+	_assert(cb_count["n"] == 1, "Callback is not run again by a late duplicate")
+
+	# 6. Purchase started from the shop confirm dialog celebrates
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(["starter_conservatory"])
+	gs._is_loading_settings = false
+	var pets_pack: Dictionary = gs.get_store_pack_meta("pack_pets")
+	main_inst.call("_show_iap_pack_confirm", pets_pack)
+	await process_frame
+	var confirm_layer: CanvasLayer = main_inst.get("_iap_modal_layer")
+	var confirm_btn: Button = null
+	if confirm_layer != null:
+		for b in confirm_layer.find_children("", "Button", true, false):
+			if str((b as Button).text).begins_with("Confirm"):
+				confirm_btn = b
+	_assert(confirm_btn != null, "Pack confirm dialog has a Confirm button")
+	if confirm_btn != null:
+		confirm_btn.emit_signal("pressed")
+	_assert(gs.has_store_pack("pack_pets") and main_inst.call("is_celebration_open"), "Buying from the pack confirm dialog celebrates")
+	var cel2: CanvasLayer = main_inst.get("_celebration_layer")
+	if cel2 != null:
+		cel2.close("secondary")
+	await process_frame
+
+	# 7. Studio Pass bought outside the shop: 17 covers, Continue, callback once
+	var pass_cb := {"n": 0}
+	main_inst.call("_show_studio_pass_confirm", func() -> void: pass_cb["n"] += 1)
+	await process_frame
+	var pass_layer: CanvasLayer = main_inst.get("_iap_modal_layer")
+	var pass_confirm: Button = null
+	if pass_layer != null:
+		for b in pass_layer.find_children("", "Button", true, false):
+			if str((b as Button).text).begins_with("Confirm"):
+				pass_confirm = b
+	if pass_confirm != null:
+		pass_confirm.emit_signal("pressed")
+	var pass_cel: CanvasLayer = main_inst.get("_celebration_layer")
+	_assert(gs.has_studio_pass() and pass_cel != null, "Studio Pass purchase celebrates")
+	_assert(pass_cel != null and pass_cel.get_tile_count() == gs.get_store_painting_packs().size(), "Studio Pass celebration reveals every pack cover", str(pass_cel.get_tile_count() if pass_cel != null else -1))
+	_assert(pass_cel != null and pass_cel.get_primary_button().text == "Continue" and pass_cel.get_secondary_button() == null, "Studio Pass from another flow shows a single Continue button")
+	_assert(pass_cb["n"] == 0, "Studio Pass callback waits for the celebration")
+	if pass_cel != null:
+		pass_cel.skip()
+		pass_cel.advance(1.0)
+		pass_cel.get_primary_button().emit_signal("pressed")
+		pass_cel.close("dismiss")
+	_assert(pass_cb["n"] == 1, "Studio Pass callback runs exactly once", str(pass_cb["n"]))
+	await process_frame
+
+	# 8. Studio Pass from the shop (no callback): Start Painting + Keep Browsing
+	main_inst.call("_celebrate_studio_pass_unlock", "purchase", {})
+	var shop_pass_cel: CanvasLayer = main_inst.get("_celebration_layer")
+	_assert(shop_pass_cel != null and shop_pass_cel.get_primary_button().text == "Start Painting" and shop_pass_cel.get_secondary_button() != null, "Shop Studio Pass celebration offers Start Painting and Keep Browsing")
+	if shop_pass_cel != null:
+		shop_pass_cel.close("secondary")
+	# Gift / bonus sources reuse the entry point
+	_assert(main_inst.call("_celebrate_pack_unlock", "pack_pets", "gift"), "_celebrate_pack_unlock accepts the gift source")
+	var gift_cel: CanvasLayer = main_inst.get("_celebration_layer")
+	var eyebrow: Label = gift_cel.find_child("CelebrationEyebrow", true, false) if gift_cel != null else null
+	_assert(eyebrow != null and eyebrow.text == "A GIFT FOR YOU", "Gift celebration uses gift wording", eyebrow.text if eyebrow != null else "")
+	_assert(not main_inst.call("_celebrate_pack_unlock", "pack_pets", "gift"), "Same unlock is not celebrated twice while open")
+	if gift_cel != null:
+		gift_cel.close("dismiss")
+	_assert(not main_inst.call("_celebrate_pack_unlock", "__no_such_pack__", "bonus"), "Unknown pack ids are not celebrated")
+
+	main_inst.queue_free()
+	await process_frame
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(orig_owned)
+	gs.studio_pass_owned = orig_pass
+	gs._is_loading_settings = false
+	gs.reduced_motion = orig_rm
+	gs.save_settings()
 
 
 func _test_atomic_json_and_about(gs: Node) -> void:

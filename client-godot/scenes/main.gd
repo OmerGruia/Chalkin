@@ -2,6 +2,8 @@ extends Control
 
 const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
 const TAB_ORDER := {"worlds": 0, "daily": 1, "create": 2, "shop": 3, "my_art": 4}
+const UnlockCelebration := preload("res://scenes/shop/unlock_celebration.gd")
+const STUDIO_PASS_CELEBRATION_KEY := "__studio_pass__"
 
 
 class BotanicalSwayOverlay extends Control:
@@ -157,6 +159,8 @@ var _iap_modal_layer: CanvasLayer = null
 var _pack_preview_modal_layer: CanvasLayer = null
 var _pending_iap_callback: Callable = Callable()
 var _pending_iap_sku: String = ""
+var _celebration_layer: UnlockCelebration = null
+var _celebration_key: String = ""
 var _iap_restore_pending: bool = false
 var _restore_btn: Button = null
 var _pack_preview_pack: Dictionary = {}
@@ -3285,25 +3289,183 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 
 func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 	var cb := _pending_iap_callback
+	var in_flight_sku := _pending_iap_sku
 	_pending_iap_callback = Callable()
 	_pending_iap_sku = ""
 	if status == "ok":
-		if sku_or_error == GameState.STUDIO_PASS_SKU:
-			if GameState.unlock_studio_pass():
-				AudioManager.play_wax_seal()
-				_show_shop_toast("Studio Pass unlocked — everything is yours!")
+		# Transaction.updates may already have applied ownership, so unlock_*
+		# can return false for a real purchase. Celebrate when the result
+		# matches the purchase in flight; otherwise only on a fresh unlock.
+		var matches_in_flight := not in_flight_sku.is_empty() and sku_or_error == in_flight_sku
+		var run_cb := func(_action: String = "") -> void:
 			if cb.is_valid():
 				cb.call()
+		var celebrated := false
+		if sku_or_error == GameState.STUDIO_PASS_SKU:
+			var newly := GameState.unlock_studio_pass()
+			if matches_in_flight or newly:
+				celebrated = _celebrate_studio_pass_unlock("purchase", {"on_closed": run_cb, "continue_only": cb.is_valid()})
+				if not celebrated and newly:
+					AudioManager.play_wax_seal()
+					_show_shop_toast("Studio Pass unlocked — everything is yours!")
 		else:
-			if GameState.unlock_store_pack_with_iap(sku_or_error):
+			var newly := GameState.unlock_store_pack_with_iap(sku_or_error)
+			var pid := _resolve_store_pack_id(sku_or_error)
+			if (matches_in_flight or newly) and not pid.is_empty():
+				celebrated = _celebrate_pack_unlock(pid, "purchase", {"on_closed": run_cb})
+			if not celebrated and newly:
 				AudioManager.play_wax_seal()
 				_show_shop_toast("Painting package unlocked!")
-			if cb.is_valid():
-				cb.call()
+		if not celebrated:
+			run_cb.call()
 	elif status == "pending":
 		_show_shop_toast("Purchase pending approval.")
 	elif status == "error":
 		_show_shop_toast(sku_or_error if not sku_or_error.is_empty() else "Purchase could not be completed.")
+
+
+func _resolve_store_pack_id(pack_id_or_sku: String) -> String:
+	for pack in GameState.get_store_painting_packs():
+		var pid := str(pack.get("id", ""))
+		var sku := str(pack.get("iap_sku", ""))
+		if not pid.is_empty() and (pack_id_or_sku == pid or (not sku.is_empty() and pack_id_or_sku == sku)):
+			return pid
+	return ""
+
+
+func is_celebration_open() -> bool:
+	return is_instance_valid(_celebration_layer) and not _celebration_layer.is_queued_for_deletion() and not _celebration_layer.is_closed()
+
+
+## Shows the unlock celebration for a store pack. `source` is "purchase",
+## "gift" or "bonus". Options:
+##   on_closed: Callable(action: String), runs once after the overlay closes.
+##   primary_text / secondary_text: override the button labels.
+##   override_primary: true skips the default "open pack in Library" action.
+## Returns false if nothing was shown (unknown pack, or the same unlock is
+## already being celebrated), in which case on_closed is NOT called.
+func _celebrate_pack_unlock(pack_id: String, source: String = "purchase", options: Dictionary = {}) -> bool:
+	var pid := _resolve_store_pack_id(pack_id)
+	if pid.is_empty():
+		return false
+	var meta := GameState.get_store_pack_meta(pid)
+	var p_title := str(meta.get("title", pid))
+	var accent := Color.html(str(meta.get("accent_hex", "#5B8A78")))
+	var entries: Array[Dictionary] = []
+	for c in AssetCache.list_store_pack_canvases(pid):
+		entries.append({"title": str(c.get("title", "")), "thumb_path": str(c.get("thumb_path", ""))})
+	if entries.is_empty():
+		for _i in range(maxi(1, int(meta.get("expected_count", 5)))):
+			entries.append({"title": "", "thumb_path": ""})
+	var eyebrow := "Pack unlocked"
+	match source:
+		"gift":
+			eyebrow = "A gift for you"
+		"bonus":
+			eyebrow = "Your free bonus pack"
+	var count := entries.size()
+	var config := {
+		"eyebrow": eyebrow,
+		"heading": p_title,
+		"subheading": "%d new %s, ready in your Library" % [count, "painting" if count == 1 else "paintings"],
+		"accent": accent,
+		"entries": entries,
+		"item_noun": "paintings",
+		"primary_text": str(options.get("primary_text", "Start Painting")),
+		"secondary_text": str(options.get("secondary_text", "Keep Browsing")),
+	}
+	var pid_copy := pid
+	var override_primary := bool(options.get("override_primary", false))
+	var user_cb: Callable = options.get("on_closed", Callable())
+	return _show_celebration(pid, config, func(action: String) -> void:
+		if action == "primary" and not override_primary:
+			_close_store_pack_preview()
+			_open_world_book(pid_copy)
+		if user_cb.is_valid():
+			user_cb.call(action)
+	)
+
+
+## Studio Pass variant: reveals the cover of every store pack.
+## Extra option `continue_only`: the purchase was started from another flow
+## (e.g. Create from Photo) that resumes after closing, so show a single
+## "Continue" button and skip the Library navigation.
+func _celebrate_studio_pass_unlock(_source: String = "purchase", options: Dictionary = {}) -> bool:
+	var entries: Array[Dictionary] = []
+	for pack in GameState.get_store_painting_packs():
+		var pid := str(pack.get("id", ""))
+		var thumb := str(pack.get("cover_path", ""))
+		if thumb.is_empty():
+			var canvases := AssetCache.list_store_pack_canvases(pid)
+			if not canvases.is_empty():
+				thumb = str(canvases[0].get("thumb_path", ""))
+		entries.append({
+			"title": str(pack.get("title", pid)),
+			"thumb_path": thumb,
+			"accent": str(pack.get("accent_hex", "#5B8A78")),
+		})
+	var continue_only := bool(options.get("continue_only", false))
+	var config := {
+		"eyebrow": "Chalkin Studio Pass",
+		"heading": "Everything is yours",
+		"subheading": "All %d painting packs, unlimited Create from Photo and 6 free hints every day" % entries.size(),
+		"accent": Color("#B08A4A"),
+		"entries": entries,
+		"item_noun": "packs",
+		"primary_text": str(options.get("primary_text", "Continue" if continue_only else "Start Painting")),
+		"secondary_text": str(options.get("secondary_text", "" if continue_only else "Keep Browsing")),
+	}
+	var override_primary := continue_only or bool(options.get("override_primary", false))
+	var user_cb: Callable = options.get("on_closed", Callable())
+	return _show_celebration(STUDIO_PASS_CELEBRATION_KEY, config, func(action: String) -> void:
+		if action == "primary" and not override_primary:
+			_close_store_pack_preview()
+			_open_library_packages()
+		if user_cb.is_valid():
+			user_cb.call(action)
+	)
+
+
+func _show_celebration(key: String, config: Dictionary, on_closed: Callable) -> bool:
+	if not is_inside_tree():
+		return false
+	if is_celebration_open() and _celebration_key == key:
+		return false
+	if is_celebration_open():
+		# A different unlock is still showing: close it quietly so its
+		# follow-up still runs, then show the new one.
+		_celebration_layer.close("dismiss")
+	if is_instance_valid(_iap_modal_layer):
+		_iap_modal_layer.queue_free()
+		_iap_modal_layer = null
+	var layer := UnlockCelebration.new()
+	layer.name = "UnlockCelebration"
+	config["texture_loader"] = Callable(self, "_load_texture")
+	layer.setup(config)
+	_celebration_layer = layer
+	_celebration_key = key
+	layer.closed.connect(func(action: String) -> void:
+		if _celebration_layer == layer:
+			_celebration_layer = null
+			_celebration_key = ""
+		on_closed.call(action)
+	, CONNECT_ONE_SHOT)
+	add_child(layer)
+	return true
+
+
+func _open_library_packages() -> void:
+	_home_browse_mode = "packages"
+	_showing_framed_only = false
+	_active_category = "All"
+	if _view_mode == "worlds":
+		_update_category_bar_theme()
+		_build_world_books()
+		_update_grid_columns()
+		return
+	GameState.last_home_pack_id = ""
+	_view_mode = "worlds"
+	await _animate_view_switch(1.0)
 
 
 func _on_ios_iap_restore_result(status: String, owned_skus: Array) -> void:
