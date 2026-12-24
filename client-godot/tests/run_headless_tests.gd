@@ -3831,6 +3831,29 @@ func _test_feel_fixes(gs: Node) -> void:
 
 	cv.queue_free()
 	await process_frame
+
+	# FEEL-11: the first-session coach ends with a zoom tip that a zoom dismisses.
+	gs.ftue_completed = false
+	gs.reduced_motion = true
+	var fcv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	if bool(fcv.get("_ftue_active")):
+		var fregs: Array = []
+		for r in fcv.get("_regions_list"):
+			if int(r["target_palette_idx"]) == int(fcv.get("_active_palette_idx")) and not bool(fcv.call("_is_region_filled", int(r["id"]))):
+				fregs.append(r)
+		for i in range(mini(3, fregs.size())):
+			_feel_fill(fcv, fregs[i])
+		var chip := fcv.get("_ftue_sweep_chip") as Control
+		var chip_lbl := fcv.get("_ftue_chip_label") as Label
+		_assert(gs.ftue_completed and chip.visible and chip_lbl.text.begins_with("Pinch to zoom"), "Feel: tutorial ends with a pinch-to-zoom tip", chip_lbl.text)
+		var fcam := fcv.get("_camera") as Camera2D
+		fcam.call("zoom_by_factor", 2.0)
+		_assert(not chip.visible, "Feel: zooming in dismisses the zoom tip")
+	else:
+		_assert(false, "Feel: first-session coach active on the first picture")
+	fcv.queue_free()
+	await process_frame
+	gs.reduced_motion = orig_rm
 	gs.coins = orig_coins
 	gs.ftue_completed = orig_ftue
 	gs.selected_canvas_dir = orig_dir

@@ -134,6 +134,9 @@ var _ftue_active: bool = false
 var _ftue_taps: int = 0
 var _ftue_drag_swept_count: int = 0
 var _ftue_sweep_dismissed: bool = false
+# Last first-session tip: most shapes are under 22 pt at the phone fit, so teach zoom.
+var _ftue_zoom_tip_active: bool = false
+const FTUE_ZOOM_TIP_SEC := 5.0
 var _completed_this_session: bool = false
 var _wax_seal_stamp: PanelContainer
 var _stamp_seal_btn: Button
@@ -969,7 +972,23 @@ func _update_hint_button_badge() -> void:
 	_hint_btn.tooltip_text = "Hints (%d left · %d free today)" % [rem, GameState.get_free_hints_remaining()]
 
 
+func _show_ftue_zoom_tip() -> void:
+	_ftue_zoom_tip_active = true
+	_ftue_chip_label.text = "Pinch to zoom in on small shapes"
+	_ftue_sweep_chip.visible = true
+	get_tree().create_timer(FTUE_ZOOM_TIP_SEC).timeout.connect(_hide_ftue_zoom_tip)
+
+
+func _hide_ftue_zoom_tip() -> void:
+	if not _ftue_zoom_tip_active or not is_inside_tree():
+		return
+	_ftue_zoom_tip_active = false
+	_ftue_sweep_chip.visible = false
+
+
 func _on_camera_zoom_changed(z: float) -> void:
+	if _ftue_zoom_tip_active and _camera.is_zoomed_in():
+		_hide_ftue_zoom_tip()
 	_label_overlay.set_zoom(z)
 	_update_zoom_pill_state()
 	call_deferred("_position_zoom_pill")
@@ -1658,6 +1677,8 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 			_ftue_sweep_chip.visible = false
 			_ftue_active = false
 			GameState.ftue_completed = true
+			if _camera != null and not _camera.is_zoomed_in():
+				_show_ftue_zoom_tip()
 
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and filled_count >= _regions_list.size() and not _completed_this_session and not party_mode and not GameState.active_daily_mode:
 		_handle_canvas_completed()
@@ -1697,6 +1718,7 @@ func _handle_canvas_completed() -> void:
 		_ftue_active = false
 		_ftue_sweep_chip.visible = false
 		GameState.ftue_completed = true
+	_hide_ftue_zoom_tip()
 
 	var got_stamp := false
 	if not bool(GameState.completed_reward_claimed.get(_canvas_id, false)):
