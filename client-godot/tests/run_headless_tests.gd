@@ -4203,16 +4203,29 @@ func _test_visual_fixes(gs: Node) -> void:
 	_assert(main_inst.find_child("LibraryMoreWorldsCard", true, false) == null, "Visual: More Worlds card goes once a pack is owned")
 	gs.owned_packs.assign(["starter_conservatory"])
 
-	# VISUAL-3: painting card titles may wrap to two lines.
+	# VISUAL-3: every painting title fits whole on one line, under the art.
 	main_inst.call("_on_home_browse_mode_selected", "all")
 	await process_frame
-	var wrapped_title := false
+	await process_frame
+	var titles_checked := 0
+	var cut_titles: Array[String] = []
+	var covered_art := 0
 	for card in main_inst.get("_cards_grid").get_children():
 		var t: Variant = card.get("_title_label")
-		if t is Label:
-			wrapped_title = (t as Label).max_lines_visible == 2 and (t as Label).autowrap_mode != TextServer.AUTOWRAP_OFF
-			break
-	_assert(wrapped_title, "Visual: painting card titles wrap to two lines")
+		if not (t is Label):
+			continue
+		var tl := t as Label
+		titles_checked += 1
+		var tw := tl.get_theme_font("font").get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tl.get_theme_font_size("font_size")).x
+		if tw > tl.size.x + 0.5:
+			cut_titles.append(tl.text)
+		var art := (card as Node).find_child("ArtArea", true, false) as Control
+		var cap := (card as Node).find_child("CardCaption", true, false) as Control
+		if art == null or cap == null or art.get_global_rect().end.y > cap.get_global_rect().position.y + 0.5:
+			covered_art += 1
+	_assert(titles_checked > 0 and cut_titles.is_empty(), "Visual: painting card titles fit on one line", str(cut_titles))
+	_assert(titles_checked > 0 and covered_art == 0, "Visual: the caption never covers the painting", str(covered_art))
+	_assert(not main_inst.call("_use_user_thumb", "user://thumbs/x.png", "res://assets/x/thumb.webp"), "Visual: a finished shipped painting shows its full art")
 
 	# VISUAL-13/14: empty My Studio is one centred column and keeps the photo card;
 	# with a painting started, the photo card steps aside.

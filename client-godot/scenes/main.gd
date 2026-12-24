@@ -1170,7 +1170,7 @@ func _build_todays_picture_card() -> void:
 	thumb_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var user_thumb := "user://thumbs/%s.png" % cid
 	var thumb_tex: Texture2D = null
-	if is_done and FileAccess.file_exists(user_thumb):
+	if is_done and _use_user_thumb(user_thumb, str(item.get("dir", ""))):
 		thumb_tex = _load_texture(user_thumb)
 	if thumb_tex == null:
 		thumb_tex = _load_texture(str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp")))
@@ -1768,7 +1768,7 @@ func _build_world_books() -> void:
 		var should_load_sync := is_headless or card_idx < 12 or (is_completed and _tex_cache.has(user_thumb_path)) or _tex_cache.has(thumb_path)
 		if should_load_sync:
 			# Keep the vibrant full-color hero thumb.webp on Home cards unless completed
-			if is_completed and FileAccess.file_exists(user_thumb_path):
+			if is_completed and _use_user_thumb(user_thumb_path, thumb_path):
 				tex = _load_texture(user_thumb_path)
 			if tex == null:
 				tex = _load_texture(thumb_path)
@@ -1842,6 +1842,12 @@ func _make_more_worlds_card(tokens: Dictionary) -> PanelContainer:
 	return card
 
 
+## A finished shipped painting ends on its full art, so its card shows that art,
+## not the flat colour copy saved while painting. Photo paintings keep their copy.
+func _use_user_thumb(user_thumb: String, shipped_path: String) -> bool:
+	return not shipped_path.begins_with("res://") and FileAccess.file_exists(user_thumb)
+
+
 func _load_pack_cover(thumb_path: String, canvas_dir: String) -> Texture2D:
 	var tex := _load_texture(thumb_path)
 	return tex if tex != null else _load_texture(canvas_dir + "/art_color.webp")
@@ -1875,7 +1881,7 @@ func _load_world_book_textures_async(build_gen: int, deferred_items: Array[Dicti
 				continue
 			var tex: Texture2D = null
 			var user_thumb := str(entry.get("user_thumb", ""))
-			if bool(entry.get("is_completed", false)) and FileAccess.file_exists(user_thumb):
+			if bool(entry.get("is_completed", false)) and _use_user_thumb(user_thumb, str(entry.get("thumb_path", ""))):
 				tex = _load_texture(user_thumb)
 			if tex == null:
 				tex = _load_texture(str(entry.get("thumb_path", "")))
@@ -4575,7 +4581,7 @@ func _build_my_art() -> void:
 		var cid := str(item["id"])
 		var fallback_thumb := str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
 		var user_thumb := "user://thumbs/%s.png" % cid
-		var tex: Texture2D = _load_texture(user_thumb) if FileAccess.file_exists(user_thumb) else null
+		var tex: Texture2D = _load_texture(user_thumb) if _use_user_thumb(user_thumb, fallback_thumb) else null
 		if tex == null:
 			tex = _load_texture(fallback_thumb)
 
@@ -5166,7 +5172,7 @@ func _build_cards() -> void:
 		var thumb_path := str(item.get("thumb_path", str(item["dir"]) + "/thumb.webp"))
 		var user_thumb_path := "user://thumbs/%s.png" % cid
 		var tex: Texture2D = null
-		if ((is_hero_pack or is_store_pack) and is_completed or not (is_hero_pack or is_store_pack)) and FileAccess.file_exists(user_thumb_path):
+		if ((is_hero_pack or is_store_pack) and is_completed or not (is_hero_pack or is_store_pack)) and _use_user_thumb(user_thumb_path, thumb_path):
 			tex = _load_texture(user_thumb_path)
 		if tex == null:
 			tex = _load_texture(thumb_path)

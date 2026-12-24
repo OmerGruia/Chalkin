@@ -11,7 +11,7 @@
 
 ## 1. Current State
 
-- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **890/890** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
+- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **892/892** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
 - **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **306 total canvases** with `hero_studio` free 26, **306** `meta.json` files in `packs/`, **36** ODR datasets).
   - Updated in:

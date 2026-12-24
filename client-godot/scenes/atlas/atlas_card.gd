@@ -303,7 +303,7 @@ void fragment() {
 
 func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
 	var is_phone := UITheme.is_phone_portrait(self)
-	custom_minimum_size = Vector2(140, 218) if is_phone else Vector2(210, 256)
+	custom_minimum_size = Vector2(140, 236) if is_phone else Vector2(210, 300)
 	_base_rotation_deg = 0.0
 	rotation_degrees = 0.0
 	clip_children = Control.CLIP_CHILDREN_DISABLED
@@ -360,52 +360,52 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	if tex != null:
 		thumb.texture = tex
-	root_ctrl.add_child(thumb)
+	var art_area := Control.new()
+	art_area.name = "ArtArea"
+	art_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_ctrl.add_child(art_area)
+	art_area.add_child(thumb)
 	_thumb_rect = thumb
 
-	var bottom_bar := PanelContainer.new()
-	bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom_bar.anchor_left = 0.0
-	bottom_bar.anchor_right = 1.0
-	bottom_bar.anchor_top = 1.0
-	bottom_bar.anchor_bottom = 1.0
-	bottom_bar.offset_top = -56.0 if is_phone else -66.0
-	bottom_bar.offset_bottom = 0.0
-	# A two-line title grows the caption band upwards, never past the card.
-	bottom_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var bar_style := StyleBoxFlat.new()
-	bar_style.bg_color = Color(0.11, 0.09, 0.07, 0.84) if is_complete else Color(0.11, 0.09, 0.08, 0.78)
+	# Name and difficulty sit on a paper strip under the picture, never on it.
+	var paper: Color = tokens.get("surface", Color("#FAF7F2"))
+	var night := paper.get_luminance() < 0.4
+	var ink: Color = tokens.get("text", Color("#2B2520"))
+	var cap_h := 50.0 if is_phone else 58.0
+	art_area.offset_bottom = -cap_h
+	var caption := PanelContainer.new()
+	caption.name = "CardCaption"
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caption.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	caption.offset_top = -cap_h
+	var cap_style := StyleBoxFlat.new()
+	cap_style.bg_color = paper
 	if is_complete:
-		bar_style.border_width_top = 1
-		bar_style.border_color = frame["light"]
-	bar_style.content_margin_left = 10 if is_phone else 12
-	bar_style.content_margin_right = 10 if is_phone else 12
-	bar_style.content_margin_top = 6 if is_phone else 8
-	bar_style.content_margin_bottom = 8 if is_phone else 10
-	if is_complete:
-		# Keep the caption clear of the frame lines and corners.
-		var side := 23.0 if tier == 2 else 15.0
-		bar_style.content_margin_left = side
-		bar_style.content_margin_right = side
-		bar_style.content_margin_bottom = 15
-	bottom_bar.add_theme_stylebox_override("panel", bar_style)
-	root_ctrl.add_child(bottom_bar)
+		cap_style.border_width_top = 2
+		cap_style.border_color = frame["border"]
+	cap_style.content_margin_left = 10 if is_phone else 13
+	cap_style.content_margin_right = 10 if is_phone else 13
+	cap_style.content_margin_top = 4
+	cap_style.content_margin_bottom = 6
+	caption.add_theme_stylebox_override("panel", cap_style)
+	root_ctrl.add_child(caption)
 
 	var bvbox := VBoxContainer.new()
 	bvbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bvbox.add_theme_constant_override("separation", 3)
-	bottom_bar.add_child(bvbox)
+	bvbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	bvbox.add_theme_constant_override("separation", 1)
+	caption.add_child(bvbox)
 
 	_title_label = Label.new()
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = str(item.get("title", "Canvas"))
-	# Long titles ("Morning Conservatory") wrap to a second line instead of
-	# being cut; a third line still ends in an ellipsis.
-	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_title_label.max_lines_visible = 2
+	# One line keeps every card the same height; long titles shrink to fit.
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_title_label.clip_text = true
 	UITheme.apply_serif_title(_title_label, 15 if is_phone else 17)
-	_title_label.add_theme_color_override("font_color", Color("#FAF7F2"))
+	_title_label.add_theme_color_override("font_color", ink)
+	_title_label.resized.connect(_fit_title.bind(15 if is_phone else 17))
 	bvbox.add_child(_title_label)
 
 	var meta_row := HBoxContainer.new()
@@ -413,12 +413,12 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	meta_row.add_theme_constant_override("separation", 6)
 	bvbox.add_child(meta_row)
 
-	meta_row.add_child(DifficultyTier.new(tier, true))
+	meta_row.add_child(DifficultyTier.new(tier, night))
 	_badge_label = Label.new()
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge_label.text = str(item.get("difficulty", item.get("badge", "Relaxing")))
 	_badge_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
-	_badge_label.add_theme_color_override("font_color", DifficultyTier.ON_DARK[tier])
+	_badge_label.add_theme_color_override("font_color", (DifficultyTier.ON_DARK if night else DifficultyTier.ON_LIGHT)[tier])
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meta_row.add_child(_badge_label)
 
@@ -428,13 +428,13 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		framed_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		framed_lbl.text = "★" if is_phone else "★ Framed"
 		framed_lbl.add_theme_font_size_override("font_size", 11 if is_phone else 12)
-		framed_lbl.add_theme_color_override("font_color", frame["text"])
+		framed_lbl.add_theme_color_override("font_color", frame["text"] if night else (frame["border"] as Color).darkened(0.42))
 		meta_row.add_child(framed_lbl)
 
 		var filigree := _GildedFrameOverlay.new(tier, not _reduced_motion)
 		filigree.name = "GildedFrameOverlay"
 		filigree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		root_ctrl.add_child(filigree)
+		art_area.add_child(filigree)
 
 		var wax_seal := _build_wax_seal()
 		if is_phone:
@@ -448,14 +448,14 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 			wax_seal.offset_top = 14.0
 			wax_seal.offset_right = -14.0
 			wax_seal.offset_bottom = 46.0
-		root_ctrl.add_child(wax_seal)
+		art_area.add_child(wax_seal)
 	elif progress > 0.001:
 		_progress_label = Label.new()
 		_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pct := int(round(clampf(progress, 0.0, 1.0) * 100.0))
 		_progress_label.text = "%d%%" % pct if pct > 0 else "<1%"
 		_progress_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
-		_progress_label.add_theme_color_override("font_color", Color("#F2CC8F"))
+		_progress_label.add_theme_color_override("font_color", Color("#F2CC8F") if night else Color("#9A5238"))
 		meta_row.add_child(_progress_label)
 
 
@@ -501,12 +501,22 @@ func _build_wax_seal() -> PanelContainer:
 	return seal
 
 
+func _fit_title(max_size: int) -> void:
+	var font := _title_label.get_theme_font("font")
+	var fs := max_size
+	while fs > 10 and font.get_string_size(_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _title_label.size.x:
+		fs -= 1
+	if _title_label.get_theme_font_size("font_size") != fs:
+		_title_label.add_theme_font_size_override("font_size", fs)
+
+
 func _on_card_resized() -> void:
 	pivot_offset = size * 0.5
 	if _is_hero_card and size.x > 40.0:
 		var is_phone := UITheme.is_phone_portrait(self)
 		var min_w := 140.0 if is_phone else custom_minimum_size.x
-		var target_h := clampf(round(size.x * (1.25 if is_phone else 1.28)), 200.0 if is_phone else 260.0, 420.0)
+		# Paintings are 3:4, so this shows almost the whole picture plus the caption.
+		var target_h := clampf(round(size.x * 1.27) + (50.0 if is_phone else 58.0), 220.0 if is_phone else 300.0, 480.0)
 		if absf(custom_minimum_size.y - target_h) > 8.0 or absf(custom_minimum_size.x - min_w) > 1.0:
 			set_deferred("custom_minimum_size", Vector2(min_w, target_h))
 
