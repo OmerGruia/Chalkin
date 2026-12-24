@@ -26,12 +26,10 @@ WORLD_PACKS: list[dict] = [
         "canvases": [
             ("buoyancy_pool", "Buoyancy Pool", "Astronauts train in sunlit water", R),
             ("flame_trench", "Flame Trench", "Giant engine bells at dawn", M),
-            ("crater_dome", "Crater Dome", "A practice moon under one lamp", R),
             ("pacific_splashdown", "Pacific Splashdown", "Striped parachutes & rolling swell", B),
             ("centrifuge_hall", "Centrifuge Hall", "The great spinning arm at rest", R),
             ("foil_cleanroom", "Foil Cleanroom", "A golden lander takes shape", M),
             ("dawn_crawler", "Dawn Crawler", "A rocket rolls out at sunrise", R),
-            ("acoustic_vault", "Acoustic Vault", "Towering horns & a silent rocket", M),
         ],
     },
     {
@@ -61,7 +59,6 @@ WORLD_PACKS: list[dict] = [
             ("colossus_scaffold", "Colossus Scaffold", "Ladders around a stone giant", M),
             ("sunken_stepwell", "Sunken Stepwell", "Endless stairs to green water", M),
             ("flooded_colonnade", "Flooded Colonnade", "A quiet boat among lotus columns", R),
-            ("tunnel_railcart", "Tunnel Railcart", "Treasure rolls into the sun", R),
         ],
     },
     {
@@ -76,7 +73,6 @@ WORLD_PACKS: list[dict] = [
             ("overpass_waterfall", "Overpass Waterfall", "A river takes the highway", M),
             ("library_greenhouse", "Library Greenhouse", "Mossy tables & quiet shelves", M),
             ("submerged_escalator", "Submerged Escalator", "Jellyfish drift through the mall", M),
-            ("turbine_meadow", "Turbine Meadow", "A fallen blade among wildflowers", B),
         ],
     },
     {
@@ -100,13 +96,11 @@ WORLD_PACKS: list[dict] = [
         "accent_hex": "#B4532F", "biome_theme": "conservatory",
         "canvases": [
             ("timber_trestle", "Timber Trestle", "Steam high above the red canyon", M),
-            ("dust_windmills", "Dust Windmills", "Five windmills & a wall of dust", R),
             ("salt_flat", "Salt Flat", "A lone wheel & mirrored clouds", B),
             ("torchlit_notch", "Torchlit Notch", "Ladders to a glowing cliff village", M),
             ("water_tower", "Water Tower", "A thirsty horse in the shade", B),
             ("mesa_switchback", "Mesa Switchback", "A stagecoach rounds the rim", R),
             ("swinging_doors", "Swinging Doors", "Long shadows on the boardwalk", R),
-            ("mine_headframe", "Mine Headframe", "A dark frame against a fiery sky", B),
         ],
     },
     {
@@ -117,7 +111,6 @@ WORLD_PACKS: list[dict] = [
             ("desert_venice", "Desert Venice", "A painted palace on dry sand", R),
             ("sky_tank", "Sky Tank", "A galleon before a canvas sky", M),
             ("frozen_ballroom", "Frozen Ballroom", "Spotlights on a checkered floor", M),
-            ("prop_aisle", "Prop Aisle", "Thrones, busts & chandeliers", M),
             ("sunset_crane", "Sunset Crane", "The last shot of the day", M),
             ("backdrop_loft", "Backdrop Loft", "Painting mountains by the yard", R),
             ("editing_bench", "Editing Bench", "Ribbons of film by lamplight", M),
@@ -151,7 +144,6 @@ WORLD_PACKS: list[dict] = [
             ("cave_anchorage", "Cave Anchorage", "A schooner in a turquoise cove", R),
             ("great_cabin", "Great Cabin", "Charts & a swaying lantern", R),
             ("signal_bastion", "Signal Bastion", "A beacon fire at dusk", M),
-            ("sailmaker_loft", "Sailmaker Loft", "Canvas spills across the floor", R),
         ],
     },
     {
@@ -162,9 +154,7 @@ WORLD_PACKS: list[dict] = [
             ("bridge_tower", "Bridge Tower", "Red steel climbs into the clouds", R),
             ("rivet_catwalk", "Rivet Catwalk", "Planks & hot rivets over the bay", M),
             ("canyon_dam", "Canyon Dam", "White water below the great arch", R),
-            ("spillway_dusk", "Spillway at Dusk", "Golden floodlights on the falls", R),
             ("turbine_hall", "Turbine Hall", "Giant dynamos on checkered tile", M),
-            ("control_room", "Control Room", "A curved wall of dials", R),
             ("cliff_tramway", "Cliff Tramway", "A red cable car over the pines", R),
         ],
     },
@@ -234,7 +224,6 @@ WORLD_PACKS: list[dict] = [
             ("ticket_booth", "Ticket Booth", "Popcorn carts & bright bunting", M),
             ("carousel_twilight", "Carousel at Twilight", "Painted ponies & string lights", M),
             ("dressing_tent", "Dressing Tent", "Feathers & a glowing mirror", R),
-            ("juggling_props", "Juggler's Corner", "Clubs, scarves & soft shoes", B),
         ],
     },
     {
@@ -276,21 +265,6 @@ WORLD_PACKS: list[dict] = [
             ("radial_engine", "Radial Engine", "A star of steel on the bench", R),
             ("airliner_cabin", "Airliner Cabin", "Tufted seats & round windows", M),
             ("control_tower", "Control Tower", "A windsock over curved stone", B),
-            ("navigator_desk", "Navigator's Desk", "Sea charts & a leather helmet", M),
-        ],
-    },
-    {
-        "id": "pack_mainframe_signal", "title": "Mainframe & Signal", "category": "Retro Lab",
-        "blurb": "retro research-lab paintings", "style_tag": "Retro-Tech Watercolor",
-        "accent_hex": "#8A8A4F", "biome_theme": "observatory",
-        "canvases": [
-            ("tape_hall", "Tape Hall", "Spinning reels in tidy rows", R),
-            ("scope_console", "Scope Console", "Green waves & a hundred knobs", M),
-            ("rooftop_dishes", "Rooftop Dishes", "Two great dishes face the clouds", R),
-            ("plotter_arm", "Plotter Arm", "An orange robot draws a curve", R),
-            ("anechoic_chamber", "Anechoic Chamber", "The quietest room on earth", M),
-            ("microfilm_desk", "Microfilm Desk", "A warm screen & a trailing fern", B),
-            ("lounge_pit", "Lounge Pit", "Mustard cushions & misty pines", R),
         ],
     },
     {
@@ -302,7 +276,6 @@ WORLD_PACKS: list[dict] = [
             ("starburst_station", "Starburst Station", "Red pumps beneath a neon star", R),
             ("woodie_wagon", "Woodie Wagon", "Longboards above the bluffs", R),
             ("surf_shack", "Surfboard Workshop", "Pastel boards & wood shavings", M),
-            ("motel_pool", "Motel Pool", "Palms around a kidney pool", M),
             ("diner_booth", "Diner Booth", "Cherry pie by the ocean window", R),
             ("lifeguard_tower", "Lifeguard Tower", "A blue lookout on quiet sand", B),
             ("bait_pier", "Bait Shop Pier", "A striped awning & long planks", R),

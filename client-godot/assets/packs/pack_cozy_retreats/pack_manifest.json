@@ -189,48 +189,6 @@
       "meta_sha256": "1c40208d099115b4218e6c46877c75cbf4eb4a99ddf4c0ca6f6bde1f2e1d822e"
     },
     {
-      "canvas_id": "pack_cozy_herb_shed",
-      "title": "Herb-Drying Shed",
-      "subtitle": "Bundled herbs & sunlit potting bench · Relaxing",
-      "category": "Cozy Spaces",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 212,
-      "thumb_path": "canvases/pack_cozy_herb_shed/thumb.webp",
-      "meta_path": "canvases/pack_cozy_herb_shed/meta.json",
-      "meta_sha256": "b8774b97e0dafda99847339b018d89ae197eb15c5f8441b4b33c6c2ad3f99992",
-      "order_index": 13
-    },
-    {
-      "canvas_id": "pack_cozy_honey_carpenter",
-      "title": "Honeycomb Carpenter",
-      "subtitle": "Warm workshop & golden jars · Relaxing",
-      "category": "Cozy Spaces",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 239,
-      "thumb_path": "canvases/pack_cozy_honey_carpenter/thumb.webp",
-      "meta_path": "canvases/pack_cozy_honey_carpenter/meta.json",
-      "meta_sha256": "601b757d8adee94c360f43be63506a19696ac58aea4516b5ef901c0b9422b35a",
-      "order_index": 14
-    },
-    {
-      "canvas_id": "pack_cozy_sculptor_shed",
-      "title": "Sculptor's Timber Shed",
-      "subtitle": "Carved figures in warm barn light · Relaxing",
-      "category": "Cozy Spaces",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 239,
-      "thumb_path": "canvases/pack_cozy_sculptor_shed/thumb.webp",
-      "meta_path": "canvases/pack_cozy_sculptor_shed/meta.json",
-      "meta_sha256": "65f24da3015f03e28e62d20043ccfa1bb3e11d33df8ad5436145983c0f7bcfce",
-      "order_index": 15
-    },
-    {
       "canvas_id": "pack_cozy_candle_beekeeper",
       "title": "Candlelit Beekeeper",
       "subtitle": "Honeycomb frames by the window · Relaxing",
@@ -242,7 +200,7 @@
       "thumb_path": "canvases/pack_cozy_candle_beekeeper/thumb.webp",
       "meta_path": "canvases/pack_cozy_candle_beekeeper/meta.json",
       "meta_sha256": "d35b6b09164777bd35c49fa915e15811942e293a83a3c7572e2b4d051a7badef",
-      "order_index": 16
+      "order_index": 13
     },
     {
       "canvas_id": "pack_cozy_greenhouse_desk",
@@ -256,7 +214,7 @@
       "thumb_path": "canvases/pack_cozy_greenhouse_desk/thumb.webp",
       "meta_path": "canvases/pack_cozy_greenhouse_desk/meta.json",
       "meta_sha256": "0520e67d1694b67b8106334fe3029bf2602e95e6ffd4d609530d2a40bc1c87f0",
-      "order_index": 17
+      "order_index": 14
     },
     {
       "canvas_id": "pack_cozy_coastal_porch",
@@ -270,7 +228,7 @@
       "thumb_path": "canvases/pack_cozy_coastal_porch/thumb.webp",
       "meta_path": "canvases/pack_cozy_coastal_porch/meta.json",
       "meta_sha256": "344c8ff430a4c95111e89e538281eaef7b3677d84732c8d62643a6799901bad3",
-      "order_index": 18
+      "order_index": 15
     }
   ]
 }

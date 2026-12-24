@@ -147,20 +147,6 @@
       "order_index": 9
     },
     {
-      "canvas_id": "pack_twilight_flooded_vault",
-      "title": "Flooded Vault Boats",
-      "subtitle": "Lantern skiffs in sunken arches · Masterpiece",
-      "category": "Twilight",
-      "difficulty": "Masterpiece",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 308,
-      "thumb_path": "canvases/pack_twilight_flooded_vault/thumb.webp",
-      "meta_path": "canvases/pack_twilight_flooded_vault/meta.json",
-      "meta_sha256": "9eb90563115eb7263bd25ea94ba48ce20991ecb6952d7460c907201f8bba96aa",
-      "order_index": 10
-    },
-    {
       "canvas_id": "pack_twilight_cliff_telescope",
       "title": "Highland Cliff Scope",
       "subtitle": "Alpine ledge & brass lens · Relaxing",
@@ -172,7 +158,7 @@
       "thumb_path": "canvases/pack_twilight_cliff_telescope/thumb.webp",
       "meta_path": "canvases/pack_twilight_cliff_telescope/meta.json",
       "meta_sha256": "ec9e937df695a43348fbc87ef9daf97e6abec82d3c974b6cd6fac920efd3f0df",
-      "order_index": 11
+      "order_index": 10
     },
     {
       "canvas_id": "pack_twilight_sunken_shaft",
@@ -186,21 +172,7 @@
       "thumb_path": "canvases/pack_twilight_sunken_shaft/thumb.webp",
       "meta_path": "canvases/pack_twilight_sunken_shaft/meta.json",
       "meta_sha256": "61d10c578a7c16598865d190416bac1c632a2db0d656cc05888e04d08fd03274",
-      "order_index": 12
-    },
-    {
-      "canvas_id": "pack_twilight_hilltop_journal",
-      "title": "Hilltop Stargazer",
-      "subtitle": "Sketchbook & lamp above the valley · Relaxing",
-      "category": "Twilight",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 228,
-      "thumb_path": "canvases/pack_twilight_hilltop_journal/thumb.webp",
-      "meta_path": "canvases/pack_twilight_hilltop_journal/meta.json",
-      "meta_sha256": "97d07dcc2eaffa7a9fe4ddaa821b45c8bae5d657657e7203744087b599a33c6d",
-      "order_index": 13
+      "order_index": 11
     },
     {
       "canvas_id": "pack_twilight_grotto_bridge",
@@ -214,63 +186,7 @@
       "thumb_path": "canvases/pack_twilight_grotto_bridge/thumb.webp",
       "meta_path": "canvases/pack_twilight_grotto_bridge/meta.json",
       "meta_sha256": "8f42b9999f7184f16da28644205e6ebe933d34ecccc09ad27160cb1b8504692b",
-      "order_index": 14
-    },
-    {
-      "canvas_id": "pack_twilight_navigator_map",
-      "title": "Navigator's Chart",
-      "subtitle": "Compass, spyglass & lantern glow · Relaxing",
-      "category": "Twilight",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 212,
-      "thumb_path": "canvases/pack_twilight_navigator_map/thumb.webp",
-      "meta_path": "canvases/pack_twilight_navigator_map/meta.json",
-      "meta_sha256": "29301e3251e44400b290a08e596badc4fa95d3cd3e851ab48d556bbd029feaca",
-      "order_index": 15
-    },
-    {
-      "canvas_id": "pack_twilight_marsh_rowboat",
-      "title": "Misty Marsh Rowboat",
-      "subtitle": "Quiet skiff winding through reeds · Relaxing",
-      "category": "Twilight",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 237,
-      "thumb_path": "canvases/pack_twilight_marsh_rowboat/thumb.webp",
-      "meta_path": "canvases/pack_twilight_marsh_rowboat/meta.json",
-      "meta_sha256": "84905832e7ab60e1c6f976a25db92a70b3e817d8bacefba885b58011ffd3f051",
-      "order_index": 16
-    },
-    {
-      "canvas_id": "pack_twilight_shore_collector",
-      "title": "Rocky Shore Collector",
-      "subtitle": "Tidepool coast & specimen crate · Relaxing",
-      "category": "Twilight",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 231,
-      "thumb_path": "canvases/pack_twilight_shore_collector/thumb.webp",
-      "meta_path": "canvases/pack_twilight_shore_collector/meta.json",
-      "meta_sha256": "de6b0a62830734e234dd5025ef50f60305ec7091b57cc57b1b1cbd6e5d3a7889",
-      "order_index": 17
-    },
-    {
-      "canvas_id": "pack_twilight_dock_brazier",
-      "title": "Lantern Dock Brazier",
-      "subtitle": "Coiled rope & amber fire on pier · Relaxing",
-      "category": "Twilight",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 240,
-      "thumb_path": "canvases/pack_twilight_dock_brazier/thumb.webp",
-      "meta_path": "canvases/pack_twilight_dock_brazier/meta.json",
-      "meta_sha256": "200d28006c08e65bc69f4de59472c93b9835742c47174706890fee753dc810d4",
-      "order_index": 18
+      "order_index": 12
     },
     {
       "canvas_id": "pack_twilight_alchemist_ledger",
@@ -284,21 +200,7 @@
       "thumb_path": "canvases/pack_twilight_alchemist_ledger/thumb.webp",
       "meta_path": "canvases/pack_twilight_alchemist_ledger/meta.json",
       "meta_sha256": "2dcde843a7666b000cea1eab671c682a19bb76f1dc66b4c8fa509044cf1056b7",
-      "order_index": 19
-    },
-    {
-      "canvas_id": "pack_twilight_under_pier",
-      "title": "Under the Timber Pier",
-      "subtitle": "Lantern boat beneath tall pilings · Relaxing",
-      "category": "Twilight",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 221,
-      "thumb_path": "canvases/pack_twilight_under_pier/thumb.webp",
-      "meta_path": "canvases/pack_twilight_under_pier/meta.json",
-      "meta_sha256": "73f2894ce5766a54caf7115fe1837d0e6f26d2420a6a2b6c5473b87fec992b3c",
-      "order_index": 20
+      "order_index": 13
     },
     {
       "canvas_id": "pack_twilight_curiosities_attic",
@@ -312,7 +214,7 @@
       "thumb_path": "canvases/pack_twilight_curiosities_attic/thumb.webp",
       "meta_path": "canvases/pack_twilight_curiosities_attic/meta.json",
       "meta_sha256": "7b557b394b8e5673d9476c2b11f3d68fa6a7b594d7acbc78a84b623bf6c0dcb6",
-      "order_index": 21
+      "order_index": 14
     }
   ]
 }

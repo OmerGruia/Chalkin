@@ -35,20 +35,6 @@
       "meta_sha256": "80fec0c3a4bbc94397fa963edff879bb600de25141297d73c35d2201153963a1"
     },
     {
-      "canvas_id": "pack_apollo_splashdown_crater_dome",
-      "title": "Crater Dome",
-      "subtitle": "A practice moon under one lamp · Relaxing",
-      "category": "Space Race",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 2,
-      "region_count": 180,
-      "thumb_path": "canvases/pack_apollo_splashdown_crater_dome/thumb.webp",
-      "meta_path": "canvases/pack_apollo_splashdown_crater_dome/meta.json",
-      "meta_sha256": "02757827a8e4cf500ac8b78ba1f59512c6e4735c856c20f97e1b70cd1f7f49d9"
-    },
-    {
       "canvas_id": "pack_apollo_splashdown_pacific_splashdown",
       "title": "Pacific Splashdown",
       "subtitle": "Striped parachutes & rolling swell · Breeze",
@@ -56,7 +42,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 3,
+      "order_index": 2,
       "region_count": 148,
       "thumb_path": "canvases/pack_apollo_splashdown_pacific_splashdown/thumb.webp",
       "meta_path": "canvases/pack_apollo_splashdown_pacific_splashdown/meta.json",
@@ -70,7 +56,7 @@
       "difficulty": "Relaxing",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 4,
+      "order_index": 3,
       "region_count": 186,
       "thumb_path": "canvases/pack_apollo_splashdown_centrifuge_hall/thumb.webp",
       "meta_path": "canvases/pack_apollo_splashdown_centrifuge_hall/meta.json",
@@ -84,7 +70,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 5,
+      "order_index": 4,
       "region_count": 206,
       "thumb_path": "canvases/pack_apollo_splashdown_foil_cleanroom/thumb.webp",
       "meta_path": "canvases/pack_apollo_splashdown_foil_cleanroom/meta.json",
@@ -98,25 +84,11 @@
       "difficulty": "Relaxing",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 6,
+      "order_index": 5,
       "region_count": 170,
       "thumb_path": "canvases/pack_apollo_splashdown_dawn_crawler/thumb.webp",
       "meta_path": "canvases/pack_apollo_splashdown_dawn_crawler/meta.json",
       "meta_sha256": "5109e87626a645a124925c4672cb80406a3abf528de0f348149a52c9124df150"
-    },
-    {
-      "canvas_id": "pack_apollo_splashdown_acoustic_vault",
-      "title": "Acoustic Vault",
-      "subtitle": "Towering horns & a silent rocket · Masterpiece",
-      "category": "Space Race",
-      "difficulty": "Masterpiece",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 7,
-      "region_count": 206,
-      "thumb_path": "canvases/pack_apollo_splashdown_acoustic_vault/thumb.webp",
-      "meta_path": "canvases/pack_apollo_splashdown_acoustic_vault/meta.json",
-      "meta_sha256": "f410ab431da5c25a1cbcd985bf7e2e44712f3f526a1768ed5b23d5c4808239cf"
     }
   ]
 }

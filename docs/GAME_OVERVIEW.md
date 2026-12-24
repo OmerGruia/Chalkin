@@ -144,52 +144,51 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 5. Content Catalog (345 Total Canvases)
+## 5. Content Catalog (306 Total Canvases)
 
-### Active Library & Add-On Packages (`345` Full-Color Illustrated Canvases)
+### Active Library & Add-On Packages (`306` Full-Color Illustrated Canvases)
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
-| `hero_studio` | **Chalkin Studio** | Free | Free | **31** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
+| `hero_studio` | **Chalkin Studio** | Free | Free | **26** | 105–210 | Starter selection across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife & Travel |
 | `pack_botanical_gardens` | **Secret Gardens** | Store Pack | `$0.99` | **13** | 105–210 | Botanical & conservatory watercolor scenes |
-| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$0.99` | **19** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
-| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$0.99` | **13** | 105–210 | Woodland wildlife & iconic travel scenes |
+| `pack_cozy_retreats` | **Cozy Retreats** | Store Pack | `$0.99` | **16** | 105–210 | Sunlit rooms, cafés & quiet hideaways |
+| `pack_wild_wander` | **Wildlife & Wanderlust** | Store Pack | `$0.99` | **12** | 105–210 | Woodland wildlife & iconic travel scenes |
 | `pack_starlight_reverie` | **Starlight & Reverie** | Store Pack | `$0.99` | **11** | 105–210 | Celestial nights, portraits & courtyards |
 | `pack_pets` | **Paws & Mischief** | Store Pack | `$0.99` | **5** | 150–209 | Pets · Breeze (1), Relaxing (3), Masterpiece (1) |
-| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **8** | 136–200 | Marine · Breeze, Relaxing & Masterpiece |
+| `pack_marine` | **Deep Blue Sanctuary** | Store Pack | `$0.99` | **7** | 136–200 | Marine · Breeze, Relaxing & Masterpiece |
 | `pack_fantasy` | **Mythic Realms** | Store Pack | `$0.99` | **5** | 172–210 | Fantasy · Relaxing (1), Masterpiece (4) |
-| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **12** | 190–210 | Clockwork · Relaxing & Masterpiece |
+| `pack_clockwork` | **Brass & Clockwork** | Store Pack | `$0.99` | **10** | 190–210 | Clockwork · Relaxing & Masterpiece |
 | `pack_desert_modern` | **Desert Modern** | Store Pack | `$0.99` | **5** | 150–190 | Desert Modern · Breeze (1), Relaxing (4) |
 | `pack_winter_wonder` | **Winter Hearth** | Store Pack | `$0.99` | **8** | 190–210 | Winter · Relaxing & Masterpiece |
-| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **22** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
+| `pack_twilight_academia` | **Twilight & Lanterns** | Store Pack | `$0.99` | **15** | 165–205 | Twilight · Breeze, Relaxing & Masterpiece |
 | `pack_sunlit_hilltowns` | **Sunlit Hilltowns** | Store Pack | `$0.99` | **8** | 120–209 | Hilltowns · Breeze, Relaxing & Masterpiece |
 | `pack_grand_alpine_hotel` | **Grand Alpine Hotel** | Store Pack | `$0.99` | **8** | 173–207 | Alpine Hotel · Relaxing & Masterpiece |
 | `pack_cloudbound_isles` | **Cloudbound Isles** | Store Pack | `$0.99` | **7** | 137–207 | Sky Isles · Relaxing & Masterpiece |
 | `pack_hollow_creek` | **Hollow Creek Village** | Store Pack | `$0.99` | **7** | 166–187 | Woodland · Breeze, Relaxing & Masterpiece |
 | `pack_coral_kingdom` | **Coral Tea Kingdom** | Store Pack | `$0.99` | **7** | 171–206 | Undersea · Relaxing & Masterpiece |
 | `pack_starlight_express` | **Starlight Express** | Store Pack | `$0.99` | **7** | 152–193 | Starlight · Relaxing & Masterpiece |
-| `pack_apollo_splashdown` | **Apollo & Splashdown** | Store Pack | `$0.99` | **8** | 148–206 | Space Race · Breeze, Relaxing & Masterpiece |
+| `pack_apollo_splashdown` | **Apollo & Splashdown** | Store Pack | `$0.99` | **6** | 148–206 | Space Race · Breeze, Relaxing & Masterpiece |
 | `pack_abyssal_dome` | **Abyssal Dome** | Store Pack | `$0.99` | **8** | 145–207 | Deep Sea · Breeze, Relaxing & Masterpiece |
-| `pack_sand_sarcophagus` | **Sand & Sarcophagus** | Store Pack | `$0.99` | **8** | 184–210 | Expedition · Relaxing & Masterpiece |
-| `pack_concrete_ivy` | **Concrete & Ivy** | Store Pack | `$0.99` | **8** | 142–209 | Overgrown · Breeze, Relaxing & Masterpiece |
+| `pack_sand_sarcophagus` | **Sand & Sarcophagus** | Store Pack | `$0.99` | **7** | 184–210 | Expedition · Relaxing & Masterpiece |
+| `pack_concrete_ivy` | **Concrete & Ivy** | Store Pack | `$0.99` | **7** | 142–209 | Overgrown · Breeze, Relaxing & Masterpiece |
 | `pack_sunbridge_terraces` | **Sunbridge Terraces** | Store Pack | `$0.99` | **8** | 188–209 | Solarpunk · Relaxing & Masterpiece |
-| `pack_canyon_trestle` | **Canyon & Trestle** | Store Pack | `$0.99` | **8** | 121–206 | Frontier · Breeze, Relaxing & Masterpiece |
-| `pack_backlot_mirage` | **Backlot & Mirage** | Store Pack | `$0.99` | **8** | 186–210 | Film Backlot · Relaxing & Masterpiece |
+| `pack_canyon_trestle` | **Canyon & Trestle** | Store Pack | `$0.99` | **6** | 121–206 | Frontier · Breeze, Relaxing & Masterpiece |
+| `pack_backlot_mirage` | **Backlot & Mirage** | Store Pack | `$0.99` | **7** | 186–210 | Film Backlot · Relaxing & Masterpiece |
 | `pack_marble_trireme` | **Marble & Trireme** | Store Pack | `$0.99` | **8** | 181–210 | Antiquity · Relaxing & Masterpiece |
-| `pack_bastion_sail` | **Bastion & Sail** | Store Pack | `$0.99` | **8** | 175–210 | Age of Sail · Relaxing & Masterpiece |
-| `pack_rivet_span` | **Rivet & Span** | Store Pack | `$0.99` | **7** | 176–209 | Engineering · Relaxing & Masterpiece |
+| `pack_bastion_sail` | **Bastion & Sail** | Store Pack | `$0.99` | **7** | 175–210 | Age of Sail · Relaxing & Masterpiece |
+| `pack_rivet_span` | **Rivet & Span** | Store Pack | `$0.99` | **5** | 176–209 | Engineering · Relaxing & Masterpiece |
 | `pack_icebreaker_aurora` | **Icebreaker & Aurora** | Store Pack | `$0.99` | **7** | 157–208 | Polar · Relaxing & Masterpiece |
 | `pack_funnel_promenade` | **Funnel & Promenade** | Store Pack | `$0.99` | **7** | 178–209 | Ocean Liner · Relaxing & Masterpiece |
 | `pack_terrazzo_palm` | **Terrazzo & Palm** | Store Pack | `$0.99` | **7** | 83–178 | Modernist · Breeze, Relaxing & Masterpiece |
 | `pack_indigo_tide` | **Indigo & Tide** | Store Pack | `$0.99` | **6** | 120–198 | Woodblock · Breeze, Relaxing & Masterpiece |
-| `pack_canvas_calliope` | **Canvas & Calliope** | Store Pack | `$0.99` | **7** | 143–209 | Circus · Breeze, Relaxing & Masterpiece |
+| `pack_canvas_calliope` | **Canvas & Calliope** | Store Pack | `$0.99` | **6** | 143–209 | Circus · Breeze, Relaxing & Masterpiece |
 | `pack_neon_noir` | **Neon & Noir** | Store Pack | `$0.99` | **7** | 165–208 | Noir · Relaxing & Masterpiece |
 | `pack_riviera_grand_prix` | **Riviera Grand Prix** | Store Pack | `$0.99` | **7** | 185–208 | Motor Racing · Relaxing & Masterpiece |
-| `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **7** | 149–209 | Aviation · Breeze, Relaxing & Masterpiece |
-| `pack_mainframe_signal` | **Mainframe & Signal** | Store Pack | `$0.99` | **7** | 136–210 | Retro Lab · Breeze, Relaxing & Masterpiece |
-| `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **8** | 134–206 | Surf Coast · Breeze, Relaxing & Masterpiece |
+| `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **6** | 149–209 | Aviation · Breeze, Relaxing & Masterpiece |
+| `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **7** | 134–206 | Surf Coast · Breeze, Relaxing & Masterpiece |
 
-*(Total `meta.json` files: `345` inside `client-godot/assets/packs/` — `31` free + `314` across `37` store packs / `37` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `306` inside `client-godot/assets/packs/` — `26` free + `280` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 
@@ -222,7 +221,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
 - `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
-- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 37 store packs (`314` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 36 store packs (`280` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
 - **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore (checking local entitlements first and surfacing cancel/error messages, guarded against concurrent calls), `Transaction.updates`, and explicit-SKU refund revocation. `GameState.last_restore_changed` ensures `main.gd` displays `"Purchases restored!"` (and plays wax-seal SFX) even though `GameState._on_iap_restore_result` applies entitlements first.
 - **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 
@@ -413,7 +412,7 @@ chalkin/
 
 ## 15. Known State & Notes
 
-- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (31 paintings) and metadata bundled locally; the 37 store packs (`314` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
+- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (26 paintings) and metadata bundled locally; the 36 store packs (`280` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
 - **Fast `.pck`-only re-export (preserves custom Xcode project patches like `ODR.xcassets` / orientations):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck

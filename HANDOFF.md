@@ -13,16 +13,17 @@
 
 - **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **426/426** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
-- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **37 store packs (`pack_*`, 314 paintings)** are **`$0.99` each** (`$36.63` total pack value; **345 total canvases** with `hero_studio` free 31, **345** `meta.json` files in `packs/`, **37** ODR datasets).
+- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **306 total canvases** with `hero_studio` free 26, **306** `meta.json` files in `packs/`, **36** ODR datasets).
   - Updated in:
-    - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 37 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)
-    - [client-godot/ios/Chalkin.storekit](client-godot/ios/Chalkin.storekit) (38 Non-Consumable products: `"9.99"` / `"0.99"`)
+    - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 36 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)
+    - [client-godot/ios/Chalkin.storekit](client-godot/ios/Chalkin.storekit) (37 Non-Consumable products: `"9.99"` / `"0.99"`)
     - [client-godot/scenes/main.gd](client-godot/scenes/main.gd) (dynamic Studio Pass pack/painting count, clean confirm modal, **Library `Packages | All` navigation + `Continue Painting` card** with Neon Medium review fixes)
-    - [client-godot/tests/run_headless_tests.gd](client-godot/tests/run_headless_tests.gd) (38 SKUs, 37 packs, `"Best Value"` badge, Library navigation tests)
+    - [client-godot/tests/run_headless_tests.gd](client-godot/tests/run_headless_tests.gd) (37 SKUs, 36 packs, `"Best Value"` badge, Library navigation tests)
     - [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md), [docs/GAME_OVERVIEW.md](docs/GAME_OVERVIEW.md), [marketing/build_appstore_screenshots_iphone.py](marketing/build_appstore_screenshots_iphone.py)
   - **6 new packs added (`pipeline-python/raw_art/` → `client-godot/assets/packs/` + `ODR.xcassets`):**
     - `pack_sunlit_hilltowns` (8), `pack_grand_alpine_hotel` (8, border auto-cropped), `pack_cloudbound_isles` (7), `pack_hollow_creek` (7), `pack_coral_kingdom` (7), `pack_starlight_express` (7) — **44 new paintings**, `17 ODR datasets`.
   - **20 World packs added (149 paintings, paper borders kept):** specs in `pipeline-python/scripts/world_pack_specs.py`, built with `build_world_packs.py`. `Fossil & Glass` was named but has no art yet.
+  - **39 paintings cut before release (2026-12-24, owner decision):** weak or near-duplicate art, including the whole Mainframe & Signal pack and its SKU. Remaining: 36 store packs (280 paintings) + 26 free.
   - **Screenshots:** `marketing/raw_screenshots_iphone/IMG_2322.PNG`, `marketing/appstore_screenshots_iphone/appstore_iphone_04_studio_pass.png`, and `marketing/raw_screenshots/07_shop.png` show `$9.99` / `$0.99` / `Best Value` (note: captured before the 6 new packs so they show `11 packs (121 paintings)` — refresh before submission if desired).
   - **Pre-launch checks verified:** Support & Privacy URLs return HTTP `200`, `PrivacyInfo.xcprivacy` bundled, `icon.png` is `1024×1024` RGB (no alpha), `ITSAppUsesNonExemptEncryption = false`, and `Release` build passed `-validate-for-store`.
 
@@ -46,9 +47,9 @@
 
 - **Native plugin:** `client-godot/ios/plugins/chalkin_share/` (`chalkin_storekit.swift`, `chalkin_share.m`, `chalkin_photo_seg.mm`, compiled into `libchalkin_share.a`). Copy at `build-ios/Chalkin/ios/plugins/chalkin_share/libchalkin_share.a` matches SHA-256 of the source archive.
 - **IPC:** File-based under `user://exports/` (`Documents/exports/`), watched by `DISPATCH_VNODE_WRITE` in `chalkin_share.m` and polled in `client-godot/autoload/ios_bridge.gd`.
-- **All 38 Non-Consumable SKUs match** between `game_state.gd` and `client-godot/ios/Chalkin.storekit`:
+- **All 37 Non-Consumable SKUs match** between `game_state.gd` and `client-godot/ios/Chalkin.storekit`:
   - `com.omergruia.chalkin.studio_pass` (`$9.99`, Family Sharing ON)
-  - 37 store packs (`pack_*`, 314 paintings total): 37 × `$0.99` = `$36.63`
+  - 36 store packs (`pack_*`, 280 paintings total): 36 × `$0.99` = `$35.64`
 - **Known caveats to keep in mind:**
   1. **`Chalkin.xcscheme` has no `.storekit` file attached.** `devicectl` installs always hit real Apple Sandbox servers. For offline/local StoreKit UI testing without App Store Connect, attach `client-godot/ios/Chalkin.storekit` to `Run → Options → StoreKit Configuration` and launch via Xcode (do not leave it attached for Archive/TestFlight).
   2. **Restore early-return (`0a64612`):** `chalkin_storekit.swift:restore()` checks `Transaction.currentEntitlements` first and returns immediately without calling `AppStore.sync()` if any local entitlement exists. This avoids repeated password prompts, but if a user already owns Pack A locally and buys Pack B on another device, tapping Restore won't force a sync until `Transaction.updates` delivers it.
@@ -85,7 +86,7 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 ## 5. Next Steps (Once Apple Developer Enrollment Is Approved)
 
 1. Activate the **Paid Applications Agreement** (tax & banking) in App Store Connect → **Business**.
-2. Create all **38 Non-Consumable IAPs** under `com.omergruia.chalkin` using the exact IDs and prices in [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md) (`studio_pass` = **`$9.99`**, 37 packs = **`$0.99` each**, Family Sharing ON for Studio Pass), complete localization + review screenshots so all reach **Ready to Submit**.
+2. Create all **37 Non-Consumable IAPs** under `com.omergruia.chalkin` using the exact IDs and prices in [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md) (`studio_pass` = **`$9.99`**, 36 packs = **`$0.99` each**, Family Sharing ON for Studio Pass), complete localization + review screenshots so all reach **Ready to Submit**.
 3. Do a clean **Release** Archive (`xcodebuild` / Xcode Organizer) and upload to **TestFlight**.
 4. Test **1 purchase + 1 restore + 1 ODR pack download** end-to-end on TestFlight (with a Sandbox account if needed).
 5. Optionally refresh the older Dec 19 iPad App Store slides in `marketing/appstore_screenshots/` (`07_shop.png` is already captured at `$9.99` and ready for IAP review).

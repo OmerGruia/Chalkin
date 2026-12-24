@@ -161,20 +161,6 @@
       "meta_sha256": "2778cff6558ac98b31064c51eb4062c52ac101af0f7c2e5afa73843d0ec63f28"
     },
     {
-      "canvas_id": "hero_venice_grand_canal",
-      "title": "Venetian Bridge Gondola",
-      "subtitle": "Ochre facades & emerald water · Relaxing",
-      "category": "Travel",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 11,
-      "region_count": 231,
-      "thumb_path": "canvases/hero_venice_grand_canal/thumb.webp",
-      "meta_path": "canvases/hero_venice_grand_canal/meta.json",
-      "meta_sha256": "e15d17b4b75439fc1beeb74fa9e329a259a70a5316d213d50e567b3b340bbe39"
-    },
-    {
       "canvas_id": "hero_petra_canyon",
       "title": "Petra Rose Canyon",
       "subtitle": "Carved sandstone & desert palm · Masterpiece",
@@ -182,7 +168,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 12,
+      "order_index": 11,
       "region_count": 315,
       "thumb_path": "canvases/hero_petra_canyon/thumb.webp",
       "meta_path": "canvases/hero_petra_canyon/meta.json",

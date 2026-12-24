@@ -70,8 +70,8 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 		var d := parsed as Dictionary
 		var products: Array = d.get("products", [])
 		var expected_skus: Array[String] = gs.get_all_iap_skus()
-		_assert(expected_skus.size() == 38, "GameState.get_all_iap_skus() returns 38 SKUs", str(expected_skus.size()))
-		_assert(products.size() == 38, "Chalkin.storekit has 38 products", str(products.size()))
+		_assert(expected_skus.size() == 37, "GameState.get_all_iap_skus() returns 37 SKUs", str(expected_skus.size()))
+		_assert(products.size() == 37, "Chalkin.storekit has 37 products", str(products.size()))
 		var found_ids := {}
 		for prod in products:
 			var pd := prod as Dictionary
@@ -2116,7 +2116,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) == null, "Packages view does NOT render LibraryPackCard_classic_books")
 	main_inst.call("_on_home_browse_mode_selected", "all")
 	await process_frame
-	_assert(cards_grid != null and cards_grid.get_child_count() == 31, "Main displays 31 Hero Studio canvases on Home All mode")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 26, "Main displays 26 Hero Studio canvases on Home All mode")
 
 	var nav_pill := main_inst.get_node_or_null("NavPill")
 	_assert(nav_pill != null and not (nav_pill as Control).visible, "NavPill hidden when daily/party/packs flags are false")
@@ -2129,7 +2129,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	await main_inst.call("_open_world_book", "hero_studio")
 	await process_frame
 	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening hero_studio switches Main to 'gallery' view mode")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 31, "Chalkin Studio gallery shows 31 AtlasCard plates")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 26, "Chalkin Studio gallery shows 26 AtlasCard plates")
 	for lbl in main_inst.find_children("*", "Label", true, false):
 		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
 			has_ftue_text = true
@@ -2148,7 +2148,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 
 
 func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
-	_assert(ac.list_hero_canvases().size() == 31, "Hero Studio has 31 canvases")
+	_assert(ac.list_hero_canvases().size() == 26, "Hero Studio has 26 canvases")
 
 	var am := root.get_node_or_null("AudioManager")
 	_assert(am != null and am.has_method("play_wax_seal"), "AudioManager has play_wax_seal")
@@ -2313,7 +2313,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 31, "AssetCache.list_hero_canvases() returns 31 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 26, "AssetCache.list_hero_canvases() returns 26 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
@@ -2484,13 +2484,13 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 
 	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
 	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
-	_assert(gs.get_store_painting_packs().size() == 37, "GameState.get_store_painting_packs() has 37 packages")
-	_assert(ac.list_hero_canvases().size() == 31, "AssetCache.list_hero_canvases() returns 31 free starter canvases")
+	_assert(gs.get_store_painting_packs().size() == 36, "GameState.get_store_painting_packs() has 36 packages")
+	_assert(ac.list_hero_canvases().size() == 26, "AssetCache.list_hero_canvases() returns 26 free starter canvases")
 
 	var new_pack_expected := {
 		"pack_botanical_gardens": 13,
-		"pack_cozy_retreats": 19,
-		"pack_wild_wander": 13,
+		"pack_cozy_retreats": 16,
+		"pack_wild_wander": 12,
 		"pack_starlight_reverie": 11,
 		"pack_sunlit_hilltowns": 8,
 		"pack_grand_alpine_hotel": 8,
@@ -2498,30 +2498,33 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 		"pack_hollow_creek": 7,
 		"pack_coral_kingdom": 7,
 		"pack_starlight_express": 7,
-		"pack_apollo_splashdown": 8,
+		"pack_apollo_splashdown": 6,
 		"pack_abyssal_dome": 8,
-		"pack_sand_sarcophagus": 8,
-		"pack_concrete_ivy": 8,
+		"pack_sand_sarcophagus": 7,
+		"pack_concrete_ivy": 7,
 		"pack_sunbridge_terraces": 8,
-		"pack_canyon_trestle": 8,
-		"pack_backlot_mirage": 8,
+		"pack_canyon_trestle": 6,
+		"pack_backlot_mirage": 7,
 		"pack_marble_trireme": 8,
-		"pack_bastion_sail": 8,
-		"pack_rivet_span": 7,
+		"pack_bastion_sail": 7,
+		"pack_rivet_span": 5,
 		"pack_icebreaker_aurora": 7,
 		"pack_funnel_promenade": 7,
 		"pack_terrazzo_palm": 7,
 		"pack_indigo_tide": 6,
-		"pack_canvas_calliope": 7,
+		"pack_canvas_calliope": 6,
 		"pack_neon_noir": 7,
 		"pack_riviera_grand_prix": 7,
-		"pack_propeller_harbor": 7,
-		"pack_mainframe_signal": 7,
-		"pack_surf_starburst": 8,
+		"pack_propeller_harbor": 6,
+		"pack_surf_starburst": 7,
 	}
 	for pid in new_pack_expected.keys():
 		var count: int = ac.list_store_pack_canvases(pid).size()
 		_assert(count == int(new_pack_expected[pid]), "Pack %s has %d canvases (got %d)" % [pid, int(new_pack_expected[pid]), count])
+	# The typed counts and "N ..." subtitles in the shop must match the shipped art.
+	for sp in gs.get_store_painting_packs():
+		var real: int = ac.list_store_pack_canvases(str(sp["id"])).size()
+		_assert(real == int(sp["expected_count"]) and str(sp["subtitle"]).begins_with("%d " % real), "Shop count matches art for %s" % sp["id"], str(real))
 
 	_assert(not gs.can_unlock_pack_with_ad("pack_pets"), "can_unlock_pack_with_ad('pack_pets') == false when ad-free")
 	_assert(not gs.has_studio_pass(), "has_studio_pass() == false initially")
@@ -2554,7 +2557,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
 	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
-	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 37, "Shop renders ShopPacksGrid with 37 pack cards")
+	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 36, "Shop renders ShopPacksGrid with 36 pack cards")
 
 	var pets_pack: Dictionary = {}
 	for p in gs.get_store_painting_packs():
@@ -2952,7 +2955,7 @@ func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
 	root.add_child(main_inst)
 	await process_frame
 
-	# 1. Default packages mode shows Chalkin Studio + all 37 owned store packs and NO Classic Books card
+	# 1. Default packages mode shows Chalkin Studio + all 36 owned store packs and NO Classic Books card
 	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Library defaults to 'packages' mode")
 	var cat_bar := main_inst.find_child("CategoryBar", true, false) as Control
 	_assert(cat_bar != null and not cat_bar.visible, "CategoryBar hidden in 'packages' mode")
@@ -2965,13 +2968,13 @@ func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
 	main_inst.call("_build_world_books")
 	await process_frame
 	var store_packs: Array = gs.get_store_painting_packs()
-	_assert(store_packs.size() == 37, "Store has 37 packs for Library package check")
+	_assert(store_packs.size() == 36, "Store has 36 packs for Library package check")
 	var missing_packs: Array[String] = []
 	for p in store_packs:
 		var pid := str((p as Dictionary).get("id", ""))
 		if main_inst.find_child("LibraryPackCard_%s" % pid, true, false) == null:
 			missing_packs.append(pid)
-	_assert(missing_packs.is_empty(), "All 37 store pack cards render in Packages mode", ", ".join(missing_packs))
+	_assert(missing_packs.is_empty(), "All 36 store pack cards render in Packages mode", ", ".join(missing_packs))
 	gs.studio_pass_owned = orig_studio_pass
 	main_inst.call("_build_world_books")
 	await process_frame
@@ -3084,17 +3087,17 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	# 1. AssetCache caches hero_studio and prevents caller mutation aliasing
 	ac.invalidate_pack_cache("")
 	var list_a: Array = ac.list_hero_canvases()
-	_assert(list_a.size() == 31, "AssetCache hero_studio returns 31 canvases", str(list_a.size()))
+	_assert(list_a.size() == 26, "AssetCache hero_studio returns 26 canvases", str(list_a.size()))
 	if not list_a.is_empty():
 		var orig_title := str((list_a[0] as Dictionary).get("title", ""))
 		(list_a[0] as Dictionary)["title"] = "__MUTATED__"
 		list_a.clear()
 		var list_b: Array = ac.list_hero_canvases()
-		_assert(list_b.size() == 31, "AssetCache cache ignores caller array clear", str(list_b.size()))
+		_assert(list_b.size() == 26, "AssetCache cache ignores caller array clear", str(list_b.size()))
 		_assert(str((list_b[0] as Dictionary).get("title", "")) == orig_title, "AssetCache cache ignores caller dict mutation")
 	ac.invalidate_pack_cache("hero_studio")
 	var list_c: Array = ac.list_hero_canvases()
-	_assert(list_c.size() == 31, "AssetCache reloads hero_studio cleanly after invalidate")
+	_assert(list_c.size() == 26, "AssetCache reloads hero_studio cleanly after invalidate")
 
 	# 2. Store pack entries include pack_id directly from cache
 	var marine: Array = ac.list_store_pack_canvases("pack_marine")
@@ -3130,7 +3133,7 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 		await process_frame
 
 	var grid: GridContainer = main_inst.get("_cards_grid") as GridContainer
-	_assert(grid != null and grid.get_child_count() == 31, "Home tab rebuilds all 31 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
+	_assert(grid != null and grid.get_child_count() == 26, "Home tab rebuilds all 26 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
 
 	# Verify Daily helper accepts preloaded heroes
 	var preloaded: Array = ac.list_hero_canvases()
@@ -3449,7 +3452,7 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 		_assert(shop_btn != null and not shop_btn.visible, "main.gd _ready() hid ShopButton")
 		_assert(my_art_btn != null and not my_art_btn.visible, "main.gd _ready() hid MyArtButton")
 		_assert(pack_sw != null and not pack_sw.visible, "main.gd _ready() hid PackSwitcher")
-		_assert(asset_cache.list_hero_canvases().size() == 31, "All 31 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
+		_assert(asset_cache.list_hero_canvases().size() == 26, "All 26 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
 		main_inst.queue_free()
 		await process_frame
 

@@ -297,48 +297,6 @@
       "meta_sha256": "31cd27b5f667ddb42785634d8d6b33fdb321da30c9e1c877850e50c4d586cf41"
     },
     {
-      "canvas_id": "hero_candlelit_greenhouse",
-      "title": "Candlelit Apothecary",
-      "subtitle": "Warm lanterns in a mossy glasshouse",
-      "category": "Botanical",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 233,
-      "thumb_path": "canvases/hero_candlelit_greenhouse/thumb.webp",
-      "meta_path": "canvases/hero_candlelit_greenhouse/meta.json",
-      "meta_sha256": "a3381168e2384c6e0da57bebe6c53729db669011549d71b10ce63f03fd207ebe",
-      "order_index": 20
-    },
-    {
-      "canvas_id": "hero_stormy_sea_tower",
-      "title": "Stormy Sea Tower",
-      "subtitle": "Wave-swept stone keep at dusk",
-      "category": "Travel",
-      "difficulty": "Masterpiece",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 304,
-      "thumb_path": "canvases/hero_stormy_sea_tower/thumb.webp",
-      "meta_path": "canvases/hero_stormy_sea_tower/meta.json",
-      "meta_sha256": "87e9cd03f9eedaa9bda880a6731ca2ab042b973f72038fddf8e5211091ff9118",
-      "order_index": 21
-    },
-    {
-      "canvas_id": "hero_mossy_lantern_bridge",
-      "title": "Lantern Bridge Dusk",
-      "subtitle": "Still water beneath an old arch",
-      "category": "Cozy Spaces",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 217,
-      "thumb_path": "canvases/hero_mossy_lantern_bridge/thumb.webp",
-      "meta_path": "canvases/hero_mossy_lantern_bridge/meta.json",
-      "meta_sha256": "2be9e9a6e034058e28d7c49bc34e078a6d9bba7f02b09d7733e4ed5e4f80be47",
-      "order_index": 22
-    },
-    {
       "canvas_id": "hero_stormy_pier_lighthouse",
       "title": "Stormy Pier Beacon",
       "subtitle": "Golden beam across dark swells",
@@ -350,21 +308,7 @@
       "thumb_path": "canvases/hero_stormy_pier_lighthouse/thumb.webp",
       "meta_path": "canvases/hero_stormy_pier_lighthouse/meta.json",
       "meta_sha256": "bad4838836563ed759efd3217cdce247e001927bab2d655aeca4db0d3abff52e",
-      "order_index": 23
-    },
-    {
-      "canvas_id": "hero_gothic_rose_library",
-      "title": "Rose Window Library",
-      "subtitle": "Cathedral arches & quiet shelves",
-      "category": "Cozy Spaces",
-      "difficulty": "Masterpiece",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 309,
-      "thumb_path": "canvases/hero_gothic_rose_library/thumb.webp",
-      "meta_path": "canvases/hero_gothic_rose_library/meta.json",
-      "meta_sha256": "5983b8026dec132fac13d7b43810f87f1106d2ca3bc0840ed7b2b3afa50273bd",
-      "order_index": 24
+      "order_index": 20
     },
     {
       "canvas_id": "hero_fireside_eve_reader",
@@ -378,7 +322,7 @@
       "thumb_path": "canvases/hero_fireside_eve_reader/thumb.webp",
       "meta_path": "canvases/hero_fireside_eve_reader/meta.json",
       "meta_sha256": "46816cef0d11272f01e02c0fe6e210b570d6cae9347ee4ed26de2e1c724081f9",
-      "order_index": 25
+      "order_index": 21
     },
     {
       "canvas_id": "hero_gingerbread_baker",
@@ -392,21 +336,21 @@
       "thumb_path": "canvases/hero_gingerbread_baker/thumb.webp",
       "meta_path": "canvases/hero_gingerbread_baker/meta.json",
       "meta_sha256": "5bf5d0206fe7e3aca68696521c6f5af639f1e77bd8c204ad2923f339abdad4d1",
-      "order_index": 26
+      "order_index": 22
     },
     {
       "canvas_id": "hero_starlight_toymaker",
       "title": "Toymaker's Workshop",
       "subtitle": "Wooden horses under paper stars",
       "category": "Cozy Spaces",
-      "difficulty": "Relaxing",
+      "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
       "region_count": 319,
       "thumb_path": "canvases/hero_starlight_toymaker/thumb.webp",
       "meta_path": "canvases/hero_starlight_toymaker/meta.json",
       "meta_sha256": "f1a8ec72acfdcb05d1e73ca448be7e8118c98e897ac26e9b841cf5558f2c885c",
-      "order_index": 27
+      "order_index": 23
     },
     {
       "canvas_id": "hero_highland_apiary",
@@ -420,7 +364,7 @@
       "thumb_path": "canvases/hero_highland_apiary/thumb.webp",
       "meta_path": "canvases/hero_highland_apiary/meta.json",
       "meta_sha256": "43957af77bb8c802ca7f0cc5e235fff3b85f3fcf27e4d0081a6d8f558a5964d6",
-      "order_index": 28
+      "order_index": 24
     },
     {
       "canvas_id": "hero_sunlit_map_studio",
@@ -434,21 +378,7 @@
       "thumb_path": "canvases/hero_sunlit_map_studio/thumb.webp",
       "meta_path": "canvases/hero_sunlit_map_studio/meta.json",
       "meta_sha256": "b1a48364f5eebb465cb2c32b4399f5da54712c242dfaebde3e42cc5ebd098589",
-      "order_index": 29
-    },
-    {
-      "canvas_id": "hero_winding_moor_wagon",
-      "title": "Winding Moor Wagon",
-      "subtitle": "Horse cart & open highland hills",
-      "category": "Travel",
-      "difficulty": "Breeze",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 152,
-      "thumb_path": "canvases/hero_winding_moor_wagon/thumb.webp",
-      "meta_path": "canvases/hero_winding_moor_wagon/meta.json",
-      "meta_sha256": "37469fb7175f1fdb0ba7b950dfe70a02590caa4b7c0a38b478ae0dab3df9c69b",
-      "order_index": 30
+      "order_index": 25
     }
   ]
 }

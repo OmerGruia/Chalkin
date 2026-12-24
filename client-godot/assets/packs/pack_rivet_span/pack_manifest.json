@@ -49,20 +49,6 @@
       "meta_sha256": "740346dd446ddc6fddb073111ea04dea6db921e047bc7c7922958843ce8bde20"
     },
     {
-      "canvas_id": "pack_rivet_span_spillway_dusk",
-      "title": "Spillway at Dusk",
-      "subtitle": "Golden floodlights on the falls · Relaxing",
-      "category": "Engineering",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 3,
-      "region_count": 187,
-      "thumb_path": "canvases/pack_rivet_span_spillway_dusk/thumb.webp",
-      "meta_path": "canvases/pack_rivet_span_spillway_dusk/meta.json",
-      "meta_sha256": "2ac1aa7213daa6e87cc77b10b45e83e5f84f024612682591bc5b78df65c5d23b"
-    },
-    {
       "canvas_id": "pack_rivet_span_turbine_hall",
       "title": "Turbine Hall",
       "subtitle": "Giant dynamos on checkered tile · Masterpiece",
@@ -70,25 +56,11 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 4,
+      "order_index": 3,
       "region_count": 208,
       "thumb_path": "canvases/pack_rivet_span_turbine_hall/thumb.webp",
       "meta_path": "canvases/pack_rivet_span_turbine_hall/meta.json",
       "meta_sha256": "8827810e934b8670a1f5e79443cda98dfe30cf63cdfa18ea126d97da84288dd9"
-    },
-    {
-      "canvas_id": "pack_rivet_span_control_room",
-      "title": "Control Room",
-      "subtitle": "A curved wall of dials · Relaxing",
-      "category": "Engineering",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 5,
-      "region_count": 183,
-      "thumb_path": "canvases/pack_rivet_span_control_room/thumb.webp",
-      "meta_path": "canvases/pack_rivet_span_control_room/meta.json",
-      "meta_sha256": "5cda86a6e79072f6212d8d8693f96dce0c5b1e81257ef49507472fdb9eb9a6fc"
     },
     {
       "canvas_id": "pack_rivet_span_cliff_tramway",
@@ -98,7 +70,7 @@
       "difficulty": "Relaxing",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 6,
+      "order_index": 4,
       "region_count": 189,
       "thumb_path": "canvases/pack_rivet_span_cliff_tramway/thumb.webp",
       "meta_path": "canvases/pack_rivet_span_cliff_tramway/meta.json",

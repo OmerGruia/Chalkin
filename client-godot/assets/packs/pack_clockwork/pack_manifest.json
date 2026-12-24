@@ -91,20 +91,6 @@
       "order_index": 5
     },
     {
-      "canvas_id": "pack_clockwork_airlock_tunnel",
-      "title": "Airlock Corridor",
-      "subtitle": "Riveted iron bulkhead tunnel · Relaxing",
-      "category": "Clockwork",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 231,
-      "thumb_path": "canvases/pack_clockwork_airlock_tunnel/thumb.webp",
-      "meta_path": "canvases/pack_clockwork_airlock_tunnel/meta.json",
-      "meta_sha256": "c685ca9c3e1e1f93a61cb979a9d42a633d074be7e420f1ce5ff3d48694bba3fe",
-      "order_index": 6
-    },
-    {
       "canvas_id": "pack_clockwork_cavern_lift",
       "title": "Cavern Cargo Lift",
       "subtitle": "Pulleys, crane & suspended skiff · Masterpiece",
@@ -116,7 +102,7 @@
       "thumb_path": "canvases/pack_clockwork_cavern_lift/thumb.webp",
       "meta_path": "canvases/pack_clockwork_cavern_lift/meta.json",
       "meta_sha256": "22dce540b524fe0fb00e0ee25dfb7c3d8f63758237654661c499136a9fa8aadc",
-      "order_index": 7
+      "order_index": 6
     },
     {
       "canvas_id": "pack_clockwork_diving_bell",
@@ -130,21 +116,7 @@
       "thumb_path": "canvases/pack_clockwork_diving_bell/thumb.webp",
       "meta_path": "canvases/pack_clockwork_diving_bell/meta.json",
       "meta_sha256": "22c6b2543922e257158839ef26ba6912ea26223bcc45e440333f28a8f4adb32d",
-      "order_index": 8
-    },
-    {
-      "canvas_id": "pack_clockwork_mine_waterwheel",
-      "title": "Deep Mine Waterwheel",
-      "subtitle": "Scaffolding & giant gear wheel · Masterpiece",
-      "category": "Clockwork",
-      "difficulty": "Masterpiece",
-      "has_art_color": true,
-      "tier": 1,
-      "region_count": 263,
-      "thumb_path": "canvases/pack_clockwork_mine_waterwheel/thumb.webp",
-      "meta_path": "canvases/pack_clockwork_mine_waterwheel/meta.json",
-      "meta_sha256": "1ebfb859a05af8c126fd4d15381ff63429b7074f253046022a51283549a4576d",
-      "order_index": 9
+      "order_index": 7
     },
     {
       "canvas_id": "pack_clockwork_celestial_dome",
@@ -158,7 +130,7 @@
       "thumb_path": "canvases/pack_clockwork_celestial_dome/thumb.webp",
       "meta_path": "canvases/pack_clockwork_celestial_dome/meta.json",
       "meta_sha256": "78dc2e48d6821233514f846ede2e061865e2a4c7b04c7b2dd33bf4f86ca80b72",
-      "order_index": 10
+      "order_index": 8
     },
     {
       "canvas_id": "pack_clockwork_beacon_core",
@@ -172,7 +144,7 @@
       "thumb_path": "canvases/pack_clockwork_beacon_core/thumb.webp",
       "meta_path": "canvases/pack_clockwork_beacon_core/meta.json",
       "meta_sha256": "3c362c579a90ee420a1b0ed32e86d26949f4b787dd6ca68098be95edf978b3e6",
-      "order_index": 11
+      "order_index": 9
     }
   ]
 }

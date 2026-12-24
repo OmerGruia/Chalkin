@@ -21,20 +21,6 @@
       "meta_sha256": "8a5705a2a44bb819048e0e7f585ca598579a225baae140b61316d9bb8ecf3c9e"
     },
     {
-      "canvas_id": "pack_canyon_trestle_dust_windmills",
-      "title": "Dust Windmills",
-      "subtitle": "Five windmills & a wall of dust · Relaxing",
-      "category": "Frontier",
-      "difficulty": "Relaxing",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 1,
-      "region_count": 136,
-      "thumb_path": "canvases/pack_canyon_trestle_dust_windmills/thumb.webp",
-      "meta_path": "canvases/pack_canyon_trestle_dust_windmills/meta.json",
-      "meta_sha256": "3a0548e1e71520934b55084d99e58fd607f75c77ce9433d7ecd166ee42c5a448"
-    },
-    {
       "canvas_id": "pack_canyon_trestle_salt_flat",
       "title": "Salt Flat",
       "subtitle": "A lone wheel & mirrored clouds · Breeze",
@@ -42,7 +28,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 2,
+      "order_index": 1,
       "region_count": 121,
       "thumb_path": "canvases/pack_canyon_trestle_salt_flat/thumb.webp",
       "meta_path": "canvases/pack_canyon_trestle_salt_flat/meta.json",
@@ -56,7 +42,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 3,
+      "order_index": 2,
       "region_count": 187,
       "thumb_path": "canvases/pack_canyon_trestle_torchlit_notch/thumb.webp",
       "meta_path": "canvases/pack_canyon_trestle_torchlit_notch/meta.json",
@@ -70,7 +56,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 4,
+      "order_index": 3,
       "region_count": 144,
       "thumb_path": "canvases/pack_canyon_trestle_water_tower/thumb.webp",
       "meta_path": "canvases/pack_canyon_trestle_water_tower/meta.json",
@@ -84,7 +70,7 @@
       "difficulty": "Relaxing",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 5,
+      "order_index": 4,
       "region_count": 183,
       "thumb_path": "canvases/pack_canyon_trestle_mesa_switchback/thumb.webp",
       "meta_path": "canvases/pack_canyon_trestle_mesa_switchback/meta.json",
@@ -98,25 +84,11 @@
       "difficulty": "Relaxing",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 6,
+      "order_index": 5,
       "region_count": 189,
       "thumb_path": "canvases/pack_canyon_trestle_swinging_doors/thumb.webp",
       "meta_path": "canvases/pack_canyon_trestle_swinging_doors/meta.json",
       "meta_sha256": "c88a4204d7f0fa783a8dd998233ff530788af3c5c2733571486614b84add0c37"
-    },
-    {
-      "canvas_id": "pack_canyon_trestle_mine_headframe",
-      "title": "Mine Headframe",
-      "subtitle": "A dark frame against a fiery sky · Breeze",
-      "category": "Frontier",
-      "difficulty": "Breeze",
-      "has_art_color": true,
-      "tier": 1,
-      "order_index": 7,
-      "region_count": 133,
-      "thumb_path": "canvases/pack_canyon_trestle_mine_headframe/thumb.webp",
-      "meta_path": "canvases/pack_canyon_trestle_mine_headframe/meta.json",
-      "meta_sha256": "98364c1ed52d80d0c089f0f612a681610517ff8c46c96fda287d9c5492a8a519"
     }
   ]
 }
