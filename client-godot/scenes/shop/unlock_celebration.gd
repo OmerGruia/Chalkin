@@ -37,6 +37,9 @@ var accent: Color = Color("#5B8A78")
 var entries: Array[Dictionary] = []
 var primary_text: String = "Start Painting"
 var secondary_text: String = ""
+## The primary button only opens another screen (e.g. the bonus pack picker):
+## mark it as silent navigation instead of a heavy confirm tap.
+var primary_nav_silent: bool = false
 ## Optional Callable(path: String) -> Texture2D, so the host can share its cache.
 var texture_loader: Callable = Callable()
 ## Wording for the finished counter, e.g. "paintings" or "packs".
@@ -90,6 +93,7 @@ func setup(config: Dictionary) -> void:
 				entries.append((e as Dictionary).duplicate())
 	primary_text = str(config.get("primary_text", primary_text))
 	secondary_text = str(config.get("secondary_text", secondary_text))
+	primary_nav_silent = bool(config.get("primary_nav_silent", primary_nav_silent))
 	item_noun = str(config.get("item_noun", item_noun))
 	var loader: Variant = config.get("texture_loader", Callable())
 	if loader is Callable:
@@ -399,7 +403,9 @@ func _build() -> void:
 	if is_phone:
 		_primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UITheme.apply_pill_button(_primary_btn, tokens, true, 20)
-	UITheme.attach_button_feedback(_primary_btn, true)
+	if primary_nav_silent:
+		UITheme.mark_nav_silent(_primary_btn)
+	UITheme.attach_button_feedback(_primary_btn, not primary_nav_silent)
 	_primary_btn.pressed.connect(func() -> void:
 		if _buttons_enabled:
 			close("primary")

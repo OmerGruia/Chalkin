@@ -8,6 +8,13 @@ signal grants_changed(ownership_changed: bool)
 ## A ledger merge replaced this device's welcome gift with an earlier claim
 ## from another device. `old_lost` is true when the old pack is no longer owned.
 signal welcome_gift_replaced(old_pack_id: String, new_pack_id: String, old_lost: bool)
+## Same for a launch-promo bonus pick (keyed by the SKU that earned it).
+signal bonus_pick_replaced(source_sku: String, old_pack_id: String, new_pack_id: String, old_lost: bool)
+## StoreKit delivered ownership with no purchase result to go with it: a
+## purchase that finished after the bridge timed out, an Ask to Buy approval,
+## or a purchase from another device. Never emitted for the first entitlement
+## snapshot after launch / reinstall or while a restore runs.
+signal store_unlocked_late(skus: Array)
 
 const GRANTS_DIR := "user://grants/"
 const GRANT_LEDGER_PATH := "user://grants/ledger.json"
@@ -401,7 +408,24 @@ var icloud_initial_sync_done: bool = false
 var _grant_native_replied: bool = false
 ## Test hook: how many times the merged ledger was (or on iOS would be) sent to native.
 var _grant_push_count: int = 0
-const _RESET_KEEP_VARS := ["_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count"]
+## Launch promo (see launch_promo.gd): StoreKit originalPurchaseDate (Unix
+## seconds) per owned single-pack SKU. Saved in user://grants/state.json so an
+## earned pick survives restarts, the promo ending and being offline; StoreKit
+## resends it after a reinstall. Survives Reset Progress.
+var promo_purchase_dates: Dictionary = {}
+## Test hooks: a fixed window ({"start", "end"}, or {"off": true}) and clock.
+var promo_window_override: Dictionary = {}
+var promo_clock_override: int = 0
+## The first StoreKit entitlement snapshot of this launch was handled.
+var _storekit_snapshot_seen: bool = false
+var _next_snapshot_initial: bool = false
+## SKUs in the latest StoreKit snapshot this session (plus purchases since).
+## Once a snapshot was seen, a SKU missing from it (refunded while the app was
+## closed) earns no pick.
+var _storekit_current_skus: Dictionary = {}
+## SKUs whose unlock was celebrated this session (never celebrate twice).
+var celebrated_unlock_skus: Dictionary = {}
+const _RESET_KEEP_VARS := ["_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus"]
 
 
 func _notification(what: int) -> void:
@@ -428,6 +452,12 @@ func _connect_ios_iap() -> void:
 		bridge.iap_entitlements_updated.connect(_on_iap_entitlements_updated)
 	if bridge.has_signal("iap_restore_result") and not bridge.iap_restore_result.is_connected(_on_iap_restore_result):
 		bridge.iap_restore_result.connect(_on_iap_restore_result)
+	if bridge.has_signal("iap_entitlements_info") and not bridge.iap_entitlements_info.is_connected(_on_iap_entitlements_info):
+		bridge.iap_entitlements_info.connect(_on_iap_entitlements_info)
+	if bridge.has_signal("iap_purchase_date") and not bridge.iap_purchase_date.is_connected(_on_iap_purchase_date):
+		bridge.iap_purchase_date.connect(_on_iap_purchase_date)
+	if bridge.has_signal("iap_purchase_late") and not bridge.iap_purchase_late.is_connected(_on_iap_purchase_late):
+		bridge.iap_purchase_late.connect(_on_iap_purchase_late)
 	if bridge.has_signal("grant_ledger_received") and not bridge.grant_ledger_received.is_connected(apply_remote_grant_ledger):
 		bridge.grant_ledger_received.connect(apply_remote_grant_ledger)
 	if OS.get_name() == "iOS" and bridge.has_method("request_grant_ledger_read") and not _grant_ledger_ready:
@@ -451,13 +481,80 @@ func _on_iap_products_loaded(prices: Dictionary) -> void:
 
 
 func _on_iap_entitlements_updated(owned_skus: Array, revoked_skus: Array = []) -> void:
+	var before := _accessible_skus()
+	_storekit_current_skus.clear()
+	for raw in owned_skus:
+		_storekit_current_skus[str(raw)] = true
+	for raw in revoked_skus:
+		_storekit_current_skus.erase(str(raw))
 	apply_storekit_entitlements(owned_skus, false)
 	if not revoked_skus.is_empty():
 		revoke_storekit_skus(revoked_skus)
+	var first := not _storekit_snapshot_seen or _next_snapshot_initial
+	_storekit_snapshot_seen = true
+	_next_snapshot_initial = false
+	if first or _is_restore_in_flight():
+		return
+	var newly: Array = []
+	for sku in _accessible_skus().keys():
+		if not before.has(sku) and owned_skus.has(sku):
+			newly.append(sku)
+	if not newly.is_empty():
+		newly.sort()
+		store_unlocked_late.emit(newly)
+
+
+## Sent by the bridge just before `iap_entitlements_updated` / a restore result.
+func _on_iap_entitlements_info(purchase_dates: Dictionary, initial: bool) -> void:
+	if initial:
+		_next_snapshot_initial = true
+	record_promo_purchase_dates(purchase_dates)
+
+
+func _on_iap_purchase_date(sku: String, purchased_at: int) -> void:
+	_storekit_current_skus[sku] = true
+	record_promo_purchase_dates({sku: purchased_at})
+
+
+## A purchase result that arrived after the bridge gave up waiting.
+func _on_iap_purchase_late(sku: String) -> void:
+	_storekit_current_skus[sku] = true
+	var newly := false
+	if sku == STUDIO_PASS_SKU:
+		newly = unlock_studio_pass()
+	else:
+		var pid := _pack_id_for_sku(sku)
+		if pid.is_empty():
+			return
+		var had := has_store_pack(pid)
+		unlock_store_pack_with_iap(sku)
+		newly = not had and has_store_pack(pid)
+	if newly:
+		store_unlocked_late.emit([sku])
+
+
+func _is_restore_in_flight() -> bool:
+	var bridge := get_node_or_null("/root/IOSBridge")
+	return bridge != null and bridge.has_method("is_restore_in_flight") and bool(bridge.call("is_restore_in_flight"))
+
+
+## SKUs the player can use right now (Studio Pass, and packs by their SKU).
+func _accessible_skus() -> Dictionary:
+	var out := {}
+	if studio_pass_owned:
+		out[STUDIO_PASS_SKU] = true
+	for pack in STORE_PAINTING_PACKS:
+		var pid := str(pack.get("id", ""))
+		var sku := str(pack.get("iap_sku", ""))
+		if not sku.is_empty() and (owned_packs.has(pid) or _granted_set.has(pid)):
+			out[sku] = true
+	return out
 
 
 func _on_iap_restore_result(status: String, owned_skus: Array) -> void:
 	if status == "ok":
+		for raw in owned_skus:
+			_storekit_current_skus[str(raw)] = true
 		last_restore_changed = apply_storekit_entitlements(owned_skus, false)
 	else:
 		last_restore_changed = false
@@ -1044,6 +1141,13 @@ func unlock_store_pack_with_iap(pack_id: String) -> bool:
 	# owned if a ledger merge later drops the grant.
 	var was_granted := _granted_set.has(resolved_id)
 	owned_packs.append(resolved_id)
+	_storekit_current_skus[str(get_store_pack_meta(resolved_id).get("iap_sku", ""))] = true
+	# Off iOS there is no StoreKit date: the purchase happens now.
+	if OS.get_name() != "iOS":
+		var rsku := str(get_store_pack_meta(resolved_id).get("iap_sku", ""))
+		if not rsku.is_empty() and not promo_purchase_dates.has(rsku):
+			promo_purchase_dates[rsku] = _promo_now()
+			_save_grant_files()
 	settings_changed.emit()
 	save_settings()
 	return not was_granted
@@ -1235,6 +1339,13 @@ func load_grant_ledger() -> void:
 	var st := _read_json_dict_with_backup(GRANT_STATE_PATH)
 	welcome_gift_popup_shown = bool(st.get("welcome_popup_shown", false))
 	icloud_initial_sync_done = bool(st.get("icloud_initial_sync_done", false))
+	promo_purchase_dates = {}
+	var ppd: Variant = st.get("promo_purchase_dates", {})
+	if typeof(ppd) == TYPE_DICTIONARY:
+		for k in (ppd as Dictionary).keys():
+			var at := _as_unix(ppd[k])
+			if typeof(k) == TYPE_STRING and at > 0:
+				promo_purchase_dates[str(k)] = at
 	if OS.get_name() != "iOS":
 		_grant_ledger_ready = true
 
@@ -1252,6 +1363,7 @@ func _save_grant_files() -> void:
 	_write_json_atomic(GRANT_STATE_PATH, JSON.stringify({
 		"welcome_popup_shown": welcome_gift_popup_shown,
 		"icloud_initial_sync_done": icloud_initial_sync_done,
+		"promo_purchase_dates": promo_purchase_dates,
 	}))
 
 
@@ -1275,6 +1387,7 @@ func apply_remote_grant_ledger(remote: Variant, reason: String = "", kvs_pending
 	var changed := not GrantLedger.equals(merged, grant_ledger)
 	var was_ready := _grant_ledger_ready
 	var old_gift := GrantLedger.gift_pack_id(grant_ledger)
+	var old_bonus: Dictionary = (grant_ledger.get("bonus", {}) as Dictionary).duplicate(true)
 	_grant_native_replied = true
 	var state_dirty := false
 	if reason == "external" and not icloud_initial_sync_done:
@@ -1295,6 +1408,12 @@ func apply_remote_grant_ledger(remote: Variant, reason: String = "", kvs_pending
 		var new_gift := GrantLedger.gift_pack_id(merged)
 		if not old_gift.is_empty() and new_gift != old_gift:
 			welcome_gift_replaced.emit(old_gift, new_gift, not has_store_pack(old_gift))
+		var new_bonus: Dictionary = merged.get("bonus", {})
+		for sku in old_bonus.keys():
+			var old_pid := str((old_bonus[sku] as Dictionary).get("pack_id", ""))
+			var new_pid := str((new_bonus.get(sku, {}) as Dictionary).get("pack_id", ""))
+			if new_pid != old_pid:
+				bonus_pick_replaced.emit(str(sku), old_pid, new_pid, not has_store_pack(old_pid))
 	if changed or was_ready != _grant_ledger_ready:
 		grants_changed.emit(changed)
 	return changed
@@ -1402,3 +1521,185 @@ func claim_welcome_gift(pack_id: String) -> bool:
 	settings_changed.emit()
 	grants_changed.emit(true)
 	return true
+
+
+# ---------------------------------------------------------------- launch promo
+# Buy 1 pack, get 1 free (plan 04). Credits come from purchases, not a counter:
+# each owned single-pack SKU whose StoreKit purchase date is inside the window
+# earns one pick, keyed by that SKU in the ledger's `bonus` map. An unused pick
+# is an eligible SKU with no ledger entry, so a pick made on another device
+# (merged in through the ledger) closes the pick here, and a reinstall
+# recomputes everything from StoreKit + the Keychain copy of the ledger.
+
+func _as_unix(v: Variant) -> int:
+	if typeof(v) == TYPE_INT:
+		return int(v)
+	if typeof(v) == TYPE_FLOAT and is_finite(float(v)) and float(v) > 0.0 and float(v) < 1.0e12:
+		return int(floor(float(v)))
+	return -1
+
+
+func _promo_now() -> int:
+	return promo_clock_override if promo_clock_override > 0 else int(Time.get_unix_time_from_system())
+
+
+func _pack_id_for_sku(sku: String) -> String:
+	if sku.is_empty():
+		return ""
+	for pack in STORE_PAINTING_PACKS:
+		if str(pack.get("iap_sku", "")) == sku:
+			return str(pack.get("id", ""))
+	return ""
+
+
+## {"start", "end"} in UTC, or {} when the promotion is off.
+func get_promo_window() -> Dictionary:
+	if not promo_window_override.is_empty():
+		return {} if promo_window_override.get("off", false) else promo_window_override
+	return LaunchPromo.window(LaunchPromo.LAUNCH_PROMO_START_UTC, OS.is_debug_build(), _promo_now())
+
+
+## By the device clock; only used to decide whether to advertise.
+func is_promo_active_now() -> bool:
+	return LaunchPromo.contains(get_promo_window(), _promo_now())
+
+
+func get_promo_end_label() -> String:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	return LaunchPromo.end_label(get_promo_window(), bias)
+
+
+## Stores StoreKit purchase dates ({sku: unix seconds}). StoreKit is the
+## authority, so a newer date (refund, then bought again) replaces the old one.
+func record_promo_purchase_dates(dates: Dictionary) -> bool:
+	var changed := false
+	for k in dates.keys():
+		var sku := str(k).strip_edges()
+		var at := _as_unix(dates[k])
+		if at <= 0 or _pack_id_for_sku(sku).is_empty():
+			continue
+		if int(promo_purchase_dates.get(sku, 0)) != at:
+			promo_purchase_dates[sku] = at
+			changed = true
+	if changed:
+		_save_grant_files()
+		grants_changed.emit(false)
+	return changed
+
+
+func _ledger_bonus() -> Dictionary:
+	var b: Variant = grant_ledger.get("bonus", {})
+	return b if typeof(b) == TYPE_DICTIONARY else {}
+
+
+## True if `sku` was bought during the promo and can earn a bonus: a single
+## pack that is still owned as a purchase, and not a pack that is (also) a
+## gift or bonus pick, which never earns another bonus.
+func is_promo_eligible_sku(sku: String) -> bool:
+	var pid := _pack_id_for_sku(sku)
+	if pid.is_empty() or not owned_packs.has(pid) or _granted_set.has(pid):
+		return false
+	if _storekit_snapshot_seen and not _storekit_current_skus.has(sku):
+		return false
+	return LaunchPromo.contains(get_promo_window(), int(promo_purchase_dates.get(sku, 0)))
+
+
+## Source SKUs with an earned but unused pick, oldest purchase first. Empty
+## until the ledger's first native read, so a reinstall never offers a pick
+## that was already used.
+func get_unused_promo_picks() -> Array[String]:
+	var out: Array[String] = []
+	if not _grant_ledger_ready:
+		return out
+	var bonus := _ledger_bonus()
+	var skus: Array = promo_purchase_dates.keys()
+	skus.sort_custom(func(a: Variant, b: Variant) -> bool:
+		var ta := int(promo_purchase_dates[a])
+		var tb := int(promo_purchase_dates[b])
+		return ta < tb if ta != tb else str(a) < str(b)
+	)
+	for sku in skus:
+		if not bonus.has(sku) and is_promo_eligible_sku(str(sku)):
+			out.append(str(sku))
+	return out
+
+
+func has_promo_pick_for(sku: String) -> bool:
+	return get_unused_promo_picks().has(sku)
+
+
+## An unused pick exists and there is a pack left to choose.
+func can_choose_promo_pick() -> bool:
+	return not get_unused_promo_picks().is_empty() and not get_unowned_store_packs().is_empty()
+
+
+## Writes the bonus pick for `source_sku`, then grants the pack.
+func claim_promo_bonus(source_sku: String, pack_id: String) -> bool:
+	if not has_promo_pick_for(source_sku):
+		return false
+	var valid := false
+	for pack in get_unowned_store_packs():
+		if str(pack.get("id", "")) == pack_id:
+			valid = true
+			break
+	if not valid:
+		return false
+	_set_grant_ledger(GrantLedger.with_bonus(grant_ledger, source_sku, pack_id, _grant_now()))
+	_save_grant_files()
+	_push_grant_ledger_to_native()
+	settings_changed.emit()
+	grants_changed.emit(true)
+	return true
+
+
+## Base conditions to advertise the offer at all.
+func _promo_can_advertise() -> bool:
+	if not MONETIZATION_ENABLED or studio_pass_owned or not _grant_ledger_ready:
+		return false
+	if not is_welcome_gift_claimed() or not is_promo_active_now():
+		return false
+	return true
+
+
+## True only if buying `sku` now would really earn a free pack: the pack is
+## for sale, this SKU has never earned a pick before (the ledger entry stays
+## after a refund), and after the purchase enough unowned packs remain for
+## every waiting pick plus this one.
+func promo_sku_earns_bonus(sku: String) -> bool:
+	if not _promo_can_advertise():
+		return false
+	return _promo_sku_earns(sku, _promo_capacity())
+
+
+## Unowned pack ids with art (what the picker offers) and waiting picks.
+func _promo_capacity() -> Dictionary:
+	var ids := {}
+	for pack in get_unowned_store_packs():
+		ids[str(pack.get("id", ""))] = true
+	return {"unowned": ids, "picks": get_unused_promo_picks().size()}
+
+
+func _promo_sku_earns(sku: String, cap: Dictionary) -> bool:
+	var pid := _pack_id_for_sku(sku)
+	if pid.is_empty() or has_store_pack(pid) or _ledger_bonus().has(sku):
+		return false
+	var unowned: Dictionary = cap["unowned"]
+	var left := unowned.size() - (1 if unowned.has(pid) else 0)
+	return left >= int(cap["picks"]) + 1
+
+
+## Pack SKUs whose purchase would earn a free pack right now.
+func get_promo_offer_skus() -> Array[String]:
+	var out: Array[String] = []
+	if not _promo_can_advertise():
+		return out
+	var cap := _promo_capacity()
+	for pack in STORE_PAINTING_PACKS:
+		var sku := str(pack.get("iap_sku", ""))
+		if _promo_sku_earns(sku, cap):
+			out.append(sku)
+	return out
+
+
+func is_promo_offer_visible() -> bool:
+	return not get_promo_offer_skus().is_empty()

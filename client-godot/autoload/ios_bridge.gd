@@ -6,6 +6,15 @@ signal iap_products_loaded(prices: Dictionary)
 signal iap_purchase_result(status: String, sku_or_error: String)
 signal iap_restore_result(status: String, owned_skus: Array)
 signal iap_entitlements_updated(owned_skus: Array, revoked_skus: Array)
+## Emitted right before `iap_entitlements_updated` and `iap_restore_result`:
+## StoreKit originalPurchaseDate per owned SKU (Unix seconds; family-shared
+## transactions are left out). `initial` marks the snapshot sent at launch.
+signal iap_entitlements_info(purchase_dates: Dictionary, initial: bool)
+## Emitted right before `iap_purchase_result("ok", sku)` when StoreKit sent
+## the transaction's originalPurchaseDate.
+signal iap_purchase_date(sku: String, purchased_at: int)
+## A purchase finished after this bridge stopped waiting for it (timeout).
+signal iap_purchase_late(sku: String)
 signal odr_pack_ready(pack_id: String, status: String, error: String)
 signal odr_pack_progress(pack_id: String, fraction: float)
 ## A copy of the grant ledger from the Keychain / iCloud key-value store.
@@ -76,6 +85,9 @@ var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
 var last_iap_restore_error: String = ""
 var _waiting_for_grant_read: bool = false
+## The last purchase request timed out (or native was still busy with an
+## older one): a result that shows up later is reported as `iap_purchase_late`.
+var _iap_purchase_late_watch: bool = false
 var _grant_read_started_ms: int = 0
 
 
@@ -134,20 +146,15 @@ func _process(delta: float) -> void:
 		var text: String = FileAccess.get_file_as_string(IAP_PURCHASE_READY_PATH)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PURCHASE_READY_PATH))
 		_waiting_for_iap_purchase = false
-		var lines := text.split("\n")
-		var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"
-		var payload := lines[1].strip_edges() if lines.size() > 1 else ""
-		if code == "OK" and not payload.is_empty():
-			iap_purchase_result.emit("ok", payload)
-		elif code == "CANCEL":
-			iap_purchase_result.emit("cancel", "")
-		elif code == "PENDING":
-			iap_purchase_result.emit("pending", "")
-		else:
-			iap_purchase_result.emit("error", payload if not payload.is_empty() else "Purchase could not be completed.")
+		handle_iap_purchase_ready(text)
 	elif _waiting_for_iap_purchase and (now_ms - _iap_purchase_started_ms) > INTERACTIVE_IAP_TIMEOUT_MS:
 		_waiting_for_iap_purchase = false
+		_iap_purchase_late_watch = true
 		iap_purchase_result.emit("error", "Purchase request timed out.")
+	elif _iap_purchase_late_watch and not _waiting_for_iap_purchase and FileAccess.file_exists(IAP_PURCHASE_READY_PATH):
+		var late_text: String = FileAccess.get_file_as_string(IAP_PURCHASE_READY_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PURCHASE_READY_PATH))
+		handle_iap_purchase_ready(late_text, true)
 
 	if _waiting_for_iap_restore and FileAccess.file_exists(IAP_RESTORE_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(IAP_RESTORE_READY_PATH)
@@ -159,6 +166,8 @@ func _process(delta: float) -> void:
 			var status := str(d.get("status", "error"))
 			var skus: Variant = d.get("skus", [])
 			last_iap_restore_error = str(d.get("error", "")).strip_edges() if status == "error" else ""
+			if status == "ok":
+				iap_entitlements_info.emit(_parse_purchase_dates(d.get("purchases", {})), false)
 			iap_restore_result.emit(status, skus if typeof(skus) == TYPE_ARRAY else [])
 		else:
 			last_iap_restore_error = "Invalid restore response."
@@ -219,10 +228,66 @@ func _process(delta: float) -> void:
 				var parsed: Variant = JSON.parse_string(text)
 				if typeof(parsed) == TYPE_DICTIONARY:
 					var d := parsed as Dictionary
-					var skus: Variant = d.get("skus", [])
-					var revoked: Variant = d.get("revoked", [])
-					if typeof(skus) == TYPE_ARRAY:
-						iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
+					handle_iap_entitlements_payload(d)
+
+
+## Parses an `.iap_entitlements_update` payload:
+## {"skus": [...], "revoked": [...]?, "purchases": {sku: unix}?, "initial": bool?}.
+func handle_iap_entitlements_payload(d: Dictionary) -> void:
+	var skus: Variant = d.get("skus", [])
+	var revoked: Variant = d.get("revoked", [])
+	if typeof(skus) != TYPE_ARRAY:
+		return
+	iap_entitlements_info.emit(_parse_purchase_dates(d.get("purchases", {})), d.get("initial", false) == true)
+	iap_entitlements_updated.emit(skus, revoked if typeof(revoked) == TYPE_ARRAY else [])
+
+
+static func _parse_purchase_dates(raw: Variant) -> Dictionary:
+	var out := {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for k in (raw as Dictionary).keys():
+		var v: Variant = (raw as Dictionary)[k]
+		if typeof(k) == TYPE_STRING and (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT):
+			var f := float(v)
+			if is_finite(f) and f > 0.0 and f < 1.0e12:
+				out[str(k)] = int(floor(f))
+	return out
+
+
+## Parses `.iap_purchase_ready`: "OK\n<sku>\n<originalPurchaseDate>?",
+## "CANCEL", "PENDING", "BUSY" or "ERR\n<message>".
+func handle_iap_purchase_ready(text: String, late: bool = false) -> void:
+	var lines := text.split("\n")
+	var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"
+	var payload := lines[1].strip_edges() if lines.size() > 1 else ""
+	var date_str := lines[2].strip_edges() if lines.size() > 2 else ""
+	if late:
+		# Only a real purchase matters once nobody is waiting; keep watching
+		# after a BUSY answer, since the older purchase is still running.
+		if code == "OK" and not payload.is_empty():
+			_iap_purchase_late_watch = false
+			if date_str.is_valid_int() and int(date_str) > 0:
+				iap_purchase_date.emit(payload, int(date_str))
+			iap_purchase_late.emit(payload)
+		elif code != "BUSY":
+			_iap_purchase_late_watch = false
+		return
+	if code == "OK" and not payload.is_empty():
+		_iap_purchase_late_watch = false
+		if date_str.is_valid_int() and int(date_str) > 0:
+			iap_purchase_date.emit(payload, int(date_str))
+		iap_purchase_result.emit("ok", payload)
+	elif code == "CANCEL":
+		iap_purchase_result.emit("cancel", "")
+	elif code == "PENDING":
+		iap_purchase_result.emit("pending", "")
+	elif code == "BUSY":
+		# Native is still finishing an older purchase that timed out here.
+		_iap_purchase_late_watch = true
+		iap_purchase_result.emit("error", "The App Store is still finishing your previous purchase. Please wait a moment and try again.")
+	else:
+		iap_purchase_result.emit("error", payload if not payload.is_empty() else "Purchase could not be completed.")
 
 
 func _poll_grant_ledger_update() -> void:
@@ -332,6 +397,10 @@ func is_purchase_in_flight() -> bool:
 	return _waiting_for_iap_purchase
 
 
+func is_restore_in_flight() -> bool:
+	return _waiting_for_iap_restore
+
+
 func purchase_iap(sku: String) -> void:
 	if sku.is_empty():
 		iap_purchase_result.emit("error", "Missing product identifier.")
@@ -342,7 +411,11 @@ func purchase_iap(sku: String) -> void:
 	if _waiting_for_iap_purchase:
 		return
 	if FileAccess.file_exists(IAP_PURCHASE_READY_PATH):
+		# A late result for a purchase that timed out is still a purchase.
+		var stale: String = FileAccess.get_file_as_string(IAP_PURCHASE_READY_PATH)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(IAP_PURCHASE_READY_PATH))
+		if _iap_purchase_late_watch:
+			handle_iap_purchase_ready(stale, true)
 	_waiting_for_iap_purchase = true
 	_iap_purchase_started_ms = Time.get_ticks_msec()
 	if not _write_ipc_request(IAP_PURCHASE_REQ_TMP, IAP_PURCHASE_REQ_PATH, sku):

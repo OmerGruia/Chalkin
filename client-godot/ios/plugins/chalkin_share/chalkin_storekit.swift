@@ -29,16 +29,30 @@ private enum ChalkinStoreKitBridge {
         atomicWrite(path: path, content: json)
     }
 
-    static func collectCurrentEntitlements() async -> [String] {
+    /// Owned SKUs plus, for the launch promotion, each SKU's
+    /// `originalPurchaseDate` (whole Unix seconds). Family-shared transactions
+    /// still count as owned but get no date: they never earn a bonus pick.
+    static func collectCurrentEntitlements() async -> (skus: [String], dates: [String: Int64]) {
         var owned: [String] = []
+        var dates: [String: Int64] = [:]
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result, transaction.revocationDate == nil {
                 if !owned.contains(transaction.productID) {
                     owned.append(transaction.productID)
                 }
+                if let secs = purchaseDateSeconds(transaction) {
+                    dates[transaction.productID] = secs
+                }
             }
         }
-        return owned
+        return (owned, dates)
+    }
+
+    static func purchaseDateSeconds(_ transaction: Transaction) -> Int64? {
+        guard transaction.ownershipType == .purchased else { return nil }
+        let secs = transaction.originalPurchaseDate.timeIntervalSince1970
+        guard secs.isFinite, secs > 0 else { return nil }
+        return Int64(secs.rounded(.down))
     }
 
     static func startListening(exportsDir: String) {
@@ -48,17 +62,18 @@ private enum ChalkinStoreKitBridge {
             updatesTask = Task.detached(priority: .background) {
                 let updatePath = (exportsDir as NSString).appendingPathComponent(".iap_entitlements_update")
                 // Emit initial entitlements on launch so refunded/synced items reconcile.
+                // "initial" tells Godot not to celebrate anything in it.
                 let initial = await collectCurrentEntitlements()
-                writeJSON(path: updatePath, object: ["skus": initial])
+                writeJSON(path: updatePath, object: ["skus": initial.skus, "purchases": initial.dates, "initial": true])
 
                 for await result in Transaction.updates {
                     if case .verified(let transaction) = result {
                         await transaction.finish()
                         let owned = await collectCurrentEntitlements()
                         if transaction.revocationDate != nil {
-                            writeJSON(path: updatePath, object: ["skus": owned, "revoked": [transaction.productID]])
+                            writeJSON(path: updatePath, object: ["skus": owned.skus, "purchases": owned.dates, "revoked": [transaction.productID]])
                         } else {
-                            writeJSON(path: updatePath, object: ["skus": owned])
+                            writeJSON(path: updatePath, object: ["skus": owned.skus, "purchases": owned.dates])
                         }
                     }
                 }
@@ -100,6 +115,9 @@ private enum ChalkinStoreKitBridge {
         lock.lock()
         if purchaseInFlight {
             lock.unlock()
+            // An older purchase is still running (Godot timed out waiting for
+            // it). Answer instead of staying silent; its own result follows.
+            atomicWrite(path: readyPath, content: "BUSY\n")
             return
         }
         purchaseInFlight = true
@@ -125,7 +143,8 @@ private enum ChalkinStoreKitBridge {
                     switch verification {
                     case .verified(let transaction):
                         await transaction.finish()
-                        atomicWrite(path: readyPath, content: "OK\n\(transaction.productID)\n")
+                        let date = purchaseDateSeconds(transaction).map { String($0) } ?? ""
+                        atomicWrite(path: readyPath, content: "OK\n\(transaction.productID)\n\(date)\n")
                     case .unverified(_, let error):
                         atomicWrite(path: readyPath, content: "ERR\nVerification failed: \(error.localizedDescription)\n")
                     }
@@ -163,14 +182,14 @@ private enum ChalkinStoreKitBridge {
             }
             // Check already-verified local entitlements first to avoid unnecessary Apple ID password prompts.
             let localOwned = await collectCurrentEntitlements()
-            if !localOwned.isEmpty {
-                writeJSON(path: readyPath, object: ["status": "ok", "skus": localOwned])
+            if !localOwned.skus.isEmpty {
+                writeJSON(path: readyPath, object: ["status": "ok", "skus": localOwned.skus, "purchases": localOwned.dates])
                 return
             }
             do {
                 try await AppStore.sync()
                 let owned = await collectCurrentEntitlements()
-                writeJSON(path: readyPath, object: ["status": "ok", "skus": owned])
+                writeJSON(path: readyPath, object: ["status": "ok", "skus": owned.skus, "purchases": owned.dates])
             } catch StoreKitError.userCancelled {
                 writeJSON(path: readyPath, object: ["status": "cancel", "error": "", "skus": []])
             } catch {

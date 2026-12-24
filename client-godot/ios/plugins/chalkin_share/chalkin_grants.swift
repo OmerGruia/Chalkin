@@ -29,7 +29,12 @@ private enum ChalkinGrantLedger {
     /// has arrived since launch.
     nonisolated(unsafe) static var initialSyncSeen: Bool = false
     nonisolated(unsafe) static var retryScheduled: Bool = false
+    /// Retries used this launch. Only a Keychain failure schedules one: if
+    /// iCloud writes never stick (no entitlement, iCloud off) the next write
+    /// or external change tries again anyway.
+    nonisolated(unsafe) static var retryCount: Int = 0
     static let retryDelaySec: Double = 30
+    static let maxRetriesPerLaunch: Int = 3
 
     // MARK: - Merge (mirrors GrantLedger.merge)
 
@@ -243,8 +248,9 @@ private enum ChalkinGrantLedger {
         if !kvsStored {
             kvsStored = kvsWrite(mergedJSON)
         }
-        if (!keychainStored || !kvsStored) && !retryScheduled {
+        if !keychainStored && !retryScheduled && retryCount < maxRetriesPerLaunch {
             retryScheduled = true
+            retryCount += 1
             queue.asyncAfter(deadline: .now() + retryDelaySec) {
                 retryScheduled = false
                 reconcile(incoming: nil, reason: "retry")

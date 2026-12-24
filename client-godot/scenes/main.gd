@@ -161,6 +161,7 @@ var _pending_iap_callback: Callable = Callable()
 var _pending_iap_sku: String = ""
 var _celebration_layer: UnlockCelebration = null
 var _welcome_gift: WelcomeGift = null
+var _launch_offer: LaunchOffer = null
 var _celebration_key: String = ""
 var _iap_restore_pending: bool = false
 var _restore_btn: Button = null
@@ -201,6 +202,10 @@ func _ready() -> void:
 	_welcome_gift = WelcomeGift.new()
 	_welcome_gift.host = self
 	add_child(_welcome_gift)
+	_launch_offer = LaunchOffer.new()
+	_launch_offer.host = self
+	add_child(_launch_offer)
+	GameState.store_unlocked_late.connect(_on_store_unlocked_late)
 	resized.connect(_on_viewport_resized)
 
 	for nav_btn in [_back_to_books_btn, _coin_pill, _shop_btn, _my_art_btn]:
@@ -2165,6 +2170,9 @@ func _build_shop() -> void:
 	# Section -2: welcome gift card (until the free pack is claimed)
 	if _welcome_gift != null and _welcome_gift.should_show_card():
 		root_vbox.add_child(_welcome_gift.make_card(tokens, UITheme.is_phone_portrait(self)))
+	# Launch offer: an earned free pick that is still waiting
+	if _launch_offer != null and _launch_offer.should_show_pick_card():
+		root_vbox.add_child(_launch_offer.make_pick_card(tokens, UITheme.is_phone_portrait(self)))
 
 	# Section -1: Studio Pass Hero Card (100% Ad-Free Lifetime Bundle)
 	var pass_owned := GameState.has_studio_pass()
@@ -2332,6 +2340,19 @@ func _build_shop() -> void:
 		packs_sub.add_theme_color_override("font_color", tokens["text_muted"])
 		packs_sub.text = "All painting packages unlocked"
 		root_vbox.add_child(packs_sub)
+
+	# Launch offer banner, only while a purchase would really earn a free pack.
+	# It sits close to the grid it describes (smaller gap than the sections).
+	var offer_skus: Array[String] = _launch_offer.offer_skus() if _launch_offer != null else []
+	if not offer_skus.is_empty():
+		var banner := _launch_offer.make_banner(tokens, is_phone)
+		var banner_wrap := MarginContainer.new()
+		banner_wrap.name = "LaunchOfferBannerWrap"
+		banner_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner_wrap.add_theme_constant_override("margin_top", -12)
+		banner_wrap.add_theme_constant_override("margin_bottom", -8)
+		banner_wrap.add_child(banner)
+		root_vbox.add_child(banner_wrap)
 
 	var packs_grid := GridContainer.new()
 	packs_grid.name = "ShopPacksGrid"
@@ -2517,6 +2538,12 @@ func _build_shop() -> void:
 		style_badge.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		style_badge.add_theme_color_override("font_color", tokens["text_muted"])
 		p_title_row.add_child(style_badge)
+		var offer_tag: Control = null
+		if offer_skus.has(str(pack.get("iap_sku", ""))):
+			offer_tag = _launch_offer.make_tag(tokens)
+			# Phones: next to the subtitle, so the title keeps its full width.
+			if not is_phone:
+				p_title_row.add_child(offer_tag)
 
 		var p_sub_lbl := Label.new()
 		p_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2524,7 +2551,16 @@ func _build_shop() -> void:
 		p_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p_sub_lbl.add_theme_font_size_override("font_size", 13 if is_phone else 14)
 		p_sub_lbl.add_theme_color_override("font_color", tokens["text_muted"])
-		pv.add_child(p_sub_lbl)
+		if offer_tag != null and is_phone:
+			var sub_row := HBoxContainer.new()
+			sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sub_row.add_theme_constant_override("separation", 8)
+			p_sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sub_row.add_child(p_sub_lbl)
+			sub_row.add_child(offer_tag)
+			pv.add_child(sub_row)
+		else:
+			pv.add_child(p_sub_lbl)
 
 		var action_btn := Button.new()
 		action_btn.custom_minimum_size = Vector2(0, 46 if is_phone else 44)
@@ -3240,6 +3276,18 @@ func _show_iap_pack_confirm(pack: Dictionary) -> void:
 	desc_lbl.add_theme_color_override("font_color", tokens["text_muted"])
 	vbox.add_child(desc_lbl)
 
+	var offer_line := _launch_offer.confirm_line(p_sku) if _launch_offer != null else ""
+	if not offer_line.is_empty():
+		var offer_lbl := Label.new()
+		offer_lbl.name = "LaunchOfferConfirmLine"
+		offer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		offer_lbl.text = offer_line
+		offer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		offer_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		offer_lbl.add_theme_font_size_override("font_size", 13)
+		offer_lbl.add_theme_color_override("font_color", LaunchOffer.accent(tokens))
+		vbox.add_child(offer_lbl)
+
 	var btn_row := HBoxContainer.new()
 	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn_row.add_theme_constant_override("separation", 10 if is_phone else 12)
@@ -3315,6 +3363,8 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 			var newly := GameState.unlock_studio_pass()
 			if matches_in_flight or newly:
 				celebrated = _celebrate_studio_pass_unlock("purchase", {"on_closed": run_cb, "continue_only": matches_in_flight and cb.is_valid()})
+				if celebrated:
+					GameState.celebrated_unlock_skus[sku_or_error] = true
 				if not celebrated and newly:
 					AudioManager.play_wax_seal()
 					_show_shop_toast("Studio Pass unlocked — everything is yours!")
@@ -3322,7 +3372,14 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 			var newly := GameState.unlock_store_pack_with_iap(sku_or_error)
 			var pid := _resolve_store_pack_id(sku_or_error)
 			if (matches_in_flight or newly) and not pid.is_empty():
-				celebrated = _celebrate_pack_unlock(pid, "purchase", {"on_closed": run_cb})
+				# The earned pick is already saved (purchase date + ownership),
+				# so closing early or a scene teardown loses nothing.
+				var opts := {"on_closed": run_cb}
+				if _launch_offer != null:
+					opts = _launch_offer.purchase_celebration_options(sku_or_error, opts)
+				celebrated = _celebrate_pack_unlock(pid, "purchase", opts)
+				if celebrated:
+					GameState.celebrated_unlock_skus[sku_or_error] = true
 			if not celebrated and newly:
 				AudioManager.play_wax_seal()
 				_show_shop_toast("Painting package unlocked!")
@@ -3332,6 +3389,48 @@ func _on_ios_iap_purchase_result(status: String, sku_or_error: String) -> void:
 		_show_shop_toast("Purchase pending approval.")
 	elif status == "error":
 		_show_shop_toast(sku_or_error if not sku_or_error.is_empty() else "Purchase could not be completed.")
+
+
+## Ownership that arrived without a purchase result (timeout, Ask to Buy,
+## another device). Celebrate it once, with the bonus pick if it earned one.
+## The purchase in flight is left to its own result.
+func _on_store_unlocked_late(skus: Array) -> void:
+	if not is_inside_tree() or _iap_restore_pending:
+		return
+	var todo: Array[String] = []
+	for raw in skus:
+		var sku := str(raw)
+		if GameState.celebrated_unlock_skus.has(sku):
+			continue
+		if IOSBridge.is_purchase_in_flight() and sku == _pending_iap_sku:
+			continue
+		todo.append(sku)
+	if todo.is_empty():
+		return
+	var busy := (_welcome_gift != null and (_welcome_gift.is_picker_open() or _welcome_gift.is_popup_open())) \
+		or (_launch_offer != null and _launch_offer.is_picker_open())
+	if todo.has(GameState.STUDIO_PASS_SKU):
+		GameState.celebrated_unlock_skus[GameState.STUDIO_PASS_SKU] = true
+		if busy or not _celebrate_studio_pass_unlock("purchase"):
+			AudioManager.play_wax_seal()
+			_show_shop_toast("Studio Pass unlocked — everything is yours!")
+		return
+	# Prefer a purchase that earned a pick, so its celebration can offer it.
+	var sku := todo[0]
+	for t in todo:
+		if GameState.has_promo_pick_for(t):
+			sku = t
+			break
+	for t in todo:
+		GameState.celebrated_unlock_skus[t] = true
+	var pid := _resolve_store_pack_id(sku)
+	var shown := false
+	if not busy and not pid.is_empty():
+		var opts: Dictionary = _launch_offer.purchase_celebration_options(sku, {}) if _launch_offer != null else {}
+		shown = _celebrate_pack_unlock(pid, "purchase", opts)
+	if not shown:
+		AudioManager.play_wax_seal()
+		_show_shop_toast("Painting package unlocked!")
 
 
 func _resolve_store_pack_id(pack_id_or_sku: String) -> String:
@@ -3383,6 +3482,7 @@ func _celebrate_pack_unlock(pack_id: String, source: String = "purchase", option
 		"item_noun": "paintings",
 		"primary_text": str(options.get("primary_text", "Start Painting")),
 		"secondary_text": str(options.get("secondary_text", "Keep Browsing")),
+		"primary_nav_silent": bool(options.get("primary_nav_silent", false)),
 	}
 	var pid_copy := pid
 	var override_primary := bool(options.get("override_primary", false))

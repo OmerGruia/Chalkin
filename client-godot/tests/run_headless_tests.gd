@@ -14,6 +14,9 @@ func _run_all() -> void:
 	var game_state := root.get_node("GameState")
 	var network_client := root.get_node("NetworkClient")
 	var asset_cache := root.get_node("AssetCache")
+	# The launch promo is on in debug builds; only its own test turns it on, so
+	# the other store tests keep checking the plain purchase flow.
+	game_state.promo_window_override = {"off": true}
 
 	_test_save_sync()
 	_test_game_state(game_state)
@@ -43,6 +46,7 @@ func _run_all() -> void:
 	_test_storekit_config_and_bridge(game_state)
 	await _test_unlock_celebration(game_state, asset_cache)
 	await _test_welcome_gift(game_state, asset_cache)
+	await _test_launch_promo(game_state, asset_cache)
 	await _test_stripped_engine_compatibility(asset_cache)
 	_test_reset_all_progress(game_state, network_client)
 
@@ -860,6 +864,339 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	gs._is_loading_settings = false
 	gs.reduced_motion = orig_rm
 	gs.grant_clock_override = 0
+	_grant_set_state(gs, orig_ledger, orig_shown)
+	gs.save_settings()
+
+
+
+func _promo_state(gs: Node, owned: Array, ledger: Dictionary, dates: Dictionary = {}) -> void:
+	var GL: GDScript = load("res://autoload/grant_ledger.gd")
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = false
+	gs.owned_packs.assign(owned)
+	gs._is_loading_settings = false
+	gs.promo_purchase_dates = dates.duplicate()
+	gs._storekit_snapshot_seen = false
+	gs._next_snapshot_initial = false
+	gs._storekit_current_skus.clear()
+	gs.celebrated_unlock_skus.clear()
+	gs._set_grant_ledger(GL.normalize(ledger))
+	gs._grant_ledger_ready = true
+	gs.welcome_gift_popup_shown = true
+	gs._save_grant_files()
+
+
+func _test_launch_promo(gs: Node, ac: Node) -> void:
+	var LP: GDScript = load("res://autoload/launch_promo.gd")
+	var orig_ledger: Dictionary = gs.grant_ledger.duplicate(true)
+	var orig_shown: bool = gs.welcome_gift_popup_shown
+	var orig_owned: Array[String] = gs.owned_packs.duplicate()
+	var orig_pass: bool = gs.studio_pass_owned
+	var orig_dates: Dictionary = gs.promo_purchase_dates.duplicate()
+	var orig_rm: bool = gs.reduced_motion
+	gs.reduced_motion = true
+	var bridge := root.get_node("IOSBridge")
+
+	# 1. Window: UTC edges, invalid dates, empty date in release and debug
+	var start: int = LP.parse_start_utc("2027-01-10")
+	_assert(start == 1799539200, "Promo start is 00:00 UTC on the given day", str(start))
+	var win: Dictionary = LP.window("2027-01-10", false, 0)
+	_assert(int(win["end"]) - int(win["start"]) == 30 * 86400, "Promo lasts 30 days")
+	_assert(LP.contains(win, start) and not LP.contains(win, start - 1), "Window starts exactly at 00:00:00 UTC")
+	_assert(LP.contains(win, int(win["end"]) - 1) and not LP.contains(win, int(win["end"])), "Window ends exactly 30 days later (exclusive)")
+	_assert(LP.window("2027-02-30", false, 0).is_empty() and LP.window("27-1-1", true, 0).is_empty(), "Invalid start dates turn the promo off")
+	_assert(LP.window("", false, 1800000000).is_empty(), "Empty start date: off in release builds")
+	var dbg: Dictionary = LP.window("", true, 1800000000)
+	_assert(not dbg.is_empty() and LP.contains(dbg, 1800000000) and LP.contains(dbg, 1) and int(dbg["end"]) > 1800000000 + 29 * 86400, "Empty start date: on in debug builds")
+	_assert(LP.LAUNCH_PROMO_START_UTC == "" or LP.parse_start_utc(LP.LAUNCH_PROMO_START_UTC) > 0, "LAUNCH_PROMO_START_UTC is empty or a valid date")
+	_assert(LP.end_label(win, 0) == "Ends Feb 8" and LP.end_label(win, -480) == "Ends Feb 8" and LP.end_label(win, 540) == "Ends Feb 9", "End date is the local day of the last second", LP.end_label(win, 540))
+
+	# 2. Advertising conditions
+	var S := start
+	gs.promo_window_override = {"start": S, "end": S + 30 * 86400}
+	gs.promo_clock_override = S + 86400
+	_promo_state(gs, ["starter_conservatory"], {})
+	var unowned: Array[Dictionary] = gs.get_unowned_store_packs()
+	_assert(unowned.size() >= 7, "Enough packs with art for the promo tests", str(unowned.size()))
+	var ids: Array[String] = []
+	var skus: Array[String] = []
+	for p in unowned:
+		ids.append(str(p["id"]))
+		skus.append(str(p["iap_sku"]))
+	var gift_ledger := {"gift": {"pack_id": ids[0], "claimed_at": S}}
+	_assert(not gs.is_promo_offer_visible(), "Offer hidden before the welcome gift is claimed")
+	_promo_state(gs, ["starter_conservatory"], gift_ledger)
+	_assert(gs.is_promo_offer_visible(), "Offer shown inside the window once the gift is claimed")
+	_assert(not gs.promo_sku_earns_bonus(skus[0]), "No tag on the gift pack (already owned)")
+	_assert(gs.promo_sku_earns_bonus(skus[1]), "Unowned pack earns a bonus")
+	gs.promo_clock_override = S - 1
+	_assert(not gs.is_promo_offer_visible(), "Offer hidden before the window")
+	gs.promo_clock_override = S + 30 * 86400
+	_assert(not gs.is_promo_offer_visible(), "Offer hidden after the window")
+	gs.promo_clock_override = S + 86400
+	gs._grant_ledger_ready = false
+	_assert(not gs.is_promo_offer_visible(), "Offer hidden until the ledger's first native read")
+	gs._grant_ledger_ready = true
+	gs._is_loading_settings = true
+	gs.studio_pass_owned = true
+	gs._is_loading_settings = false
+	_assert(not gs.is_promo_offer_visible() and gs.get_promo_offer_skus().is_empty(), "Offer hidden for Studio Pass owners")
+	gs.promo_window_override = {"off": true}
+	_promo_state(gs, ["starter_conservatory"], gift_ledger)
+	_assert(not gs.is_promo_offer_visible(), "Offer hidden when the promo is off")
+	gs.promo_window_override = {"start": S, "end": S + 30 * 86400}
+
+	# 3. Credits come from StoreKit purchase dates
+	_promo_state(gs, ["starter_conservatory"], gift_ledger)
+	gs._on_iap_purchase_date(skus[1], S + 100)
+	gs.unlock_store_pack_with_iap(skus[1])
+	_assert(gs.get_unused_promo_picks() == [skus[1]], "A purchase in the window earns one pick", str(gs.get_unused_promo_picks()))
+	gs._on_iap_purchase_date(skus[2], S - 1)
+	gs.unlock_store_pack_with_iap(skus[2])
+	_assert(not gs.has_promo_pick_for(skus[2]), "A purchase dated before the window earns nothing")
+	gs.record_promo_purchase_dates({gs.STUDIO_PASS_SKU: S + 5})
+	_assert(not gs.promo_purchase_dates.has(gs.STUDIO_PASS_SKU), "Studio Pass purchases earn nothing")
+	gs.load_grant_ledger()
+	_assert(int(gs.promo_purchase_dates.get(skus[1], 0)) == S + 100, "Purchase dates survive a restart")
+	gs.promo_clock_override = S + 40 * 86400
+	_assert(gs.has_promo_pick_for(skus[1]) and not gs.is_promo_offer_visible(), "An earned pick survives the promo ending; the offer does not")
+	gs.promo_clock_override = S + 86400
+	_assert(gs.claim_promo_bonus(skus[1], ids[3]), "Claiming the bonus pick succeeds")
+	_assert(gs.has_store_pack(ids[3]) and gs.is_pack_granted(ids[3]) and not gs.owned_packs.has(ids[3]), "Bonus pack is a grant, not a purchase")
+	_assert(not gs.has_promo_pick_for(skus[1]) and not gs.claim_promo_bonus(skus[1], ids[4]), "One bonus per SKU")
+	_assert(not gs.claim_promo_bonus(skus[2], ids[4]), "No bonus for a SKU without a pick")
+	# Gift and bonus packs never earn another bonus, even if also bought elsewhere
+	gs.owned_packs.append(ids[3])
+	gs.owned_packs.append(ids[0])
+	gs.record_promo_purchase_dates({skus[3]: S + 200, skus[0]: S + 200})
+	_assert(not gs.is_promo_eligible_sku(skus[3]) and not gs.is_promo_eligible_sku(skus[0]), "Gift and bonus packs never earn a bonus")
+	_assert(not gs.promo_sku_earns_bonus(skus[3]), "A bonus pack is not sold again")
+
+	# 4. Refunds: chosen bonus kept, ledger entry blocks a second pick, unused pick closes
+	gs._on_iap_entitlements_updated([], [])  # first snapshot of the launch
+	gs._on_iap_entitlements_updated([skus[2]], [skus[1]])
+	_assert(not gs.owned_packs.has(ids[1]) and gs.has_store_pack(ids[3]), "Refunding the source keeps the chosen bonus pack")
+	_assert(not gs.promo_sku_earns_bonus(skus[1]), "A refunded SKU that already earned a pick shows no offer")
+	gs._on_iap_purchase_date(skus[1], S + 300)
+	gs.unlock_store_pack_with_iap(skus[1])
+	_assert(not gs.has_promo_pick_for(skus[1]), "Buying a refunded pack again earns no second pick")
+	_promo_state(gs, ["starter_conservatory"], gift_ledger)
+	gs._on_iap_purchase_date(skus[4], S + 10)
+	gs.unlock_store_pack_with_iap(skus[4])
+	_assert(gs.has_promo_pick_for(skus[4]), "Pick before the refund")
+	gs._on_iap_entitlements_updated([skus[4]], [])
+	gs._on_iap_entitlements_updated([], [skus[4]])
+	_assert(not gs.has_promo_pick_for(skus[4]), "A refunded purchase's unused pick disappears")
+	_promo_state(gs, ["starter_conservatory", ids[4]], gift_ledger, {skus[4]: S + 10})
+	_assert(gs.has_promo_pick_for(skus[4]), "Saved pick before the launch snapshot")
+	gs._on_iap_entitlements_info({}, true)
+	gs._on_iap_entitlements_updated([], [])
+	_assert(not gs.has_promo_pick_for(skus[4]), "A SKU missing from StoreKit's snapshot (refunded while closed) has no pick")
+
+	# 5. Last packs and waiting picks use up unowned packs
+	var all_but := func(n: int) -> Array:
+		var o: Array = ["starter_conservatory"]
+		for i in range(ids.size() - n):
+			o.append(ids[n + i])
+		return o
+	_promo_state(gs, all_but.call(1), {"gift": {"pack_id": ids[ids.size() - 1], "claimed_at": S}})
+	_assert(gs.get_unowned_store_packs().size() == 1 and not gs.is_promo_offer_visible(), "One unowned pack left: no offer")
+	_promo_state(gs, all_but.call(2), {"gift": {"pack_id": ids[ids.size() - 1], "claimed_at": S}})
+	_assert(gs.is_promo_offer_visible() and gs.get_promo_offer_skus().size() == 2, "Two unowned packs left: both earn a bonus")
+	var owned3: Array = all_but.call(3)
+	_promo_state(gs, owned3, {"gift": {"pack_id": ids[ids.size() - 1], "claimed_at": S}}, {skus[ids.size() - 2]: S + 1})
+	_assert(gs.get_unused_promo_picks().size() == 1 and gs.get_unowned_store_packs().size() == 3, "Setup: one waiting pick, three unowned")
+	_assert(gs.is_promo_offer_visible(), "Three unowned packs with one waiting pick: offer still true")
+	owned3.append(ids[2])
+	_promo_state(gs, owned3, {"gift": {"pack_id": ids[ids.size() - 1], "claimed_at": S}}, {skus[ids.size() - 2]: S + 1})
+	_assert(not gs.is_promo_offer_visible(), "Two unowned packs with one waiting pick: no offer")
+	_promo_state(gs, all_but.call(0), {"gift": {"pack_id": ids[0], "claimed_at": S}}, {skus[1]: S + 1})
+	_assert(not gs.can_choose_promo_pick(), "No pack left: the waiting pick is not offered")
+
+	# 6. Several picks; a pick made on another device closes the one here
+	_promo_state(gs, ["starter_conservatory", ids[1], ids[2]], gift_ledger, {skus[1]: S + 2, skus[2]: S + 1})
+	_assert(gs.get_unused_promo_picks() == [skus[2], skus[1]], "Several unused picks, oldest first", str(gs.get_unused_promo_picks()))
+	gs.apply_remote_grant_ledger({"v": 1, "gift": gift_ledger["gift"], "bonus": {skus[2]: {"pack_id": ids[5], "claimed_at": S + 9}}}, "external")
+	_assert(gs.get_unused_promo_picks() == [skus[1]] and gs.has_store_pack(ids[5]), "A pick made on another device closes it here and grants its pack")
+	var replaced: Array = []
+	var on_rep := func(sku: String, o: String, n: String, lost: bool) -> void: replaced.append([sku, o, n, lost])
+	gs.bonus_pick_replaced.connect(on_rep)
+	gs.claim_promo_bonus(skus[1], ids[4])
+	gs.apply_remote_grant_ledger({"v": 1, "bonus": {skus[1]: {"pack_id": ids[3], "claimed_at": 1}}}, "external")
+	gs.bonus_pick_replaced.disconnect(on_rep)
+	_assert(replaced.size() == 1 and replaced[0][1] == ids[4] and replaced[0][2] == ids[3] and replaced[0][3] == true, "An earlier pick from another device replaces ours", str(replaced))
+
+	# 7. Reinstall: picks wait for the native ledger, StoreKit resends dates
+	_promo_state(gs, ["starter_conservatory"], {})
+	gs.promo_purchase_dates.clear()
+	gs._grant_ledger_ready = false
+	gs._on_iap_entitlements_info({skus[1]: S + 5, skus[2]: S + 6}, true)
+	gs._on_iap_entitlements_updated([skus[1], skus[2]], [])
+	_assert(gs.get_unused_promo_picks().is_empty(), "After reinstall no pick is offered before the native ledger read")
+	gs.apply_remote_grant_ledger({"v": 1, "gift": gift_ledger["gift"], "bonus": {skus[1]: {"pack_id": ids[4], "claimed_at": S + 7}}}, "launch")
+	_assert(gs.get_unused_promo_picks() == [skus[2]] and gs.has_store_pack(ids[4]), "After reinstall only the unused pick comes back")
+	gs.reset_all_progress()
+	_assert(int(gs.promo_purchase_dates.get(skus[2], 0)) == S + 6, "Reset Progress keeps purchase dates")
+	gs.load_grant_ledger()
+	_assert(int(gs.promo_purchase_dates.get(skus[2], 0)) == S + 6, "Purchase dates survive Reset Progress and reload")
+
+	# 8. Late results: Ask to Buy approval, timeout, restore and the launch snapshot
+	_promo_state(gs, ["starter_conservatory"], gift_ledger)
+	var late: Array = []
+	var on_late := func(l: Array) -> void: late.append(l)
+	gs.store_unlocked_late.connect(on_late)
+	bridge.handle_iap_entitlements_payload({"skus": [skus[1]], "purchases": {skus[1]: S + 3}, "initial": true})
+	_assert(late.is_empty() and gs.owned_packs.has(ids[1]), "The launch snapshot unlocks without celebrating")
+	bridge.handle_iap_entitlements_payload({"skus": [skus[1], skus[2]], "purchases": {skus[1]: S + 3, skus[2]: S + 50}})
+	_assert(late.size() == 1 and late[0] == [skus[2]] and gs.has_promo_pick_for(skus[2]), "An approved Ask to Buy purchase is reported late with its pick", str(late))
+	bridge._waiting_for_iap_restore = true
+	bridge.handle_iap_entitlements_payload({"skus": [skus[1], skus[2], skus[3]], "purchases": {}})
+	bridge._waiting_for_iap_restore = false
+	_assert(late.size() == 1, "Nothing is celebrated while a restore runs")
+	var dates_seen: Array = []
+	var on_date := func(sk: String, at: int) -> void: dates_seen.append([sk, at])
+	bridge.iap_purchase_date.connect(on_date)
+	var results: Array = []
+	var on_res := func(st: String, sk: String) -> void: results.append([st, sk])
+	bridge.iap_purchase_result.connect(on_res)
+	bridge.handle_iap_purchase_ready("OK\n%s\n%d\n" % [skus[4], S + 60])
+	_assert(dates_seen == [[skus[4], S + 60]] and results == [["ok", skus[4]]], "Purchase results carry the StoreKit date", str(dates_seen))
+	bridge.handle_iap_purchase_ready("BUSY\n")
+	_assert(results.size() == 2 and results[1][0] == "error" and bridge._iap_purchase_late_watch, "A busy native purchase answers with a clear error")
+	bridge.handle_iap_purchase_ready("OK\n%s\n%d\n" % [skus[5], S + 70], true)
+	_assert(late.size() == 2 and late[1] == [skus[5]] and gs.has_promo_pick_for(skus[5]) and results.size() == 2, "A purchase finishing after the timeout is reported late", str(late))
+	bridge.handle_iap_purchase_ready("OK\n%s\n%d\n" % [skus[5], S + 70], true)
+	_assert(late.size() == 2, "The same late unlock is not reported twice")
+	bridge.iap_purchase_date.disconnect(on_date)
+	bridge.iap_purchase_result.disconnect(on_res)
+	gs.store_unlocked_late.disconnect(on_late)
+	var sk_src := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_storekit.swift")
+	_assert(sk_src.contains("originalPurchaseDate") and sk_src.contains("ownershipType == .purchased") and sk_src.contains("\"initial\": true") and sk_src.contains("BUSY"), "Native StoreKit sends purchase dates, skips family sharing, flags the launch snapshot and answers when busy")
+	var gr_src := FileAccess.get_file_as_string("res://ios/plugins/chalkin_share/chalkin_grants.swift")
+	_assert(gr_src.contains("maxRetriesPerLaunch") and gr_src.contains("if !keychainStored && !retryScheduled && retryCount < maxRetriesPerLaunch"), "Native ledger retries are capped and ignore iCloud-only failures")
+
+	# 9. Store UI: banner, tags, confirm line
+	_promo_state(gs, ["starter_conservatory"], gift_ledger)
+	var main_inst: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main_inst)
+	await process_frame
+	var lo: Node = main_inst.get("_launch_offer")
+	_assert(lo != null, "main.gd owns a LaunchOffer controller")
+	main_inst.set("_view_mode", "shop")
+	main_inst.call("_build_current_view")
+	await process_frame
+	var banner := main_inst.find_child("LaunchOfferBanner", true, false)
+	var btitle := main_inst.find_child("LaunchOfferBannerTitle", true, false) as Label
+	var bends := main_inst.find_child("LaunchOfferBannerEnds", true, false) as Label
+	_assert(banner != null and btitle.text == "Launch offer: buy 1 pack, get 1 free" and bends.text == gs.get_promo_end_label() and bends.text.begins_with("Ends "), "Store shows the slim offer banner with its end date")
+	var grid := main_inst.find_child("ShopPacksGrid", true, false)
+	_assert(grid != null and banner.get_parent().get_index() == grid.get_index() - 1, "Banner sits right above the pack grid")
+	var tags := grid.find_children("LaunchOfferTag", "", true, false)
+	_assert(tags.size() == gs.get_promo_offer_skus().size() and tags.size() > 0, "Every eligible pack has a '+1 free' tag", "%d vs %d" % [tags.size(), gs.get_promo_offer_skus().size()])
+	_assert(main_inst.find_child("LaunchOfferPickCard", true, false) == null, "No pick card without an unused pick")
+	main_inst.call("_show_iap_pack_confirm", unowned[1])
+	var cmodal: Node = main_inst.get("_iap_modal_layer")
+	var cline := cmodal.find_child("LaunchOfferConfirmLine", true, false) as Label if cmodal != null else null
+	_assert(cline != null and cline.text.contains("1 pack free"), "Purchase confirm dialog has one offer line")
+	main_inst.call("_show_iap_pack_confirm", unowned[0])
+	cmodal = main_inst.get("_iap_modal_layer")
+	_assert(cmodal.find_child("LaunchOfferConfirmLine", true, false) == null, "No offer line for a pack whose purchase earns nothing")
+	cmodal.queue_free()
+	main_inst.set("_iap_modal_layer", null)
+
+	# 10. Purchase -> celebration -> Choose Your Free Pack -> picker -> bonus celebration
+	main_inst.set("_pending_iap_sku", skus[1])
+	main_inst.call("_on_ios_iap_purchase_result", "ok", skus[1])
+	var cel: CanvasLayer = main_inst.get("_celebration_layer")
+	_assert(cel != null and cel.get_primary_button().text == "Choose Your Free Pack", "Celebration offers 'Choose Your Free Pack'")
+	_assert(cel != null and cel.get_primary_button().has_meta("_nav_silent"), "'Choose Your Free Pack' is silent navigation")
+	_assert(gs.has_promo_pick_for(skus[1]), "The pick is saved before the celebration closes")
+	cel.skip()
+	cel.advance(1.0)
+	cel.get_primary_button().emit_signal("pressed")
+	await process_frame
+	var picker: CanvasLayer = lo.get_picker()
+	_assert(picker != null and picker.get_parent() == main_inst and main_inst.get("_iap_modal_layer") != picker, "The bonus picker opens on its own layer")
+	gs.settings_changed.emit()
+	await process_frame
+	_assert(lo.get_picker() == picker, "Shop rebuilds leave the bonus picker open")
+	picker.select_pack(ids[4])
+	picker.confirm()
+	_assert(gs.has_store_pack(ids[4]) and not gs.has_promo_pick_for(skus[1]), "Choosing in the picker grants the bonus pack")
+	var bcel: CanvasLayer = main_inst.get("_celebration_layer")
+	var beb: Label = bcel.find_child("CelebrationEyebrow", true, false) if bcel != null else null
+	_assert(beb != null and beb.text == "YOUR FREE BONUS PACK", "The bonus pack gets the bonus celebration")
+	bcel.close("secondary")
+	await process_frame
+
+	# 11. Closed early: the store card stays until the pick is used
+	gs.promo_clock_override = S + 86400 + 10
+	main_inst.set("_pending_iap_sku", skus[2])
+	main_inst.call("_on_ios_iap_purchase_result", "ok", skus[2])
+	cel = main_inst.get("_celebration_layer")
+	cel.close("secondary")
+	await process_frame
+	var pcard := main_inst.find_child("LaunchOfferPickCard", true, false)
+	var ptitle := main_inst.find_child("LaunchOfferPickCardTitle", true, false) as Label
+	_assert(pcard != null and ptitle.text == "You have 1 free pack to choose", "Closing early leaves 'You have 1 free pack to choose'")
+	var pbtn := pcard.find_child("LaunchOfferPickCardChoose", true, false) as Button
+	_assert(pbtn.get_combined_minimum_size().y >= 44.0 and pbtn.has_meta("_nav_silent"), "Pick card has a 44pt silent Choose button")
+	# Several picks
+	gs.promo_clock_override = S + 86400 + 20
+	main_inst.set("_pending_iap_sku", skus[3])
+	main_inst.call("_on_ios_iap_purchase_result", "ok", skus[3])
+	(main_inst.get("_celebration_layer") as CanvasLayer).close("dismiss")
+	await process_frame
+	ptitle = main_inst.find_child("LaunchOfferPickCardTitle", true, false) as Label
+	_assert(ptitle != null and ptitle.text == "You have 2 free packs to choose", "Several unused picks are counted")
+	# A pick used on another device withdraws the open picker
+	pbtn = main_inst.find_child("LaunchOfferPickCardChoose", true, false) as Button
+	pbtn.emit_signal("pressed")
+	var src: String = lo.get_picker_source_sku()
+	_assert(src == skus[2], "The card opens the oldest pick")
+	var remote: Dictionary = gs.grant_ledger.duplicate(true)
+	remote["bonus"][src] = {"pack_id": ids[5], "claimed_at": 1}
+	gs.apply_remote_grant_ledger(remote, "external")
+	await process_frame
+	_assert(not lo.is_picker_open(), "A pick used on another device closes the open picker")
+
+	# 12. Late unlock (Ask to Buy) celebrates once, with the pick
+	var late_sku: String = skus[6]
+	gs._on_iap_purchase_date(late_sku, S + 400)
+	gs.unlock_store_pack_with_iap(late_sku)
+	gs.store_unlocked_late.emit([late_sku])
+	cel = main_inst.get("_celebration_layer")
+	_assert(cel != null and cel.get_primary_button().text == "Choose Your Free Pack", "A late purchase is celebrated with its free pick")
+	cel.close("dismiss")
+	await process_frame
+	gs.store_unlocked_late.emit([late_sku])
+	_assert(not main_inst.call("is_celebration_open"), "The same late unlock is never celebrated twice")
+	bridge._waiting_for_iap_purchase = true
+	main_inst.set("_pending_iap_sku", skus[4])
+	gs.store_unlocked_late.emit([skus[4]])
+	_assert(not main_inst.call("is_celebration_open"), "The purchase in flight is left to its own result")
+	bridge._waiting_for_iap_purchase = false
+	main_inst.set("_pending_iap_sku", "")
+
+	# 13. Studio Pass hides the banner and tags
+	gs.unlock_studio_pass()
+	await process_frame
+	_assert(main_inst.find_child("LaunchOfferBanner", true, false) == null and main_inst.find_child("LaunchOfferTag", true, false) == null, "Studio Pass owners see no offer")
+	main_inst.queue_free()
+	await process_frame
+
+	# Restore
+	gs.promo_window_override = {"off": true}
+	gs.promo_clock_override = 0
+	gs._storekit_snapshot_seen = false
+	gs._storekit_current_skus.clear()
+	gs.celebrated_unlock_skus.clear()
+	gs._is_loading_settings = true
+	gs.owned_packs.assign(orig_owned)
+	gs.studio_pass_owned = orig_pass
+	gs._is_loading_settings = false
+	gs.promo_purchase_dates = orig_dates
+	gs.reduced_motion = orig_rm
 	_grant_set_state(gs, orig_ledger, orig_shown)
 	gs.save_settings()
 

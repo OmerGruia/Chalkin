@@ -112,6 +112,22 @@ Create all **18 Non-Consumable** products in App Store Connect with the exact ID
 
 ---
 
+## Launch Offer: Buy 1 Pack, Get 1 Free *(first 30 days only)*
+
+Runs for 30 days from `LaunchPromo.LAUNCH_PROMO_START_UTC` (UTC). Use the same wording everywhere, and remove it from the listing when the offer ends.
+
+- **Rule:** every single painting pack bought during the offer earns one more pack of your choice, free, picked right after buying. Studio Pass is not part of the offer, and free packs (welcome gift or bonus) do not earn another one. Ends on the date shown in the Shop.
+- **Promotional Text** (swap in for the 30 days, then restore the text above):
+
+  > Launch offer: buy any painting pack and choose a second pack free, for a limited time. 31 free watercolor paintings, zero ads, fully offline.
+
+  *(141 chars)*
+- **What's New / Description line:** `Launch offer: buy 1 painting pack, get 1 free (your choice). Limited time; the end date is shown in the Shop.`
+- **In-app copy (for reference):** banner "Launch offer: buy 1 pack, get 1 free" · "Ends <date>"; "+1 free" tag on packs that qualify; confirm dialog line "Launch offer: you'll also choose 1 pack free."; celebration button "Choose Your Free Pack"; store card "You have 1 free pack to choose".
+- **App Review note** (add to the notes below while the offer runs): `During the launch offer, each single-pack purchase lets the user pick one additional pack for free right after buying. The free pack is granted locally (no extra IAP). The offer is only shown when a purchase really earns a free pack.`
+
+---
+
 ## App Privacy ("Nutrition Label") Answers
 
 - **Data Used to Track You:** **None**
