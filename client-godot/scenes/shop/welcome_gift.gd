@@ -182,7 +182,7 @@ func show_popup() -> bool:
 	var scrim := ColorRect.new()
 	scrim.name = "WelcomeGiftScrim"
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.color = Color(0.08, 0.06, 0.05, 0.72)
+	scrim.color = Modal.SCRIM_COLOR
 	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(scrim)
 
@@ -278,45 +278,16 @@ func show_popup() -> bool:
 	later.pressed.connect(_close_popup)
 	vb.add_child(later)
 
-	var press := {"pos": Vector2(-1, -1)}
-	scrim.gui_input.connect(func(ev: InputEvent) -> void:
-		var pos := Vector2.ZERO
-		var pressed := false
-		if ev is InputEventScreenTouch:
-			pos = (ev as InputEventScreenTouch).position
-			pressed = (ev as InputEventScreenTouch).pressed
-		elif ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and ev.device != InputEvent.DEVICE_ID_EMULATION:
-			pos = (ev as InputEventMouseButton).position
-			pressed = (ev as InputEventMouseButton).pressed
-		else:
-			return
-		if pressed:
-			press["pos"] = pos
-		elif press["pos"].x >= 0.0 and pos.distance_to(press["pos"]) <= 18.0:
-			_close_popup()
-		else:
-			press["pos"] = Vector2(-1, -1)
-	)
-
-	if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
-		root.modulate.a = 0.0
-		card.pivot_offset = card.custom_minimum_size * 0.5
-		card.scale = Vector2(0.96, 0.96)
-		var tw := layer.create_tween().set_parallel(true)
-		tw.tween_property(root, "modulate:a", 1.0, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		tw.tween_property(card, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Modal.on_tap_outside(scrim, card, _close_popup)
+	Modal.present(layer, scrim, card)
 	return true
 
 
 func _close_popup() -> void:
-	if not is_instance_valid(_popup_layer):
-		_popup_layer = null
-		return
 	var layer := _popup_layer
 	_popup_layer = null
-	if layer.get_parent() != null:
-		layer.get_parent().remove_child(layer)
-	layer.queue_free()
+	if is_instance_valid(layer):
+		Modal.dismiss(layer)
 
 
 # ---------------------------------------------------------------- card
@@ -386,6 +357,7 @@ func make_card(tokens: Dictionary, is_phone: bool) -> Control:
 	UITheme.mark_nav_silent(btn)
 	btn.pressed.connect(open_picker)
 	hb.add_child(btn)
+	CardPress.attach(card, open_picker, [btn])
 	return card
 
 
@@ -416,7 +388,6 @@ func open_picker() -> bool:
 		"eyebrow": "Welcome gift",
 		"heading": "Choose your free pack",
 		"subheading": "Pick any pack you like. It's yours to keep.",
-		"confirm_format": "Unlock %s for free?",
 		"confirm_button_text": "Unlock Free",
 		"packs": GameState.get_unowned_store_packs(),
 		"texture_loader": Callable(host, "_load_texture") if host.has_method("_load_texture") else Callable(),
@@ -439,7 +410,7 @@ func _on_pack_chosen(pack_id: String) -> void:
 	if host != null and is_instance_valid(host) and host.has_method("_celebrate_pack_unlock"):
 		shown = bool(host.call("_celebrate_pack_unlock", pack_id, "gift"))
 	if not shown:
-		AudioManager.play_wax_seal()
+		AudioManager.play_unlock()
 		_toast("Your free pack is unlocked!")
 
 

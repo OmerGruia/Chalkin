@@ -137,6 +137,13 @@ func _process(delta: float) -> void:
 			_pan_velocity = Vector2.ZERO
 
 
+# The tween still counts as running inside its own last callback; clear it first, so
+# listeners see a camera at rest.
+func _on_glide_done() -> void:
+	_tween = null
+	camera_moved.emit()
+
+
 func is_gliding() -> bool:
 	return _tween != null and _tween.is_valid()
 
@@ -183,7 +190,7 @@ func reset_zoom() -> void:
 	_tween.set_ease(Tween.EASE_OUT)
 	_tween.tween_property(self, "position", _home_center, 0.38)
 	_tween.tween_method(_set_zoom_scalar, zoom.x, _home_zoom, 0.38)
-	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
+	_tween.chain().tween_callback(_on_glide_done)
 
 
 # At the fitted zoom one finger paints instead of panning, so an off-center plate would
@@ -251,7 +258,7 @@ func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_tween.set_ease(Tween.EASE_IN_OUT)
 	_tween.tween_property(self, "position", clamped_pos, 0.58)
 	_tween.tween_method(_set_zoom_scalar, zoom.x, clamped_zoom, 0.58)
-	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
+	_tween.chain().tween_callback(_on_glide_done)
 
 
 func is_multi_touch_active() -> bool:
@@ -406,7 +413,7 @@ func _handle_double_tap(screen_pos: Vector2) -> void:
 	_tween.set_ease(Tween.EASE_OUT)
 	_tween.tween_property(self, "position", target_cam_pos, HINT_DURATION)
 	_tween.tween_method(_set_zoom_scalar, zoom.x, target_z, HINT_DURATION)
-	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
+	_tween.chain().tween_callback(_on_glide_done)
 
 
 func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:

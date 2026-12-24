@@ -487,6 +487,21 @@ var reduced_motion: bool = false:
 				settings_changed.emit()
 			save_settings()
 
+## Until the player uses the switch, Night Mode and Gentle Motion follow the device.
+var night_mode_from_ios: bool = true
+var reduced_motion_from_ios: bool = true
+
+## Everything about an eighth larger: text, buttons and pictures alike.
+var larger_text: bool = false:
+	set(v):
+		if larger_text != v:
+			larger_text = v
+			if is_inside_tree():
+				UITheme.apply_text_size(get_tree(), v)
+			if not _is_loading_settings:
+				settings_changed.emit()
+			save_settings()
+
 var colorblind_symbols: bool = false:
 	set(v):
 		if colorblind_symbols != v:
@@ -557,6 +572,13 @@ var ftue_seen: bool = false:
 			ftue_seen = v
 			if not _is_loading_settings:
 				settings_changed.emit()
+			save_settings()
+
+## The "Stuck? Tap the bulb" tip was shown, or the player found the bulb alone.
+var bulb_tip_done: bool = false:
+	set(v):
+		if bulb_tip_done != v:
+			bulb_tip_done = v
 			save_settings()
 
 var unlock_early: bool = false:
@@ -657,7 +679,33 @@ var celebrated_unlock_skus: Dictionary = {}
 const _RESET_KEEP_VARS := ["owned_packs", "studio_pass_owned", "_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus", "store_prices"]
 
 
+func choose_night_mode(on: bool) -> void:
+	night_mode_from_ios = false
+	if night_mode == on:
+		save_settings()
+	night_mode = on
+
+
+func choose_reduced_motion(on: bool) -> void:
+	reduced_motion_from_ios = false
+	if reduced_motion == on:
+		save_settings()
+	reduced_motion = on
+
+
+func follow_device_look(dark: bool) -> void:
+	if night_mode_from_ios:
+		night_mode = dark
+
+
+func follow_device_motion(reduce: bool) -> void:
+	if reduced_motion_from_ios:
+		reduced_motion = reduce
+
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_read_device_look()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not _is_loading_settings:
 			save_settings()
@@ -667,8 +715,14 @@ func _ready() -> void:
 	UITheme.configure_device_viewport(get_tree())
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
 	load_settings()
+	_read_device_look()
 	load_grant_ledger()
 	call_deferred("_connect_ios_iap")
+
+
+func _read_device_look() -> void:
+	if OS.get_name() == "iOS" and DisplayServer.is_dark_mode_supported():
+		follow_device_look(DisplayServer.is_dark_mode())
 
 
 func _connect_ios_iap() -> void:
@@ -1474,15 +1528,20 @@ func save_settings() -> void:
 		"schema_version": 1,
 		"night_mode": night_mode,
 		"reduced_motion": reduced_motion,
+		"night_mode_from_ios": night_mode_from_ios,
+		"reduced_motion_from_ios": reduced_motion_from_ios,
+		"larger_text": larger_text,
 		"colorblind_symbols": colorblind_symbols,
 		"palette_on_right": palette_on_right,
 		"muted": muted,
 		"ambient_enabled": ambient_enabled,
+		"music_split": true,
 		"haptics_enabled": haptics_enabled,
 		"magnifying_loupe_enabled": magnifying_loupe_enabled,
 		"hide_completed_canvases": hide_completed_canvases,
 		"ftue_completed": ftue_completed,
 		"ftue_seen": ftue_seen,
+		"bulb_tip_done": bulb_tip_done,
 		"unlock_early": unlock_early,
 		"display_name": display_name,
 		"palette_stamps": palette_stamps,
@@ -1512,7 +1571,7 @@ func save_settings() -> void:
 ## Removes values of the wrong type so their defaults apply. A failed conversion
 ## would abort load_settings() halfway and block every save this session.
 func _drop_mistyped_settings(parsed: Dictionary) -> void:
-	for key in ["night_mode", "reduced_motion", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
+	for key in ["night_mode", "reduced_motion", "night_mode_from_ios", "reduced_motion_from_ios", "larger_text", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "bulb_tip_done", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
 		if parsed.has(key) and not typeof(parsed[key]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
 			parsed.erase(key)
 	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints"]:
@@ -1533,15 +1592,23 @@ func load_settings() -> void:
 	_is_loading_settings = true
 	night_mode = bool(parsed.get("night_mode", false))
 	reduced_motion = bool(parsed.get("reduced_motion", false))
+	# A save from before these keys: a switch that is on was turned on by the player.
+	night_mode_from_ios = bool(parsed.get("night_mode_from_ios", not night_mode))
+	reduced_motion_from_ios = bool(parsed.get("reduced_motion_from_ios", not reduced_motion))
+	larger_text = bool(parsed.get("larger_text", false))
 	colorblind_symbols = bool(parsed.get("colorblind_symbols", false))
 	palette_on_right = bool(parsed.get("palette_on_right", true))
 	muted = bool(parsed.get("muted", false))
 	ambient_enabled = bool(parsed.get("ambient_enabled", true))
+	# "Sound" used to silence the music as well: whoever had it off keeps a silent app.
+	if muted and not parsed.has("music_split"):
+		ambient_enabled = false
 	haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	magnifying_loupe_enabled = bool(parsed.get("magnifying_loupe_enabled", false))
 	hide_completed_canvases = bool(parsed.get("hide_completed_canvases", false))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	ftue_seen = bool(parsed.get("ftue_seen", false))
+	bulb_tip_done = bool(parsed.get("bulb_tip_done", false))
 	unlock_early = bool(parsed.get("unlock_early", false))
 	display_name = str(parsed.get("display_name", "Botanist"))
 	palette_stamps = maxi(0, int(parsed.get("palette_stamps", 0)))

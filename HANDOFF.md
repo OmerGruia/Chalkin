@@ -1,19 +1,19 @@
 # Chalkin — Agent Handoff
 
-**Updated:** 2026-12-22  
-**Branch / HEAD:** `main` @ `5275c0d` (clean, pushed to `origin/main`)  
+**Updated:** 2026-12-25  
+**Branch / HEAD:** `main`, launch polish merged (not pushed); see [plans/05-launch-polish.md](plans/05-launch-polish.md) for what was built and what is left  
 **Bundle ID:** `com.omergruia.chalkin` · Version `1.0.0` (build `1`) · Team `V8K325A2N2`  
 **Target Devices:**
-- `Omer’s iPad` (iPad Air 11-inch M3): `00008122-001270D9226B801C` — **latest build `5275c0d` (`Debug`) installed & launched**
+- `Omer’s iPad` (iPad Air 11-inch M3): `00008122-001270D9226B801C` — launch polish build (`Debug`), 25 December 2026
 - `Omer’s iPhone` (iPhone 14 Pro): `00008120-000A6D3E1182201E`
 
 ---
 
 ## 1. Current State
 
-- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **896/896** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
+- **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **1012/1012** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
-- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **306 total canvases** with `hero_studio` free 26, **306** `meta.json` files in `packs/`, **36** ODR datasets).
+- **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 280 paintings)** are **`$0.99` each** (`$35.64` total pack value; **307 total canvases** with `hero_studio` free 27, **307** `meta.json` files in `packs/`, **36** ODR datasets).
   - Updated in:
     - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 36 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)
     - [client-godot/ios/Chalkin.storekit](client-godot/ios/Chalkin.storekit) (37 Non-Consumable products: `"9.99"` / `"0.99"`)
@@ -23,7 +23,7 @@
   - **6 new packs added (`pipeline-python/raw_art/` → `client-godot/assets/packs/` + `ODR.xcassets`):**
     - `pack_sunlit_hilltowns` (8), `pack_grand_alpine_hotel` (8, border auto-cropped), `pack_cloudbound_isles` (7), `pack_hollow_creek` (7), `pack_coral_kingdom` (7), `pack_starlight_express` (7) — **44 new paintings**, `17 ODR datasets`.
   - **20 World packs added (149 paintings, paper borders kept):** specs in `pipeline-python/scripts/world_pack_specs.py`, built with `build_world_packs.py`. `Fossil & Glass` was named but has no art yet.
-  - **39 paintings cut before release (2026-12-24, owner decision):** weak or near-duplicate art, including the whole Mainframe & Signal pack and its SKU. Remaining: 36 store packs (280 paintings) + 26 free.
+  - **39 paintings cut before release (2026-12-24, owner decision):** weak or near-duplicate art, including the whole Mainframe & Signal pack and its SKU. Remaining: 36 store packs (280 paintings) + 27 free (First Bloom, the short first painting, was added 2026-12-25).
   - **Screenshots (retaken 2026-12-24):** raws in `marketing/raw_screenshots_iphone/01_…07_*.png` and `marketing/raw_screenshots/`; framed sets in `marketing/appstore_screenshots_iphone/` and `marketing/appstore_screenshots/`. They show the new cards, 36 packs and no Daily page. `raw_screenshots/07_shop.png` is the IAP review shot. The `IMG_23xx.PNG` raws are old and unused.
   - **Pre-launch checks verified:** Support & Privacy URLs return HTTP `200`, `PrivacyInfo.xcprivacy` bundled, `icon.png` is `1024×1024` RGB (no alpha), `ITSAppUsesNonExemptEncryption = false`, and `Release` build passed `-validate-for-store`.
 
@@ -131,7 +131,7 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 
 ### Native archive
 
-`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, and again for the video reply file `.video_ready` (SHA-256 `224c8908adb9c9b479797b64190213020de91bd5c02db1e42fc94390668f574b`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state` (SHA-256 `1d8211cf14ce4d63425824fc047e5f9cd4971e7a2e78fad8538b181532c63815`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
 
 Step-by-step setup and test guide: [AFTER_ENROLLMENT.md](AFTER_ENROLLMENT.md). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
 

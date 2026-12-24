@@ -11,6 +11,7 @@ const GLIDE_RECENT_USEC := 100000
 
 var _start := Vector2.ZERO
 var _is_tap := true
+var _down := false
 var _last_scroll_usec := -GLIDE_RECENT_USEC
 var _scroll_speed := 0.0
 
@@ -21,6 +22,16 @@ func _ready() -> void:
 
 func is_tap() -> bool:
 	return _is_tap
+
+
+## Whether a finger (or the mouse button) is down.
+func is_down() -> bool:
+	return _down
+
+
+## Where the last touch landed.
+func last_press() -> Vector2:
+	return _start
 
 
 ## Call once for every ScrollContainer that holds tappable cards.
@@ -54,6 +65,7 @@ func _input(event: InputEvent) -> void:
 			_press(st.position)
 		else:
 			_move(st.position)
+			_down = false
 	elif event is InputEventScreenDrag:
 		_move((event as InputEventScreenDrag).position)
 	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
@@ -66,10 +78,12 @@ func _input(event: InputEvent) -> void:
 				_press(mb.position)
 			else:
 				_move(mb.position)
+				_down = false
 
 
 func _press(pos: Vector2) -> void:
 	_start = pos
+	_down = true
 	_is_tap = not _is_gliding()
 
 

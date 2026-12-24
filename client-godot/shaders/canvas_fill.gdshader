@@ -16,17 +16,30 @@ uniform vec3 paper_base_rgb = vec3(0.988, 0.980, 0.969);
 uniform highp vec3 bloom_origins[32];
 uniform highp int bloom_region_ids[32];
 uniform vec4 bloom_colors[32];
+// How far each bloom has to travel to cover its shape (aspect-corrected UV).
+uniform float bloom_reach[32];
 uniform int active_bloom_count = 0;
-uniform float bloom_duration = 0.52;
+uniform float bloom_duration = 0.34;
+// 0 in replays: many small wet rings would read as grey specks.
+uniform float wet_edge = 1.0;
 uniform bool reduced_motion = false;
 uniform int swatch_flash_palette_idx = -1;
 uniform float swatch_flash_intensity : hint_range(0.0, 1.0) = 0.0;
 
-uniform int highlighted_palette_idx = -1;
-// When > 0, the hint pulse marks only this region (the one the camera moved to);
-// otherwise it marks every region of highlighted_palette_idx (first-session coach).
+// The shape the camera moved to; it pulses for a moment.
 uniform highp int hint_region_id = 0;
 uniform int selected_palette_idx = -1;
+// Shapes to paint are hatched in (a readable version of) the chosen colour.
+uniform vec3 hatch_rgb = vec3(0.45, 0.50, 0.58);
+// 1 in the tutorial: the hatch breathes a little more.
+uniform float hatch_glow = 0.0;
+// The shape a hint pointed at keeps a soft outline until it is painted.
+uniform highp int outline_region_id = 0;
+uniform float outline_px = 3.0;
+// An undone fill on its way out.
+uniform highp int fading_region_id = 0;
+uniform vec3 fading_rgb = vec3(1.0);
+uniform float fading_amount = 0.0;
 uniform highp int hovered_region_id = 0;
 uniform highp float current_time = 0.0;
 uniform float living_breath : hint_range(0.0, 1.0) = 0.0;
@@ -134,21 +147,25 @@ void fragment() {
 						bloom_cov = t;
 						fill_rgb = mix(prev_rgb, target_rgb, t);
 					} else {
-						float wave = 0.22 * t + 0.98 * t * t * t;
+						// Every shape fills in the same time, whatever its size.
+						float reach = max(bloom_reach[i], 0.004);
+						float ease = 1.0 - pow(1.0 - t, 1.8);
+						float soft = min(0.030, reach * 0.30);
+						float wave = mix(0.06, 1.0, ease) * (reach + soft * 2.0);
 						float grain_hi = textureLod(paper_grain_tex, grain_uv * 11.5, 0.0).g;
 						float wave_noise = paper_grain * 0.65 + grain_hi * 0.35;
-						float warp_amp = 0.055 * smoothstep(0.0, 0.14, t);
-						float noise_warp = (wave_noise - 0.5) * warp_amp;
+						float noise_warp = (wave_noise - 0.5) * min(0.055, reach * 0.35) * smoothstep(0.0, 0.14, t);
 						vec2 bdelta = (UV - bloom_origins[i].xy) * vec2(aspect_x, 1.0);
 						float dist = length(bdelta) + noise_warp;
-						float bloom_mask = 1.0 - smoothstep(wave - 0.032, wave + 0.018, dist);
+						float bloom_mask = 1.0 - smoothstep(wave - soft, wave + soft * 0.5, dist);
 						if (t >= 0.999) {
 							bloom_mask = 1.0;
 						}
 						bloom_cov = bloom_mask;
-						float ring_d = (dist - (wave - 0.008)) / 0.016;
-						float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t * 0.65) * 0.28;
-						fill_rgb = mix(prev_rgb, target_rgb, bloom_mask) * (1.0 - wet_ring);
+						fill_rgb = mix(prev_rgb, target_rgb, bloom_mask);
+						float ring_d = (dist - (wave - soft * 0.4)) / (soft * 0.55);
+						float wet_ring = exp(-(ring_d * ring_d)) * (1.0 - t * 0.65) * 0.55 * wet_edge;
+						fill_rgb = mix(fill_rgb, target_rgb * 0.74, wet_ring);
 					}
 					break;
 				}
@@ -162,20 +179,33 @@ void fragment() {
 			float diag_a = abs(fract((grain_uv.x + grain_uv.y) * 56.0) - 0.5);
 			float hatch_line = 1.0 - smoothstep(0.10, 0.18, diag_a);
 			float sel_pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 3.0));
-			vec3 target_base = mix(vec3(0.68, 0.71, 0.76), vec3(0.60, 0.64, 0.71), sel_pulse);
-			vec3 target_stripe = mix(vec3(0.47, 0.51, 0.58), vec3(0.39, 0.44, 0.52), sel_pulse);
-			vec3 target_fill = mix(target_base, target_stripe, hatch_line);
-			fill_rgb = mix(fill_rgb, target_fill, (0.86 + 0.08 * sel_pulse) * unfilled_vis);
+			vec3 paper_here = paper_base_rgb * paper_grain_mod;
+			float wash = mix(0.20, 0.27, sel_pulse) + hatch_glow * 0.16 * sel_pulse;
+			vec3 target_fill = mix(paper_here, hatch_rgb, mix(wash, 0.56 + 0.06 * sel_pulse, hatch_line));
+			fill_rgb = mix(fill_rgb, target_fill, unfilled_vis);
 		}
 
-		// Hint pulse: the single hinted region, or every region of the highlighted swatch
-		bool hint_single = hint_region_id > 0;
-		bool hint_hit = highlighted_palette_idx >= 1 && (hint_single ? (id == hint_region_id) : (target_palette_idx == highlighted_palette_idx));
-		if (hint_hit && prev_a == 0 && unfilled_vis > 0.001) {
+		// Hint pulse on the one shape the camera went to. (The tutorial's colour pulses in its
+		// own hatch above.)
+		if (hint_region_id > 0 && id == hint_region_id && prev_a == 0 && unfilled_vis > 0.001) {
 			float pulse = reduced_motion ? 0.5 : (0.5 + 0.5 * sin(current_time * 5.2));
-			vec3 hint_rgb = hint_single ? vec3(1.0, 0.86, 0.45) : vec3(0.95, 0.78, 0.35);
-			float hint_amt = hint_single ? (0.35 + 0.25 * pulse) : (0.22 + 0.18 * pulse);
-			fill_rgb = mix(fill_rgb, hint_rgb, hint_amt * unfilled_vis);
+			fill_rgb = mix(fill_rgb, hatch_rgb, (0.12 + 0.20 * pulse) * unfilled_vis);
+		}
+		if (outline_region_id > 0 && id == outline_region_id && prev_a == 0) {
+			float edge_near = 0.0;
+			for (int k = 0; k < 8; k++) {
+				float ang = float(k) * 0.7853982;
+				for (int q = 1; q <= 2; q++) {
+					highp ivec2 np = clamp(px + ivec2(round(vec2(cos(ang), sin(ang)) * outline_px * float(q) * 0.5)), ivec2(0), sz - ivec2(1));
+					highp vec4 nid = texelFetch(id_map_tex, np, 0);
+					highp int nn = int(round(nid.r * 255.0)) + (int(round(nid.g * 255.0)) << 8);
+					edge_near += (nn != id && nn != 0) || nn == 0 ? 1.0 : 0.0;
+				}
+			}
+			fill_rgb = mix(fill_rgb, hatch_rgb * 0.82, min(1.0, edge_near * 0.22) * 0.85 * unfilled_vis);
+		}
+		if (fading_region_id > 0 && id == fading_region_id && prev_a == 0) {
+			fill_rgb = mix(fill_rgb, apply_wc_mod(fading_rgb, mod_wc), fading_amount);
 		}
 
 		// Apple Pencil hover rim/tint
@@ -192,7 +222,8 @@ void fragment() {
 		}
 
 		// Swatch-Complete Shimmer
-		if (swatch_flash_palette_idx >= 1 && target_palette_idx == swatch_flash_palette_idx && swatch_flash_intensity > 0.001 && (prev_a > 0 || bloom_cov > 0.01)) {
+		// 9999 = every painted shape (a quarter of the picture done).
+		if (swatch_flash_palette_idx >= 1 && (target_palette_idx == swatch_flash_palette_idx || swatch_flash_palette_idx == 9999) && swatch_flash_intensity > 0.001 && (prev_a > 0 || bloom_cov > 0.01)) {
 			fill_rgb = clamp(mix(fill_rgb, vec3(1.0, 0.96, 0.84), 0.32 * swatch_flash_intensity), vec3(0.0), vec3(1.0));
 		}
 

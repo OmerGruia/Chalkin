@@ -1,5 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
+[ext_resource type="Script" path="res://ui/list_column.gd" id="list_column"]
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
 
 [node name="Main" type="Control"]
@@ -121,7 +122,7 @@ size_flags_vertical = 3
 horizontal_scroll_mode = 0
 vertical_scroll_mode = 3
 
-[node name="CardsMargin" type="MarginContainer" parent="Margin/VBox/CardsScroll"]
+[node name="CardsMargin" type="Container" parent="Margin/VBox/CardsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -129,6 +130,7 @@ theme_override_constants/margin_left = 14
 theme_override_constants/margin_right = 14
 theme_override_constants/margin_top = 8
 theme_override_constants/margin_bottom = 12
+script = ExtResource("list_column")
 
 [node name="CardsGrid" type="GridContainer" parent="Margin/VBox/CardsScroll/CardsMargin"]
 layout_mode = 2
@@ -276,7 +278,7 @@ text = "AUDIO & FEEL"
 [node name="AmbientCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "Relaxing Music"
+text = "Music"
 
 [node name="HapticsCheck" type="CheckButton" parent="ProfileDrawer/DrawerMargin/DrawerVBox"]
 custom_minimum_size = Vector2(0, 44)

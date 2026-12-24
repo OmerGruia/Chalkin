@@ -4,7 +4,7 @@ class_name PackPicker
 ##
 ## Two steps on one paper card:
 ##   list    - scrollable rows of packs (cover, title, painting count);
-##   confirm - a preview strip of the chosen pack and "Unlock <pack> for free?".
+##   confirm - "Take this pack?" with a preview strip of it; a back arrow returns.
 ## Dismissing (scrim tap, close button, ui_cancel) loses nothing. `pack_chosen`
 ## is emitted at most once, right after the picker closes itself.
 ##
@@ -30,8 +30,6 @@ const TAP_SLOP := 18.0
 var eyebrow: String = "A gift for you"
 var heading: String = "Choose your free pack"
 var subheading: String = "Pick any pack you like. It's yours to keep."
-## "%s" is replaced by the pack title.
-var confirm_format: String = "Unlock %s for free?"
 var confirm_button_text: String = "Unlock Free"
 var packs: Array[Dictionary] = []
 var texture_loader: Callable = Callable()
@@ -49,7 +47,11 @@ var _root: Control = null
 var _scrim: ColorRect = null
 var _card: PanelContainer = null
 var _body: VBoxContainer = null
+var _step_host: Control = null
 var _step_root: VBoxContainer = null
+var _title: Label = null
+var _sub: Label = null
+var _step_tween: Tween = null
 var _close_btn: Button = null
 var _confirm_btn: Button = null
 var _back_btn: Button = null
@@ -64,7 +66,6 @@ func setup(config: Dictionary) -> void:
 	eyebrow = str(config.get("eyebrow", eyebrow))
 	heading = str(config.get("heading", heading))
 	subheading = str(config.get("subheading", subheading))
-	confirm_format = str(config.get("confirm_format", confirm_format))
 	confirm_button_text = str(config.get("confirm_button_text", confirm_button_text))
 	packs.clear()
 	var raw: Variant = config.get("packs", [])
@@ -88,10 +89,7 @@ func _ready() -> void:
 	get_viewport().gui_release_focus()
 	_build()
 	_show_list()
-	if not GameState.reduced_motion and DisplayServer.get_name() != "headless":
-		_root.modulate.a = 0.0
-		var tw := create_tween()
-		tw.tween_property(_root, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	Modal.present(self, _scrim, _card)
 
 
 # ---------------------------------------------------------------- public API
@@ -157,14 +155,13 @@ func close(action: String = "dismiss") -> void:
 	for b in [_close_btn, _confirm_btn, _back_btn]:
 		if is_instance_valid(b):
 			(b as Button).disabled = true
+	# Before `closed`, so a window opened by it takes over the background.
+	var headless := DisplayServer.get_name() == "headless"
+	if not headless:
+		Modal.dismiss(self)
 	closed.emit(action)
-	if not is_inside_tree() or GameState.reduced_motion or DisplayServer.get_name() == "headless" or not is_instance_valid(_root):
+	if headless:
 		queue_free()
-		return
-	# The scrim keeps blocking input until the fade ends and the layer frees.
-	var tw := create_tween()
-	tw.tween_property(_root, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.tween_callback(queue_free)
 
 
 # ---------------------------------------------------------------- build
@@ -180,7 +177,7 @@ func _build() -> void:
 	_scrim = ColorRect.new()
 	_scrim.name = "PackPickerScrim"
 	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_scrim.color = Color(0.08, 0.06, 0.05, 0.72)
+	_scrim.color = Modal.SCRIM_COLOR
 	_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scrim.gui_input.connect(_on_scrim_gui_input)
 	_root.add_child(_scrim)
@@ -236,7 +233,20 @@ func _build() -> void:
 	# Header: eyebrow + close button, then title and subtitle.
 	var top_row := HBoxContainer.new()
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_theme_constant_override("separation", 12)
 	_body.add_child(top_row)
+
+	_back_btn = Button.new()
+	_back_btn.name = "PackPickerBack"
+	_back_btn.custom_minimum_size = Vector2(44, 44)
+	_back_btn.tooltip_text = "All packs"
+	_back_btn.focus_mode = Control.FOCUS_NONE
+	_back_btn.visible = false
+	UITheme.apply_pill_button(_back_btn, _tokens, false, 22)
+	UITheme.set_button_icon(_back_btn, "back", _tokens, false, true)
+	UITheme.mark_nav_silent(_back_btn)
+	_back_btn.pressed.connect(go_back)
+	top_row.add_child(_back_btn)
 
 	var eb := Label.new()
 	eb.name = "PackPickerEyebrow"
@@ -268,6 +278,7 @@ func _build() -> void:
 	UITheme.apply_serif_title(title, 23 if _is_phone else 27)
 	title.add_theme_color_override("font_color", _tokens["text"])
 	_body.add_child(title)
+	_title = title
 
 	var sub := Label.new()
 	sub.name = "PackPickerSubheading"
@@ -277,32 +288,65 @@ func _build() -> void:
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", _tokens["text_muted"])
 	_body.add_child(sub)
+	_sub = sub
 
 	# Everything below the header swaps between the two steps.
 	var header_h := 44.0 + 12.0 + (34.0 if _is_phone else 40.0) + 12.0 + (40.0 if _card_w < 420.0 else 22.0) + 12.0
 	_content_h = maxf(200.0, card_h - pad * 2.0 - header_h)
 
-	_step_root = VBoxContainer.new()
-	_step_root.name = "PackPickerStep"
-	_step_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_step_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_step_root.add_theme_constant_override("separation", 12)
-	_body.add_child(_step_root)
+	_step_host = Control.new()
+	_step_host.name = "PackPickerStepHost"
+	_step_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_step_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_step_host.custom_minimum_size = Vector2(0, _content_h)
+	_body.add_child(_step_host)
 
 
-func _clear_step() -> void:
+## Clears the way for the next step. The old one slides 24 pt aside and fades out while
+## the new one comes in from the other side.
+func _begin_step(forward: bool) -> void:
 	_rows.clear()
 	_pending_tex.clear()
 	_confirm_btn = null
-	_back_btn = null
-	for ch in _step_root.get_children():
-		_step_root.remove_child(ch)
-		ch.queue_free()
+	var old := _step_root
+	_step_root = VBoxContainer.new()
+	_step_root.name = "PackPickerStep"
+	_step_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_step_root.add_theme_constant_override("separation", 12)
+	_step_host.add_child(_step_root)
+	_step_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_back_btn.visible = forward
+	_title.text = "Take this pack?" if forward else heading
+	_sub.text = "It's yours to keep." if forward else subheading
+	if old == null:
+		return
+	if _step_tween != null and _step_tween.is_valid():
+		_step_tween.custom_step(1.0)
+	old.name = "OldStep"
+	old.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	if DisplayServer.get_name() == "headless":
+		_step_host.remove_child(old)
+		old.queue_free()
+		return
+	var side := 0.0 if GameState.reduced_motion else (24.0 if forward else -24.0)
+	var sec := 0.12 if GameState.reduced_motion else 0.22
+	var fresh := _step_root
+	fresh.modulate.a = 0.0
+	for n: Control in [old, fresh]:
+		n.offset_transform_enabled = true
+		n.offset_transform_visual_only = true
+	fresh.offset_transform_position.x = side
+	_step_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_step_tween.tween_property(old, "modulate:a", 0.0, sec * 0.7)
+	_step_tween.tween_property(old, "offset_transform_position:x", -side, sec)
+	_step_tween.tween_property(fresh, "modulate:a", 1.0, sec)
+	_step_tween.tween_property(fresh, "offset_transform_position:x", 0.0, sec)
+	_step_tween.chain().tween_callback(old.queue_free)
 
 
 func _show_list() -> void:
 	_step = "list"
-	_clear_step()
+	_begin_step(false)
 	var scroll := ScrollContainer.new()
 	scroll.name = "PackPickerScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -311,7 +355,7 @@ func _show_list() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, _content_h)
 	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	_style_slim_scrollbar(scroll.get_v_scroll_bar())
+	UITheme.slim_scrollbar(scroll.get_v_scroll_bar(), _tokens)
 	_step_root.add_child(scroll)
 
 	# Gap between the rows and the slim scrollbar.
@@ -343,27 +387,6 @@ func _show_list() -> void:
 		_rows.append(row)
 
 
-## A 4pt rounded grabber on a transparent track.
-func _style_slim_scrollbar(bar: ScrollBar) -> void:
-	if bar == null:
-		return
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0, 0, 0, 0)
-	track.content_margin_left = 2
-	track.content_margin_right = 2
-	bar.add_theme_stylebox_override("scroll", track)
-	bar.add_theme_stylebox_override("scroll_focus", track)
-	var muted: Color = _tokens["text_muted"]
-	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		var g := StyleBoxFlat.new()
-		g.bg_color = Color(muted.r, muted.g, muted.b, 0.35 if state == "grabber" else 0.55)
-		g.set_corner_radius_all(2)
-		g.content_margin_left = 2
-		g.content_margin_right = 2
-		bar.add_theme_stylebox_override(state, g)
-	bar.custom_minimum_size.x = 4
-
-
 func _make_row(pack: Dictionary) -> Control:
 	var pid := str(pack.get("id", ""))
 	var accent := Color.html(str(pack.get("accent_hex", "#5B8A78")))
@@ -388,7 +411,6 @@ func _make_row(pack: Dictionary) -> Control:
 
 	var thumb_clip := PanelContainer.new()
 	thumb_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	thumb_clip.custom_minimum_size = Vector2(thumb_h, thumb_h)
 	thumb_clip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var tsb := StyleBoxFlat.new()
@@ -397,10 +419,7 @@ func _make_row(pack: Dictionary) -> Control:
 	thumb_clip.add_theme_stylebox_override("panel", tsb)
 	hb.add_child(thumb_clip)
 
-	var thumb := TextureRect.new()
-	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var thumb := RoundedArt.new(RoundedArt.all(10.0), 0.035)
 	thumb_clip.add_child(thumb)
 	if not canvases.is_empty():
 		_pending_tex.append({"rect": thumb, "path": str(canvases[0].get("thumb_path", ""))})
@@ -470,6 +489,7 @@ func _make_row(pack: Dictionary) -> Control:
 				if not GameState.reduced_motion:
 					UITheme.pulse_scale(row, 1.02, 0.14)
 				UITheme.trigger_haptic(8, 0.25)
+				IOSBridge.trigger_haptic("selection")
 				select_pack(pid)
 	)
 	row.mouse_exited.connect(func() -> void: row.add_theme_stylebox_override("panel", normal))
@@ -492,32 +512,21 @@ func _row_style(pressed: bool) -> StyleBoxFlat:
 
 func _show_confirm() -> void:
 	_step = "confirm"
-	_clear_step()
+	_begin_step(true)
 	var pid := str(_selected.get("id", ""))
 	var p_title := str(_selected.get("title", pid))
 	var accent := Color.html(str(_selected.get("accent_hex", "#5B8A78")))
 	var canvases := _list_canvases(pid)
 	var count := canvases.size() if canvases.size() > 0 else int(_selected.get("expected_count", 0))
 
-	_back_btn = Button.new()
-	_back_btn.name = "PackPickerBack"
-	_back_btn.text = "All packs"
-	_back_btn.custom_minimum_size = Vector2(0, 44)
-	_back_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	UITheme.apply_pill_button(_back_btn, _tokens, false, 22)
-	UITheme.set_button_icon(_back_btn, "back", _tokens, false, false)
-	UITheme.mark_nav_silent(_back_btn)
-	_back_btn.pressed.connect(go_back)
-	_step_root.add_child(_back_btn)
-
 	# Preview: up to six paintings, three per row, as many rows as fit.
 	var strip_gap := 6.0
 	var strip_w := _card_w - (18.0 if _is_phone else 26.0) * 2.0
 	var cols := clampi(canvases.size(), 1, 3)
 	var tile := floorf((strip_w - strip_gap * float(cols - 1)) / float(cols))
-	var buttons_h := 46.0 * (2.0 if _is_phone else 1.0) + (10.0 if _is_phone else 0.0)
-	var text_h := 30.0 + 40.0 + 24.0
-	var preview_h := maxf(80.0, _content_h - 44.0 - text_h - buttons_h - 12.0 * 6.0)
+	var buttons_h := 50.0
+	var text_h := 30.0 + 40.0
+	var preview_h := maxf(80.0, _content_h - text_h - buttons_h - 12.0 * 4.0)
 	var two_row_tile := floorf((preview_h - strip_gap) * 0.5)
 	var rows := 2 if canvases.size() > 3 and two_row_tile >= tile * 0.8 else 1
 	tile = minf(tile, two_row_tile if rows == 2 else preview_h)
@@ -536,17 +545,13 @@ func _show_confirm() -> void:
 	for i in range(n):
 		var clip := PanelContainer.new()
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		clip.custom_minimum_size = Vector2(tile, tile)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = accent.lerp(_tokens["surface"], 0.2)
 		sb.set_corner_radius_all(12)
 		clip.add_theme_stylebox_override("panel", sb)
 		strip.add_child(clip)
-		var tr := TextureRect.new()
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		var tr := RoundedArt.new(RoundedArt.all(12.0), 0.035)
 		clip.add_child(tr)
 		if i < canvases.size():
 			_pending_tex.append({"rect": tr, "path": str(canvases[i].get("thumb_path", ""))})
@@ -577,45 +582,16 @@ func _show_confirm() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_step_root.add_child(spacer)
 
-	var q := Label.new()
-	q.name = "PackPickerQuestion"
-	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	q.text = confirm_format % p_title if confirm_format.contains("%s") else confirm_format
-	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	q.add_theme_font_override("font", UITheme.get_sans_semibold_font())
-	q.add_theme_font_size_override("font_size", 16 if _is_phone else 17)
-	q.add_theme_color_override("font_color", _tokens["text"])
-	_step_root.add_child(q)
-
-	var btns: BoxContainer = VBoxContainer.new() if _is_phone else HBoxContainer.new()
-	btns.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 10 if _is_phone else 12)
-	_step_root.add_child(btns)
-
 	_confirm_btn = Button.new()
 	_confirm_btn.name = "PackPickerConfirm"
 	_confirm_btn.text = confirm_button_text
-	_confirm_btn.custom_minimum_size = Vector2(0, 46) if _is_phone else Vector2(200, 46)
+	_confirm_btn.custom_minimum_size = Vector2(0 if _is_phone else 260, 50)
+	if not _is_phone:
+		_confirm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	UITheme.apply_pill_button(_confirm_btn, _tokens, true, 22)
 	UITheme.attach_button_feedback(_confirm_btn, true)
 	_confirm_btn.pressed.connect(confirm)
-
-	var keep := Button.new()
-	keep.name = "PackPickerKeepLooking"
-	keep.text = "Keep Looking"
-	keep.custom_minimum_size = Vector2(0, 46) if _is_phone else Vector2(170, 46)
-	UITheme.apply_pill_button(keep, _tokens, false, 22)
-	UITheme.mark_nav_silent(keep)
-	keep.pressed.connect(go_back)
-
-	if _is_phone:
-		btns.add_child(_confirm_btn)
-		btns.add_child(keep)
-	else:
-		btns.add_child(keep)
-		btns.add_child(_confirm_btn)
+	_step_root.add_child(_confirm_btn)
 
 
 func _list_canvases(pack_id: String) -> Array:

@@ -5,6 +5,7 @@ const LABEL_INK_SELECTED := Color("#14110E", 1.0)
 const LABEL_INK_OTHER := Color("#241F1A", 0.32)
 const MIN_SCREEN_RADIUS_SELECTED := 2.5
 const MIN_SCREEN_RADIUS_OTHER := 9.0
+const SYMBOL_MIN_RADIUS := 13.0
 const TRIANGLE_PTS := [
 	Vector2(0.0, -1.0),
 	Vector2(0.9, 0.75),
@@ -27,6 +28,8 @@ var selected_palette_idx: int = -1
 var show_labels: bool = true
 var show_symbols: bool = false
 var _pulse_rid: int = -1
+## Many numbers at once, calmly: the last shapes left.
+var _pulse_group: Dictionary = {}
 var _pulse_progress: float = 0.0
 var _pulse_tween: Tween = null
 
@@ -51,6 +54,7 @@ func pulse_region(rid: int) -> void:
 		_pulse_tween.kill()
 		_pulse_tween = null
 	_pulse_rid = rid
+	_pulse_group.clear()
 	_pulse_progress = 0.0
 	if DisplayServer.get_name() == "headless":
 		return
@@ -63,6 +67,28 @@ func pulse_region(rid: int) -> void:
 	, 0.0, 1.0, 0.32)
 	_pulse_tween.tween_callback(func() -> void:
 		_pulse_rid = -1
+		_pulse_progress = 0.0
+		queue_redraw()
+	)
+
+
+## Swells the numbers of the last few shapes, to help find them.
+func pulse_group(rids: Array[int]) -> void:
+	pulse_region(-1)
+	_pulse_group.clear()
+	for r in rids:
+		_pulse_group[r] = true
+	if _pulse_tween != null and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	if DisplayServer.get_name() == "headless":
+		return
+	_pulse_tween = create_tween()
+	_pulse_tween.tween_method(func(v: float) -> void:
+		_pulse_progress = v
+		queue_redraw()
+	, 0.0, 1.0, 0.8)
+	_pulse_tween.tween_callback(func() -> void:
+		_pulse_group.clear()
 		_pulse_progress = 0.0
 		queue_redraw()
 	)
@@ -175,8 +201,9 @@ func _draw() -> void:
 		var palette_idx := _r_palette_idxs[i]
 		var is_selected: bool = (selected_palette_idx >= 1 and palette_idx == selected_palette_idx)
 		var inscribed_r := _r_inscribed_r[i]
+		var in_group := _pulse_group.has(rid)
 		var min_radius: float = MIN_SCREEN_RADIUS_SELECTED if is_selected else MIN_SCREEN_RADIUS_OTHER
-		if inscribed_r * current_zoom < min_radius:
+		if inscribed_r * current_zoom < min_radius and not in_group:
 			continue
 
 		var text: String = _palette_text_cache[palette_idx]
@@ -184,6 +211,8 @@ func _draw() -> void:
 		var text_size := _get_cached_text_size(font, palette_idx, text, font_size)
 		var text_pos := Vector2(-text_size.x * 0.5, text_size.y * 0.32)
 
+		if show_symbols and inscribed_r * current_zoom >= SYMBOL_MIN_RADIUS:
+			text_pos.x -= clampf(float(font_size) * 0.27, 3.0, 5.0) + 1.5
 		var pulse_scale := 1.0
 		var label_col := LABEL_INK_SELECTED if is_selected else LABEL_INK_OTHER
 		if rid == _pulse_rid:
@@ -192,44 +221,51 @@ func _draw() -> void:
 				pulse_scale = 1.0 + 0.18 * wave
 			label_col = label_col.lerp(Color("#C46B50"), 0.75 * wave)
 
+		elif in_group:
+			var swell := sin(_pulse_progress * PI)
+			if not GameState.reduced_motion:
+				pulse_scale = 1.0 + 0.55 * swell
+			label_col = LABEL_INK_SELECTED
+
 		draw_set_transform(pos, 0.0, Vector2(inv_z * pulse_scale, inv_z * pulse_scale))
-		if is_selected:
+		if is_selected or in_group:
 			draw_string_outline(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(1.0, 1.0, 1.0, 0.92))
 		draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 
-		if show_symbols:
-			var sym_pos := Vector2(0.0, text_size.y * 0.55 + 5.0)
-			_draw_colorblind_symbol(sym_pos, (palette_idx - 1) % 8, 3.8)
+		# The symbol stands beside its number, in the same ink, when the shape has room.
+		if show_symbols and inscribed_r * current_zoom >= SYMBOL_MIN_RADIUS:
+			var sr := clampf(float(font_size) * 0.27, 3.0, 5.0)
+			_draw_colorblind_symbol(Vector2(text_size.x * 0.5 + 1.5, -1.0), (palette_idx - 1) % 8, sr, label_col)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _draw_colorblind_symbol(center: Vector2, symbol_id: int, r: float) -> void:
+func _draw_colorblind_symbol(center: Vector2, symbol_id: int, r: float, ink: Color) -> void:
 	match symbol_id:
 		0: # Solid dot
-			draw_circle(center, r * 0.75, LABEL_INK)
+			draw_circle(center, r * 0.75, ink)
 		1: # Hollow ring
-			draw_arc(center, r * 0.85, 0.0, TAU, 14, LABEL_INK, 1.4)
+			draw_arc(center, r * 0.85, 0.0, TAU, 14, ink, 1.4, true)
 		2: # Triangle
 			if _scratch_tri.size() != 4:
 				_scratch_tri.resize(4)
 			for k in range(4):
 				_scratch_tri[k] = center + TRIANGLE_PTS[k] * r
-			draw_polyline(_scratch_tri, LABEL_INK, 1.4)
+			draw_polyline(_scratch_tri, ink, 1.4, true)
 		3: # Square
-			draw_rect(Rect2(center - Vector2(r * 0.75, r * 0.75), Vector2(r * 1.5, r * 1.5)), LABEL_INK, false, 1.4)
+			draw_rect(Rect2(center - Vector2(r * 0.75, r * 0.75), Vector2(r * 1.5, r * 1.5)), ink, false, 1.4, true)
 		4: # Diamond
 			if _scratch_diamond.size() != 5:
 				_scratch_diamond.resize(5)
 			for k in range(5):
 				_scratch_diamond[k] = center + DIAMOND_PTS[k] * r
-			draw_polyline(_scratch_diamond, LABEL_INK, 1.4)
+			draw_polyline(_scratch_diamond, ink, 1.4, true)
 		5: # Plus
-			draw_line(center + Vector2(-r, 0), center + Vector2(r, 0), LABEL_INK, 1.5)
-			draw_line(center + Vector2(0, -r), center + Vector2(0, r), LABEL_INK, 1.5)
+			draw_line(center + Vector2(-r, 0), center + Vector2(r, 0), ink, 1.5, true)
+			draw_line(center + Vector2(0, -r), center + Vector2(0, r), ink, 1.5, true)
 		6: # Cross X
 			var d := r * 0.75
-			draw_line(center + Vector2(-d, -d), center + Vector2(d, d), LABEL_INK, 1.5)
-			draw_line(center + Vector2(d, -d), center + Vector2(-d, d), LABEL_INK, 1.5)
+			draw_line(center + Vector2(-d, -d), center + Vector2(d, d), ink, 1.5, true)
+			draw_line(center + Vector2(d, -d), center + Vector2(-d, d), ink, 1.5, true)
 		7: # Horizontal bar
-			draw_line(center + Vector2(-r, 0), center + Vector2(r, 0), LABEL_INK, 2.2)
+			draw_line(center + Vector2(-r, 0), center + Vector2(r, 0), ink, 2.2, true)

@@ -144,9 +144,9 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 5. Content Catalog (306 Total Canvases)
+## 5. Content Catalog (307 Total Canvases)
 
-### Active Library & Add-On Packages (`306` Full-Color Illustrated Canvases)
+### Active Library & Add-On Packages (`307` Full-Color Illustrated Canvases)
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
@@ -190,7 +190,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 **Difficulty rule (all packs):** fewer than 171 regions is Breeze, 171–219 is Relaxing, 220 or more is Masterpiece. `scripts/apply_difficulty_labels.py` applies it. Cards show 1, 2 or 3 brushstrokes in sage, dusty blue or plum, and finished paintings get an oak, silver or gold frame (`scenes/atlas/difficulty_tier.gd`).
 
-*(Total `meta.json` files: `306` inside `client-godot/assets/packs/` — `26` free + `280` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `307` inside `client-godot/assets/packs/` — `27` free + `280` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 
@@ -414,7 +414,7 @@ chalkin/
 
 ## 15. Known State & Notes
 
-- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (26 paintings) and metadata bundled locally; the 36 store packs (`280` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
+- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (27 paintings) and metadata bundled locally; the 36 store packs (`280` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
 - **Fast `.pck`-only re-export (preserves custom Xcode project patches like `ODR.xcassets` / orientations):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck

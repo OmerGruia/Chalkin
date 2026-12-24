@@ -22,9 +22,9 @@ Ready-to-paste copy for **App Store Connect** (`com.omergruia.chalkin`, Universa
 
 ## Promotional Text *(170 chars max — editable anytime without a new build)*
 
-> 26 free watercolor paintings, zero ads, and works 100% offline. Turn your own photos into private cozy paintings — or unlock all 306 artworks forever with Studio Pass.
+> 27 free watercolor paintings, zero ads. Works offline once a pack is downloaded. Turn your photos into private paintings, or unlock all 307 with Studio Pass.
 
-*(169 chars)*
+*(157 chars)*
 
 ---
 
@@ -45,17 +45,17 @@ Unwind with Chalkin — a calm, ad-free watercolor paint-by-number studio design
 
 No flashing banners, no timers, no interruptions. Just warm cotton paper textures, rich illustrated worlds, soothing acoustic soundscapes, and the quiet joy of watching your finished painting bloom to life.
 
-• 100% AD-FREE & OFFLINE
-Color anywhere — on a plane, in bed, or curled up on the couch. No account required, no tracking, and zero ads ever.
+• 100% AD-FREE, PAINTS OFFLINE
+The free paintings are always there, and a pack works offline once it is downloaded. Color on a plane, in bed, or curled up on the couch. No account required, no tracking, and zero ads ever.
 
 • AUTHENTIC WATERCOLOR REVEALS
-Every painting begins as a handcrafted watercolor or gouache illustration. Tap numbered regions to fill them with soft washes, then stamp your wax seal to watch your work dissolve into the finished full-color artwork.
+Every painting begins as a handcrafted watercolor or gouache illustration. Tap numbered shapes to fill them with soft washes. When the last one is done, watch your painting replay from the first brush stroke, see the finished artwork appear, and press your own wax seal onto it.
 
 • TURN YOUR PHOTOS INTO PAINTINGS (100% PRIVATE)
 Choose any photo from your library or snap one with your camera and turn it into a custom paint-by-number canvas in seconds. All image processing happens strictly on your device — your photos are never uploaded anywhere.
 
-• 26 FREE STARTER PAINTINGS + 36 THEMED PACKS
-Start right away with 26 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($0.99 each) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
+• 27 FREE STARTER PAINTINGS + 36 THEMED PACKS
+Start right away with 27 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($0.99 each) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
   - All 36 painting packages (280 additional paintings)
   - Unlimited Create from Photo
   - 6 daily free hints (up from 3)
@@ -74,12 +74,12 @@ Start right away with 26 free illustrations across Botanical, Cozy Spaces, Celes
 
 ```
 Welcome to Chalkin v1.0.0!
-• 26 free illustrated watercolor paintings to start right away
+• 27 free illustrated watercolor paintings to start right away
 • 36 themed add-on packs & one-time $9.99 Lifetime Studio Pass (no subscription)
 • Universal iPhone (Portrait) and iPad (Landscape) layouts
 • Private on-device Create from Photo studio
 • CoreHaptics feedback, Night Mode, and timelapse video export
-• 100% ad-free and offline
+• 100% ad-free; every pack works offline once downloaded
 ```
 
 ---
@@ -137,7 +137,7 @@ Runs for 30 days from `LaunchPromo.LAUNCH_PROMO_START_UTC` (UTC). Use the same w
 - **Rule:** every single painting pack bought during the offer earns one more pack of your choice, free, picked right after buying. Studio Pass is not part of the offer, and free packs (welcome gift or bonus) do not earn another one. Ends on the date shown in the Shop.
 - **Promotional Text** (swap in for the 30 days, then restore the text above):
 
-  > Launch offer: buy any painting pack and choose a second pack free, for a limited time. 26 free watercolor paintings, zero ads, fully offline.
+  > Launch offer: buy any painting pack and choose a second pack free, for a limited time. 27 free watercolor paintings, zero ads.
 
   *(141 chars)*
 - **What's New / Description line:** `Launch offer: buy 1 painting pack, get 1 free (your choice). Limited time; the end date is shown in the Shop.`

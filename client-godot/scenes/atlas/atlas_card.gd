@@ -8,7 +8,6 @@ signal unlock_ad_requested(canvas_id: String)
 
 const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
 const ORGANIC_TILTS := [-0.8, 0.5, -0.5]
-static var _coin_dot_icon_cache: ImageTexture = null
 
 var _canvas_dir: String = ""
 var _canvas_id: String = ""
@@ -16,7 +15,6 @@ var _region_count: int = 0
 var _is_locked: bool = false
 var _unlocking: bool = false
 var _unlock_row: HBoxContainer = null
-var _press_pos: Vector2 = Vector2(-1, -1)
 var _shader_mat: ShaderMaterial
 var _title_label: Label
 var _badge_label: Label
@@ -27,6 +25,10 @@ var _thumb_rect: TextureRect = null
 var _reduced_motion: bool = false
 var _base_rotation_deg: float = 0.0
 var _is_hero_card: bool = false
+
+
+func _ready() -> void:
+	CardPress.attach(self, _trigger_open)
 
 
 func set_thumb_texture(tex: Texture2D) -> void:
@@ -56,11 +58,12 @@ func setup(
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 	if bool(item.get("has_art_color", false)):
 		_is_hero_card = true
 		_setup_hero_card(item, tex, progress, tokens)
+		if animate_from_zero and progress >= 0.999:
+			_hide_frame_for_glint()
 		return
 	_is_hero_card = false
 
@@ -194,7 +197,8 @@ func setup(
 		var coins_btn := Button.new()
 		coins_btn.name = "UnlockCoinsButton"
 		coins_btn.text = "Unlock · %d" % unlock_cost
-		coins_btn.icon = _make_coin_dot_icon()
+		coins_btn.icon = UITheme.coin_texture()
+		coins_btn.add_theme_constant_override("icon_max_width", 18)
 		coins_btn.custom_minimum_size = Vector2(0, 44 if is_phone else 40)
 		coins_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		coins_btn.add_theme_color_override("icon_normal_color", Color.WHITE)
@@ -301,12 +305,80 @@ void fragment() {
 				_diamond(p + Vector2(0, dir.y * (arm + 4.0)), 2.6, light)
 
 
+class _ProgressLine extends Control:
+	var share := 0.0
+	var track := Color.WHITE
+	var fill := Color.BLACK
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), track)
+		var h := size.y - 2.0
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(fill, 0.18)
+		draw_style_box(sb, Rect2(0, 2, size.x, h))
+		sb.bg_color = fill
+		sb.corner_radius_top_right = int(h * 0.5)
+		sb.corner_radius_bottom_right = int(h * 0.5)
+		draw_style_box(sb, Rect2(0, 2, maxf(h, size.x * share), h))
+
+
+const GLINT := "shader_type canvas_item;
+uniform float at = -0.4;
+void fragment() {
+	float d = UV.x * 0.8 + UV.y * 0.45 - at;
+	float band = smoothstep(0.16, 0.0, abs(d));
+	COLOR = vec4(1.0, 0.95, 0.78, band * 0.55);
+}"
+
+
+## A painting just finished: back in the list its frame is not there yet.
+func _hide_frame_for_glint() -> void:
+	if _reduced_motion or DisplayServer.get_name() == "headless":
+		return
+	set_meta("frame_pending", true)
+	for n in ["GildedFrameOverlay", "WaxSeal"]:
+		var c := find_child(n, true, false) as Control
+		if c != null:
+			c.modulate.a = 0.0
+	var sb := get_theme_stylebox("panel") as StyleBoxFlat
+	set_meta("frame_color", sb.border_color)
+	sb.border_color = sb.bg_color
+
+
+## The frame fades in and one gold glint crosses the picture.
+func play_framed_moment() -> void:
+	if not has_meta("frame_pending"):
+		return
+	remove_meta("frame_pending")
+	var tw := create_tween().set_parallel(true)
+	var sb := get_theme_stylebox("panel") as StyleBoxFlat
+	tw.tween_property(sb, "border_color", get_meta("frame_color"), 0.4).set_trans(Tween.TRANS_SINE)
+	var filigree := find_child("GildedFrameOverlay", true, false) as Control
+	if filigree != null:
+		tw.tween_property(filigree, "modulate:a", 1.0, 0.4).set_trans(Tween.TRANS_SINE)
+	var seal := find_child("WaxSeal", true, false) as Control
+	if seal != null:
+		seal.pivot_offset = seal.size * 0.5
+		seal.scale = Vector2(1.5, 1.5)
+		tw.tween_property(seal, "modulate:a", 1.0, 0.12).set_delay(0.3)
+		tw.tween_property(seal, "scale", Vector2.ONE, 0.22).set_delay(0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var glint := ColorRect.new()
+	glint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = GLINT
+	glint.material = mat
+	find_child("ArtArea", true, false).add_child(glint)
+	glint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("at", v), -0.2, 1.45, 0.75).set_delay(0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_callback(glint.queue_free)
+
+
 func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens: Dictionary) -> void:
 	var is_phone := UITheme.is_phone_portrait(self)
 	custom_minimum_size = Vector2(140, 236) if is_phone else Vector2(210, 300)
 	_base_rotation_deg = 0.0
 	rotation_degrees = 0.0
-	clip_children = Control.CLIP_CHILDREN_DISABLED
 	if not resized.is_connected(_on_card_resized):
 		resized.connect(_on_card_resized)
 	_on_card_resized()
@@ -336,29 +408,15 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		card_style.shadow_offset = Vector2(0, 6)
 	add_theme_stylebox_override("panel", card_style)
 
-	# Inner rounded clip panel (no shadow) so full-bleed art never bleeds into the outer drop shadow
-	var clip_panel := Panel.new()
-	clip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clip_panel.clip_children = Control.CLIP_CHILDREN_ONLY
-	clip_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	clip_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var clip_sb := StyleBoxFlat.new()
-	clip_sb.bg_color = Color.WHITE
-	clip_sb.set_corner_radius_all(13 if is_complete else 15)
-	clip_panel.add_theme_stylebox_override("panel", clip_sb)
-	add_child(clip_panel)
-
 	var root_ctrl := Control.new()
 	root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	clip_panel.add_child(root_ctrl)
+	add_child(root_ctrl)
 
-	var thumb := TextureRect.new()
-	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb.clip_contents = true
+	# The picture and the caption round their own corners to sit inside the card's.
+	var corner := 13.0 if is_complete else 15.0
+	var thumb := RoundedArt.new(Vector4(corner, corner, 0.0, 0.0))
 	thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	if tex != null:
 		thumb.texture = tex
 	var art_area := Control.new()
@@ -382,6 +440,8 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	caption.offset_top = -cap_h
 	var cap_style := StyleBoxFlat.new()
 	cap_style.bg_color = paper
+	cap_style.corner_radius_bottom_left = int(corner)
+	cap_style.corner_radius_bottom_right = int(corner)
 	if is_complete:
 		cap_style.border_width_top = 2
 		cap_style.border_color = frame["border"]
@@ -458,6 +518,16 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 		_progress_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 		_progress_label.add_theme_color_override("font_color", Color("#F2CC8F") if night else Color("#9A5238"))
 		meta_row.add_child(_progress_label)
+		# How far along it is, on the seam between picture and caption.
+		var bar := _ProgressLine.new()
+		bar.name = "ProgressLine"
+		bar.share = clampf(progress, 0.03, 1.0)
+		bar.track = paper
+		bar.fill = tokens["accent"]
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_area.add_child(bar)
+		bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		bar.offset_top = -6.0
 
 
 func _build_wax_seal() -> PanelContainer:
@@ -545,39 +615,8 @@ func _set_reveal_progress(val: float) -> void:
 		_shader_mat.set_shader_parameter("reveal_progress", val)
 
 
-func _gui_input(event: InputEvent) -> void:
-	if _canvas_dir.is_empty():
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.device == InputEvent.DEVICE_ID_EMULATION:
-			return
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_press_pos = mb.global_position
-				UITheme.pulse_scale(self, 1.02, 0.14)
-			elif TapGuard.is_tap() and _press_pos.x >= 0.0 and mb.global_position.distance_to(_press_pos) <= 14.0:
-				_press_pos = Vector2(-1, -1)
-				accept_event()
-				_trigger_open()
-			else:
-				_press_pos = Vector2(-1, -1)
-	elif event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		var global_pos := get_global_transform_with_canvas() * st.position
-		if st.pressed:
-			_press_pos = global_pos
-			UITheme.pulse_scale(self, 1.02, 0.14)
-		elif TapGuard.is_tap() and _press_pos.x >= 0.0 and global_pos.distance_to(_press_pos) <= 18.0:
-			_press_pos = Vector2(-1, -1)
-			accept_event()
-			_trigger_open()
-		else:
-			_press_pos = Vector2(-1, -1)
-
-
 func _trigger_open() -> void:
-	if _unlocking:
+	if _unlocking or _canvas_dir.is_empty():
 		return
 	if _is_locked:
 		if _unlock_row != null:
@@ -587,25 +626,6 @@ func _trigger_open() -> void:
 	UITheme.trigger_haptic(10, 0.3)
 	IOSBridge.trigger_haptic("light")
 	open_requested.emit(_canvas_dir)
-
-
-func _make_coin_dot_icon() -> ImageTexture:
-	if _coin_dot_icon_cache != null:
-		return _coin_dot_icon_cache
-	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var center := Vector2(5.5, 5.5)
-	var gold := Color("#E5B54F")
-	var rim := Color("#B88422")
-	for y in range(12):
-		for x in range(12):
-			var d := Vector2(x, y).distance_to(center)
-			if d <= 3.8:
-				img.set_pixel(x, y, gold)
-			elif d <= 5.0:
-				img.set_pixel(x, y, rim)
-	_coin_dot_icon_cache = ImageTexture.create_from_image(img)
-	return _coin_dot_icon_cache
 
 
 func _on_unlock_early_pressed() -> void:

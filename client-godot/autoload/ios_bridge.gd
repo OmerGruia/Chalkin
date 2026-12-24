@@ -3,6 +3,8 @@ extends Node
 signal photo_picked(status: String, path_or_error: String)
 ## "ok" once the share sheet opens with the finished video, "error" otherwise.
 signal video_share_result(status: String)
+## "ok" when the share sheet saved or sent the picture, "cancel" when it was closed.
+signal image_share_result(status: String)
 signal photo_built(status: String, out_dir_or_error: String)
 signal iap_products_loaded(prices: Dictionary)
 signal iap_purchase_result(status: String, sku_or_error: String)
@@ -32,6 +34,14 @@ const PHOTO_BUILD_REQ_PATH := "user://exports/.photo_build_request"
 const PHOTO_BUILD_READY_PATH := "user://exports/.photo_build_ready"
 const VIDEO_READY_PATH := "user://exports/.video_ready"
 const VIDEO_TIMEOUT_MS := 60000
+const IMAGE_SHARE_READY_PATH := "user://exports/.share_ready"
+## Native writes this when iOS says another app plays sound, or Reduce Motion changes:
+## two lines, "1" or "0" each.
+const SYSTEM_STATE_PATH := "user://exports/.system_state"
+const SYSTEM_STATE_CLAIMED_PATH := "user://exports/.system_state.claimed"
+const SYSTEM_STATE_POLL_SEC := 0.4
+const DISPLAY_REQ_TMP := "user://exports/.display_rate_request.tmp"
+const DISPLAY_REQ_PATH := "user://exports/.display_rate_request"
 const HAPTIC_REQ_TMP := "user://exports/.haptic_request.tmp"
 const HAPTIC_REQ_PATH := "user://exports/.haptic_request"
 const EDGE_DEFER_REQ_TMP := "user://exports/.edge_defer_request.tmp"
@@ -72,7 +82,7 @@ const PHOTO_BUILD_TIMEOUT_MS := 120000
 const ODR_TIMEOUT_MS := 180000
 const IAP_POLL_INTERVAL_SEC := 1.5
 ## Haptics that must never be replaced by a light tick in the one-slot request file.
-const STRONG_HAPTICS := ["success", "region_complete", "wax_seal", "error", "medium"]
+const STRONG_HAPTICS := ["success", "canvas_complete", "region_complete", "wax_seal", "error", "medium"]
 ## A light tick this soon after a strong haptic is skipped: native may not have
 ## read the strong request yet, and the tick would overwrite it.
 const STRONG_HAPTIC_GUARD_MS := 120
@@ -81,6 +91,7 @@ var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
 var _waiting_for_photo_build: bool = false
 var _waiting_for_video: bool = false
+var _waiting_for_image_share: bool = false
 var _video_started_ms: int = 0
 var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
@@ -111,7 +122,38 @@ func _ready() -> void:
 		_plugin = Engine.get_singleton("ChalkinIOS")
 
 
+## 120 frames a second while the screen is in use, 60 while it rests (FramePacer decides).
+func set_fast_display(fast: bool) -> void:
+	if OS.get_name() == "iOS":
+		_write_ipc_request(DISPLAY_REQ_TMP, DISPLAY_REQ_PATH, "1" if fast else "0")
+
+
+var _system_state_in: float = 0.0
+func _poll_system_state(delta: float) -> void:
+	_system_state_in -= delta
+	if _system_state_in > 0.0:
+		return
+	_system_state_in = SYSTEM_STATE_POLL_SEC
+	if not FileAccess.file_exists(SYSTEM_STATE_PATH):
+		return
+	# Renamed before reading, so a newer state written meanwhile is never lost.
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(SYSTEM_STATE_PATH), ProjectSettings.globalize_path(SYSTEM_STATE_CLAIMED_PATH)) != OK:
+		return
+	var text := FileAccess.get_file_as_string(SYSTEM_STATE_CLAIMED_PATH)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SYSTEM_STATE_CLAIMED_PATH))
+	apply_system_state(text)
+
+
+func apply_system_state(text: String) -> void:
+	var lines := text.split("\n")
+	if lines.size() < 2:
+		return
+	AudioManager.set_other_audio(lines[0].strip_edges() == "1")
+	GameState.follow_device_motion(lines[1].strip_edges() == "1")
+
+
 func _process(delta: float) -> void:
+	_poll_system_state(delta)
 	var now_ms := Time.get_ticks_msec()
 	if _waiting_for_photo_pick and FileAccess.file_exists(PHOTO_PICK_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(PHOTO_PICK_READY_PATH)
@@ -129,6 +171,13 @@ func _process(delta: float) -> void:
 	elif _waiting_for_photo_pick and (now_ms - _photo_pick_started_ms) > PHOTO_PICK_TIMEOUT_MS:
 		_waiting_for_photo_pick = false
 		photo_picked.emit("error", "Photo picker timed out.")
+
+	# No timeout: the sheet stays open for as long as the player likes.
+	if _waiting_for_image_share and FileAccess.file_exists(IMAGE_SHARE_READY_PATH):
+		var done := FileAccess.get_file_as_string(IMAGE_SHARE_READY_PATH).begins_with("OK")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IMAGE_SHARE_READY_PATH))
+		_waiting_for_image_share = false
+		image_share_result.emit("ok" if done else "cancel")
 
 	if _waiting_for_video:
 		if FileAccess.file_exists(VIDEO_READY_PATH):
@@ -426,6 +475,19 @@ func set_edge_defer(enabled: bool) -> void:
 	_write_ipc_request(EDGE_DEFER_REQ_TMP, EDGE_DEFER_REQ_PATH, "1" if enabled else "0")
 
 
+## The app's number in App Store Connect. Empty until the app has a listing.
+const APP_STORE_ID := ""
+
+
+## "Rate Chalkin": the App Store's own review page. Without a number yet, the small
+## system window, which iOS may decide not to show.
+func open_review_page() -> void:
+	if APP_STORE_ID.is_empty():
+		request_review()
+	else:
+		OS.shell_open("itms-apps://apps.apple.com/app/id%s?action=write-review" % APP_STORE_ID)
+
+
 func request_review() -> void:
 	if OS.get_name() != "iOS":
 		return
@@ -550,7 +612,7 @@ func export_timelapse_mp4(frames_dir: String, out_path: String, fps: int = 30) -
 	return false
 
 
-func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, fps: int = 12) -> bool:
+func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, fps: int = 30, music_user_path: String = "") -> bool:
 	if frames_user_dir.is_empty() or out_mp4_user_path.is_empty():
 		return false
 	if OS.get_name() != "iOS":
@@ -566,7 +628,8 @@ func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, f
 	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
 		return false
-	req.store_string("%s\n%s\n%d\n" % [abs_frames, abs_out, clampi(fps, 6, 30)])
+	var abs_music := "" if music_user_path.is_empty() else ProjectSettings.globalize_path(music_user_path)
+	req.store_string("%s\n%s\n%d\n%s\n" % [abs_frames, abs_out, clampi(fps, 6, 30), abs_music])
 	req.close()
 	var err := DirAccess.rename_absolute(
 		ProjectSettings.globalize_path(tmp_path),
@@ -581,10 +644,13 @@ func share_image(user_path: String) -> bool:
 	if user_path.is_empty() or not FileAccess.file_exists(user_path):
 		return false
 	if OS.get_name() != "iOS":
+		image_share_result.emit.call_deferred("ok")
 		return true
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	var abs_path := ProjectSettings.globalize_path(user_path)
+	if FileAccess.file_exists(IMAGE_SHARE_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(IMAGE_SHARE_READY_PATH))
 	var tmp_path := "user://exports/.share_request.tmp"
 	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
@@ -595,6 +661,7 @@ func share_image(user_path: String) -> bool:
 		ProjectSettings.globalize_path(tmp_path),
 		ProjectSettings.globalize_path("user://exports/.share_request")
 	)
+	_waiting_for_image_share = err == OK
 	return err == OK
 
 

@@ -146,7 +146,8 @@ func make_banner(tokens: Dictionary, is_phone: bool) -> Control:
 
 
 ## Small paper "+1 free" tag for a pack card.
-func make_tag(tokens: Dictionary) -> Control:
+## `on_art`: solid, so it reads on top of a picture.
+func make_tag(tokens: Dictionary, on_art: bool = false) -> Control:
 	var acc := accent(tokens)
 	var pill := PanelContainer.new()
 	pill.name = "LaunchOfferTag"
@@ -156,6 +157,8 @@ func make_tag(tokens: Dictionary) -> Control:
 	sb.bg_color = Color(acc.r, acc.g, acc.b, 0.10)
 	sb.border_color = Color(acc.r, acc.g, acc.b, 0.45)
 	sb.set_border_width_all(1)
+	if on_art:
+		sb.bg_color = Color(tokens["surface"])
 	sb.set_corner_radius_all(10)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
@@ -244,6 +247,7 @@ func make_pick_card(tokens: Dictionary, is_phone: bool) -> Control:
 	UITheme.mark_nav_silent(btn)
 	btn.pressed.connect(func() -> void: open_picker())
 	hb.add_child(btn)
+	CardPress.attach(card, func() -> void: open_picker(), [btn])
 	return card
 
 
@@ -284,7 +288,6 @@ func open_picker(source_sku: String = "") -> bool:
 		"eyebrow": "Launch offer",
 		"heading": "Choose your free pack",
 		"subheading": ("Your bonus for buying %s. It's yours to keep." % bought_title) if not bought_title.is_empty() else "Your launch offer bonus. It's yours to keep.",
-		"confirm_format": "Unlock %s for free?",
 		"confirm_button_text": "Unlock Free",
 		"packs": GameState.get_unowned_store_packs(),
 		"texture_loader": Callable(host, "_load_texture") if host.has_method("_load_texture") else Callable(),
@@ -310,7 +313,7 @@ func _on_pack_chosen(source_sku: String, pack_id: String) -> void:
 	if host != null and is_instance_valid(host) and host.has_method("_celebrate_pack_unlock"):
 		shown = bool(host.call("_celebrate_pack_unlock", pack_id, "bonus"))
 	if not shown:
-		AudioManager.play_wax_seal()
+		AudioManager.play_unlock()
 		_toast("Your free pack is unlocked!")
 
 

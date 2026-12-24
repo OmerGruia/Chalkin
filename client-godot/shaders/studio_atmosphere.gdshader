@@ -8,6 +8,9 @@ uniform float caustic_strength = 0.22;
 uniform float vignette_strength = 0.14;
 uniform bool reduced_motion = false;
 uniform float paper_scale = 3.5;
+// ListEdges: where the page turns from see-through to solid (UV.y). Equal values = solid.
+uniform vec2 edge = vec2(0.0);
+uniform float edge_alpha = 1.0;
 
 varying float v_modulate_alpha;
 
@@ -16,6 +19,7 @@ void vertex() {
 }
 
 void fragment() {
+	float v_a = v_modulate_alpha;
 	highp float t = reduced_motion ? 0.0 : mod(TIME, 6283.1853);
 	vec2 vp_aspect = vec2(1.0, SCREEN_PIXEL_SIZE.x / max(SCREEN_PIXEL_SIZE.y, 1e-5));
 	vec2 grain_uv = UV * vp_aspect;
@@ -48,5 +52,9 @@ void fragment() {
 	float vig = smoothstep(0.36, 0.84, dist) * vignette_strength;
 	col = mix(col, shadow_rgb * 0.88, vig);
 
-	COLOR = vec4(clamp(col, vec3(0.0), vec3(1.0)), v_modulate_alpha);
+	if (edge.x != edge.y) {
+		float k = clamp((UV.y - edge.x) / (edge.y - edge.x), 0.0, 1.0);
+		v_a *= k * k * (3.0 - 2.0 * k) * edge_alpha;
+	}
+	COLOR = vec4(clamp(col, vec3(0.0), vec3(1.0)), v_a);
 }

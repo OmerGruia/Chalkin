@@ -59,6 +59,20 @@
       "meta_sha256": "df38c61bb83dd8f515beba630f5deb886bd7afdc077b4449076aa19bca4a13fd"
     },
     {
+      "canvas_id": "hero_first_bloom",
+      "title": "First Bloom",
+      "subtitle": "One camellia, up close · Breeze",
+      "category": "Botanical",
+      "difficulty": "Breeze",
+      "has_art_color": true,
+      "tier": 1,
+      "order_index": 3,
+      "region_count": 58,
+      "thumb_path": "canvases/hero_first_bloom/thumb.webp",
+      "meta_path": "canvases/hero_first_bloom/meta.json",
+      "meta_sha256": "ec21bd6cfb2bfb74597ffa8ff295309dd215e08815731be4a8bb0740d549932e"
+    },
+    {
       "canvas_id": "hero_celestial_owl",
       "title": "Observatory Owl",
       "subtitle": "Lantern light & crescent moon · Masterpiece",
@@ -66,7 +80,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 3,
+      "order_index": 4,
       "region_count": 228,
       "thumb_path": "canvases/hero_celestial_owl/thumb.webp",
       "meta_path": "canvases/hero_celestial_owl/meta.json",
@@ -80,7 +94,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 4,
+      "order_index": 5,
       "region_count": 274,
       "thumb_path": "canvases/hero_jade_dragon_portrait/thumb.webp",
       "meta_path": "canvases/hero_jade_dragon_portrait/meta.json",
@@ -94,7 +108,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 5,
+      "order_index": 6,
       "region_count": 148,
       "thumb_path": "canvases/hero_bookshop_cat/thumb.webp",
       "meta_path": "canvases/hero_bookshop_cat/meta.json",
@@ -108,7 +122,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 6,
+      "order_index": 7,
       "region_count": 140,
       "thumb_path": "canvases/hero_peony_vase/thumb.webp",
       "meta_path": "canvases/hero_peony_vase/meta.json",
@@ -122,7 +136,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 7,
+      "order_index": 8,
       "region_count": 224,
       "thumb_path": "canvases/hero_starlight_fox/thumb.webp",
       "meta_path": "canvases/hero_starlight_fox/meta.json",
@@ -136,7 +150,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 8,
+      "order_index": 9,
       "region_count": 234,
       "thumb_path": "canvases/hero_lighthouse_cove/thumb.webp",
       "meta_path": "canvases/hero_lighthouse_cove/meta.json",
@@ -150,7 +164,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 9,
+      "order_index": 10,
       "region_count": 146,
       "thumb_path": "canvases/hero_bluebird_sakura/thumb.webp",
       "meta_path": "canvases/hero_bluebird_sakura/meta.json",
@@ -164,7 +178,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 10,
+      "order_index": 11,
       "region_count": 232,
       "thumb_path": "canvases/hero_parisian_patisserie/thumb.webp",
       "meta_path": "canvases/hero_parisian_patisserie/meta.json",
@@ -178,7 +192,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 11,
+      "order_index": 12,
       "region_count": 231,
       "thumb_path": "canvases/hero_rainy_reading_nook/thumb.webp",
       "meta_path": "canvases/hero_rainy_reading_nook/meta.json",
@@ -192,7 +206,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 12,
+      "order_index": 13,
       "region_count": 222,
       "thumb_path": "canvases/hero_sunhat_portrait/thumb.webp",
       "meta_path": "canvases/hero_sunhat_portrait/meta.json",
@@ -206,7 +220,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 13,
+      "order_index": 14,
       "region_count": 240,
       "thumb_path": "canvases/hero_barn_owl/thumb.webp",
       "meta_path": "canvases/hero_barn_owl/meta.json",
@@ -220,7 +234,7 @@
       "difficulty": "Breeze",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 14,
+      "order_index": 15,
       "region_count": 160,
       "thumb_path": "canvases/hero_meadow_fox/thumb.webp",
       "meta_path": "canvases/hero_meadow_fox/meta.json",
@@ -234,7 +248,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 15,
+      "order_index": 16,
       "region_count": 223,
       "thumb_path": "canvases/hero_red_panda/thumb.webp",
       "meta_path": "canvases/hero_red_panda/meta.json",
@@ -248,7 +262,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 16,
+      "order_index": 17,
       "region_count": 235,
       "thumb_path": "canvases/hero_santorini_domes/thumb.webp",
       "meta_path": "canvases/hero_santorini_domes/meta.json",
@@ -262,7 +276,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 17,
+      "order_index": 18,
       "region_count": 239,
       "thumb_path": "canvases/hero_norwegian_fjord/thumb.webp",
       "meta_path": "canvases/hero_norwegian_fjord/meta.json",
@@ -276,7 +290,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 18,
+      "order_index": 19,
       "region_count": 235,
       "thumb_path": "canvases/hero_herbalist_portrait/thumb.webp",
       "meta_path": "canvases/hero_herbalist_portrait/meta.json",
@@ -290,7 +304,7 @@
       "difficulty": "Masterpiece",
       "has_art_color": true,
       "tier": 1,
-      "order_index": 19,
+      "order_index": 20,
       "region_count": 236,
       "thumb_path": "canvases/hero_cappadocia_dawn/thumb.webp",
       "meta_path": "canvases/hero_cappadocia_dawn/meta.json",
@@ -308,7 +322,7 @@
       "thumb_path": "canvases/hero_stormy_pier_lighthouse/thumb.webp",
       "meta_path": "canvases/hero_stormy_pier_lighthouse/meta.json",
       "meta_sha256": "bad4838836563ed759efd3217cdce247e001927bab2d655aeca4db0d3abff52e",
-      "order_index": 20
+      "order_index": 21
     },
     {
       "canvas_id": "hero_fireside_eve_reader",
@@ -322,7 +336,7 @@
       "thumb_path": "canvases/hero_fireside_eve_reader/thumb.webp",
       "meta_path": "canvases/hero_fireside_eve_reader/meta.json",
       "meta_sha256": "46816cef0d11272f01e02c0fe6e210b570d6cae9347ee4ed26de2e1c724081f9",
-      "order_index": 21
+      "order_index": 22
     },
     {
       "canvas_id": "hero_gingerbread_baker",
@@ -336,7 +350,7 @@
       "thumb_path": "canvases/hero_gingerbread_baker/thumb.webp",
       "meta_path": "canvases/hero_gingerbread_baker/meta.json",
       "meta_sha256": "5bf5d0206fe7e3aca68696521c6f5af639f1e77bd8c204ad2923f339abdad4d1",
-      "order_index": 22
+      "order_index": 23
     },
     {
       "canvas_id": "hero_starlight_toymaker",
@@ -350,7 +364,7 @@
       "thumb_path": "canvases/hero_starlight_toymaker/thumb.webp",
       "meta_path": "canvases/hero_starlight_toymaker/meta.json",
       "meta_sha256": "f1a8ec72acfdcb05d1e73ca448be7e8118c98e897ac26e9b841cf5558f2c885c",
-      "order_index": 23
+      "order_index": 24
     },
     {
       "canvas_id": "hero_highland_apiary",
@@ -364,7 +378,7 @@
       "thumb_path": "canvases/hero_highland_apiary/thumb.webp",
       "meta_path": "canvases/hero_highland_apiary/meta.json",
       "meta_sha256": "43957af77bb8c802ca7f0cc5e235fff3b85f3fcf27e4d0081a6d8f558a5964d6",
-      "order_index": 24
+      "order_index": 25
     },
     {
       "canvas_id": "hero_sunlit_map_studio",
@@ -378,7 +392,7 @@
       "thumb_path": "canvases/hero_sunlit_map_studio/thumb.webp",
       "meta_path": "canvases/hero_sunlit_map_studio/meta.json",
       "meta_sha256": "b1a48364f5eebb465cb2c32b4399f5da54712c242dfaebde3e42cc5ebd098589",
-      "order_index": 25
+      "order_index": 26
     }
   ]
 }

@@ -13,6 +13,7 @@
 __asm__(".linker_option \"-framework\", \"ImageIO\"");
 #import <objc/runtime.h>
 #import "chalkin_photo_seg.h"
+#import "chalkin_video.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -365,6 +366,58 @@ static void chalkin_set_edge_defer(BOOL enabled) {
     });
 }
 
+static BOOL s_fast_display = YES;
+
+/// Godot asks its display link for 120 frames with the older `preferredFramesPerSecond`,
+/// and ProMotion phones often settle on 60 for that. The frame rate range asks properly.
+/// Runs on the main queue. The engine makes a new link when the app comes back, so this
+/// is applied again each time.
+static void chalkin_apply_display_rate(void) {
+    if (@available(iOS 15.0, *)) {
+        UIView *view = chalkin_root_view_controller().view;
+        if (![view respondsToSelector:@selector(displayLink)]) return;
+        id link = [view valueForKey:@"displayLink"];
+        if (![link isKindOfClass:[CADisplayLink class]]) return;
+        float top = (float)[UIScreen mainScreen].maximumFramesPerSecond;
+        CAFrameRateRange range = (s_fast_display && top > 60.0f) ? CAFrameRateRangeMake(80.0f, top, top) : CAFrameRateRangeMake(30.0f, 60.0f, 60.0f);
+        ((CADisplayLink *)link).preferredFrameRateRange = range;
+    }
+}
+
+static NSMutableArray *s_system_observers = nil;
+
+/// What the player set in iOS, and whether another app is playing. Runs on the main queue.
+static void chalkin_write_system_state(void) {
+    if (s_exports_dir == nil) return;
+    BOOL otherAudio = [AVAudioSession sharedInstance].secondaryAudioShouldBeSilencedHint;
+    BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
+    chalkin_atomic_write_string([s_exports_dir stringByAppendingPathComponent:@".system_state"],
+                                [NSString stringWithFormat:@"%d\n%d\n", otherAudio ? 1 : 0, reduceMotion ? 1 : 0]);
+}
+
+static void chalkin_watch_system_state(void) {
+    if (s_system_observers != nil) return;
+    s_system_observers = [NSMutableArray array];
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    for (NSNotificationName name in @[AVAudioSessionSilenceSecondaryAudioHintNotification,
+                                      UIAccessibilityReduceMotionStatusDidChangeNotification,
+                                      UIApplicationDidBecomeActiveNotification]) {
+        [s_system_observers addObject:[nc addObserverForName:name object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
+            (void)note;
+            chalkin_write_system_state();
+            // After the engine has restarted its own drawing.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                chalkin_apply_display_rate();
+            });
+        }]];
+    }
+    chalkin_write_system_state();
+    // The first drawing starts while the plugin does.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        chalkin_apply_display_rate();
+    });
+}
+
 static void chalkin_request_review(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIWindowScene *windowScene = chalkin_active_window_scene();
@@ -521,6 +574,27 @@ static void chalkin_trigger_haptic(NSString *kind) {
                 UINotificationFeedbackGenerator *gen = [[UINotificationFeedbackGenerator alloc] init];
                 [gen notificationOccurred:UINotificationFeedbackTypeSuccess];
             }
+        } else if ([k isEqualToString:@"canvas_complete"]) {
+            // Three rising taps, then a swell that fades with the music.
+            if (engine != nil) {
+                CHHapticEvent *swell = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous parameters:@[
+                    [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity value:0.55f],
+                    [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticSharpness value:0.12f],
+                    [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDAttackTime value:0.12f],
+                    [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDDecayTime value:0.8f],
+                    [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDSustained value:0.0f]
+                ] relativeTime:0.42 duration:1.0];
+                played = chalkin_play_haptic_events(engine, @[
+                    chalkin_transient_event(0.0, 0.4f, 0.4f),
+                    chalkin_transient_event(0.13, 0.6f, 0.45f),
+                    chalkin_transient_event(0.28, 0.9f, 0.5f),
+                    swell
+                ]);
+            }
+            if (!played) {
+                UINotificationFeedbackGenerator *gen = [[UINotificationFeedbackGenerator alloc] init];
+                [gen notificationOccurred:UINotificationFeedbackTypeSuccess];
+            }
         } else if ([k isEqualToString:@"wax_seal"]) {
             if (engine != nil) {
                 played = chalkin_play_haptic_events(engine, @[
@@ -545,13 +619,22 @@ static void chalkin_trigger_haptic(NSString *kind) {
     });
 }
 
-static void chalkin_present_share_items(NSArray *items) {
+// replyPath (may be nil) gets "OK" when an activity finished, "CANCEL" when the sheet was closed.
+static void chalkin_present_share_items(NSArray *items, NSString *replyPath) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *topVC = chalkin_top_view_controller();
         if (topVC == nil) {
             return;
         }
         UIActivityViewController *activityVC = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+        if (replyPath != nil) {
+            activityVC.completionWithItemsHandler = ^(UIActivityType _Nullable type, BOOL completed, NSArray * _Nullable returned, NSError * _Nullable error) {
+                // A cancelled extension keeps the sheet open: wait for the final answer.
+                if (completed || type == nil) {
+                    chalkin_atomic_write_string(replyPath, completed ? @"OK\n" : @"CANCEL\n");
+                }
+            };
+        }
         UIPopoverPresentationController *popover = activityVC.popoverPresentationController;
         if (popover != nil) {
             popover.sourceView = topVC.view;
@@ -563,128 +646,13 @@ static void chalkin_present_share_items(NSArray *items) {
     });
 }
 
-static CVPixelBufferRef chalkin_pixel_buffer_from_image(CGImageRef cgImg, size_t width, size_t height) {
-    NSDictionary *attrs = @{
-        (id)kCVPixelBufferCGImageCompatibilityKey: @YES,
-        (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES
-    };
-    CVPixelBufferRef pxBuf = NULL;
-    CVReturn status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32ARGB, (__bridge CFDictionaryRef)attrs, &pxBuf);
-    if (status != kCVReturnSuccess || pxBuf == NULL) {
-        return NULL;
-    }
-    CVPixelBufferLockBaseAddress(pxBuf, 0);
-    void *pxData = CVPixelBufferGetBaseAddress(pxBuf);
-    CGColorSpaceRef rgbColorSpace = CGColorSpaceCreateDeviceRGB();
-    CGContextRef ctx = CGBitmapContextCreate(pxData, width, height, 8, CVPixelBufferGetBytesPerRow(pxBuf), rgbColorSpace, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst);
-    if (ctx != NULL) {
-        CGContextDrawImage(ctx, CGRectMake(0, 0, width, height), cgImg);
-        CGContextRelease(ctx);
-    }
-    CGColorSpaceRelease(rgbColorSpace);
-    CVPixelBufferUnlockBaseAddress(pxBuf, 0);
-    return pxBuf;
-}
-
 // NO when no video could be made; YES once the share sheet is on its way.
-static BOOL chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4Path, int fps) {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSArray<NSString *> *rawFiles = [fm contentsOfDirectoryAtPath:framesDir error:nil];
-    if (rawFiles.count == 0) {
+static BOOL chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4Path, int fps, NSString *musicPath) {
+    if (!chalkin_encode_video(framesDir, outMp4Path, fps, musicPath)) {
         return NO;
     }
-    NSMutableArray<NSString *> *pngs = [NSMutableArray array];
-    for (NSString *name in rawFiles) {
-        if ([name.pathExtension.lowercaseString isEqualToString:@"png"]) {
-            [pngs addObject:name];
-        }
-    }
-    if (pngs.count == 0) {
-        return NO;
-    }
-    [pngs sortUsingSelector:@selector(localizedStandardCompare:)];
-
-    UIImage *firstImg = [UIImage imageWithContentsOfFile:[framesDir stringByAppendingPathComponent:pngs.firstObject]];
-    if (firstImg == nil || firstImg.CGImage == NULL) {
-        return NO;
-    }
-    size_t width = (CGImageGetWidth(firstImg.CGImage) / 2) * 2;
-    size_t height = (CGImageGetHeight(firstImg.CGImage) / 2) * 2;
-    if (width < 64 || height < 64) {
-        return NO;
-    }
-
-    [fm removeItemAtPath:outMp4Path error:nil];
-    NSURL *outURL = [NSURL fileURLWithPath:outMp4Path];
-    NSError *err = nil;
-    AVAssetWriter *writer = [[AVAssetWriter alloc] initWithURL:outURL fileType:AVFileTypeMPEG4 error:&err];
-    if (err != nil || writer == nil) {
-        return NO;
-    }
-
-    NSDictionary *videoSettings = @{
-        AVVideoCodecKey: AVVideoCodecTypeH264,
-        AVVideoWidthKey: @(width),
-        AVVideoHeightKey: @(height)
-    };
-    AVAssetWriterInput *writerInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:videoSettings];
-    writerInput.expectsMediaDataInRealTime = NO;
-
-    NSDictionary *bufAttrs = @{
-        (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32ARGB),
-        (id)kCVPixelBufferWidthKey: @(width),
-        (id)kCVPixelBufferHeightKey: @(height)
-    };
-    AVAssetWriterInputPixelBufferAdaptor *adaptor =
-        [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:writerInput
-                                                                         sourcePixelBufferAttributes:bufAttrs];
-    if (![writer canAddInput:writerInput]) {
-        return NO;
-    }
-    [writer addInput:writerInput];
-    if (![writer startWriting]) {
-        return NO;
-    }
-    [writer startSessionAtSourceTime:kCMTimeZero];
-
-    int32_t safeFps = (fps >= 6 && fps <= 30) ? fps : 12;
-    for (NSUInteger i = 0; i < pngs.count; i++) {
-        @autoreleasepool {
-            int waitTries = 0;
-            while (!writerInput.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting && waitTries < 600) {
-                [NSThread sleepForTimeInterval:0.005];
-                waitTries++;
-            }
-            if (writer.status != AVAssetWriterStatusWriting || !writerInput.readyForMoreMediaData) {
-                [writer cancelWriting];
-                return NO;
-            }
-            NSString *framePath = [framesDir stringByAppendingPathComponent:pngs[i]];
-            UIImage *img = [UIImage imageWithContentsOfFile:framePath];
-            if (img == nil || img.CGImage == NULL) {
-                continue;
-            }
-            CVPixelBufferRef pxBuf = chalkin_pixel_buffer_from_image(img.CGImage, width, height);
-            if (pxBuf != NULL) {
-                CMTime pts = CMTimeMake((int64_t)i, safeFps);
-                [adaptor appendPixelBuffer:pxBuf withPresentationTime:pts];
-                CVPixelBufferRelease(pxBuf);
-            }
-        }
-    }
-
-    [writerInput markAsFinished];
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    [writer finishWritingWithCompletionHandler:^{
-        dispatch_semaphore_signal(sem);
-    }];
-    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC)));
-
-    if (writer.status == AVAssetWriterStatusCompleted && [fm fileExistsAtPath:outMp4Path]) {
-        chalkin_present_share_items(@[outURL]);
-        return YES;
-    }
-    return NO;
+    chalkin_present_share_items(@[[NSURL fileURLWithPath:outMp4Path]], nil);
+    return YES;
 }
 
 static unsigned long long chalkin_parse_tar_octal(const char *buf, size_t len) {
@@ -882,7 +850,7 @@ static void chalkin_check_share_request(NSString *exportsDir) {
         if (imgPath.length > 0 && [fm fileExistsAtPath:imgPath]) {
             UIImage *image = [UIImage imageWithContentsOfFile:imgPath];
             if (image != nil) {
-                chalkin_present_share_items(@[image]);
+                chalkin_present_share_items(@[image], [exportsDir stringByAppendingPathComponent:@".share_ready"]);
             }
         }
     }
@@ -901,13 +869,25 @@ static void chalkin_check_share_request(NSString *exportsDir) {
             NSString *framesDir = [lines[0] copy];
             NSString *outMp4 = [lines[1] copy];
             int fps = (lines.count >= 3) ? [lines[2] intValue] : 12;
+            NSString *music = (lines.count >= 4) ? [lines[3] copy] : @"";
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 @autoreleasepool {
-                    BOOL ok = chalkin_export_and_share_video(framesDir, outMp4, fps);
+                    BOOL ok = chalkin_export_and_share_video(framesDir, outMp4, fps, music);
                     chalkin_atomic_write_string([exportsDir stringByAppendingPathComponent:@".video_ready"], ok ? @"OK\n" : @"ERR\n");
                 }
             });
         }
+    }
+
+    // 2b. Fast (120 Hz) or calm (60 Hz) drawing
+    NSString *rateReqPath = [exportsDir stringByAppendingPathComponent:@".display_rate_request"];
+    if ([fm fileExistsAtPath:rateReqPath]) {
+        NSString *fast = [NSString stringWithContentsOfFile:rateReqPath encoding:NSUTF8StringEncoding error:nil];
+        [fm removeItemAtPath:rateReqPath error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            s_fast_display = ![fast hasPrefix:@"0"];
+            chalkin_apply_display_rate();
+        });
     }
 
     // 3. Check photo picker request ("library" or "camera")
@@ -1133,6 +1113,9 @@ void chalkin_share_init(void) {
                                                     error:nil];
     chalkin_sk_start(exportsDir.UTF8String);
     s_exports_dir = [exportsDir copy];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        chalkin_watch_system_state();
+    });
     s_watch_queue = dispatch_queue_create("com.omergruia.chalkin.exports_watch", DISPATCH_QUEUE_SERIAL);
     dispatch_async(s_watch_queue, ^{
         chalkin_start_dir_watcher();
@@ -1150,6 +1133,10 @@ void chalkin_share_deinit(void) {
         });
     }
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    for (id observer in s_system_observers) {
+        [nc removeObserver:observer];
+    }
+    s_system_observers = nil;
     if (s_haptic_bg_observer != nil) {
         [nc removeObserver:s_haptic_bg_observer];
         s_haptic_bg_observer = nil;

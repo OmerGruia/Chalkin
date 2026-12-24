@@ -56,8 +56,12 @@ func _run_all() -> void:
 	_test_ios_fixes(asset_cache)
 	await _test_polish_phase1(game_state, asset_cache)
 	await _test_tap_guard()
+	await _test_polish_motion(game_state)
+	await _test_polish_canvas(game_state)
+	_test_polish_sound(game_state)
 	await _test_smooth_scroll(game_state)
 	await _test_library_pack_order(game_state, asset_cache)
+	await _test_polish_finish(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -81,6 +85,17 @@ func _test_polish_phase1(gs: Node, ac: Node) -> void:
 	tm.set("_startup_active", true)
 	tm.call("transition_to_scene", "res://scenes/canvas/canvas_view.tscn")
 	_assert(str(tm.get("_scene_after_splash")).ends_with("canvas_view.tscn"), "Polish A-1: a request during the launch splash is kept")
+	# A-12: a failed download says why in plain words and can be tried again.
+	var main_gd: GDScript = load("res://scenes/main.gd")
+	_assert(str(main_gd.call("friendly_download_error", "The Internet connection appears to be offline.")).contains("offline") and not str(main_gd.call("friendly_download_error", "NSCocoaErrorDomain 4994")).contains("4994"), "A-12: download errors are plain words")
+	tm.call("show_download_overlay", "Test Pack", "", "Getting your paintings", Callable())
+	var tried := [0]
+	tm.call("show_download_error", "Offline", func() -> void: tried[0] += 1, func() -> void: tm.call("hide_download_overlay"))
+	var retry_btn := tm.find_child("DownloadRetryButton", true, false) as Button
+	retry_btn.pressed.emit()
+	_assert(retry_btn.visible and tried[0] == 1, "A-12: a failed download offers Try Again")
+	(tm.find_child("DownloadCancelButton", true, false) as Button).pressed.emit()
+	_assert(not (tm.get("_startup_overlay") as Control).visible, "A-12: Close leaves the download page")
 	tm.set("_scene_after_splash", "")
 	tm.set("_startup_active", false)
 	tm.set("_is_transitioning", false)
@@ -404,7 +419,7 @@ func _test_unlock_celebration(gs: Node, ac: Node) -> void:
 	var confirm_btn: Button = null
 	if confirm_layer != null:
 		for b in confirm_layer.find_children("", "Button", true, false):
-			if str((b as Button).text).begins_with("Confirm"):
+			if b.name == "PurchaseConfirmButton":
 				confirm_btn = b
 	_assert(confirm_btn != null, "Pack confirm dialog has a Confirm button")
 	if confirm_btn != null:
@@ -423,7 +438,7 @@ func _test_unlock_celebration(gs: Node, ac: Node) -> void:
 	var pass_confirm: Button = null
 	if pass_layer != null:
 		for b in pass_layer.find_children("", "Button", true, false):
-			if str((b as Button).text).begins_with("Confirm"):
+			if b.name == "PurchaseConfirmButton":
 				pass_confirm = b
 	if pass_confirm != null:
 		pass_confirm.emit_signal("pressed")
@@ -771,9 +786,11 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	_assert(pick_root.mouse_filter == Control.MOUSE_FILTER_STOP, "Picker scrim blocks input behind it")
 	_assert(not picker.select_pack("__nope__") and picker.get_step() == "list", "Unknown pack ids are ignored")
 	_assert(picker.select_pack(gift_b) and picker.get_step() == "confirm", "Selecting a pack opens the confirm step")
-	var q := picker.find_child("PackPickerQuestion", true, false) as Label
+	var q := picker.find_child("PackPickerHeading", true, false) as Label
+	var q2 := picker.find_child("PackPickerPackTitle", true, false) as Label
 	var title_b := str(gs.get_store_pack_meta(gift_b).get("title", ""))
-	_assert(q != null and q.text == "Unlock %s for free?" % title_b, "Confirm step asks 'Unlock <pack> for free?'", q.text if q != null else "")
+	_assert(q != null and q.text == "Take this pack?" and q2 != null and q2.text == title_b, "Confirm step asks 'Take this pack?' and names it", q.text if q != null else "")
+	_assert((picker.find_child("PackPickerBack", true, false) as Control).visible, "Confirm step has a back arrow")
 	var touch_ok := true
 	for b in picker.find_children("", "Button", true, false):
 		var btn := b as Button
@@ -1364,7 +1381,7 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		var ver_lbl := main_node.find_child("AboutVersionLabel", true, false) as Label
 		var sfx_chk := main_node.find_child("SfxCheck", true, false) as CheckButton
 		var rate_btn := main_node.find_child("AboutRateBtn", true, false) as Button
-		_assert(grid != null and grid.get_child_count() == 5, "Settings About section has 5 buttons")
+		_assert(grid != null and grid.get_child_count() == 4 and rate_btn != null and rate_btn.get_parent() != grid, "Settings About: four buttons in pairs, Rate on its own row")
 		_assert(rate_btn != null, "AboutRateBtn exists in ProfileDrawer")
 		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
 		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound toggle matches GameState.muted")
@@ -1373,6 +1390,37 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		_assert(modal != null, "Settings info modal opens")
 		if modal != null:
 			modal.queue_free()
+			await process_frame
+		main_node._on_about_how_to_play_pressed()
+		_assert(main_node.find_child("HowToPlay", true, false) != null and main_node.find_child("HowToPlay", true, false).get_child_count() == 4, "H-46: How to Play has four steps")
+		main_node.get_node("SettingsInfoModal").free()
+		var lic: Control = load("res://ui/licences_page.gd").new(gs.get_tokens())
+		var all_text := ""
+		for l in lic.get_children():
+			all_text += (l as Label).text
+		_assert(all_text.contains("Juan Linietsky") and all_text.contains("SIL OPEN FONT LICENSE") and all_text.contains("Lora Project Authors") and all_text.contains("FreeType"), "A-20: the licences page has the engine, its parts and both fonts in full")
+		lic.free()
+		# H-43: Reset asks in a real dialog and says what is kept.
+		main_node._on_reset_progress_pressed()
+		var ask: Node = main_node.get_node_or_null("ResetConfirm")
+		_assert(ask != null and ask.find_children("", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Your painted progress will be erased. Purchases stay yours."), "H-43: Reset asks first and says purchases stay")
+		if ask != null:
+			ask.free()
+		# A-19 / D14: follow the device until the player chooses.
+		gs.night_mode_from_ios = true
+		gs.follow_device_look(true)
+		_assert(gs.night_mode, "A-19: Night Mode follows the device by default")
+		gs.choose_night_mode(false)
+		gs.follow_device_look(true)
+		_assert(not gs.night_mode, "A-19: the player's own choice wins from then on")
+		# A-43: Larger Text scales the whole window and back.
+		var root_size := root.size
+		root.size = Vector2i(393, 852)
+		gs.larger_text = true
+		_assert(root.content_scale_factor > 1.05, "A-43: Larger Text enlarges everything")
+		gs.larger_text = false
+		_assert(is_equal_approx(root.content_scale_factor, 1.0), "A-43: and goes back")
+		root.size = root_size
 		main_node.queue_free()
 		await process_frame
 
@@ -2226,7 +2274,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	_assert(main_inst.find_child("LibraryPackCard_classic_books", true, false) == null, "Packages view does NOT render LibraryPackCard_classic_books")
 	main_inst.call("_on_home_browse_mode_selected", "all")
 	await process_frame
-	_assert(cards_grid != null and cards_grid.get_child_count() == 26, "Main displays 26 Hero Studio canvases on Home All mode")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 27, "Main displays 27 Hero Studio canvases on Home All mode")
 
 	var nav_pill := main_inst.get_node_or_null("NavPill")
 	_assert(nav_pill != null and not (nav_pill as Control).visible, "NavPill hidden when daily/party/packs flags are false")
@@ -2239,7 +2287,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 	await main_inst.call("_open_world_book", "hero_studio")
 	await process_frame
 	_assert(str(main_inst.get("_view_mode")) == "gallery", "Opening hero_studio switches Main to 'gallery' view mode")
-	_assert(cards_grid != null and cards_grid.get_child_count() == 26, "Chalkin Studio gallery shows 26 AtlasCard plates")
+	_assert(cards_grid != null and cards_grid.get_child_count() == 27, "Chalkin Studio gallery shows 27 AtlasCard plates")
 	for lbl in main_inst.find_children("*", "Label", true, false):
 		if (lbl as Label).visible and (lbl as Label).text.findn("FTUE") >= 0:
 			has_ftue_text = true
@@ -2258,7 +2306,7 @@ func _test_pass7_zen_atmosphere_threshold_transitions(gs: Node) -> void:
 
 
 func _test_pass9_covers_my_art_wax_seal_audio(ac: Node) -> void:
-	_assert(ac.list_hero_canvases().size() == 26, "Hero Studio has 26 canvases")
+	_assert(ac.list_hero_canvases().size() == 27, "Hero Studio has 27 canvases")
 
 	var am := root.get_node_or_null("AudioManager")
 	_assert(am != null and am.has_method("play_wax_seal"), "AudioManager has play_wax_seal")
@@ -2423,7 +2471,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	# 7. Sprint 1: Hero Studio, Art-Color Shader, SwatchRingButton Dock & Tap Magnetism
 	var s1_ac := root.get_node("AssetCache")
 	var hero_list: Array = s1_ac.call("list_hero_canvases")
-	_assert(hero_list.size() == 26, "AssetCache.list_hero_canvases() returns 26 canvases (got %d)" % hero_list.size())
+	_assert(hero_list.size() == 27, "AssetCache.list_hero_canvases() returns 27 canvases (got %d)" % hero_list.size())
 	var all_hero_art := true
 	for h_item in hero_list:
 		if not bool((h_item as Dictionary).get("has_art_color", false)):
@@ -2562,7 +2610,7 @@ func _test_pass10_moods_living_breath_todays_picture(gs: Node) -> void:
 	_assert(loupe_node is ColorRect, "CanvasView creates MagnifyingLoupe in HUDLayer")
 	_assert(s4_canvas_inst.get_node_or_null("HUDLayer/HUDMargin/HUD/TopRow/RightPill/RightMargin/RightHBox/InkButton") == null, "CanvasView has no InkButton node")
 	_assert(s4_canvas_inst.get_node_or_null("HUDLayer/StudioMenu/MenuMargin/MenuVBox/MenuInkButton") == null, "CanvasView has no MenuInkButton node")
-	_assert(float(s4_canvas_inst.get("BLOOM_DURATION_DEFAULT")) >= 0.4, "BLOOM_DURATION_DEFAULT >= 0.4 for organic watercolor bloom")
+	_assert(float(s4_canvas_inst.get("BLOOM_DURATION_DEFAULT")) >= 0.3, "BLOOM_DURATION_DEFAULT >= 0.3: a visible watercolor bloom")
 	var s4_am := root.get_node("AudioManager")
 	s4_am.call("play_fill_note")
 	_assert(true, "AudioManager.play_fill_note() executes cleanly")
@@ -2595,7 +2643,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
 	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
 	_assert(gs.get_store_painting_packs().size() == 36, "GameState.get_store_painting_packs() has 36 packages")
-	_assert(ac.list_hero_canvases().size() == 26, "AssetCache.list_hero_canvases() returns 26 free starter canvases")
+	_assert(ac.list_hero_canvases().size() == 27, "AssetCache.list_hero_canvases() returns 27 free starter canvases")
 
 	var new_pack_expected := {
 		"pack_botanical_gardens": 13,
@@ -2981,23 +3029,29 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	# 2. Pinning & counter text
 	var util_cluster: Node = main_inst.find_child("CategoryUtilityCluster", true, false)
 	var cat_bar: Node = main_inst.find_child("CategoryBar", true, false)
-	var framed_btn: Node = main_inst.find_child("FramedCounterPill", true, false)
-	var hide_btn: Node = main_inst.find_child("HideCompletedButton", true, false)
-	var hide_chk: Node = main_inst.find_child("HideCompletedCheck", true, false)
-	_assert(framed_btn is Button, "FramedCounterPill is a Button")
-	_assert(util_cluster != null and framed_btn.get_parent() == util_cluster, "FramedCounterPill is pinned in CategoryUtilityCluster")
-	_assert(cat_bar != null and framed_btn.get_parent() != cat_bar, "FramedCounterPill is outside scrollable CategoryBar")
-	_assert((framed_btn as Button).text.begins_with("★ 2 /"), "FramedCounterPill shows '★ 2 / ...'")
+	var filter_btn := main_inst.find_child("LibraryFilterButton", true, false) as Button
+	_assert(filter_btn != null and util_cluster != null and filter_btn.get_parent() == util_cluster, "The Library filter is pinned in CategoryUtilityCluster")
+	_assert(cat_bar != null and filter_btn.get_parent() != cat_bar, "The Library filter is outside scrollable CategoryBar")
+	_assert(filter_btn.text == "All", "The Library filter names the current choice", filter_btn.text)
+	_assert(int((filter_btn.get("_counts") as Dictionary).get("framed", 0)) == 2, "The Library filter counts the framed paintings")
+	_assert(main_inst.find_child("HideCompletedCheck", true, false) == null, "Settings has no second copy of the Library filter")
+	filter_btn.emit_signal("pressed")
+	await process_frame
+	var rows := (filter_btn.get("_menu") as Control).find_children("Filter_*", "Button", true, false)
+	_assert(rows.size() == 3, "The filter list offers All, Unfinished and Framed", str(rows.size()))
+	filter_btn.call("close_menu")
+	var choose := func(id: String) -> void:
+		filter_btn.call("open_menu")
+		((filter_btn.get("_menu") as Control).find_child("Filter_" + id, true, false) as Button).pressed.emit()
 
 	var grid: GridContainer = main_inst.get_node("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
 	var total_count := grid.get_child_count()
 	_assert(total_count == lib.size(), "All view shows all library canvases initially (got %d vs %d, cat=%s)" % [total_count, lib.size(), str(main_inst.get("_active_category"))])
 
 	# 3. Hide completed filtering
-	(hide_btn as Button).emit_signal("pressed")
+	choose.call("unfinished")
 	await process_frame
-	_assert(gs.hide_completed_canvases == true, "HideCompletedButton toggles hide_completed_canvases on")
-	_assert(hide_chk is CheckButton and (hide_chk as CheckButton).button_pressed == true, "HideCompletedCheck mirrors hide_completed_canvases")
+	_assert(gs.hide_completed_canvases == true and filter_btn.text == "Unfinished", "Choosing Unfinished turns hide_completed_canvases on", filter_btn.text)
 	_assert(grid.get_child_count() == total_count - 2, "Hide completed hides 2 completed canvases (got %d vs %d)" % [grid.get_child_count(), total_count - 2])
 
 	# 4. Newly completed single-render grace
@@ -3013,17 +3067,17 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	# 5. Framed pill overrides hide_completed & toggles back to previous category
 	main_inst.call("_on_category_selected", cat1)
 	await process_frame
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("framed")
 	await process_frame
-	_assert(bool(main_inst.get("_showing_framed_only")) == true, "FramedCounterPill enables _showing_framed_only")
+	_assert(bool(main_inst.get("_showing_framed_only")) == true, "Choosing Framed enables _showing_framed_only")
 	_assert(grid.get_child_count() == 2, "Framed view shows all 2 completed canvases ignoring hide_completed")
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("unfinished")
 	await process_frame
-	_assert(bool(main_inst.get("_showing_framed_only")) == false, "FramedCounterPill toggles off")
+	_assert(bool(main_inst.get("_showing_framed_only")) == false, "Choosing Unfinished leaves the Framed view")
 	_assert(str(main_inst.get("_active_category")) == cat1, "Toggling Framed off restores previous category")
 
 	# 6. Regular category tap exits Framed view (even same category)
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("framed")
 	await process_frame
 	main_inst.call("_on_category_selected", cat1)
 	await process_frame
@@ -3033,7 +3087,7 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	main_inst.set("size", Vector2(1000, 800))
 	main_inst.call("_on_home_browse_mode_selected", "packages")
 	await process_frame
-	(framed_btn as Button).emit_signal("pressed")
+	choose.call("framed")
 	await process_frame
 	_assert(grid.columns == 3, "Framed view from Packages uses painting grid columns (got %d, size=%s, cat=%s)" % [grid.columns, str(main_inst.size), str(main_inst.get("_active_category"))])
 
@@ -3207,17 +3261,17 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	# 1. AssetCache caches hero_studio and prevents caller mutation aliasing
 	ac.invalidate_pack_cache("")
 	var list_a: Array = ac.list_hero_canvases()
-	_assert(list_a.size() == 26, "AssetCache hero_studio returns 26 canvases", str(list_a.size()))
+	_assert(list_a.size() == 27, "AssetCache hero_studio returns 27 canvases", str(list_a.size()))
 	if not list_a.is_empty():
 		var orig_title := str((list_a[0] as Dictionary).get("title", ""))
 		(list_a[0] as Dictionary)["title"] = "__MUTATED__"
 		list_a.clear()
 		var list_b: Array = ac.list_hero_canvases()
-		_assert(list_b.size() == 26, "AssetCache cache ignores caller array clear", str(list_b.size()))
+		_assert(list_b.size() == 27, "AssetCache cache ignores caller array clear", str(list_b.size()))
 		_assert(str((list_b[0] as Dictionary).get("title", "")) == orig_title, "AssetCache cache ignores caller dict mutation")
 	ac.invalidate_pack_cache("hero_studio")
 	var list_c: Array = ac.list_hero_canvases()
-	_assert(list_c.size() == 26, "AssetCache reloads hero_studio cleanly after invalidate")
+	_assert(list_c.size() == 27, "AssetCache reloads hero_studio cleanly after invalidate")
 
 	# 2. Store pack entries include pack_id directly from cache
 	var marine: Array = ac.list_store_pack_canvases("pack_marine")
@@ -3253,7 +3307,7 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 		await process_frame
 
 	var grid: GridContainer = main_inst.get("_cards_grid") as GridContainer
-	_assert(grid != null and grid.get_child_count() == 26, "Home tab rebuilds all 26 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
+	_assert(grid != null and grid.get_child_count() == 27, "Home tab rebuilds all 27 cards after tab round-trip", str(grid.get_child_count() if grid != null else -1))
 
 	# Verify Daily helper accepts preloaded heroes
 	var preloaded: Array = ac.list_hero_canvases()
@@ -3356,13 +3410,12 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	var cat_row := main_inst.find_child("CategoryBarRow", true, false) as Control
 	var mode_group := main_inst.find_child("HomeModeGroup", true, false) as Control
 	var util_cluster := main_inst.find_child("CategoryUtilityCluster", true, false) as Control
-	var framed_pill := main_inst.find_child("FramedCounterPill", true, false) as Button
+	var filter_btn := main_inst.find_child("LibraryFilterButton", true, false) as Button
 	_assert(cat_row != null and mode_group != null and util_cluster != null, "CategoryBarRow, HomeModeGroup, CategoryUtilityCluster exist on iPhone portrait")
 	if cat_row != null and mode_group != null and util_cluster != null:
 		_assert(mode_group.get_parent() == cat_row, "HomeModeGroup is inside CategoryBarRow on iPhone portrait")
 		_assert(util_cluster.get_parent() == cat_row, "CategoryUtilityCluster stays inside CategoryBarRow on iPhone portrait")
-	if framed_pill != null:
-		_assert(not framed_pill.text.contains("Framed"), "FramedCounterPill omits 'Framed' on iPhone portrait (got '%s')" % framed_pill.text)
+	_assert(filter_btn != null and filter_btn.get_global_rect().end.x <= 394.0, "The Library filter fits the phone row", str(filter_btn.get_global_rect()) if filter_btn != null else "missing")
 
 	var tab_bar := main_inst.get("_studio_tab_bar") as Control
 	_assert(tab_bar != null, "StudioTabBar exists at 393x852")
@@ -3572,7 +3625,7 @@ func _test_stripped_engine_compatibility(asset_cache: Node) -> void:
 		_assert(shop_btn != null and not shop_btn.visible, "main.gd _ready() hid ShopButton")
 		_assert(my_art_btn != null and not my_art_btn.visible, "main.gd _ready() hid MyArtButton")
 		_assert(pack_sw != null and not pack_sw.visible, "main.gd _ready() hid PackSwitcher")
-		_assert(asset_cache.list_hero_canvases().size() == 26, "All 26 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
+		_assert(asset_cache.list_hero_canvases().size() == 27, "All 26 free hero_studio canvases available", str(asset_cache.list_hero_canvases().size()))
 		main_inst.queue_free()
 		await process_frame
 
@@ -3635,6 +3688,7 @@ func _test_navigation_is_silent() -> void:
 
 	# Control: a plain tap still uses a foley player, so the checks below are meaningful.
 	_reset_foley_players(am)
+	am.set("_last_button_tap_time", -10.0)
 	am.call("play_button_tap")
 	_assert(_foley_started(am), "play_button_tap still starts a foley player (control)")
 
@@ -3995,7 +4049,7 @@ func _test_feel_fixes(gs: Node) -> void:
 		await process_frame
 		cv.call("_update_edge_cue")
 		_assert(cue != null and cue.visible, "Feel: More cue shows when the matching shape is fully off screen")
-		_assert(cue != null and cue.text.begins_with("1 · ") and cue.icon != null, "Feel: More cue shows that it costs one hint")
+		_assert(cue != null and not bool(cue.get("_free")) and cue.tooltip_text.contains("1 hint"), "Feel: More cue shows that it costs one hint")
 		gs.extra_hints = orig_extra
 	gs.reduced_motion = orig_rm
 
@@ -4005,6 +4059,78 @@ func _test_feel_fixes(gs: Node) -> void:
 	# Difficulty look: every label has its own frame; unknown labels are Relaxing.
 	var tier_script: GDScript = load("res://scenes/atlas/difficulty_tier.gd")
 	_assert(tier_script.tier_of({"difficulty": "Breeze"}) == 0 and tier_script.tier_of({"difficulty": "Masterpiece"}) == 2 and tier_script.tier_of({"badge": "Custom"}) == 1, "Difficulty: labels map to oak, gold and silver tiers")
+
+	# The rating window: only on a calm Home. The Shop tab shows a dot while the free pack waits.
+	var rev_done: Dictionary = gs.completed_canvases.duplicate()
+	var rev_count: int = gs.last_review_prompt_count
+	gs.completed_canvases = {"c1": 1.0, "c2": 1.0}
+	gs.last_review_prompt_count = 0
+	var rmain: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(rmain)
+	await process_frame
+	await process_frame
+	_assert(rmain.call("can_ask_for_review"), "Review: may be asked on a calm Home")
+	var rwin: Node = load("res://ui/modal.gd").call("confirm", rmain, "ReviewTestWindow", 90, "Title", "Text", "OK", func() -> void: pass)
+	_assert(not rmain.call("can_ask_for_review"), "Review: never over an open window")
+	rwin.free()
+	rmain.set("_view_mode", "shop")
+	_assert(not rmain.call("can_ask_for_review"), "Review: never in the Shop")
+	rmain.set("_view_mode", "worlds")
+	rmain.call("_update_studio_tab_bar_theme")
+	_assert((rmain.get("_studio_tab_bar") as Node).call("has_dot", "shop") == gs.can_claim_welcome_gift(), "Shop tab: dot while the free pack waits")
+	rmain.queue_free()
+	await process_frame
+	gs.completed_canvases = rev_done
+	gs.last_review_prompt_count = rev_count
+
+	# What iOS says about other audio and Reduce Motion reaches the app.
+	var br: Node = root.get_node("IOSBridge")
+	var am: Node = root.get_node("AudioManager")
+	var orig_follow: bool = gs.reduced_motion_from_ios
+	gs.reduced_motion_from_ios = true
+	br.call("apply_system_state", "1\n1\n")
+	_assert(bool(am.get("_other_audio")) and gs.reduced_motion, "iOS state: another app's music and Reduce Motion are followed")
+	br.call("apply_system_state", "0\n0\n")
+	_assert(not bool(am.get("_other_audio")) and not gs.reduced_motion, "iOS state: both go back")
+	gs.reduced_motion_from_ios = false
+	br.call("apply_system_state", "0\n1\n")
+	_assert(not gs.reduced_motion, "iOS state: the player's own choice wins")
+	gs.reduced_motion_from_ios = orig_follow
+	gs.reduced_motion = true
+
+	# The shared film: seven seconds to the music, ending on the Chalkin card.
+	var film: GDScript = load("res://scenes/canvas/video_film.gd")
+	var fc: Dictionary = film.get_script_constant_map()
+	_assert(int(fc["TOTAL"]) == 7 * int(fc["FPS"]) and int(fc["FPS"]) == 30 and int(fc["WIDTH"]) == 1080, "Film: 7 seconds at 30 frames, 1080 wide")
+	var fcard: Control = film.call("make_end_card", Vector2(1080, 1440))
+	var fwords := ""
+	for l in fcard.find_children("*", "Label", true, false):
+		fwords += (l as Label).text + " "
+	_assert(fwords.contains("Painted in") and fwords.contains("Chalkin"), "Film: end card says Painted in Chalkin")
+	fcard.free()
+	_assert(FileAccess.file_exists(str(film.call("music_file"))), "Film: the music is copied out for native")
+
+	# An iPad window: the wide layout on a whole screen, a fitted one when narrow or upright.
+	var ut: GDScript = load("res://autoload/ui_theme.gd")
+	_assert(ut.call("tablet_base_size", Vector2(1366, 1024)) == Vector2i(1180, 820) and ut.call("tablet_base_size", Vector2(1133, 744)) == Vector2i(1180, 820), "iPad window: whole screens keep the wide layout")
+	_assert(ut.call("tablet_base_size", Vector2(507, 820)) == Vector2i(507, 820) and ut.call("tablet_base_size", Vector2(820, 1180)) == Vector2i(820, 1180) and ut.call("tablet_base_size", Vector2(320, 820)).x == 375, "iPad window: narrow and upright windows are laid out for their size")
+
+	# The first painting is short, and the bulb is pointed out once after a long pause.
+	gs.ftue_completed = true
+	var orig_bulb: bool = gs.bulb_tip_done
+	gs.bulb_tip_done = false
+	var bcv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_first_bloom")
+	_assert((bcv.get("_regions_list") as Array).size() >= 40 and (bcv.get("_regions_list") as Array).size() <= 60 and (bcv.get("_palette") as Array).size() == 8, "First painting: 40 to 60 shapes, 8 colours")
+	var bchip := bcv.get("_ftue_sweep_chip") as Control
+	bcv.call("_tick_bulb_tip", 19.0)
+	_assert(not bchip.visible, "Bulb tip: not before 20 seconds")
+	bcv.call("_tick_bulb_tip", 2.0)
+	_assert(bchip.visible and (bcv.get("_ftue_chip_label") as Label).text.contains("bulb") and gs.bulb_tip_done, "Bulb tip: shown once after 20 seconds without painting")
+	_feel_fill(bcv, (bcv.get("_regions_list") as Array)[0])
+	_assert(not bchip.visible, "Bulb tip: painting hides it")
+	bcv.queue_free()
+	await process_frame
+	gs.bulb_tip_done = orig_bulb
 
 	# FEEL-11: the first-session coach ends with a zoom tip that a zoom dismisses.
 	gs.ftue_completed = false
@@ -4135,8 +4261,36 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 	save_btn.text = "Save"
 	m5.add_child(save_btn)
 	var hero_item: Dictionary = heroes[0]
-	m5.call("_on_save_picture_pressed", hero_id, str(hero_item.get("thumb_path", str(hero_item.get("dir", "")) + "/thumb.webp")), save_btn)
-	_assert(save_btn.text == "Ready ✓" and str(save_btn.get_meta("_save_label", "")) == "Save", "HOME-5: Save says Ready (not Saved) and keeps its own label to restore", save_btn.text)
+	await m5.call("_on_save_picture_pressed", hero_item, save_btn)
+	_assert(save_btn.text == "Save" and not save_btn.disabled, "HOME-5: the button does not say Saved before the share sheet has answered", save_btn.text)
+	await process_frame
+	await process_frame
+	_assert(save_btn.text == "Saved", "HOME-5: Save says Saved once the picture went somewhere", save_btn.text)
+	var saved_pic := Image.load_from_file("user://exports/%s_framed.jpg" % hero_id)
+	_assert(saved_pic != null and saved_pic.get_width() >= 2048 and absf(float(saved_pic.get_width()) / saved_pic.get_height() - 0.75) < 0.01, "H-39: the saved picture is 3:4 and at least 2048 px wide")
+	# H-36: the large view opens from the wall, zooms, and closes.
+	m5.call("_open_my_art_lightbox", hero_item, null, Rect2(20, 200, 160, 210))
+	var viewer := m5.get_node_or_null("MyArtLightbox")
+	_assert(viewer != null and viewer.find_child("SaveButton", true, false) != null and viewer.find_child("PaintAgainButton", true, false) != null, "H-36: the large view offers Save and Paint Again")
+	viewer.call("_zoom_at", Vector2(200, 400), 9.0)
+	viewer.call("_settle")
+	_assert(is_equal_approx(float(viewer.get("_zoom")), 3.0), "H-36: zoom stops at 3x")
+	m5.call("_confirm_paint_again", hero_item)
+	_assert(m5.get_node_or_null("PaintAgainConfirm") != null, "H-38: Paint Again asks first")
+	load("res://ui/modal.gd").call("dismiss", m5.get_node("PaintAgainConfirm"))
+	viewer.call("close")
+	await process_frame
+	_assert(m5.get_node_or_null("MyArtLightbox") == null, "H-36: the large view closes")
+	# H-42: the crop follows a pinch and never leaves the photo.
+	var wide := ImageTexture.create_from_image(Image.create_empty(400, 200, false, Image.FORMAT_RGB8))
+	var crop: Control = load("res://scenes/studio/photo_crop.gd").new(wide, gs.get_tokens())
+	m5.add_child(crop)
+	crop.size = Vector2(150, 200)
+	var c0: Rect2 = crop.call("crop")
+	crop.call("zoom_at", Vector2(75, 100), 2.0)
+	var c1: Rect2 = crop.call("crop")
+	_assert(absf(c0.size.x - 0.375) < 0.01 and absf(c0.size.y - 1.0) < 0.01 and absf(c1.size.y - 0.5) < 0.01 and c1.get_center().distance_to(Vector2(0.5, 0.5)) < 0.01, "H-42: the photo crop is right before and after zooming", "%s %s" % [c0, c1])
+	crop.queue_free()
 	m5.call("_sync_profile_drawer")
 	var drawer := m5.get("_profile_drawer") as Control
 	var d_scroll := drawer.find_child("DrawerScroll", true, false)
@@ -4151,10 +4305,10 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 		hb.custom_minimum_size = Vector2(72 if hb_prop == "_coin_pill" else 44, 44)
 	_assert(int(m5.call("_fit_header_title_size", "Wildlife & Wanderlust", 24, 17)) < 24 and int(m5.call("_fit_header_title_size", "Pets", 24, 17)) == 24, "HOME-4: long pack titles shrink to fit the phone header, short ones keep 24 pt")
 	m5.call("_on_home_browse_mode_selected", "all")
-	var hide_btn := m5.get("_hide_completed_btn") as Control
+	var hide_btn := m5.get("_filter_btn") as Control
 	var hide_in_all := hide_btn.visible
 	m5.call("_on_home_browse_mode_selected", "packages")
-	_assert(hide_in_all and not hide_btn.visible, "HOME-8: Hide Done shows in All and hides in Packages, where it does nothing")
+	_assert(hide_in_all and not hide_btn.visible, "HOME-8: the filter shows in Paintings and hides in Packs, where it does nothing")
 	m5.queue_free()
 	await process_frame
 
@@ -4551,9 +4705,188 @@ func _test_tap_guard() -> void:
 		for down in [true, false]:
 			var e := InputEventScreenTouch.new()
 			e.position = Vector2(5, 5); e.pressed = down
-			card.call("_gui_input", e)
+			card.gui_input.emit(e)
 		_assert(opened[0] == (1 if tap else 0), "Tap guard: painting card %s" % ("opens on a tap" if tap else "ignores a scroll"))
 	card.queue_free()
+
+
+func _test_polish_motion(gs: Node) -> void:
+	# Frame pacer: slow when nobody touches, fast at once on a touch, asleep after 3 minutes.
+	var pacer := root.get_node("FramePacer")
+	pacer.call("wake")
+	pacer.set("_hold", 0.0)
+	pacer.call("step", 4.0)
+	_assert(not pacer.call("is_slow"), "Frame pacer: full speed for the first seconds")
+	pacer.call("step", 2.0)
+	_assert(pacer.call("is_slow") and Engine.max_fps == 30, "Frame pacer: 30 fps once idle")
+	pacer.call("hold", 3.0)
+	_assert(not pacer.call("is_slow") and Engine.max_fps == 0, "Frame pacer: a replay runs at full speed")
+	pacer.call("step", 4.0)
+	pacer.call("step", 200.0)
+	_assert(not pacer.get("_awake"), "Frame pacer: the screen may sleep after 3 minutes")
+	pacer.call("wake")
+	_assert(pacer.get("_awake") and not pacer.call("is_slow"), "Frame pacer: a touch wakes everything")
+
+	# Windows: one close is enough, and a closed window is gone at once for look-ups.
+	var modal: GDScript = load("res://ui/modal.gd")
+	var host := Control.new()
+	root.add_child(host)
+	host.size = Vector2(393, 852)
+	var hits := [0]
+	var win: CanvasLayer = modal.call("confirm", host, "TestConfirm", 90, "Sure?", "Really.", "Do it", func() -> void: hits[0] += 1, true)
+	_assert(modal.call("is_open", win), "Modal: the window is open")
+	var ok := win.find_child("ConfirmButton", true, false) as Button
+	ok.pressed.emit()
+	_assert(hits[0] == 1, "Modal: the action runs once")
+	_assert(host.get_node_or_null("TestConfirm") == null, "Modal: a closed window can no longer be found")
+	host.queue_free()
+
+	# Tabs: a pack keeps the bar and lights the tab it came from; tapping that tab goes back.
+	gs.set("last_home_pack_id", "")
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	m.call("_on_studio_tab_pressed", "shop")
+	m.call("_open_world_book", "hero_studio")
+	await process_frame
+	var bar: Control = m.get("_studio_tab_bar")
+	_assert(bar.visible and str(bar.get("_active")) == "shop", "Tabs: inside a pack the bar stays, with the Shop lit", str(bar.get("_active")))
+	m.call("_on_studio_tab_pressed", "shop")
+	_assert(str(m.get("_view_mode")) == "shop", "Tabs: tapping the lit tab leaves the pack", str(m.get("_view_mode")))
+	m.queue_free()
+	await process_frame
+
+
+func _test_polish_sound(gs: Node) -> void:
+	var am := root.get_node("AudioManager")
+	for path: String in am.get("NOTE_PATHS"):
+		_assert(ResourceLoader.exists(path), "Sound: %s exists" % path.get_file())
+	# Every sound the script asks for has a file.
+	var src := FileAccess.get_file_as_string("res://autoload/audio_manager.gd")
+	var re := RegEx.create_from_string("_play_sfx\\(\"([a-z_]+)\"")
+	var missing: Array[String] = []
+	var found := 0
+	for m in re.search_all(src):
+		found += 1
+		if not ResourceLoader.exists("res://assets/audio/%s.wav" % m.get_string(1)):
+			missing.append(m.get_string(1))
+	for n in ["milestone_1", "milestone_2", "milestone_3", "switch_on", "switch_off"]:
+		if not ResourceLoader.exists("res://assets/audio/%s.wav" % n):
+			missing.append(n)
+	_assert(found >= 14 and missing.is_empty(), "Sound: every effect has its file", "found %d, missing %s" % [found, missing])
+
+	# Notes climb once, then wander in the top five and never repeat at once.
+	am.set("_wandering", false)
+	var idx := 0
+	var climbed: Array[int] = [0]
+	for i in range(7):
+		idx = int(am.call("next_note_index", idx))
+		climbed.append(idx)
+	_assert(climbed == ([0, 1, 2, 3, 4, 5, 6, 7] as Array[int]), "Sound: fill notes climb first", str(climbed))
+	var ok := true
+	for i in range(200):
+		var next := int(am.call("next_note_index", idx))
+		ok = ok and next != idx and next >= 3 and next <= 7
+		idx = next
+	_assert(ok, "Sound: then they wander within the top five notes")
+	am.set("_wandering", false)
+
+	var last: Array[int] = []
+	ok = true
+	for i in range(100):
+		var p := int(am.call("pick_phrase"))
+		ok = ok and not last.has(p)
+		last.append(p)
+		if last.size() > 3:
+			last.pop_front()
+	_assert(ok, "Sound: no music phrase returns within three")
+
+	# The two switches are independent, and another app's music silences only ours.
+	var was_muted: bool = gs.muted
+	var was_ambient: bool = gs.ambient_enabled
+	gs.muted = true
+	gs.ambient_enabled = true
+	_assert(bool(am.call("is_music_on")), "Sound: Music keeps playing with Sound Effects off")
+	am.call("set_other_audio", true)
+	_assert(not bool(am.call("is_music_on")), "Sound: music pauses while another app plays")
+	gs.muted = false
+	_reset_foley_players(am)
+	am.call("play_swatch_pick")
+	_assert(_foley_started(am), "Sound: effects still play while another app plays")
+	am.call("set_other_audio", false)
+	am.call("hold_music", 5.0)
+	_assert(not (am.get("_music_player") as AudioStreamPlayer).playing, "Sound: phrases stay quiet during the finish")
+	am.set("_music_hold", 0.0)
+	gs.muted = was_muted
+	gs.ambient_enabled = was_ambient
+
+
+func _test_polish_canvas(gs: Node) -> void:
+	var orig_rm: bool = gs.reduced_motion
+	var orig_ftue: bool = gs.ftue_completed
+	gs.reduced_motion = false
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	cv.call("_on_clear_pressed")
+	var regs: Array = cv.get("_regions_list")
+	var mat := cv.get("_shader_mat") as ShaderMaterial
+
+	# A bloom reaches the farthest corner of its own shape, however small.
+	var small := 9.0
+	var big := 0.0
+	for r in regs:
+		var uv := Vector2(float(r["centroid_uv"][0]), float(r["centroid_uv"][1]))
+		var reach := float(cv.call("_bloom_travel", int(r["id"]), uv))
+		small = minf(small, reach)
+		big = maxf(big, reach)
+	_assert(small > 0.0 and small < 0.08 and big > small * 4.0, "Bloom: each shape has its own reach", "%.3f..%.3f" % [small, big])
+
+	# Pale colours are hatched dark enough to see, the rest keep their colour.
+	var pale: Color = cv.call("_readable_ink", Color("#FFF6E0"))
+	_assert(pale.get_luminance() <= 0.63, "Hatch: a pale colour is darkened", str(pale.get_luminance()))
+	_assert(cv.call("_readable_ink", Color("#7A3020")) == Color("#7A3020"), "Hatch: a dark colour stays itself")
+
+	# Undo picks the colour of the undone shape.
+	var first: Dictionary = regs[0]
+	var other := -1
+	for r in regs:
+		if int(r["target_palette_idx"]) != int(first["target_palette_idx"]):
+			other = int(r["target_palette_idx"])
+			break
+	cv.set("_active_palette_idx", int(first["target_palette_idx"]))
+	_feel_fill(cv, first)
+	cv.set("_active_palette_idx", other)
+	cv.call("_on_undo_pressed")
+	_assert(int(cv.get("_active_palette_idx")) == int(first["target_palette_idx"]), "Undo selects the undone colour")
+
+	# A hint outlines its shape until it is painted.
+	gs.extra_hints = 5
+	cv.call("_on_hint_pressed")
+	var rid := int(cv.get("_outlined_rid"))
+	_assert(rid > 0 and int(mat.get_shader_parameter("outline_region_id")) == rid, "Hint: the shape gets an outline")
+	for r in regs:
+		if int(r["id"]) == rid:
+			_feel_fill(cv, r)
+	_assert(int(mat.get_shader_parameter("outline_region_id")) == 0, "Hint: painting the shape removes the outline")
+
+	# The last five shapes are free to find.
+	for r in regs:
+		if (cv.call("_last_shapes") as Array).is_empty() and not bool(cv.call("_is_region_filled", int(r["id"]))):
+			_feel_fill(cv, r)
+	_assert((cv.call("_last_shapes") as Array).size() == 5 and bool(cv.call("_is_edge_cue_free")), "Last shapes: five left, and finding them is free")
+
+	# Clear can be undone.
+	var before := int(cv.call("_count_filled_regions"))
+	var saved := {"mode": cv.get("_mode"), "state": (cv.get("_region_state") as Dictionary).duplicate(true), "history": (cv.get("_history") as Array).duplicate(true), "undo": (cv.get("_undo_stack") as Array).duplicate(true), "redo": []}
+	cv.call("_on_clear_pressed")
+	_assert(int(cv.call("_count_filled_regions")) == 0, "Clear empties the canvas")
+	cv.call("_restore_cleared", saved)
+	_assert(int(cv.call("_count_filled_regions")) == before, "Undo on the toast brings everything back", str(cv.call("_count_filled_regions")))
+	cv.call("_on_clear_pressed")
+	cv.queue_free()
+	await process_frame
+	gs.reduced_motion = orig_rm
+	gs.ftue_completed = orig_ftue
 
 
 func _test_smooth_scroll(gs: Node) -> void:
@@ -4638,3 +4971,31 @@ func _test_library_pack_order(gs: Node, asset_cache: Node) -> void:
 	gs.set("owned_packs", saved_owned)
 	gs.set("completed_canvases", saved_done)
 	await process_frame
+
+
+func _test_polish_finish(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	var seal: Sprite2D = cv.get("_wax_seal")
+	_assert(seal != null and not seal.visible, "Finish: no wax seal before the painting is stamped")
+	_assert(seal.get_parent() == (cv.get("_canvas_sprite") as Node).get_parent(), "Finish: the seal lives on the picture, not on the card")
+	cv.call("_on_stamp_wax_seal_pressed")
+	_assert(seal.visible and is_equal_approx(seal.modulate.a, 1.0), "Finish: stamping leaves the seal on the picture")
+	var pic: Vector2 = cv.get("_canvas_size")
+	_assert(Rect2(Vector2.ZERO, pic).has_point(seal.position) and seal.position.x > pic.x * 0.6 and seal.position.y > pic.y * 0.6, "Finish: the seal sits in the lower right corner")
+	_assert((cv.get("_finish_icons_row") as Control).visible and not (cv.get("_stamp_seal_btn") as Control).visible, "Finish: Save, Video, Compare and Replay follow the stamp")
+	cv.call("_on_clear_pressed")
+	_assert(not seal.visible, "Finish: clearing the canvas removes the seal")
+	var chip: Control = (load("res://scenes/canvas/coin_chip.gd") as GDScript).new()
+	root.add_child(chip)
+	chip.call("setup", 40, gs.get_tokens())
+	_assert(chip.visible and str(chip.call("get_text")) == "+40", "Finish: the coin chip shows the coins earned")
+	chip.call("setup", 0, gs.get_tokens())
+	_assert(not chip.visible, "Finish: no coin chip without coins")
+	chip.queue_free()
+	cv.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue

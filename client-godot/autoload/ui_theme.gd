@@ -119,6 +119,11 @@ static func load_icon(icon_name: String) -> Texture2D:
 	return tex
 
 
+## The one coin picture used everywhere.
+static func coin_texture() -> Texture2D:
+	return load_icon("coin")
+
+
 static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, primary: bool = false, icon_only: bool = false) -> void:
 	if btn == null:
 		return
@@ -139,6 +144,65 @@ static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, 
 	else:
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_constant_override("h_separation", 6)
+
+
+## Centres the icon and the text together. (A Button puts its icon at the far left.)
+## Call it last, after the button's look is set.
+static func hug_icon(btn: Button, gap: float = 7.0) -> void:
+	if btn == null or btn.icon == null:
+		return
+	var again := btn.has_node("HugIcon")
+	if again:
+		btn.get_node("HugIcon").free()
+	var side := float(btn.get_theme_constant("icon_max_width")) if btn.has_theme_constant_override("icon_max_width") else 18.0
+	var pic := TextureRect.new()
+	pic.name = "HugIcon"
+	pic.texture = btn.icon
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.size = Vector2(side, side)
+	btn.icon = null
+	btn.add_child(pic)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := btn.get_theme_stylebox(st).duplicate() as StyleBox
+		sb.set_content_margin(SIDE_LEFT, sb.get_margin(SIDE_LEFT) + side + gap)
+		btn.add_theme_stylebox_override(st, sb)
+	if again:
+		return
+	btn.draw.connect(func() -> void:
+		var pic_now := btn.get_node_or_null("HugIcon") as TextureRect
+		if pic_now == null:
+			return
+		var sb := btn.get_theme_stylebox("normal")
+		var left := sb.get_margin(SIDE_LEFT)
+		var room := btn.size.x - left - sb.get_margin(SIDE_RIGHT)
+		var text_w := btn.get_theme_font("font").get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x
+		pic_now.position = Vector2(left + maxf(0.0, (room - text_w) * 0.5) - side - gap, (btn.size.y - side) * 0.5).round()
+		pic_now.modulate = btn.get_theme_color("icon_disabled_color" if btn.disabled else "icon_normal_color")
+	)
+
+
+## A list inside a window: a 4 pt rounded grabber on a clear track. Give the list a 10 pt
+## right margin so it has its own gutter.
+static func slim_scrollbar(bar: ScrollBar, tokens: Dictionary) -> void:
+	if bar == null:
+		return
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0, 0, 0, 0)
+	track.content_margin_left = 2
+	track.content_margin_right = 2
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("scroll_focus", track)
+	var muted: Color = tokens["text_muted"]
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color(muted.r, muted.g, muted.b, 0.35 if state == "grabber" else 0.55)
+		g.set_corner_radius_all(2)
+		g.content_margin_left = 2
+		g.content_margin_right = 2
+		bar.add_theme_stylebox_override(state, g)
+	bar.custom_minimum_size.x = 4
 
 
 static func _get_game_state() -> Node:
@@ -251,7 +315,7 @@ static func make_frosted_pill(tokens: Dictionary, radius: int = 28) -> StyleBoxF
 	var surface: Color = tokens.get("surface", Color("#FAF7F2"))
 	var border: Color = tokens.get("border", Color("#D9CEBE"))
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(surface.r, surface.g, surface.b, 0.92)
+	style.bg_color = Color(surface.r, surface.g, surface.b, 0.98)
 	style.border_color = Color(border.r, border.g, border.b, 0.85)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(radius)
@@ -343,7 +407,7 @@ static func apply_pill_button(btn: Button, tokens: Dictionary, primary: bool = f
 	btn.add_theme_stylebox_override("hover", make_button_style(tokens, "hover", primary, radius))
 	btn.add_theme_stylebox_override("pressed", make_button_style(tokens, "pressed", primary, radius))
 	btn.add_theme_stylebox_override("disabled", make_button_style(tokens, "disabled", primary, radius))
-	btn.add_theme_stylebox_override("focus", make_button_style(tokens, "hover", primary, radius))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 	var fg := primary_fg if primary else text_col
 	btn.add_theme_color_override("font_color", fg)
@@ -371,6 +435,19 @@ static func apply_danger_button(btn: Button, tokens: Dictionary, radius: int = 1
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		btn.add_theme_color_override(key, col)
+
+
+## Filled terracotta button: the one that really deletes something.
+static func apply_danger_fill(btn: Button, tokens: Dictionary, radius: int = 18) -> void:
+	apply_pill_button(btn, tokens, true, radius)
+	var fill := Color("#A9432F")
+	for st in ["normal", "hover", "pressed"]:
+		var sb := btn.get_theme_stylebox(st).duplicate() as StyleBoxFlat
+		sb.bg_color = fill if st == "normal" else (fill.lightened(0.06) if st == "hover" else fill.darkened(0.12))
+		sb.border_color = sb.bg_color.darkened(0.08)
+		btn.add_theme_stylebox_override(st, sb)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		btn.add_theme_color_override(key, ON_ACCENT_LIGHT)
 
 
 static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
@@ -425,7 +502,7 @@ static func apply_global_theme(root: Control, tokens: Dictionary) -> void:
 		theme.set_stylebox("hover", ctrl_type, make_button_style(tokens, "hover", false, 16))
 		theme.set_stylebox("pressed", ctrl_type, make_button_style(tokens, "pressed", false, 16))
 		theme.set_stylebox("disabled", ctrl_type, make_button_style(tokens, "disabled", false, 16))
-		theme.set_stylebox("focus", ctrl_type, make_button_style(tokens, "hover", false, 16))
+		theme.set_stylebox("focus", ctrl_type, StyleBoxEmpty.new())
 		theme.set_color("font_color", ctrl_type, text_col)
 		theme.set_color("font_hover_color", ctrl_type, text_col)
 		theme.set_color("font_pressed_color", ctrl_type, text_col)
@@ -639,6 +716,34 @@ static func configure_device_viewport(tree: SceneTree) -> void:
 		tree.root.content_scale_factor = 1.0
 	else:
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+		var fit := func() -> void:
+			var base := tablet_base_size(Vector2(DisplayServer.window_get_size()) / dpi_scale)
+			if tree.root.content_scale_size != base:
+				tree.root.content_scale_size = base
+		fit.call()
+		tree.root.size_changed.connect(fit)
+
+
+## A whole iPad screen shows the 1180x820 layout, a little larger on a big iPad. Newer
+## iPadOS may put the app in a narrow or upright window: there the pages are laid out for
+## the room they have, at normal size, instead of shrinking the wide layout into it.
+static func tablet_base_size(window_pt: Vector2) -> Vector2i:
+	if window_pt.x >= 1000.0 and window_pt.y >= 700.0 and window_pt.x > window_pt.y:
+		return Vector2i(1180, 820)
+	return Vector2i(maxi(375, int(round(window_pt.x))), maxi(560, int(round(window_pt.y))))
+
+
+const LARGER_TEXT_PHONE := 1.12
+const LARGER_TEXT_PAD := 1.16
+
+
+static func apply_text_size(tree: SceneTree, larger: bool) -> void:
+	if tree == null or tree.root == null:
+		return
+	var short_side := minf(tree.root.size.x, tree.root.size.y) / (maxf(1.0, DisplayServer.screen_get_scale()) if OS.get_name() == "iOS" else 1.0)
+	# The pages need 350 pt across, so the narrowest phones grow a little less.
+	var factor := LARGER_TEXT_PAD if short_side >= 600.0 else clampf(short_side / 350.0, 1.0, LARGER_TEXT_PHONE)
+	tree.root.content_scale_factor = factor if larger else 1.0
 
 
 static func get_safe_insets(control: Control) -> Dictionary:
@@ -668,8 +773,10 @@ static func get_safe_insets(control: Control) -> Dictionary:
 		var dpi_scale := maxf(1.0, DisplayServer.screen_get_scale())
 		var short_pt := minf(screen_px.x, screen_px.y) / dpi_scale
 		if short_pt < 600.0 and is_phone_portrait(control):
-			top = maxf(top, 59.0)
-			bottom = maxf(bottom, 34.0)
+			# Tall screens have a notch or an island; the others only a status bar.
+			var notched := maxf(screen_px.x, screen_px.y) >= 2.0 * minf(screen_px.x, screen_px.y)
+			top = maxf(top, 59.0 if notched else 20.0)
+			bottom = maxf(bottom, 34.0 if notched else 12.0)
 		elif short_pt < 600.0:
 			left = maxf(left, 44.0)
 			right = maxf(right, 44.0)
