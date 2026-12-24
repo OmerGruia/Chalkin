@@ -848,15 +848,14 @@ def _consolidate_same_color_neighbors(
     assignments: np.ndarray,
     edge_strength: np.ndarray,
     strong_edge_thresh: float = 0.46,
-    reassign_de_budget: float = 7.5,
     locked_ids: set[int] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Consolidate adjacent regions sharing the same target palette swatch.
 
     - If shared border mean edge_strength < strong_edge_thresh: merge them in id_map.
-    - If separated by a strong structural outline: optionally reassign the smaller
-      region to its 2nd-closest swatch ONLY if within `reassign_de_budget` CIEDE2000
-      AND it strictly reduces same-color neighbor conflicts.
+    - If separated by a strong structural outline: keep both, in the same color. Never
+      move a region to a worse swatch to tell neighbors apart: the outline does that,
+      and the filled canvas must match the artwork.
     """
     out = id_map.astype(np.int32, copy=True)
     n_reg = len(assignments)
@@ -871,7 +870,6 @@ def _consolidate_same_color_neighbors(
         pal[i + 1] = int(assignments[i])
         areas[i + 1] = int(reg_areas[i])
 
-    reg_labs = rgb_to_lab_f32(reg_rgb)
     adj, max_id = _build_region_adjacency(out, edge_strength=edge_strength)
 
     # Phase A: Merge same-color pairs NOT separated by a strong ink contour
@@ -909,62 +907,18 @@ def _consolidate_same_color_neighbors(
         lut = np.zeros(max_id + 1, dtype=np.int32)
         root_to_new: dict[int, int] = {}
         new_assign_list: list[int] = []
-        new_areas_list: list[int] = []
-        new_labs_list: list[np.ndarray] = []
-        new_locked: set[int] = set()
         next_new = 1
         for rid in range(1, max_id + 1):
             rt = find(rid)
             if rt not in root_to_new:
                 root_to_new[rt] = next_new
-                if rt in locked:
-                    new_locked.add(next_new)
                 new_assign_list.append(int(pal[rt]))
-                new_areas_list.append(int(areas[rt]))
-                new_labs_list.append(reg_labs[rt - 1])
                 next_new += 1
             lut[rid] = root_to_new[rt]
         out = lut[out]
         new_assign = np.array(new_assign_list, dtype=np.int32)
-        new_areas = np.array(new_areas_list, dtype=np.int64)
-        new_labs = np.stack(new_labs_list, axis=0)
     else:
         new_assign = assignments.copy().astype(np.int32)
-        new_areas = reg_areas.copy().astype(np.int64)
-        new_labs = reg_labs
-        new_locked = locked
-
-    # Phase B: For remaining strong-outline same-color pairs, test 2nd-closest swatch
-    n_pal = centers_lab.shape[0]
-    if n_pal >= 2:
-        adj2, _ = _build_region_adjacency(out, edge_strength=None)
-        n_cur = len(new_assign)
-        # Precompute per-region conflict count
-        def _conflicts(r_idx: int, p_val: int) -> int:
-            rid = r_idx + 1
-            nbrs = adj2.get(rid)
-            if not nbrs:
-                return 0
-            return sum(1 for nb in nbrs if 1 <= nb <= n_cur and int(new_assign[nb - 1]) == p_val)
-
-        # Process smaller regions first
-        order = np.argsort(new_areas)
-        for r_idx in order.tolist():
-            if (r_idx + 1) in new_locked:
-                continue
-            cur_p = int(new_assign[r_idx])
-            cur_conf = _conflicts(r_idx, cur_p)
-            if cur_conf == 0:
-                continue
-            des = ciede2000(new_labs[r_idx][None, :], centers_lab)
-            cur_de = float(des[cur_p])
-            # Consider 2nd-closest swatch within tight ΔE00 budget
-            rank = np.argsort(des)
-            alt_p = int(rank[1]) if int(rank[0]) == cur_p else int(rank[0])
-            if float(des[alt_p]) - cur_de <= reassign_de_budget:
-                alt_conf = _conflicts(r_idx, alt_p)
-                if alt_conf < cur_conf:
-                    new_assign[r_idx] = alt_p
 
     return out.astype(np.uint16), new_assign
 

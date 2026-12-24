@@ -702,7 +702,7 @@ def cluster_palette_oklab(
     max_accent_share: float = 0.32,
     min_accent_area_frac: float = 0.0015,
     adaptive_min_colors: int = 4,
-    neutral_delta_e: float = 5.8,
+    neutral_delta_e: float = 4.5,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Cluster region RGB colors into a harmonious perceptual palette in Oklab.
 
