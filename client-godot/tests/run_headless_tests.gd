@@ -4227,6 +4227,23 @@ func _test_visual_fixes(gs: Node) -> void:
 	_assert(titles_checked > 0 and covered_art == 0, "Visual: the caption never covers the painting", str(covered_art))
 	_assert(not main_inst.call("_use_user_thumb", "user://thumbs/x.png", "res://assets/x/thumb.webp"), "Visual: a finished shipped painting shows its full art")
 
+	# PERF-2: the Paintings view builds a first batch and adds the rest on demand.
+	main_inst.set("lazy_painting_cards", true)
+	main_inst.call("_on_home_browse_mode_selected", "packages")
+	main_inst.call("_on_home_browse_mode_selected", "all")
+	var paint_total: int = (main_inst.get("_painting_items") as Array).size()
+	_assert(main_inst.get("_painting_items_built") == mini(24, paint_total), "Perf: Paintings starts with 24 cards", str(main_inst.get("_painting_items_built")))
+	main_inst.set("_painting_cards_wanted", paint_total)
+	main_inst.call("_append_painting_cards", main_inst.get("_view_build_gen"))
+	var seen_ids := {}
+	for card in main_inst.get("_cards_grid").get_children():
+		if not (card as Node).is_queued_for_deletion() and card.get("_canvas_id") != null:
+			seen_ids[card.get("_canvas_id")] = true
+	_assert(seen_ids.size() == paint_total, "Perf: adding cards reaches every painting once", "%d of %d" % [seen_ids.size(), paint_total])
+	main_inst.call("_on_settings_changed")
+	_assert(main_inst.get("_painting_items_built") == paint_total, "Perf: a setting change keeps the cards already built")
+	main_inst.set("lazy_painting_cards", false)
+
 	# VISUAL-13/14: empty My Studio is one centred column and keeps the photo card;
 	# with a painting started, the photo card steps aside.
 	main_inst.set("_my_studio_filter", "")

@@ -186,6 +186,15 @@ var _photo_prep_controls: Array[Control] = []
 var _pending_custom_photo_meta: Dictionary = {}
 
 const TEX_CACHE_MAX := 140
+const PAINTING_CARDS_FIRST := 24
+const PAINTING_CARDS_STEP := 12
+var lazy_painting_cards: bool = DisplayServer.get_name() != "headless"
+var _painting_items: Array[Dictionary] = []
+var _painting_items_built: int = 0
+var _painting_cards_wanted: int = 0
+var _painting_cards_restore: int = 0
+var _painting_newly_id: String = ""
+var _painting_append_queued: bool = false
 var _tex_cache: Dictionary = {}
 var _tex_cache_order: Array[String] = []
 var _view_build_gen: int = 0
@@ -224,6 +233,8 @@ func _ready() -> void:
 	_atlas_btn.pressed.connect(_on_atlas_pressed)
 	_daily_btn.pressed.connect(_on_daily_pressed)
 	_party_btn.pressed.connect(_on_party_pressed)
+	_cards_scroll.get_v_scroll_bar().value_changed.connect(_on_cards_scroll_moved)
+	_cards_scroll.get_v_scroll_bar().changed.connect(_on_cards_scroll_moved)
 	_packs_btn.pressed.connect(_on_packs_pressed)
 	_profile_btn.pressed.connect(_on_profile_pressed)
 	_close_drawer_btn.pressed.connect(func(): _set_profile_drawer_open(false))
@@ -1744,16 +1755,13 @@ func _build_world_books() -> void:
 		_animate_cards_stagger()
 		return
 
-	var heroes := AssetCache.list_all_library_canvases()
-	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
 	var newly_id := GameState.newly_completed_canvas_id
-	var is_headless := DisplayServer.get_name() == "headless"
-	var deferred_items: Array[Dictionary] = []
-	var card_idx := 0
-	for item in heroes:
+	_painting_items.clear()
+	_painting_items_built = 0
+	_painting_newly_id = newly_id
+	for item in AssetCache.list_all_library_canvases():
 		var cid := str(item.get("id", ""))
-		var progress := GameState.get_canvas_completion(cid)
-		var is_completed := progress >= 0.999
+		var is_completed := GameState.get_canvas_completion(cid) >= 0.999
 		if _showing_framed_only:
 			if not is_completed:
 				continue
@@ -1762,17 +1770,53 @@ func _build_world_books() -> void:
 				continue
 			if GameState.hide_completed_canvases and is_completed and cid != newly_id:
 				continue
+		_painting_items.append(item)
+	# Only the first cards are built now; the rest follow as the player scrolls.
+	# An in-place rebuild or a return from a painting keeps the count, so the
+	# scroll position still exists.
+	var want := PAINTING_CARDS_FIRST
+	if _suppress_card_stagger:
+		want = maxi(want, _painting_cards_wanted)
+	elif _painting_cards_restore > 0:
+		want = maxi(want, _painting_cards_restore)
+	_painting_cards_restore = 0
+	_painting_cards_wanted = want if lazy_painting_cards else _painting_items.size()
+	_append_painting_cards(build_gen)
+	if not newly_id.is_empty():
+		GameState.newly_completed_canvas_id = ""
+	if _painting_items.is_empty():
+		_world_books_empty = true
+		_cards_grid.columns = 1
+		if _showing_framed_only:
+			_cards_grid.add_child(_make_framed_empty_card(tokens))
+		elif GameState.hide_completed_canvases:
+			_cards_grid.add_child(_make_all_completed_empty_card(tokens))
+		else:
+			_world_books_empty = false
+	_animate_cards_stagger()
+
+
+## Builds painting cards up to _painting_cards_wanted.
+func _append_painting_cards(build_gen: int) -> void:
+	var tokens := GameState.get_tokens()
+	var tier2_unlocked := GameState.is_tier2_recommended_unlocked()
+	var is_headless := DisplayServer.get_name() == "headless"
+	var deferred_items: Array[Dictionary] = []
+	var end_idx := mini(_painting_cards_wanted, _painting_items.size())
+	for card_idx in range(_painting_items_built, end_idx):
+		var item := _painting_items[card_idx]
+		var cid := str(item.get("id", ""))
+		var progress := GameState.get_canvas_completion(cid)
+		var is_completed := progress >= 0.999
 		var thumb_path := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
 		var user_thumb_path := "user://thumbs/%s.png" % cid
 		var tex: Texture2D = null
-		var should_load_sync := is_headless or card_idx < 12 or (is_completed and _tex_cache.has(user_thumb_path)) or _tex_cache.has(thumb_path)
+		var should_load_sync := is_headless or card_idx < 12 or _tex_cache.has(thumb_path)
 		if should_load_sync:
-			# Keep the vibrant full-color hero thumb.webp on Home cards unless completed
 			if is_completed and _use_user_thumb(user_thumb_path, thumb_path):
 				tex = _load_texture(user_thumb_path)
 			if tex == null:
 				tex = _load_texture(thumb_path)
-		var animate_from_zero := (cid == newly_id and progress > 0.0)
 		var card := AtlasCard.new()
 		_cards_grid.add_child(card)
 		card.setup(
@@ -1782,7 +1826,7 @@ func _build_world_books() -> void:
 			_reveal_shader,
 			progress,
 			tier2_unlocked,
-			animate_from_zero,
+			cid == _painting_newly_id and progress > 0.0,
 			tokens,
 			GameState.reduced_motion,
 			card_idx,
@@ -1797,21 +1841,29 @@ func _build_world_books() -> void:
 				"user_thumb": user_thumb_path,
 				"thumb_path": thumb_path,
 			})
-		card_idx += 1
-	if not newly_id.is_empty():
-		GameState.newly_completed_canvas_id = ""
-	if card_idx == 0:
-		_world_books_empty = true
-		_cards_grid.columns = 1
-		if _showing_framed_only:
-			_cards_grid.add_child(_make_framed_empty_card(tokens))
-		elif GameState.hide_completed_canvases:
-			_cards_grid.add_child(_make_all_completed_empty_card(tokens))
-		else:
-			_world_books_empty = false
+	_painting_items_built = maxi(_painting_items_built, end_idx)
 	if not deferred_items.is_empty():
 		_load_world_book_textures_async(build_gen, deferred_items)
-	_animate_cards_stagger()
+
+
+## Adds the next cards while the player is within about 1.5 screens of the end.
+func _on_cards_scroll_moved(_unused: Variant = null) -> void:
+	if _painting_append_queued or not _more_painting_cards_needed():
+		return
+	_painting_append_queued = true
+	await get_tree().process_frame
+	_painting_append_queued = false
+	if not is_inside_tree() or not _more_painting_cards_needed():
+		return
+	_painting_cards_wanted = _painting_items_built + PAINTING_CARDS_STEP
+	_append_painting_cards(_view_build_gen)
+
+
+func _more_painting_cards_needed() -> bool:
+	if _view_mode != "worlds" or (_home_browse_mode == "packages" and not _showing_framed_only) or _painting_items_built >= _painting_items.size():
+		return false
+	var bar := _cards_scroll.get_v_scroll_bar()
+	return bar.max_value > 0.0 and bar.value + bar.page * 2.5 >= bar.max_value
 
 
 ## First run (only the free package owned): a quiet card with art from the
@@ -5471,6 +5523,7 @@ func _capture_home_return_state() -> void:
 		"category": _active_category,
 		"framed_only": _showing_framed_only,
 		"my_studio_filter": _my_studio_filter,
+		"painting_cards": _painting_items_built,
 		"scroll": _cards_scroll.scroll_vertical if _cards_scroll != null else 0,
 	}
 
@@ -5500,6 +5553,7 @@ func _apply_home_return_state() -> int:
 	_active_category = str(st.get("category", "All"))
 	_showing_framed_only = bool(st.get("framed_only", false))
 	_my_studio_filter = str(st.get("my_studio_filter", ""))
+	_painting_cards_restore = int(st.get("painting_cards", 0))
 	return maxi(0, int(st.get("scroll", 0)))
 
 
