@@ -22,7 +22,7 @@ Ready-to-paste copy for **App Store Connect** (`com.omergruia.chalkin`, Universa
 
 ## Promotional Text *(170 chars max — editable anytime without a new build)*
 
-> 31 free watercolor paintings, zero ads, and works 100% offline. Turn your own photos into private cozy paintings — or unlock all 196 artworks forever with Studio Pass.
+> 31 free watercolor paintings, zero ads, and works 100% offline. Turn your own photos into private cozy paintings — or unlock all 345 artworks forever with Studio Pass.
 
 *(169 chars)*
 
@@ -54,9 +54,9 @@ Every painting begins as a handcrafted watercolor or gouache illustration. Tap n
 • TURN YOUR PHOTOS INTO PAINTINGS (100% PRIVATE)
 Choose any photo from your library or snap one with your camera and turn it into a custom paint-by-number canvas in seconds. All image processing happens strictly on your device — your photos are never uploaded anywhere.
 
-• 31 FREE STARTER PAINTINGS + 17 THEMED PACKS
+• 31 FREE STARTER PAINTINGS + 37 THEMED PACKS
 Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($0.99 each) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
-  - All 17 painting packages (165 additional paintings)
+  - All 37 painting packages (314 additional paintings)
   - Unlimited Create from Photo
   - 6 daily free hints (up from 3)
 
@@ -75,7 +75,7 @@ Start right away with 31 free illustrations across Botanical, Cozy Spaces, Celes
 ```
 Welcome to Chalkin v1.0.0!
 • 31 free illustrated watercolor paintings to start right away
-• 17 themed add-on packs & one-time $9.99 Lifetime Studio Pass (no subscription)
+• 37 themed add-on packs & one-time $9.99 Lifetime Studio Pass (no subscription)
 • Universal iPhone (Portrait) and iPad (Landscape) layouts
 • Private on-device Create from Photo studio
 • CoreHaptics feedback, Night Mode, and timelapse video export
@@ -86,7 +86,7 @@ Welcome to Chalkin v1.0.0!
 
 ## In-App Purchases (`Chalkin.storekit` Reference)
 
-Create all **18 Non-Consumable** products in App Store Connect with the exact IDs below:
+Create all **38 Non-Consumable** products in App Store Connect with the exact IDs below:
 
 | Product ID | Reference Name | Price | Family Sharing |
 |---|---|---:|---|
@@ -108,6 +108,26 @@ Create all **18 Non-Consumable** products in App Store Connect with the exact ID
 | `com.omergruia.chalkin.pack.hollow_creek` | Hollow Creek Village | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.coral_kingdom` | Coral Tea Kingdom | `$0.99` | Optional |
 | `com.omergruia.chalkin.pack.starlight_express` | Starlight Express | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.apollo_splashdown` | Apollo & Splashdown | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.abyssal_dome` | Abyssal Dome | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.sand_sarcophagus` | Sand & Sarcophagus | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.concrete_ivy` | Concrete & Ivy | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.sunbridge_terraces` | Sunbridge Terraces | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.canyon_trestle` | Canyon & Trestle | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.backlot_mirage` | Backlot & Mirage | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.marble_trireme` | Marble & Trireme | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.bastion_sail` | Bastion & Sail | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.rivet_span` | Rivet & Span | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.icebreaker_aurora` | Icebreaker & Aurora | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.funnel_promenade` | Funnel & Promenade | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.terrazzo_palm` | Terrazzo & Palm | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.indigo_tide` | Indigo & Tide | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.canvas_calliope` | Canvas & Calliope | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.neon_noir` | Neon & Noir | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.riviera_grand_prix` | Riviera Grand Prix | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.propeller_harbor` | Propeller & Harbor | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.mainframe_signal` | Mainframe & Signal | `$0.99` | Optional |
+| `com.omergruia.chalkin.pack.surf_starburst` | Surf & Starburst | `$0.99` | Optional |
 
 ---
 
@@ -142,7 +162,7 @@ Runs for 30 days from `LaunchPromo.LAUNCH_PROMO_START_UTC` (UTC). Use the same w
 Chalkin is a 100% ad-free, offline watercolor paint-by-number app with no account or login required.
 
 • Free content: 31 full illustrated paintings are playable immediately, plus 1 free custom photo painting and 3 free daily hints.
-• In-App Purchases: All 18 products are Non-Consumable StoreKit 2 purchases (17 themed packs + a one-time $9.99 Chalkin Studio Pass that unlocks all packs, unlimited Create from Photo, and 6 daily free hints). Restore Purchases is available in the top-right corner of the Studio Shop tab.
+• In-App Purchases: All 38 products are Non-Consumable StoreKit 2 purchases (37 themed packs + a one-time $9.99 Chalkin Studio Pass that unlocks all packs, unlimited Create from Photo, and 6 daily free hints). Restore Purchases is available in the top-right corner of the Studio Shop tab.
 • Photo & Camera privacy: Create from Photo uses PHPickerViewController / UIImagePickerController strictly for the single photo selected or captured by the user. All segmentation happens locally on-device with zero network uploads.
 • Export compliance: Uses standard OS encryption only (ITSAppUsesNonExemptEncryption = false).
 ```

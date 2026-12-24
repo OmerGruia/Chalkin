@@ -60,6 +60,8 @@ class IllustratedCanvasConfig:
     min_palette_delta_e: float = 4.5
     ink_l_thresh: int = 135
     ink_adaptive_c: int = 11
+    # Aged / tan paper borders exceed the default white-to-cream detection range.
+    tan_paper_border: bool = False
 
 
 def _odd(n: float) -> int:
@@ -222,10 +224,13 @@ def extract_ink_and_art(
 # ---------------------------------------------------------------------------
 
 
-def _detect_outer_paper_border(rgb: np.ndarray, edge_strength: np.ndarray) -> np.ndarray:
+def _detect_outer_paper_border(
+    rgb: np.ndarray, edge_strength: np.ndarray, tan_paper: bool = False
+) -> np.ndarray:
     """Detect outer white/cream paper vignette border without touching interior highlights.
 
-    Candidate pixels have Oklab L > 0.895, C < 0.032, and edge_strength < 0.22.
+    Candidate pixels have Oklab L > 0.895, C < 0.032, and edge_strength < 0.22
+    (L > 0.86, C < 0.055 with tan_paper).
     Only 4-connected components touching >= 2 image corners OR > 35% of the image
     perimeter are kept, and the combined mask is gated to 2%..45% of image area.
     """
@@ -234,7 +239,8 @@ def _detect_outer_paper_border(rgb: np.ndarray, edge_strength: np.ndarray) -> np
     ok = rgb_to_oklab(rgb)
     L = ok[:, :, 0]
     C = np.hypot(ok[:, :, 1], ok[:, :, 2])
-    cand = (L > 0.895) & (C < 0.032) & (edge_strength < 0.22)
+    min_l, max_c = (0.86, 0.055) if tan_paper else (0.895, 0.032)
+    cand = (L > min_l) & (C < max_c) & (edge_strength < 0.22)
     if not np.any(cand):
         return np.zeros((h, w), dtype=bool)
 
@@ -1334,7 +1340,7 @@ def _run_illustrated_pipeline_arrays(
     work_oklab = rgb_to_oklab(work_rgb)
 
     # Detect outer white/cream paper vignette border and isolate it with its own locked ID
-    outer_border_mask = _detect_outer_paper_border(rgb, edge_strength)
+    outer_border_mask = _detect_outer_paper_border(rgb, edge_strength, cfg.tan_paper_border)
 
     # Initial connected components on non-ink pixels, immediately sealed watertight
     _, cc_map = cv2.connectedComponents((~ink_barrier).astype(np.uint8), connectivity=4)

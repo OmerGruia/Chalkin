@@ -70,8 +70,8 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 		var d := parsed as Dictionary
 		var products: Array = d.get("products", [])
 		var expected_skus: Array[String] = gs.get_all_iap_skus()
-		_assert(expected_skus.size() == 18, "GameState.get_all_iap_skus() returns 18 SKUs", str(expected_skus.size()))
-		_assert(products.size() == 18, "Chalkin.storekit has 18 products", str(products.size()))
+		_assert(expected_skus.size() == 38, "GameState.get_all_iap_skus() returns 38 SKUs", str(expected_skus.size()))
+		_assert(products.size() == 38, "Chalkin.storekit has 38 products", str(products.size()))
 		var found_ids := {}
 		for prod in products:
 			var pd := prod as Dictionary
@@ -2484,7 +2484,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 
 	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
 	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
-	_assert(gs.get_store_painting_packs().size() == 17, "GameState.get_store_painting_packs() has 17 packages")
+	_assert(gs.get_store_painting_packs().size() == 37, "GameState.get_store_painting_packs() has 37 packages")
 	_assert(ac.list_hero_canvases().size() == 31, "AssetCache.list_hero_canvases() returns 31 free starter canvases")
 
 	var new_pack_expected := {
@@ -2498,6 +2498,26 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 		"pack_hollow_creek": 7,
 		"pack_coral_kingdom": 7,
 		"pack_starlight_express": 7,
+		"pack_apollo_splashdown": 8,
+		"pack_abyssal_dome": 8,
+		"pack_sand_sarcophagus": 8,
+		"pack_concrete_ivy": 8,
+		"pack_sunbridge_terraces": 8,
+		"pack_canyon_trestle": 8,
+		"pack_backlot_mirage": 8,
+		"pack_marble_trireme": 8,
+		"pack_bastion_sail": 8,
+		"pack_rivet_span": 7,
+		"pack_icebreaker_aurora": 7,
+		"pack_funnel_promenade": 7,
+		"pack_terrazzo_palm": 7,
+		"pack_indigo_tide": 6,
+		"pack_canvas_calliope": 7,
+		"pack_neon_noir": 7,
+		"pack_riviera_grand_prix": 7,
+		"pack_propeller_harbor": 7,
+		"pack_mainframe_signal": 7,
+		"pack_surf_starburst": 8,
 	}
 	for pid in new_pack_expected.keys():
 		var count: int = ac.list_store_pack_canvases(pid).size()
@@ -2534,7 +2554,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
 	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
-	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 17, "Shop renders ShopPacksGrid with 17 pack cards")
+	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 37, "Shop renders ShopPacksGrid with 37 pack cards")
 
 	var pets_pack: Dictionary = {}
 	for p in gs.get_store_painting_packs():
@@ -2932,7 +2952,7 @@ func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
 	root.add_child(main_inst)
 	await process_frame
 
-	# 1. Default packages mode shows Chalkin Studio + all 17 owned store packs and NO Classic Books card
+	# 1. Default packages mode shows Chalkin Studio + all 37 owned store packs and NO Classic Books card
 	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Library defaults to 'packages' mode")
 	var cat_bar := main_inst.find_child("CategoryBar", true, false) as Control
 	_assert(cat_bar != null and not cat_bar.visible, "CategoryBar hidden in 'packages' mode")
@@ -2945,13 +2965,13 @@ func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
 	main_inst.call("_build_world_books")
 	await process_frame
 	var store_packs: Array = gs.get_store_painting_packs()
-	_assert(store_packs.size() == 17, "Store has 17 packs for Library package check")
+	_assert(store_packs.size() == 37, "Store has 37 packs for Library package check")
 	var missing_packs: Array[String] = []
 	for p in store_packs:
 		var pid := str((p as Dictionary).get("id", ""))
 		if main_inst.find_child("LibraryPackCard_%s" % pid, true, false) == null:
 			missing_packs.append(pid)
-	_assert(missing_packs.is_empty(), "All 17 store pack cards render in Packages mode", ", ".join(missing_packs))
+	_assert(missing_packs.is_empty(), "All 37 store pack cards render in Packages mode", ", ".join(missing_packs))
 	gs.studio_pass_owned = orig_studio_pass
 	main_inst.call("_build_world_books")
 	await process_frame

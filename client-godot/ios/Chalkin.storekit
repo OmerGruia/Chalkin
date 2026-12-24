@@ -20,7 +20,7 @@
       "internalID" : "6700000001",
       "localizations" : [
         {
-          "description" : "Unlock all 11 painting packages, unlimited Create from Photo, and 6 daily free hints forever.",
+          "description" : "Unlock all 37 painting packages, unlimited Create from Photo, and 6 daily free hints forever.",
           "displayName" : "Chalkin Studio Pass",
           "locale" : "en_US"
         }
@@ -282,6 +282,306 @@
       ],
       "productID" : "com.omergruia.chalkin.pack.starlight_express",
       "referenceName" : "Starlight Express",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000019",
+      "localizations" : [
+        {
+          "description" : "8 vintage space-race paintings.",
+          "displayName" : "Apollo & Splashdown",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.apollo_splashdown",
+      "referenceName" : "Apollo & Splashdown",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000020",
+      "localizations" : [
+        {
+          "description" : "8 vintage deep-sea research paintings.",
+          "displayName" : "Abyssal Dome",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.abyssal_dome",
+      "referenceName" : "Abyssal Dome",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000021",
+      "localizations" : [
+        {
+          "description" : "8 vintage archaeological expedition paintings.",
+          "displayName" : "Sand & Sarcophagus",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.sand_sarcophagus",
+      "referenceName" : "Sand & Sarcophagus",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000022",
+      "localizations" : [
+        {
+          "description" : "8 peaceful reclaimed-by-nature paintings.",
+          "displayName" : "Concrete & Ivy",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.concrete_ivy",
+      "referenceName" : "Concrete & Ivy",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000023",
+      "localizations" : [
+        {
+          "description" : "8 sunlit solarpunk city paintings.",
+          "displayName" : "Sunbridge Terraces",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.sunbridge_terraces",
+      "referenceName" : "Sunbridge Terraces",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000024",
+      "localizations" : [
+        {
+          "description" : "8 wide-open western frontier paintings.",
+          "displayName" : "Canyon & Trestle",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.canyon_trestle",
+      "referenceName" : "Canyon & Trestle",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000025",
+      "localizations" : [
+        {
+          "description" : "8 golden-age film studio paintings.",
+          "displayName" : "Backlot & Mirage",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.backlot_mirage",
+      "referenceName" : "Backlot & Mirage",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000026",
+      "localizations" : [
+        {
+          "description" : "8 classical Roman antiquity paintings.",
+          "displayName" : "Marble & Trireme",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.marble_trireme",
+      "referenceName" : "Marble & Trireme",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000027",
+      "localizations" : [
+        {
+          "description" : "8 tall-ship and sea-fort paintings.",
+          "displayName" : "Bastion & Sail",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.bastion_sail",
+      "referenceName" : "Bastion & Sail",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000028",
+      "localizations" : [
+        {
+          "description" : "7 Art Deco bridge and dam paintings.",
+          "displayName" : "Rivet & Span",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.rivet_span",
+      "referenceName" : "Rivet & Span",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000029",
+      "localizations" : [
+        {
+          "description" : "7 polar research expedition paintings.",
+          "displayName" : "Icebreaker & Aurora",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.icebreaker_aurora",
+      "referenceName" : "Icebreaker & Aurora",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000030",
+      "localizations" : [
+        {
+          "description" : "7 grand ocean-liner paintings.",
+          "displayName" : "Funnel & Promenade",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.funnel_promenade",
+      "referenceName" : "Funnel & Promenade",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000031",
+      "localizations" : [
+        {
+          "description" : "7 pastel modernist architecture paintings.",
+          "displayName" : "Terrazzo & Palm",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.terrazzo_palm",
+      "referenceName" : "Terrazzo & Palm",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000032",
+      "localizations" : [
+        {
+          "description" : "6 Japanese woodblock-style water paintings.",
+          "displayName" : "Indigo & Tide",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.indigo_tide",
+      "referenceName" : "Indigo & Tide",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000033",
+      "localizations" : [
+        {
+          "description" : "7 vintage traveling-circus paintings.",
+          "displayName" : "Canvas & Calliope",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.canvas_calliope",
+      "referenceName" : "Canvas & Calliope",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000034",
+      "localizations" : [
+        {
+          "description" : "7 rainy jazz-age city paintings.",
+          "displayName" : "Neon & Noir",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.neon_noir",
+      "referenceName" : "Neon & Noir",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000035",
+      "localizations" : [
+        {
+          "description" : "7 vintage coastal racing paintings.",
+          "displayName" : "Riviera Grand Prix",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.riviera_grand_prix",
+      "referenceName" : "Riviera Grand Prix",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000036",
+      "localizations" : [
+        {
+          "description" : "7 golden-age aviation paintings.",
+          "displayName" : "Propeller & Harbor",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.propeller_harbor",
+      "referenceName" : "Propeller & Harbor",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000037",
+      "localizations" : [
+        {
+          "description" : "7 retro research-lab paintings.",
+          "displayName" : "Mainframe & Signal",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.mainframe_signal",
+      "referenceName" : "Mainframe & Signal",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6700000038",
+      "localizations" : [
+        {
+          "description" : "8 retro beach-town paintings.",
+          "displayName" : "Surf & Starburst",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.omergruia.chalkin.pack.surf_starburst",
+      "referenceName" : "Surf & Starburst",
       "type" : "NonConsumable"
     }
   ],
