@@ -32,6 +32,8 @@ var _startup_active: bool = false
 var _is_transitioning: bool = false
 var _busy_active: bool = false
 var _launch_splash_shown: bool = false
+# A scene asked for while the launch splash is up (the first painting of a new player).
+var _scene_after_splash: String = ""
 
 
 func _ready() -> void:
@@ -330,6 +332,15 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 			break
 		await get_tree().process_frame
 
+	if not _scene_after_splash.is_empty():
+		var next_scene := _scene_after_splash
+		_scene_after_splash = ""
+		var err := get_tree().change_scene_to_file(next_scene)
+		if err != OK:
+			push_error("TransitionManager failed to load scene '%s' (err=%d)" % [next_scene, err])
+		for i in range(3):
+			await get_tree().process_frame
+
 	var tw_out := create_tween()
 	tw_out.set_parallel(true)
 	tw_out.tween_property(_startup_group, "self_modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -466,7 +477,11 @@ func hide_busy_overlay() -> void:
 
 
 func transition_to_scene(scene_path: String, loading_title: String = "") -> void:
-	if scene_path.is_empty() or _is_transitioning:
+	if scene_path.is_empty():
+		return
+	if _is_transitioning:
+		if _startup_active:
+			_scene_after_splash = scene_path
 		return
 	if _busy_tween != null and _busy_tween.is_valid():
 		_busy_tween.kill()

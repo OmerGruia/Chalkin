@@ -1,6 +1,8 @@
 extends Node
 
 signal photo_picked(status: String, path_or_error: String)
+## "ok" once the share sheet opens with the finished video, "error" otherwise.
+signal video_share_result(status: String)
 signal photo_built(status: String, out_dir_or_error: String)
 signal iap_products_loaded(prices: Dictionary)
 signal iap_purchase_result(status: String, sku_or_error: String)
@@ -28,6 +30,8 @@ const PHOTO_PICK_READY_PATH := "user://exports/.photo_pick_ready"
 const PHOTO_BUILD_REQ_TMP := "user://exports/.photo_build_request.tmp"
 const PHOTO_BUILD_REQ_PATH := "user://exports/.photo_build_request"
 const PHOTO_BUILD_READY_PATH := "user://exports/.photo_build_ready"
+const VIDEO_READY_PATH := "user://exports/.video_ready"
+const VIDEO_TIMEOUT_MS := 60000
 const HAPTIC_REQ_TMP := "user://exports/.haptic_request.tmp"
 const HAPTIC_REQ_PATH := "user://exports/.haptic_request"
 const EDGE_DEFER_REQ_TMP := "user://exports/.edge_defer_request.tmp"
@@ -76,6 +80,8 @@ const STRONG_HAPTIC_GUARD_MS := 120
 var _plugin: Object = null
 var _waiting_for_photo_pick: bool = false
 var _waiting_for_photo_build: bool = false
+var _waiting_for_video: bool = false
+var _video_started_ms: int = 0
 var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
 var _waiting_for_iap_restore: bool = false
@@ -123,6 +129,16 @@ func _process(delta: float) -> void:
 	elif _waiting_for_photo_pick and (now_ms - _photo_pick_started_ms) > PHOTO_PICK_TIMEOUT_MS:
 		_waiting_for_photo_pick = false
 		photo_picked.emit("error", "Photo picker timed out.")
+
+	if _waiting_for_video:
+		if FileAccess.file_exists(VIDEO_READY_PATH):
+			var ok := FileAccess.get_file_as_string(VIDEO_READY_PATH).begins_with("OK")
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(VIDEO_READY_PATH))
+			_waiting_for_video = false
+			video_share_result.emit("ok" if ok else "error")
+		elif now_ms - _video_started_ms > VIDEO_TIMEOUT_MS:
+			_waiting_for_video = false
+			video_share_result.emit("error")
 
 	if _waiting_for_photo_build and FileAccess.file_exists(PHOTO_BUILD_READY_PATH):
 		var text: String = FileAccess.get_file_as_string(PHOTO_BUILD_READY_PATH)
@@ -538,11 +554,14 @@ func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, f
 	if frames_user_dir.is_empty() or out_mp4_user_path.is_empty():
 		return false
 	if OS.get_name() != "iOS":
+		video_share_result.emit.call_deferred("ok")
 		return true
 	var exports_dir := ProjectSettings.globalize_path("user://exports")
 	DirAccess.make_dir_recursive_absolute(exports_dir)
 	var abs_frames := ProjectSettings.globalize_path(frames_user_dir)
 	var abs_out := ProjectSettings.globalize_path(out_mp4_user_path)
+	if FileAccess.file_exists(VIDEO_READY_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(VIDEO_READY_PATH))
 	var tmp_path := "user://exports/.video_request.tmp"
 	var req := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if req == null:
@@ -553,6 +572,8 @@ func share_timelapse_video(frames_user_dir: String, out_mp4_user_path: String, f
 		ProjectSettings.globalize_path(tmp_path),
 		ProjectSettings.globalize_path("user://exports/.video_request")
 	)
+	_waiting_for_video = err == OK
+	_video_started_ms = Time.get_ticks_msec()
 	return err == OK
 
 

@@ -586,11 +586,12 @@ static CVPixelBufferRef chalkin_pixel_buffer_from_image(CGImageRef cgImg, size_t
     return pxBuf;
 }
 
-static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4Path, int fps) {
+// NO when no video could be made; YES once the share sheet is on its way.
+static BOOL chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4Path, int fps) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSArray<NSString *> *rawFiles = [fm contentsOfDirectoryAtPath:framesDir error:nil];
     if (rawFiles.count == 0) {
-        return;
+        return NO;
     }
     NSMutableArray<NSString *> *pngs = [NSMutableArray array];
     for (NSString *name in rawFiles) {
@@ -599,18 +600,18 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
         }
     }
     if (pngs.count == 0) {
-        return;
+        return NO;
     }
     [pngs sortUsingSelector:@selector(localizedStandardCompare:)];
 
     UIImage *firstImg = [UIImage imageWithContentsOfFile:[framesDir stringByAppendingPathComponent:pngs.firstObject]];
     if (firstImg == nil || firstImg.CGImage == NULL) {
-        return;
+        return NO;
     }
     size_t width = (CGImageGetWidth(firstImg.CGImage) / 2) * 2;
     size_t height = (CGImageGetHeight(firstImg.CGImage) / 2) * 2;
     if (width < 64 || height < 64) {
-        return;
+        return NO;
     }
 
     [fm removeItemAtPath:outMp4Path error:nil];
@@ -618,7 +619,7 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
     NSError *err = nil;
     AVAssetWriter *writer = [[AVAssetWriter alloc] initWithURL:outURL fileType:AVFileTypeMPEG4 error:&err];
     if (err != nil || writer == nil) {
-        return;
+        return NO;
     }
 
     NSDictionary *videoSettings = @{
@@ -638,11 +639,11 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
         [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:writerInput
                                                                          sourcePixelBufferAttributes:bufAttrs];
     if (![writer canAddInput:writerInput]) {
-        return;
+        return NO;
     }
     [writer addInput:writerInput];
     if (![writer startWriting]) {
-        return;
+        return NO;
     }
     [writer startSessionAtSourceTime:kCMTimeZero];
 
@@ -656,7 +657,7 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
             }
             if (writer.status != AVAssetWriterStatusWriting || !writerInput.readyForMoreMediaData) {
                 [writer cancelWriting];
-                return;
+                return NO;
             }
             NSString *framePath = [framesDir stringByAppendingPathComponent:pngs[i]];
             UIImage *img = [UIImage imageWithContentsOfFile:framePath];
@@ -681,7 +682,9 @@ static void chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
 
     if (writer.status == AVAssetWriterStatusCompleted && [fm fileExistsAtPath:outMp4Path]) {
         chalkin_present_share_items(@[outURL]);
+        return YES;
     }
+    return NO;
 }
 
 static unsigned long long chalkin_parse_tar_octal(const char *buf, size_t len) {
@@ -900,7 +903,8 @@ static void chalkin_check_share_request(NSString *exportsDir) {
             int fps = (lines.count >= 3) ? [lines[2] intValue] : 12;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 @autoreleasepool {
-                    chalkin_export_and_share_video(framesDir, outMp4, fps);
+                    BOOL ok = chalkin_export_and_share_video(framesDir, outMp4, fps);
+                    chalkin_atomic_write_string([exportsDir stringByAppendingPathComponent:@".video_ready"], ok ? @"OK\n" : @"ERR\n");
                 }
             });
         }

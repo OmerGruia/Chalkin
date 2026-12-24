@@ -159,6 +159,10 @@ var _hide_completed_btn: Button = null
 var _hide_completed_check: CheckButton = null
 var _framed_counter_pill: Button = null
 var _shop_toast: PanelContainer = null
+# Above every modal and the celebration (104-110).
+const TOAST_LAYER := 120
+# Where Back leads from an open pack: {"view_mode", "scroll"}.
+var _pack_return: Dictionary = {}
 var _shop_toast_label: Label = null
 var _shop_toast_tween: Tween = null
 var _iap_modal_layer: CanvasLayer = null
@@ -307,7 +311,7 @@ func _ready() -> void:
 		_restore_home_scroll(return_scroll)
 	TransitionManager.set_launch_progress(0.70, "Preparing canvases...")
 
-	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and GameState.last_home_pack_id.is_empty():
+	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and not GameState.ftue_seen and GameState.last_home_pack_id.is_empty():
 		var has_hero_progress := false
 		for h_item in AssetCache.list_hero_canvases():
 			var hid := str((h_item as Dictionary).get("id", ""))
@@ -354,7 +358,8 @@ func _run_staged_startup_warmup() -> void:
 func _launch_first_time_welcome() -> void:
 	if not is_inside_tree():
 		return
-	GameState.ftue_seen = true
+	# The canvas sets ftue_seen once it is really open. The launch splash is still up:
+	# TransitionManager switches to the canvas underneath it, so Home never flashes.
 	_open_canvas("res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
 
 
@@ -2353,6 +2358,8 @@ func _make_world_book_card(pack_id: String, tokens: Dictionary, _order_idx: int)
 func _open_world_book(pack_id: String) -> void:
 	if _transitioning_view:
 		return
+	if _view_mode != "gallery":
+		_pack_return = {"view_mode": _view_mode, "scroll": _cards_scroll.scroll_vertical}
 	_active_pack_id = pack_id
 	GameState.last_home_pack_id = pack_id
 	_view_mode = "gallery"
@@ -2363,9 +2370,12 @@ func _open_world_book(pack_id: String) -> void:
 func _on_back_to_books_pressed() -> void:
 	if _transitioning_view:
 		return
+	# Out of a pack, go back to where the player came from (Home, Shop...) at the same spot.
+	var from: Dictionary = _pack_return if _view_mode == "gallery" else {}
+	_pack_return = {}
 	GameState.last_home_pack_id = ""
-	_view_mode = "worlds"
-	await _animate_view_switch(1.0)
+	_view_mode = str(from.get("view_mode", "worlds"))
+	await _animate_view_switch(1.0, int(from.get("scroll", 0)))
 
 
 func _on_my_art_pressed() -> void:
@@ -3311,8 +3321,11 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 			var cap_title := Label.new()
 			cap_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cap_title.text = c_title
-			cap_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			# One line: autowrap with an ellipsis reports a 1 px height and hides the name.
+			cap_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 			cap_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			cap_title.clip_text = true
+			cap_title.custom_minimum_size.y = 18.0
 			cap_title.add_theme_font_size_override("font_size", 13)
 			cap_title.add_theme_color_override("font_color", tokens["text"])
 			cap_v.add_child(cap_title)
@@ -3922,7 +3935,11 @@ func _show_shop_toast(msg: String) -> void:
 		_shop_toast.offset_right = 180.0
 		_shop_toast.offset_top = 72.0
 		_shop_toast.offset_bottom = 112.0
-		add_child(_shop_toast)
+		var toast_layer := CanvasLayer.new()
+		toast_layer.name = "ToastLayer"
+		toast_layer.layer = TOAST_LAYER
+		add_child(toast_layer)
+		toast_layer.add_child(_shop_toast)
 		var m := MarginContainer.new()
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m.add_theme_constant_override("margin_left", 16)
@@ -3959,7 +3976,6 @@ func _show_shop_toast(msg: String) -> void:
 	_shop_toast.offset_right = toast_w * 0.5
 	_shop_toast.offset_bottom = -clear_bottom
 	_shop_toast.offset_top = -clear_bottom - 40.0
-	move_child(_shop_toast, get_child_count() - 1)
 	_shop_toast.visible = true
 	_shop_toast.modulate.a = 1.0
 	if _shop_toast_tween != null and _shop_toast_tween.is_valid():
@@ -5286,7 +5302,7 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D) -> void:
 	btn_row.add_child(save_btn)
 
 
-func _animate_view_switch(slide_dir: float) -> void:
+func _animate_view_switch(slide_dir: float, scroll_to: int = 0) -> void:
 	_switch_gen += 1
 	var my_gen := _switch_gen
 	if _switch_tween != null and _switch_tween.is_valid():
@@ -5298,6 +5314,8 @@ func _animate_view_switch(slide_dir: float) -> void:
 		_suppress_card_stagger = false
 		_update_studio_tab_bar_theme()
 		_cards_scroll.scroll_vertical = 0
+		if scroll_to > 0:
+			_restore_home_scroll(scroll_to)
 		_transitioning_view = false
 		return
 	if not _transitioning_view:
@@ -5318,6 +5336,10 @@ func _animate_view_switch(slide_dir: float) -> void:
 	_suppress_card_stagger = false
 	_update_studio_tab_bar_theme()
 	_cards_scroll.scroll_vertical = 0
+	if scroll_to > 0:
+		await _restore_home_scroll(scroll_to)
+		if not is_inside_tree() or my_gen != _switch_gen:
+			return
 	_cards_scroll.position.x = orig_x - slide_dir * 14.0
 
 	var tw_in := create_tween()
@@ -5663,6 +5685,7 @@ func _capture_home_return_state() -> void:
 		"framed_only": _showing_framed_only,
 		"my_studio_filter": _my_studio_filter,
 		"scroll": _cards_scroll.scroll_vertical if _cards_scroll != null else 0,
+		"pack_return": _pack_return,
 	}
 
 
@@ -5685,6 +5708,7 @@ func _apply_home_return_state() -> int:
 	elif not mode in ["worlds", "daily", "create", "shop", "my_art"]:
 		mode = "worlds"
 	_view_mode = mode
+	_pack_return = st.get("pack_return", {}) if mode == "gallery" else {}
 	GameState.last_home_pack_id = _active_pack_id if mode == "gallery" else ""
 	var browse := str(st.get("browse_mode", "packages"))
 	_home_browse_mode = browse if browse in ["packages", "all"] else "packages"
@@ -6482,6 +6506,15 @@ func _ensure_create_photo_header_btn() -> void:
 		header.move_child(_create_photo_header_btn, _coin_pill.get_index())
 
 
+## One short line in every state, so the card never grows wider than the page.
+func _photo_badge_text() -> String:
+	if GameState.has_studio_pass():
+		return "Unlimited"
+	if GameState.is_next_custom_photo_free():
+		return "First photo free"
+	return "Studio Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
+
+
 func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 	var vbox := $Margin/VBox as VBoxContainer
 	if vbox == null:
@@ -6489,12 +6522,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 	if _create_photo_studio_card != null and is_instance_valid(_create_photo_studio_card):
 		var badge_lbl := _create_photo_studio_card.find_child("CreatePhotoBadgeLabel", true, false) as Label
 		if badge_lbl != null:
-			if GameState.has_studio_pass():
-				badge_lbl.text = "Unlimited · Studio Pass"
-			elif GameState.is_next_custom_photo_free():
-				badge_lbl.text = "First photo free"
-			else:
-				badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
+			badge_lbl.text = _photo_badge_text()
 		return
 
 	_create_photo_studio_card = PanelContainer.new()
@@ -6533,6 +6561,9 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title_lbl.text = "+ Create from Photo"
+		# A long price must shorten the title, never widen the page.
+		title_lbl.clip_text = true
+		title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		UITheme.apply_serif_title(title_lbl, 19)
 		title_lbl.add_theme_color_override("font_color", tokens["text"])
 		top_row.add_child(title_lbl)
@@ -6550,12 +6581,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		var badge_lbl := Label.new()
 		badge_lbl.name = "CreatePhotoBadgeLabel"
 		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if GameState.has_studio_pass():
-			badge_lbl.text = "Unlimited"
-		elif GameState.is_next_custom_photo_free():
-			badge_lbl.text = "First free"
-		else:
-			badge_lbl.text = "Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
+		badge_lbl.text = _photo_badge_text()
 		badge_lbl.add_theme_font_size_override("font_size", 11)
 		badge_lbl.add_theme_color_override("font_color", tokens["accent"])
 		badge_pill.add_child(badge_lbl)
@@ -6622,12 +6648,7 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		var badge_lbl := Label.new()
 		badge_lbl.name = "CreatePhotoBadgeLabel"
 		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if GameState.has_studio_pass():
-			badge_lbl.text = "Unlimited · Studio Pass"
-		elif GameState.is_next_custom_photo_free():
-			badge_lbl.text = "First photo free"
-		else:
-			badge_lbl.text = "Unlimited with Studio Pass · %s" % GameState.get_display_price(GameState.STUDIO_PASS_SKU, GameState.STUDIO_PASS_PRICE_USD)
+		badge_lbl.text = _photo_badge_text()
 		badge_lbl.add_theme_font_size_override("font_size", 12)
 		badge_lbl.add_theme_color_override("font_color", tokens["accent"])
 		badge_pill.add_child(badge_lbl)
@@ -6643,10 +6664,14 @@ func _ensure_create_photo_studio_card(tokens: Dictionary) -> void:
 		)
 		right_vb.add_child(go_btn)
 
+	# On release, and only for a real tap: a scroll that starts on the card must not open it.
 	_create_photo_studio_card.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
-			_on_studio_tab_pressed("create")
-		elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
+		var released := false
+		if ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
+			released = (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not (ev as InputEventMouseButton).pressed
+		elif ev is InputEventScreenTouch:
+			released = not (ev as InputEventScreenTouch).pressed
+		if released and TapGuard.is_tap():
 			_on_studio_tab_pressed("create")
 	)
 

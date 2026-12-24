@@ -315,7 +315,8 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	var tier := DifficultyTier.tier_of(item)
 	var frame: Dictionary = DifficultyTier.FRAMES[tier]
 	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = frame["mat"] if is_complete else tokens.get("surface", Color("#FAF7F2"))
+	# Paper, not the dark mat: this shows through the art whenever the card fades.
+	card_style.bg_color = tokens.get("surface", Color("#FAF7F2"))
 	if is_complete:
 		# Finished paintings get a frame by difficulty: oak, silver or gold.
 		card_style.border_color = frame["border"]
