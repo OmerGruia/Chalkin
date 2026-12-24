@@ -775,9 +775,11 @@ func _test_welcome_gift(gs: Node, ac: Node) -> void:
 	_assert(pick_root.mouse_filter == Control.MOUSE_FILTER_STOP, "Picker scrim blocks input behind it")
 	_assert(not picker.select_pack("__nope__") and picker.get_step() == "list", "Unknown pack ids are ignored")
 	_assert(picker.select_pack(gift_b) and picker.get_step() == "confirm", "Selecting a pack opens the confirm step")
-	var q := picker.find_child("PackPickerQuestion", true, false) as Label
+	var q := picker.find_child("PackPickerHeading", true, false) as Label
+	var q2 := picker.find_child("PackPickerPackTitle", true, false) as Label
 	var title_b := str(gs.get_store_pack_meta(gift_b).get("title", ""))
-	_assert(q != null and q.text == "Unlock %s for free?" % title_b, "Confirm step asks 'Unlock <pack> for free?'", q.text if q != null else "")
+	_assert(q != null and q.text == "Take this pack?" and q2 != null and q2.text == title_b, "Confirm step asks 'Take this pack?' and names it", q.text if q != null else "")
+	_assert((picker.find_child("PackPickerBack", true, false) as Control).visible, "Confirm step has a back arrow")
 	var touch_ok := true
 	for b in picker.find_children("", "Button", true, false):
 		var btn := b as Button
@@ -4145,8 +4147,36 @@ func _test_home_fixes(gs: Node, ac: Node) -> void:
 	save_btn.text = "Save"
 	m5.add_child(save_btn)
 	var hero_item: Dictionary = heroes[0]
-	m5.call("_on_save_picture_pressed", hero_id, str(hero_item.get("thumb_path", str(hero_item.get("dir", "")) + "/thumb.webp")), save_btn)
-	_assert(save_btn.text == "Ready ✓" and str(save_btn.get_meta("_save_label", "")) == "Save", "HOME-5: Save says Ready (not Saved) and keeps its own label to restore", save_btn.text)
+	await m5.call("_on_save_picture_pressed", hero_item, save_btn)
+	_assert(save_btn.text == "Save" and not save_btn.disabled, "HOME-5: the button does not say Saved before the share sheet has answered", save_btn.text)
+	await process_frame
+	await process_frame
+	_assert(save_btn.text == "Saved", "HOME-5: Save says Saved once the picture went somewhere", save_btn.text)
+	var saved_pic := Image.load_from_file("user://exports/%s_framed.jpg" % hero_id)
+	_assert(saved_pic != null and saved_pic.get_width() >= 2048 and absf(float(saved_pic.get_width()) / saved_pic.get_height() - 0.75) < 0.01, "H-39: the saved picture is 3:4 and at least 2048 px wide")
+	# H-36: the large view opens from the wall, zooms, and closes.
+	m5.call("_open_my_art_lightbox", hero_item, null, Rect2(20, 200, 160, 210))
+	var viewer := m5.get_node_or_null("MyArtLightbox")
+	_assert(viewer != null and viewer.find_child("SaveButton", true, false) != null and viewer.find_child("PaintAgainButton", true, false) != null, "H-36: the large view offers Save and Paint Again")
+	viewer.call("_zoom_at", Vector2(200, 400), 9.0)
+	viewer.call("_settle")
+	_assert(is_equal_approx(float(viewer.get("_zoom")), 3.0), "H-36: zoom stops at 3x")
+	m5.call("_confirm_paint_again", hero_item)
+	_assert(m5.get_node_or_null("PaintAgainConfirm") != null, "H-38: Paint Again asks first")
+	load("res://ui/modal.gd").call("dismiss", m5.get_node("PaintAgainConfirm"))
+	viewer.call("close")
+	await process_frame
+	_assert(m5.get_node_or_null("MyArtLightbox") == null, "H-36: the large view closes")
+	# H-42: the crop follows a pinch and never leaves the photo.
+	var wide := ImageTexture.create_from_image(Image.create_empty(400, 200, false, Image.FORMAT_RGB8))
+	var crop: Control = load("res://scenes/studio/photo_crop.gd").new(wide, gs.get_tokens())
+	m5.add_child(crop)
+	crop.size = Vector2(150, 200)
+	var c0: Rect2 = crop.call("crop")
+	crop.call("zoom_at", Vector2(75, 100), 2.0)
+	var c1: Rect2 = crop.call("crop")
+	_assert(absf(c0.size.x - 0.375) < 0.01 and absf(c0.size.y - 1.0) < 0.01 and absf(c1.size.y - 0.5) < 0.01 and c1.get_center().distance_to(Vector2(0.5, 0.5)) < 0.01, "H-42: the photo crop is right before and after zooming", "%s %s" % [c0, c1])
+	crop.queue_free()
 	m5.call("_sync_profile_drawer")
 	var drawer := m5.get("_profile_drawer") as Control
 	var d_scroll := drawer.find_child("DrawerScroll", true, false)

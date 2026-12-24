@@ -388,7 +388,6 @@ func open_picker() -> bool:
 		"eyebrow": "Welcome gift",
 		"heading": "Choose your free pack",
 		"subheading": "Pick any pack you like. It's yours to keep.",
-		"confirm_format": "Unlock %s for free?",
 		"confirm_button_text": "Unlock Free",
 		"packs": GameState.get_unowned_store_packs(),
 		"texture_loader": Callable(host, "_load_texture") if host.has_method("_load_texture") else Callable(),

@@ -3,6 +3,7 @@ extends Control
 signal party_back_requested
 signal party_submit_requested(payload: Dictionary)
 
+const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
 const PaintParticles := preload("res://scenes/canvas/paint_particles.gd")
 
 const WaxSeal := preload("res://scenes/canvas/wax_seal.gd")
@@ -647,25 +648,8 @@ func _on_save_picture_pressed() -> void:
 		if _save_picture_btn != null:
 			_save_picture_btn.disabled = false
 		return
-	var aw := art_img.get_width()
-	var ah := art_img.get_height()
-	var pad := 48
-	var framed := Image.create_empty(aw + pad * 2, ah + pad * 2, false, Image.FORMAT_RGB8)
-	framed.fill(Color("#FAF7F2"))
-	var bevel := Color("#DFD5C5")
-	for x in range(pad - 2, pad + aw + 2):
-		framed.set_pixel(x, pad - 2, bevel)
-		framed.set_pixel(x, pad + ah + 1, bevel)
-	for y in range(pad - 2, pad + ah + 2):
-		framed.set_pixel(pad - 2, y, bevel)
-		framed.set_pixel(pad + aw + 1, y, bevel)
-	framed.blit_rect(art_img, Rect2i(0, 0, aw, ah), Vector2i(pad, pad))
-
-	var exports_dir := ProjectSettings.globalize_path("user://exports")
-	DirAccess.make_dir_recursive_absolute(exports_dir)
-	var safe_export_id := _canvas_id.validate_filename()
-	var out_path := "user://exports/%s_framed.png" % safe_export_id
-	if framed.save_png(out_path) == OK:
+	var out_path := await FramedExport.save(self, _canvas_id, str(_meta.get("title", "")), DifficultyTier.tier_of(_meta), art_img)
+	if not out_path.is_empty():
 		if not IOSBridge.image_share_result.is_connected(_on_image_share_result):
 			IOSBridge.image_share_result.connect(_on_image_share_result, CONNECT_ONE_SHOT)
 		if not IOSBridge.share_image(out_path):

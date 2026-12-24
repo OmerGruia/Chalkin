@@ -23,6 +23,8 @@ func _init(corner_radii: Vector4 = Vector4.ZERO, crop: float = 0.0) -> void:
 	material = mat
 	radii = corner_radii
 	resized.connect(func() -> void: mat.set_shader_parameter("rect_size", size))
+	# A size given before the picture joins the page sends no `resized`.
+	ready.connect(func() -> void: mat.set_shader_parameter("rect_size", size))
 
 
 static func all(radius: float) -> Vector4:

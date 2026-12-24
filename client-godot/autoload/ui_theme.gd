@@ -146,6 +146,57 @@ static func set_button_icon(btn: Button, icon_name: String, tokens: Dictionary, 
 		btn.add_theme_constant_override("h_separation", 6)
 
 
+## Centres the icon and the text together. (A Button puts its icon at the far left.)
+## Call it last, after the button's look is set.
+static func hug_icon(btn: Button, gap: float = 7.0) -> void:
+	if btn == null or btn.icon == null or btn.has_node("HugIcon"):
+		return
+	var side := float(btn.get_theme_constant("icon_max_width")) if btn.has_theme_constant_override("icon_max_width") else 18.0
+	var pic := TextureRect.new()
+	pic.name = "HugIcon"
+	pic.texture = btn.icon
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.size = Vector2(side, side)
+	btn.icon = null
+	btn.add_child(pic)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := btn.get_theme_stylebox(st).duplicate() as StyleBox
+		sb.set_content_margin(SIDE_LEFT, sb.get_margin(SIDE_LEFT) + side + gap)
+		btn.add_theme_stylebox_override(st, sb)
+	btn.draw.connect(func() -> void:
+		var sb := btn.get_theme_stylebox("normal")
+		var left := sb.get_margin(SIDE_LEFT)
+		var room := btn.size.x - left - sb.get_margin(SIDE_RIGHT)
+		var text_w := btn.get_theme_font("font").get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x
+		pic.position = Vector2(left + maxf(0.0, (room - text_w) * 0.5) - side - gap, (btn.size.y - side) * 0.5).round()
+		pic.modulate = btn.get_theme_color("icon_disabled_color" if btn.disabled else "icon_normal_color")
+	)
+
+
+## A list inside a window: a 4 pt rounded grabber on a clear track. Give the list a 10 pt
+## right margin so it has its own gutter.
+static func slim_scrollbar(bar: ScrollBar, tokens: Dictionary) -> void:
+	if bar == null:
+		return
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0, 0, 0, 0)
+	track.content_margin_left = 2
+	track.content_margin_right = 2
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("scroll_focus", track)
+	var muted: Color = tokens["text_muted"]
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color(muted.r, muted.g, muted.b, 0.35 if state == "grabber" else 0.55)
+		g.set_corner_radius_all(2)
+		g.content_margin_left = 2
+		g.content_margin_right = 2
+		bar.add_theme_stylebox_override(state, g)
+	bar.custom_minimum_size.x = 4
+
+
 static func _get_game_state() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:

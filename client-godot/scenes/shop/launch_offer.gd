@@ -288,7 +288,6 @@ func open_picker(source_sku: String = "") -> bool:
 		"eyebrow": "Launch offer",
 		"heading": "Choose your free pack",
 		"subheading": ("Your bonus for buying %s. It's yours to keep." % bought_title) if not bought_title.is_empty() else "Your launch offer bonus. It's yours to keep.",
-		"confirm_format": "Unlock %s for free?",
 		"confirm_button_text": "Unlock Free",
 		"packs": GameState.get_unowned_store_packs(),
 		"texture_loader": Callable(host, "_load_texture") if host.has_method("_load_texture") else Callable(),

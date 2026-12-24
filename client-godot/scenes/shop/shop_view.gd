@@ -265,6 +265,7 @@ func _make_hint_card(bundle: Dictionary) -> Control:
 	buy.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for c in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		buy.add_theme_color_override(c, Color.WHITE)
+	UITheme.hug_icon(buy, 6.0)
 	buy.pressed.connect(func() -> void:
 		if GameState.buy_hint_bundle(bid):
 			AudioManager.play_coin_spend()

@@ -432,6 +432,7 @@ func _build() -> void:
 	_confetti.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_confetti.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_confetti)
+	_root.move_child(_confetti, margin.get_index()) # behind the card
 
 	if _reduced_motion:
 		_root.modulate.a = 0.0
@@ -603,12 +604,11 @@ func _finish() -> void:
 		UITheme.trigger_haptic(24, 0.6)
 		AudioManager.play_unlock_arpeggio()
 	if not _reduced_motion and is_instance_valid(_confetti) and DisplayServer.get_name() != "headless":
-		var origin := Vector2(_confetti.size.x * 0.5, _confetti.size.y * 0.38)
+		var from := Rect2(_confetti.size * Vector2(0.1, 0.2), _confetti.size * Vector2(0.8, 0.6))
 		if is_instance_valid(_card) and _card.size.y > 0.0:
-			var r := _card.get_global_rect()
-			origin = Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y * 0.3)
+			from = _card.get_global_rect()
 		AudioManager.play_confetti()
-		(_confetti as _Confetti).burst(origin, accent, 54)
+		(_confetti as _Confetti).burst(from, accent, 110)
 	if is_instance_valid(_scroll) and _scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 		_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -941,13 +941,13 @@ class _FallbackMark extends Control:
 		]), tint)
 
 
-## Restrained paper-fleck burst drawn in one Control.
+## Petals that fly out from behind the card and drift down, drawn in one Control.
 class _Confetti extends Control:
 	var _flecks: Array[Dictionary] = []
-	const LIFE := 1.7
-	const GRAVITY := 520.0
+	const LIFE := 2.4
+	const GRAVITY := 430.0
 
-	func burst(origin: Vector2, acc: Color, count: int) -> void:
+	func burst(card: Rect2, acc: Color, count: int) -> void:
 		var palette: Array[Color] = [
 			acc,
 			acc.lightened(0.28),
@@ -956,14 +956,22 @@ class _Confetti extends Control:
 			Color("#F6EFE2"),
 		]
 		for i in range(count):
-			var ang := randf_range(-PI * 0.92, -PI * 0.08)
-			var spd := randf_range(280.0, 620.0)
+			# Half leave over the top edge, the rest over the two sides.
+			var where := i % 4
+			var at := Vector2(randf_range(card.position.x + 10.0, card.end.x - 10.0), card.position.y + 24.0)
+			var ang := -PI * 0.5 + (at.x - card.get_center().x) / card.size.x * 1.3 + randf_range(-0.3, 0.3)
+			if where >= 2:
+				var left := where == 2
+				at = Vector2(card.position.x + 16.0 if left else card.end.x - 16.0, card.position.y + card.size.y * randf_range(0.05, 0.6))
+				ang = randf_range(-PI * 0.5, -PI * 0.12)
+				if left:
+					ang = -PI - ang
 			_flecks.append({
-				"p": origin + Vector2(randf_range(-40.0, 40.0), randf_range(-12.0, 12.0)),
-				"v": Vector2(cos(ang), sin(ang)) * spd,
+				"p": at,
+				"v": Vector2(cos(ang), sin(ang)) * randf_range(220.0, 620.0),
 				"r": randf() * TAU,
 				"rv": randf_range(-7.0, 7.0),
-				"s": Vector2(randf_range(7.0, 12.0), randf_range(4.0, 7.0)),
+				"s": Vector2(randf_range(11.0, 18.0), randf_range(6.0, 9.0)),
 				"c": palette[i % palette.size()],
 				"t": 0.0,
 				"wob": randf() * TAU,
@@ -1003,5 +1011,8 @@ class _Confetti extends Control:
 			# Flip the fleck's apparent width to fake a paper tumble.
 			var flip := absf(cos(float(f["wob"]) * 0.7))
 			draw_set_transform(f["p"], float(f["r"]), Vector2(1.0, maxf(0.25, flip)))
-			draw_rect(Rect2(-s * 0.5, s), col)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-s.x * 0.5, 0), Vector2(-s.x * 0.15, -s.y * 0.45), Vector2(s.x * 0.25, -s.y * 0.42),
+				Vector2(s.x * 0.5, 0), Vector2(s.x * 0.25, s.y * 0.42), Vector2(-s.x * 0.15, s.y * 0.45),
+			]), col)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
