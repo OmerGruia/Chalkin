@@ -146,7 +146,8 @@ func make_banner(tokens: Dictionary, is_phone: bool) -> Control:
 
 
 ## Small paper "+1 free" tag for a pack card.
-func make_tag(tokens: Dictionary) -> Control:
+## `on_art`: solid, so it reads on top of a picture.
+func make_tag(tokens: Dictionary, on_art: bool = false) -> Control:
 	var acc := accent(tokens)
 	var pill := PanelContainer.new()
 	pill.name = "LaunchOfferTag"
@@ -156,6 +157,8 @@ func make_tag(tokens: Dictionary) -> Control:
 	sb.bg_color = Color(acc.r, acc.g, acc.b, 0.10)
 	sb.border_color = Color(acc.r, acc.g, acc.b, 0.45)
 	sb.set_border_width_all(1)
+	if on_art:
+		sb.bg_color = Color(tokens["surface"])
 	sb.set_corner_radius_all(10)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
