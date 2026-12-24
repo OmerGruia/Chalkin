@@ -50,6 +50,7 @@ var _multi_touch_suppress_single: bool = false
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		reset_touches()
+		_recenter_if_not_zoomed()
 
 
 func _input(event: InputEvent) -> void:
@@ -92,6 +93,7 @@ func _erase_touch(idx: int) -> void:
 		_stylus_active_idx = -1
 	if idx == _double_tap_touch_idx:
 		_double_tap_touch_idx = -1
+	var was_multi_touch := _touches.size() >= 2
 	_touches.erase(idx)
 	_touch_times.erase(idx)
 	# Always reset pinch baseline whenever touch count changes (prevents 3->2 finger pair teleport)
@@ -107,6 +109,8 @@ func _erase_touch(idx: int) -> void:
 		_multi_touch_suppress_single = false
 		if (Time.get_ticks_msec() - _last_drag_time_ms) > 65:
 			_pan_velocity = Vector2.ZERO
+	if was_multi_touch and _touches.size() < 2:
+		_recenter_if_not_zoomed()
 
 
 func _prune_stale_touches(now_ms: int) -> void:
@@ -148,7 +152,7 @@ func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset
 		_home_zoom = clampf(fit, MIN_ZOOM_FLOOR, 2.0)
 	else:
 		_home_zoom = 1.0
-	_min_zoom = minf(0.8, _home_zoom)
+	_min_zoom = _home_zoom
 	_max_zoom = maxf(MAX_ZOOM, _home_zoom * MAX_ZOOM_OVER_HOME)
 
 	_home_center = canvas_size * 0.5
@@ -182,9 +186,22 @@ func reset_zoom() -> void:
 	_tween.chain().tween_callback(func() -> void: camera_moved.emit())
 
 
+# At the fitted zoom one finger paints instead of panning, so an off-center plate would
+# be stuck there. Glide it home once the gesture ends, unless another glide is running.
+func _recenter_if_not_zoomed() -> void:
+	if _canvas_size.x <= 0.0 or is_zoomed_in() or is_gliding():
+		return
+	if position.distance_to(_home_center) * zoom.x < 0.5 and is_equal_approx(zoom.x, _home_zoom):
+		return
+	reset_zoom()
+
+
 func zoom_by_factor(factor: float) -> void:
 	var target_z := clampf(zoom.x * factor, _min_zoom, _max_zoom)
 	if is_equal_approx(zoom.x, target_z):
+		return
+	if target_z <= _home_zoom * 1.06:
+		reset_zoom()
 		return
 	_kill_tween()
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
@@ -350,9 +367,12 @@ func handle_input_event(event: InputEvent) -> bool:
 			return true
 		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			_zoom_around_screen_point(mb.position, zoom.x / WHEEL_STEP)
+			_recenter_if_not_zoomed()
 			return true
 		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_panning_mouse = mb.pressed
+			if not mb.pressed:
+				_recenter_if_not_zoomed()
 			return true
 
 	if event is InputEventMouseMotion and _panning_mouse:

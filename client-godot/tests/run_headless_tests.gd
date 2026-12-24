@@ -3794,6 +3794,31 @@ func _test_feel_fixes(gs: Node) -> void:
 	cv.call("_refit_glide")
 	_assert(absf(cam.zoom.x - float(cam.get("_home_zoom"))) < 0.001, "Feel: banner refit returns the camera to the fitted view")
 
+	# A plate dragged off-center with two fingers at 1x returns home when a finger lifts;
+	# when zoomed in it stays where the player left it.
+	for zoomed: bool in [false, true]:
+		cam.call("reset_zoom")
+		cam.call("reset_touches")
+		if zoomed:
+			cam.call("zoom_by_factor", 2.0)
+		var rest_pos := cam.position
+		for f in 2:
+			var pinch := InputEventScreenTouch.new()
+			pinch.index = f; pinch.position = Vector2(200 + 100 * f, 300); pinch.pressed = true
+			cam.call("handle_input_event", pinch)
+		for f in 2:
+			var drag := InputEventScreenDrag.new()
+			drag.index = f; drag.position = Vector2(200 + 100 * f, 320); drag.relative = Vector2(0, 20)
+			cam.call("handle_input_event", drag)
+		var moved := cam.position.distance_to(rest_pos)
+		var lift := InputEventScreenTouch.new()
+		lift.index = 1; lift.position = Vector2(300, 320); lift.pressed = false
+		cam.call("_input", lift)
+		var off := cam.position.distance_to(rest_pos)
+		_assert(moved > 1.0 and ((off > 1.0) if zoomed else (off < 0.01)), "Feel: lifting a finger recenters only at 1x (zoomed=%s)" % zoomed, "moved %.1f off %.1f" % [moved, off])
+		cam.call("reset_touches")
+	cam.call("reset_zoom")
+
 	# FEEL-9: the completion thumbnail is written once the reveal is over.
 	var cid := str(cv.get("_canvas_id"))
 	var thumb := "user://thumbs/%s.png" % cid.validate_filename()
