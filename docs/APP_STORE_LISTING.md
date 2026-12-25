@@ -171,11 +171,11 @@ Chalkin is a 100% ad-free, offline watercolor paint-by-number app with no accoun
 ## Screenshot Capture Guide
 
 ### iPhone (portrait) — `marketing/raw_screenshots_iphone/`
-`01_reveal`, `02_coloring`, `03_library`, `04_studio_pass`, `05_create_photo`, `06_night`, `07_packs`, `08_my_studio` (`.png`, 1178x2556).
+`01_reveal`, `grand_canvas` (slide 2), `02_coloring`, `03_library`, `04_studio_pass`, `05_create_photo`, `06_night`, `07_packs`, `08_my_studio` (`.png`, 1178x2556).
 Frame with `marketing/build_appstore_screenshots_iphone.py`.
 
 ### iPad (landscape) — `marketing/raw_screenshots/`
-`01_reveal2`, `02_reveal`, `03_coloring`, `04_create_photo`, `05_library`, `06_night`, `08_my_studio`, plus `07_shop` for IAP review (not framed). All 2360x1640 `.png`.
+`01_reveal2`, `grand_canvas` (slide 2), `02_reveal`, `03_coloring`, `04_create_photo`, `05_library`, `06_night`, `08_my_studio`, plus `07_shop` (Studio Pass) and `07_shop_packs` (packs) for IAP review (not framed). All 2360x1640 `.png`.
 Frame with `marketing/build_appstore_screenshots.py`. Daily is off for 1.0, so no slide shows it.
 
 *(Tip: Turn on clean status bar time or Airplane Mode if you want ultra-clean top bars; no sensitive info visible.)*

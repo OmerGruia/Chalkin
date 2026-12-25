@@ -187,3 +187,19 @@ landscape frame and export. They get a wide card across the full row, last in th
 | App Review delay or rejection | Album is late | Submit a week ahead |
 | App and download size grow every week | Slower updates | Record size with each release |
 | Studio Pass is permanent at $9.99 | Biggest fans pay once while content keeps growing | Accepted by the owner. Review the price for new buyers after 3 months |
+
+---
+
+## 7. Launch decisions (owner, 2026-12-25)
+
+| Topic | Decision |
+|---|---|
+| Apple Developer account | Applied, waiting for approval |
+| Launch date | None: when it is ready |
+| Album order | Pocket Dragons, Dinosaur Valley, Lantern Night Market, Sweetheart Lane |
+| First album | Submitted as an update as soon as 1.0 is approved |
+| More albums | Made after launch |
+| Buy 1, get 1 free | On from launch day, for 30 days: set `LAUNCH_PROMO_START_UTC` when the day is known |
+| TestFlight | Friends and family, 5 to 15 people, about a week |
+| Screenshots | A Grand Canvas slide second on iPhone and iPad; fix old numbers. Agent proposes three, owner picks |
+| Playtest of the new features | Not started |

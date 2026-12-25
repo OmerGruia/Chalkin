@@ -26,7 +26,6 @@ OUT_H = 2796
 @dataclass(frozen=True)
 class SlideSpec:
     src_name: str
-    out_name: str
     eyebrow: str
     headline: str
     subheadline: str
@@ -36,15 +35,20 @@ class SlideSpec:
 SLIDES: list[SlideSpec] = [
     SlideSpec(
         "01_reveal.png",
-        "appstore_iphone_01_reveal.png",
         "WATERCOLOR REVEALS",
         "Paint Into Life",
         "Finish a piece & watch it bloom",
         "#B85D43",
     ),
     SlideSpec(
+        "grand_canvas.png",
+        "GRAND CANVAS",
+        "Get Lost in a Big One",
+        "One painting, up to 1,000 shapes",
+        "#B85D43",
+    ),
+    SlideSpec(
         "02_coloring.png",
-        "appstore_iphone_02_coloring.png",
         "CALM & TACTILE",
         "Tap to Fill",
         "Soft cotton paper, zero ads ever",
@@ -52,7 +56,6 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         "03_library.png",
-        "appstore_iphone_03_library.png",
         "OVER 300 PAINTINGS",
         "Handcrafted Worlds",
         "Botanical, cozy rooms, wildlife & more",
@@ -60,7 +63,6 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         "04_studio_pass.png",
-        "appstore_iphone_04_studio_pass.png",
         "NO SUBSCRIPTION",
         "One-Time Pass",
         "Unlock every pack, forever",
@@ -68,7 +70,6 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         "05_create_photo.png",
-        "appstore_iphone_05_create_photo.png",
         "100% PRIVATE",
         "Your Photos as Art",
         "Processed strictly on your iPhone",
@@ -76,7 +77,6 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         "06_night.png",
-        "appstore_iphone_06_night.png",
         "NIGHT MODE",
         "A Moment of Calm",
         "Soft on your eyes, day or night",
@@ -84,7 +84,6 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         "07_packs.png",
-        "appstore_iphone_07_packs.png",
         "36 THEMED PACKS",
         "Collect Every Style",
         "Pets, ocean scenes, gardens & more",
@@ -92,7 +91,6 @@ SLIDES: list[SlideSpec] = [
     ),
     SlideSpec(
         "08_my_studio.png",
-        "appstore_iphone_08_my_studio.png",
         "MY STUDIO",
         "Your Own Gallery",
         "Every finished piece, framed on your wall",
@@ -263,12 +261,12 @@ def render_slide(src_path: Path, out_path: Path, spec: SlideSpec) -> None:
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     built = 0
-    for spec in SLIDES:
+    for n, spec in enumerate(SLIDES, 1):
         src = RAW_DIR / spec.src_name
         if not src.exists():
             print(f"[SKIP] Missing {src}")
             continue
-        render_slide(src, OUT_DIR / spec.out_name, spec)
+        render_slide(src, OUT_DIR / f"appstore_iphone_{n:02d}_{Path(spec.src_name).stem.lstrip('0123456789_')}.png", spec)
         built += 1
     print(f"Built {built}/{len(SLIDES)} iPhone App Store screenshots in {OUT_DIR}")
 

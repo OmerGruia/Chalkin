@@ -49,6 +49,14 @@ SLIDES: list[SlideSpec] = [
         accent_hex="#D4A657",
     ),
     SlideSpec(
+        filename="grand_canvas.png",
+        eyebrow="GRAND CANVAS",
+        headline="Get Lost in a Big One",
+        subheadline="One painting, up to 1,000 shapes",
+        theme="light",
+        accent_hex="#B85D43",
+    ),
+    SlideSpec(
         filename="02_reveal.png",
         eyebrow="THE MOMENT IT ALL COMES TOGETHER",
         headline="Reveal Every Masterpiece",
@@ -269,7 +277,7 @@ def main() -> None:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     built = 0
-    for spec in SLIDES:
+    for n, spec in enumerate(SLIDES, 1):
         src = RAW_DIR / spec.filename
         if not src.exists():
             alt = src.with_suffix(".jpg")
@@ -278,7 +286,7 @@ def main() -> None:
             else:
                 print(f"[SKIP] Missing raw screenshot: {src}")
                 continue
-        out_name = f"appstore_{spec.filename.replace('.jpg', '.png')}"
+        out_name = f"appstore_{n:02d}_{Path(spec.filename).stem.lstrip('0123456789_')}.png"
         render_slide(src, OUT_DIR / out_name, spec)
         built += 1
     print(f"Built {built}/{len(SLIDES)} App Store screenshots in {OUT_DIR}")
