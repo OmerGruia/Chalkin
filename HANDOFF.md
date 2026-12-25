@@ -1,11 +1,11 @@
 # Chalkin — Agent Handoff
 
 **Updated:** 2026-12-25  
-**Branch / HEAD:** `main`, launch polish merged (not pushed); see [plans/05-launch-polish.md](plans/05-launch-polish.md) for what was built and what is left  
+**Branch / HEAD:** `main`, launch polish merged and pushed; see [plans/05-launch-polish.md](plans/05-launch-polish.md) for what was built and what is left  
 **Bundle ID:** `com.omergruia.chalkin` · Version `1.0.0` (build `1`) · Team `V8K325A2N2`  
 **Target Devices:**
 - `Omer’s iPad` (iPad Air 11-inch M3): `00008122-001270D9226B801C` — launch polish build (`Debug`), 25 December 2026
-- `Omer’s iPhone` (iPhone 14 Pro): `00008120-000A6D3E1182201E`
+- `Omer’s iPhone` (iPhone 14 Pro): `00008120-000A6D3E1182201E` — launch polish build (`Release`), 25 December 2026; Home scrolling confirmed smooth
 
 ---
 

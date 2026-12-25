@@ -11,7 +11,7 @@ class_name LaunchPromo
 ## builds on a device, and ON only when run from the Godot editor binary
 ## (there, every purchase counts, and the "Ends" date is 30 days from today).
 
-const LAUNCH_PROMO_START_UTC := "2027-01-01"
+const LAUNCH_PROMO_START_UTC := ""
 const DURATION_DAYS := 30
 const DAY_SEC := 86400
 const PURCHASE_GRACE_SEC := 2 * DAY_SEC

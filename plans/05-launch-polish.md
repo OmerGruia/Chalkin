@@ -321,7 +321,7 @@ Tabs, opening packs, opening paintings and Back **stay silent**, as already deci
 5. Repeat with Night Mode, Gentle Motion, and at the smallest supported size.
 6. Interruptions: phone call, other music, background and return, no connection, Low Power Mode.
 7. Retake the store screenshots that show changed screens.
-8. Finish [AFTER_ENROLLMENT.md](../AFTER_ENROLLMENT.md). The release date can move, so set `LAUNCH_PROMO_START_UTC` to the real release day. It is 1 January 2027 today, and the 30 days would start without the app.
+8. Finish [AFTER_ENROLLMENT.md](../AFTER_ENROLLMENT.md). The release date can move, so set `LAUNCH_PROMO_START_UTC` to the real release day. It is empty (offer off) since 25 December 2026; set it once Apple approves the enrollment.
 
 ---
 
