@@ -119,7 +119,8 @@ static func full_art_path(item: Dictionary) -> String:
 	var dir := str(item.get("dir", ""))
 	for ext in ["webp", "png", "jpg"]:
 		var p := "%s/art_color.%s" % [dir, ext]
-		if (p.begins_with("res://") and ResourceLoader.exists(p)) or (not p.begins_with("res://") and FileAccess.file_exists(p)):
+		# Paid art is kept raw (not imported), so a res:// file may exist only as a file.
+		if (p.begins_with("res://") and ResourceLoader.exists(p)) or FileAccess.file_exists(p):
 			return p
 	return ""
 
@@ -130,7 +131,7 @@ static func full_texture(item: Dictionary) -> Texture2D:
 		p = "user://thumbs/%s.png" % str(item.get("id", "")).validate_filename()
 		if not FileAccess.file_exists(p):
 			p = str(item.get("thumb_path", ""))
-	if p.begins_with("res://"):
-		return ResourceLoader.load(p) as Texture2D if ResourceLoader.exists(p) else null
+	if AssetCache.is_imported(p):
+		return ResourceLoader.load(p) as Texture2D
 	var img := Image.load_from_file(p) if FileAccess.file_exists(p) else null
 	return ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null

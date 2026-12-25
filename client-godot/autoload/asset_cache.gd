@@ -101,6 +101,13 @@ func get_canvas_dir(pack_id: String, canvas_id: String) -> String:
 	return "%s%s" % [MOCK_CANVASES_DIR, canvas_id]
 
 
+## Paid pack art is marked importer="keep": Godot leaves the raw file alone, but
+## ResourceLoader.exists() still says yes and loading it then fails. Ask here first.
+static func is_imported(path: String) -> bool:
+	return path.begins_with("res://") and ResourceLoader.exists(path) \
+		and not FileAccess.get_file_as_string(path + ".import").contains("importer=\"keep\"")
+
+
 func is_canvas_available(pack_id: String, canvas_id: String) -> bool:
 	if _is_canvas_dir_complete("%s%s/canvases/%s" % [USER_PACKS_DIR, pack_id, canvas_id]):
 		return true
