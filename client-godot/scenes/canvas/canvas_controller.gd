@@ -1369,6 +1369,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_ftue_drag_swept_count = 0
 	_ftue_sweep_dismissed = false
 	_ftue_sweep_chip.visible = false
+	_pick_open_color()
 	_celebration_banner.visible = false
 	_finished_view = false
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
@@ -1378,8 +1379,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_stop_living_breath()
 	if _ftue_active and not _finished_view:
 		GameState.ftue_seen = true
-		_active_palette_idx = 1
-		_highlighted_palette_idx = 1
+		_highlighted_palette_idx = _active_palette_idx
 		_hint_timer = 9999.0
 		if _shader_mat != null:
 			_shader_mat.set_shader_parameter("hatch_glow", 1.0)
@@ -1402,6 +1402,7 @@ func _process(delta: float) -> void:
 	# Commit single-finger touch after 0.055s grace window in Free Expression mode only
 	# (In Paint-by-Number mode, regions only fill on deliberate tap release so swiping never cheats)
 	# Not while zoomed in: there a one-finger drag pans, so only a tap (on release) paints.
+	_show_active_swatch.call_deferred()
 	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and not _camera.is_zoomed_in() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
 		_commit_pending_touch()
 
@@ -2420,6 +2421,8 @@ func _setup_zoom_pill() -> void:
 	_zoom_pill.name = "ZoomPill"
 	_zoom_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hud_layer.add_child(_zoom_pill)
+	_pick_open_color()
+	_show_active_swatch.call_deferred()
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3526,6 +3529,31 @@ func _sync_selected_palette_shader() -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("selected_palette_idx", sel)
 		if sel >= 1:
+## A finished colour has nothing left to shade, so the picture would look as if no colour
+## were chosen: take the first one in the rail that still has shapes.
+func _pick_open_color() -> void:
+	if _mode != "paint_by_number" or (not _is_palette_locked(_active_palette_idx) and _count_remaining_for_swatch(_active_palette_idx) > 0):
+		return
+	for p in _palette:
+		var idx := int(p["idx"])
+		if not _is_palette_locked(idx) and _count_remaining_for_swatch(idx) > 0:
+			_active_palette_idx = idx
+			return
+
+
+## Puts the chosen colour in view at once, after the rail has its width.
+func _show_active_swatch() -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_inside_tree() or _palette_scroll == null or _swatch_peek_home >= 0:
+		return
+	for entry in _palette_buttons:
+		var btn := entry["btn"] as Control
+		if int(entry["idx"]) == _active_palette_idx and is_instance_valid(btn) and not _is_swatch_in_view(btn):
+			_palette_scroll.scroll_horizontal = int(round(_get_swatch_target_scroll(btn)))
+
+
 			var ink := _readable_ink(Color(_get_palette_hex(sel)))
 			_shader_mat.set_shader_parameter("hatch_rgb", Vector3(ink.r, ink.g, ink.b))
 	if _outlined_rid > 0 and int((_regions_by_id.get(_outlined_rid, {}) as Dictionary).get("target_palette_idx", -1)) != sel:
