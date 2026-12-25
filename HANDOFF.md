@@ -72,9 +72,8 @@
 python3 scripts/build_odr_packs.py
 
 # 3. Rebuild Debug for Omer’s iPad
-xcodebuild -project build-ios/Chalkin.xcodeproj -scheme Chalkin -configuration Debug \
-  -destination 'id=00008122-001270D9226B801C' -derivedDataPath build-ios/DerivedData \
-  -allowProvisioningUpdates build
+# (keeps a link cache: a relink takes about 3 s instead of 37 s; use this, not bare xcodebuild)
+scripts/build_ios.sh Debug -destination 'id=00008122-001270D9226B801C' -allowProvisioningUpdates
 
 # 4. Install & launch on Omer’s iPad
 xcrun devicectl device install app --device 00008122-001270D9226B801C \
