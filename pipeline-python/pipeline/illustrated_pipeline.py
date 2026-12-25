@@ -1419,8 +1419,9 @@ def process_illustrated_canvas(
         out_dir / "art_color.webp", format="WEBP", quality=92
     )
 
-    # 4. thumb.webp (pristine full-color 3:4 portrait gallery thumbnail)
-    thumb_resized = Image.fromarray(rgb, mode="RGB").resize((512, 682), Image.Resampling.LANCZOS)
+    # 4. thumb.webp (pristine full-color gallery thumbnail, 3:4 or 16:9)
+    thumb_size = (910, 512) if cfg.target_width > cfg.target_height else (512, 682)
+    thumb_resized = Image.fromarray(rgb, mode="RGB").resize(thumb_size, Image.Resampling.LANCZOS)
     thumb_resized.save(out_dir / "thumb.webp", format="WEBP", quality=90)
 
     # 5. meta.json + seeds.json

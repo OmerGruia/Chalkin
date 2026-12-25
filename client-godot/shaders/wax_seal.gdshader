@@ -3,18 +3,27 @@ shader_type canvas_item;
 // paper; larger = held above it (the shadow moves away and softens).
 
 uniform float lift : hint_range(0.0, 1.0) = 0.0;
+uniform float pour : hint_range(0.0, 1.0) = 1.0; // how far the wax has spread
+uniform float press : hint_range(0.0, 1.0) = 1.0; // 0 = a smooth pool, 1 = stamped
+uniform float sheen = -2.0; // a band of light, by its place across the seal
 uniform vec3 wax = vec3(0.690, 0.220, 0.170);
 
 const float QUAD = 1.30; // quad half size in seal units, leaves room for the shadow
 
 float rim_radius(float a) {
-	return 0.90 + 0.030 * sin(a * 3.0 + 0.7) + 0.024 * sin(a * 5.0 + 2.1) + 0.014 * sin(a * 9.0 + 4.0);
+	float pool = 0.80 + 0.05 * sin(a * 2.0 + 1.1) + 0.03 * sin(a * 7.0 + TIME * 3.0 * (1.0 - pour));
+	float pressed = 0.90 + 0.030 * sin(a * 3.0 + 0.7) + 0.024 * sin(a * 5.0 + 2.1) + 0.014 * sin(a * 9.0 + 4.0);
+	return mix(pool, pressed, press) * mix(0.10, 1.0, pour);
 }
 
 float height_at(vec2 p) {
 	float r = length(p);
 	float a = atan(p.y, p.x);
 	float inside = rim_radius(a) - r;
+	float pool = 0.30 * (1.0 - pow(1.0 - clamp(inside / 0.42, 0.0, 1.0), 2.5));
+	if (press <= 0.0) {
+		return pool;
+	}
 	float h = 0.34 * smoothstep(0.0, 0.17, inside);
 	h -= 0.17 * (1.0 - smoothstep(0.60, 0.67, r));
 	h += 0.07 * (1.0 - smoothstep(0.0, 0.030, abs(r - 0.555)));
@@ -32,7 +41,7 @@ float height_at(vec2 p) {
 		h += (k == 0 ? 0.085 : 0.075) * petal * cup * crease;
 	}
 	h += 0.07 * smoothstep(0.10, 0.03, r);
-	return h;
+	return mix(pool, h, press);
 }
 
 void fragment() {
@@ -53,6 +62,7 @@ void fragment() {
 	float spec = pow(clamp(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 22.0);
 	float mottle = sin(p.x * 5.0 + 1.3) * sin(p.y * 4.0 - 0.6) * 0.03;
 	vec3 col = wax * (0.42 + 0.80 * diff + mottle) + vec3(1.0, 0.86, 0.78) * spec * 0.30;
+	col += vec3(1.0, 0.84, 0.62) * 0.55 * smoothstep(0.34, 0.0, abs(p.x * 0.8 + p.y * 0.5 - sheen)) * (0.35 + 0.65 * diff);
 	float alpha = max(body, shadow);
 	COLOR = vec4(mix(vec3(0.12, 0.05, 0.03), col, body), alpha * COLOR.a);
 }

@@ -75,6 +75,21 @@
       "thumb_path": "canvases/pack_fantasy_orrery_hall/thumb.webp",
       "meta_path": "canvases/pack_fantasy_orrery_hall/meta.json",
       "meta_sha256": "c410839618167be07cb11c1a541e043bb0977c11374dbcb9248a982bb94a5caf"
+    },
+    {
+      "canvas_id": "pack_fantasy_boss",
+      "title": "The Floating Harbor",
+      "subtitle": "Airships & a sleeping dragon · Masterpiece",
+      "category": "Fantasy",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 5,
+      "region_count": 862,
+      "thumb_path": "canvases/pack_fantasy_boss/thumb.webp",
+      "meta_path": "canvases/pack_fantasy_boss/meta.json",
+      "meta_sha256": "3e8080cc3407d6e3ba5cd4f4d30f05ae1132b997d1b2c8e8c2b330171d9a88ef"
     }
   ]
 }

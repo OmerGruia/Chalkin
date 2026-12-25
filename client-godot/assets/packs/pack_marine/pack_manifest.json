@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_marine_coral_turtle/thumb.webp",
       "meta_path": "canvases/pack_marine_coral_turtle/meta.json",
       "meta_sha256": "9b0c9e09842e3c364a420afbb7802ac77ecb554506c469e2a03ff9ec61f62cbd"
+    },
+    {
+      "canvas_id": "pack_marine_boss",
+      "title": "The Great Reef",
+      "subtitle": "From shallow coral to the deep · Masterpiece",
+      "category": "Marine",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 601,
+      "thumb_path": "canvases/pack_marine_boss/thumb.webp",
+      "meta_path": "canvases/pack_marine_boss/meta.json",
+      "meta_sha256": "c60676246fb8a651269e07432c947a253739c81c89ed6aa57648923cc6175423"
     }
   ]
 }

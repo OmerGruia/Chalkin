@@ -117,6 +117,21 @@
       "thumb_path": "canvases/pack_sunlit_hilltowns_pier/thumb.webp",
       "meta_path": "canvases/pack_sunlit_hilltowns_pier/meta.json",
       "meta_sha256": "d7b13b8240ff67ae00e1c0cc92405f85b6ccb50730b3e3c3d82939efd6dc84e5"
+    },
+    {
+      "canvas_id": "pack_sunlit_hilltowns_boss",
+      "title": "Market Day",
+      "subtitle": "Tiled roofs & lemon terraces · Masterpiece",
+      "category": "Hilltowns",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 8,
+      "region_count": 897,
+      "thumb_path": "canvases/pack_sunlit_hilltowns_boss/thumb.webp",
+      "meta_path": "canvases/pack_sunlit_hilltowns_boss/meta.json",
+      "meta_sha256": "b8d5d6d0c3f6e84362c5312a5f364d3b6227e88f1651e8663a790d17b82139e6"
     }
   ]
 }

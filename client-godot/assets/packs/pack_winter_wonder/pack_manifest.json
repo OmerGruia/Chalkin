@@ -117,6 +117,21 @@
       "meta_path": "canvases/pack_winter_market_bookshop/meta.json",
       "meta_sha256": "aafb3e3d9b0bc02fbf0f6f163b703b913ec92439e91fe6d3a5053f8b4c18584d",
       "order_index": 7
+    },
+    {
+      "canvas_id": "pack_winter_wonder_boss",
+      "title": "Holiday Square",
+      "subtitle": "Ice rink & market stalls · Masterpiece",
+      "category": "Winter",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 8,
+      "region_count": 892,
+      "thumb_path": "canvases/pack_winter_wonder_boss/thumb.webp",
+      "meta_path": "canvases/pack_winter_wonder_boss/meta.json",
+      "meta_sha256": "8f966867ef5fa2bb119b44be888a900980086e8b7fba2cb86d476dd80851ae01"
     }
   ]
 }

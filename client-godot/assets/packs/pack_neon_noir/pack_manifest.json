@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_neon_noir_midnight_piano/thumb.webp",
       "meta_path": "canvases/pack_neon_noir_midnight_piano/meta.json",
       "meta_sha256": "16e835bf3c387eed3d58302948b43e6d2b8fec6b0ae22755adf54b3d833bcab8"
+    },
+    {
+      "canvas_id": "pack_neon_noir_boss",
+      "title": "The Midnight Block",
+      "subtitle": "Speakeasy, theater & subway · Masterpiece",
+      "category": "Noir",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 989,
+      "thumb_path": "canvases/pack_neon_noir_boss/thumb.webp",
+      "meta_path": "canvases/pack_neon_noir_boss/meta.json",
+      "meta_sha256": "eac5d8460ebe72c68a775c88e8885c7481617f050d785e9b007fb6bacdba2d1f"
     }
   ]
 }

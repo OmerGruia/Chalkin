@@ -89,6 +89,21 @@
       "thumb_path": "canvases/pack_canvas_calliope_dressing_tent/thumb.webp",
       "meta_path": "canvases/pack_canvas_calliope_dressing_tent/meta.json",
       "meta_sha256": "64823dae98ee6707209e5dc5a011657a53777b0b3e11451009063cf8a2bd138c"
+    },
+    {
+      "canvas_id": "pack_canvas_calliope_boss",
+      "title": "The Circus Arrives",
+      "subtitle": "Striped tents & carousel · Masterpiece",
+      "category": "Circus",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 6,
+      "region_count": 703,
+      "thumb_path": "canvases/pack_canvas_calliope_boss/thumb.webp",
+      "meta_path": "canvases/pack_canvas_calliope_boss/meta.json",
+      "meta_sha256": "796aa646ee1c84d7dfaaa40c6606f9d2af72f94ada6858aafe6cba1a648f8693"
     }
   ]
 }

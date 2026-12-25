@@ -85,6 +85,11 @@ func _run_all() -> void:
 		{"name": "library_pack_order", "fn": func() -> void: await _test_library_pack_order(game_state, asset_cache)},
 		{"name": "polish_finish", "fn": func() -> void: await _test_polish_finish(game_state)},
 		{"name": "edge_swipe_back_and_studio_tabs", "fn": func() -> void: await _test_edge_swipe_back_and_studio_tabs(game_state)},
+		{"name": "playtest_color", "fn": func() -> void: await _test_playtest_color(game_state)},
+		{"name": "playtest_pack_frame", "fn": func() -> void: await _test_playtest_pack_frame(game_state, asset_cache)},
+		{"name": "playtest_wax_seal", "fn": func() -> void: await _test_playtest_wax_seal()},
+		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
+		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
@@ -1525,8 +1530,326 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 	_assert(true, "IOSBridge edge defer, review, and haptic are safe headless no-ops")
 
 
+## Reopening a painting never lands on a colour with nothing left to paint.
+func _test_playtest_color(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	cv.call("_on_clear_pressed")
+	var pal: Array = cv.get("_palette")
+	var regs: Array = cv.get("_regions_list")
+	var ids: Array[int] = []
+	for p in pal:
+		if regs.any(func(r: Dictionary) -> bool: return int(r["target_palette_idx"]) == int(p["idx"])):
+			ids.append(int(p["idx"]))
+	var state: Dictionary = cv.get("_region_state")
+	var fill := func(idx: int) -> void:
+		for r in regs:
+			if int(r["target_palette_idx"]) == idx:
+				state[int(r["id"])] = {"hex": "#112233", "tex": 0, "ts": 1}
+	var reopen := func() -> int:
+		cv.set("_active_palette_idx", int(pal[0]["idx"]))
+		cv.call("_pick_open_color")
+		return int(cv.get("_active_palette_idx"))
+	_assert(int(reopen.call()) == int(pal[0]["idx"]), "Reopen: an untouched painting starts on its first colour")
+	fill.call(ids[0])
+	_assert(int(reopen.call()) == ids[1], "Reopen: a finished first colour gives way to the next one")
+	for i in range(1, ids.size() - 1):
+		fill.call(ids[i])
+	_assert(int(reopen.call()) == ids[-1], "Reopen: only the last colour is left and it is chosen")
+
+	# The real thing: save, leave, open again.
+	cv.call("_save_state", true)
+	cv.queue_free()
+	await process_frame
+	cv = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	_assert(int(cv.get("_active_palette_idx")) == ids[-1], "Reopen: the saved painting opens on the colour still to do")
+	_assert(int((cv.get("_shader_mat") as ShaderMaterial).get_shader_parameter("selected_palette_idx")) == ids[-1], "Reopen: its shapes are shaded")
+	for i in range(3):
+		await process_frame
+	for entry in cv.get("_palette_buttons"):
+		if int(entry["idx"]) == ids[-1]:
+			_assert(bool(cv.call("_is_swatch_in_view", entry["btn"])), "Reopen: the chosen colour is in view in the rail")
+	cv.call("_on_clear_pressed")
+	cv.call("_save_state", true)
+	cv.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+
+
+func _test_playtest_pack_frame(gs: Node, ac: Node) -> void:
+	var orig_done: Dictionary = gs.completed_canvases.duplicate()
+	var orig_framed: Dictionary = gs.framed_packs.duplicate()
+	var orig_mode: bool = gs.reduced_motion
+	gs.framed_packs = {}
+	var main: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var canvases: Array = ac.call("list_hero_canvases")
+	var build := func() -> PanelContainer:
+		var covers: Array[String] = []
+		return main.call("_make_library_package_card", "hero_studio", "Chalkin Studio", Color.RED, canvases, covers, "", gs.get_tokens(), func() -> void: pass) as PanelContainer
+	for c in canvases:
+		gs.completed_canvases[str(c["id"])] = 1.0
+	gs.completed_canvases[str(canvases[-1]["id"])] = 0.99
+	var card: PanelContainer = build.call()
+	_assert(card.find_child("PackFrame", true, false) == null, "Pack frame: none while one painting is open")
+	card.free()
+	gs.completed_canvases[str(canvases[-1]["id"])] = 1.0
+	card = build.call()
+	_assert(card.find_child("PackFrame", true, false) != null, "Pack frame: a finished pack is framed in gold")
+	_assert(not gs.framed_packs.has("hero_studio"), "Pack frame: its first showing is still to come")
+	main.set("_newly_framed_pack", card.find_child("PackFrame", true, false))
+	await main.call("_show_newly_framed_pack", int(main.get("_view_build_gen")))
+	_assert(gs.framed_packs.has("hero_studio"), "Pack frame: the first showing is remembered")
+	card.free()
+	card = build.call()
+	_assert(card.find_child("PackFrame", true, false) != null and main.get("_newly_framed_pack") == null, "Pack frame: later it is simply there")
+	card.free()
+	_assert(not bool((load("res://ui/pack_frame.gd") as GDScript).call("is_finished", [])), "Pack frame: a pack without paintings is not finished")
+	main.queue_free()
+	await process_frame
+	gs.completed_canvases = orig_done
+	gs.framed_packs = orig_framed
+	gs.reduced_motion = orig_mode
+
+
+func _test_playtest_wax_seal() -> void:
+	var seal: Sprite2D = (load("res://scenes/canvas/wax_seal.gd") as GDScript).new()
+	root.add_child(seal)
+	seal.call("place", Vector2(1200, 1600), 0.32, 104.0)
+	var cues: Array[String] = []
+	seal.connect("cue", func(c: String) -> void: cues.append(c))
+	seal.set("_next_cue", 0)
+	var t := 0.0
+	while t < float(seal.get("TOTAL_SEC")):
+		seal.call("_advance", t)
+		t += 1.0 / 60.0
+	_assert(cues == (["pour", "drip", "drip", "contact", "release"] as Array[String]), "Wax seal: each moment is announced once, in order", str(cues))
+	_assert(not bool(seal.call("is_playing")), "Wax seal: the sequence ends")
+	cues.clear()
+	seal.set("_next_cue", 0)
+	seal.call("_advance", 0.3)
+	cues.clear()
+	seal.call("skip")
+	seal.call("skip")
+	_assert(cues == (["contact", "release"] as Array[String]), "Wax seal: skipping still stamps, once", str(cues))
+	_assert(seal.visible and float((seal.material as ShaderMaterial).get_shader_parameter("press")) == 1.0, "Wax seal: skipping leaves the finished seal")
+	cues.clear()
+	seal.set("_next_cue", 0)
+	seal.call("remove")
+	seal.call("skip")
+	_assert(cues.is_empty() and not seal.visible, "Wax seal: a removed seal says nothing")
+	seal.queue_free()
+	await process_frame
+
+
+## A Grand Canvas made on the spot: 40 by 25 square shapes in 32 colors.
+func _make_test_boss(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var ids := Image.create_empty(2560, 1440, false, Image.FORMAT_RGBA8)
+	var regions: Array = []
+	for i in range(1000):
+		var cell := Rect2i((i % 40) * 64, (i / 40) * 57, 64, 57)
+		var id := i + 1
+		ids.fill_rect(cell, Color.from_rgba8(id & 0xFF, id >> 8, 0, 255))
+		regions.append({"id": id, "target_palette_idx": 1 + i % 32, "canonical_luma": 0.5, "area_px": 3648, "inscribed_radius_px": 28.0,
+			"centroid_uv": [(cell.position.x + 32.0) / 2560.0, (cell.position.y + 28.5) / 1440.0],
+			"bbox_uv": [cell.position.x / 2560.0, cell.position.y / 1440.0, cell.end.x / 2560.0, cell.end.y / 1440.0]})
+	ids.save_png(dir + "/id_map.png")
+	Image.create_empty(2560, 1440, false, Image.FORMAT_RGBA8).save_png(dir + "/lineart.png")
+	var palette: Array = []
+	for i in range(32):
+		palette.append({"idx": i + 1, "hex": "#%s" % Color.from_hsv(i / 32.0, 0.6, 0.8).to_html(false).to_upper(), "name": "c%d" % i})
+	var f := FileAccess.open(dir + "/meta.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"canvas_id": "test_boss", "title": "Test Boss", "pack_id": "test", "pipeline_version": 2, "difficulty": "Masterpiece",
+		"is_boss": true, "width": 2560, "height": 1440, "region_count": 1000, "palette": palette, "regions": regions}))
+	f.close()
+
+
+func _test_boss_canvas(gs: Node) -> void:
+	_assert(gs.award_completion_coins("__test_boss__", 855, true) == 150 and gs.award_completion_coins("__test_boss__", 855, true) == 0, "Boss: finishing it pays 150 coins, once")
+	gs.coin_reward_claimed.erase("__test_boss__")
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+	_make_test_boss("user://test_boss")
+	gs.selected_canvas_dir = "user://test_boss"
+	var vp := SubViewport.new()
+	vp.size = Vector2i(393, 852)
+	root.add_child(vp)
+	var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	vp.add_child(cv)
+	for i in range(6):
+		await process_frame
+	var cam: Camera2D = cv.get("_camera")
+	var map: Control = cv.get("_minimap")
+	var shown: Rect2 = cam.call("view_uv")
+	_assert(bool(cam.call("fills_height")) and map.visible, "Boss: on an iPhone the picture fills the height and the mini-map shows")
+	_assert(shown.size.y > 0.97 and shown.size.x > 0.25 and shown.size.x < 0.6, "Boss: full height, about a third of the width at once", str(shown))
+	_assert(map.size.x >= 44.0 and map.size.y >= 44.0 and map.get_global_rect().end.y <= (cv.get("_palette_rail") as Control).get_global_rect().position.y, "Boss: the mini-map is easy to touch and sits above the colors", str(map.get_global_rect()))
+	cam.call("look_at_uv", Vector2(0.0, 0.5))
+	var left: Rect2 = cam.call("view_uv")
+	cam.call("look_at_uv", Vector2(1.0, 0.5))
+	var right: Rect2 = cam.call("view_uv")
+	_assert(absf(left.position.x) < 0.002 and absf(right.end.x - 1.0) < 0.002 and is_equal_approx(left.size.x, right.size.x), "Boss: the view stops at both ends of the picture", "%s %s" % [left, right])
+	var at_right := cam.position.x
+	cam.call("reset_zoom")
+	_assert(is_equal_approx(cam.position.x, at_right), "Boss: resetting the zoom keeps the place")
+	var before := cam.position.x
+	var filled := int(cv.call("_count_filled_regions"))
+	for step in [["down", 200.0], ["drag", 240.0], ["drag", 300.0], ["up", 300.0]]:
+		if step[0] == "drag":
+			var d := InputEventScreenDrag.new()
+			d.position = Vector2(step[1], 400.0)
+			d.relative = Vector2(50.0, 0.0)
+			cv.call("_unhandled_input", d)
+		else:
+			var t := InputEventScreenTouch.new()
+			t.position = Vector2(step[1], 400.0)
+			t.pressed = step[0] == "down"
+			cv.call("_unhandled_input", t)
+			if not t.pressed:
+				cam.call("_erase_touch", 0)
+	_assert(cam.position.x < before - 10.0 and int(cv.call("_count_filled_regions")) == filled, "Boss: one finger moves the picture and paints nothing")
+	_assert((map.get("_dots") as PackedVector2Array).size() == 32, "Boss: the mini-map marks every open shape of the chosen color", str((map.get("_dots") as PackedVector2Array).size()))
+	# Everything painted: the save keeps every stroke, then the whole picture shows.
+	var hist: Array[Dictionary] = []
+	for r in cv.get("_regions_list"):
+		var hex: String = cv.call("_get_palette_hex", int(r["target_palette_idx"]))
+		cv.get("_region_state")[int(r["id"])] = {"hex": hex, "tex": 0, "ts": 1766700000000}
+		hist.append({"r": int(r["id"]), "hex": hex, "tex": 0, "t": 1766700000000})
+	cv.set("_history", hist)
+	var payload: Dictionary = cv.call("_build_state_payload")
+	_assert((payload["history"] as Array).size() == 1000, "Boss: a finished one keeps its whole replay in the save", str((payload["history"] as Array).size()))
+	cv.call("_handle_canvas_completed")
+	for i in range(4):
+		await process_frame
+	var whole: Rect2 = cam.call("view_uv")
+	_assert(whole.size.x > 0.99 and whole.size.y > 0.99 and not map.visible, "Boss: finished, an iPhone shows the whole picture", str(whole))
+	cv.call("_on_clear_pressed")
+	for i in range(4):
+		await process_frame
+	_assert(bool(cam.call("fills_height")) and map.visible, "Boss: starting fresh goes back to the tall view")
+	vp.size = Vector2i(1194, 834)
+	for i in range(4):
+		await process_frame
+	var pad: Rect2 = cam.call("view_uv")
+	_assert(not bool(cam.call("fills_height")) and not map.visible and pad.size.x > 0.99 and pad.size.y > 0.99, "Boss: an iPad shows the whole picture", str(pad))
+	vp.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+
+	var export := load("res://scenes/studio/framed_export.gd") as GDScript
+	var film := load("res://scenes/canvas/video_film.gd") as GDScript
+	_assert(export.call("size_for", 2560, 1440) == Vector2i(2731, 2048) and export.call("size_for", 1200, 1600) == Vector2i(2048, 2731), "Boss: the saved picture is wide for a wide painting")
+	_assert(film.call("size_for", Vector2(2560, 1440)) == Vector2(1920, 1080) and film.call("size_for", Vector2(1200, 1600)) == Vector2(1080, 1440), "Boss: so is the video")
+	var column: Control = (load("res://ui/list_column.gd") as GDScript).new()
+	var grid := GridContainer.new()
+	column.add_child(grid)
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(100, 200)
+	grid.add_child(cell)
+	root.add_child(column)
+	var wide := Control.new()
+	wide.custom_minimum_size = Vector2(100, 300)
+	wide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.call("add_wide", wide)
+	column.size = Vector2(400, column.get_combined_minimum_size().y)
+	for i in range(3):
+		await process_frame
+	_assert(wide.global_position.y >= 200.0 and is_equal_approx(wide.size.x, 400.0), "Boss: its card takes a whole row under the others", str(wide.get_global_rect()))
+	column.queue_free()
+
+
+func _test_playtest_sounds(gs: Node) -> void:
+	var am := root.get_node("AudioManager")
+	var orig_coins: int = gs.coins
+	var orig_owned: Array[String] = gs.owned_sounds.duplicate()
+	var orig_active: String = gs.active_sound
+	gs.owned_sounds.clear()
+	gs.active_sound = "classic"
+	var missing: Array[String] = []
+	for s in gs.SOUND_SETS:
+		var paths: Array = am.call("sound_paths", s["id"])
+		if paths.size() != 9:
+			missing.append("%s count" % s["id"])
+		for p in paths:
+			if not ResourceLoader.exists(p):
+				missing.append(p)
+	_assert(missing.is_empty() and gs.SOUND_SETS.size() == 5, "Sounds: every set has eight notes and a dab", str(missing))
+
+	gs.coins = 499
+	_assert(not gs.buy_sound("kalimba") and gs.coins == 499, "Sounds: 499 coins are not enough")
+	_assert(not gs.set_active_sound("kalimba"), "Sounds: a sound that is not owned cannot be used")
+	gs.coins = 1100
+	_assert(gs.buy_sound("kalimba") and gs.coins == 600 and gs.active_sound == "kalimba", "Sounds: buying costs 500 and switches to it")
+	_assert((am.get("_notes") as Array)[0] == am.call("_load_audio_stream", "res://assets/audio/fill_kalimba/note_0.wav") and (am.get("_notes") as Array).size() == 8, "Sounds: painting plays the new notes")
+	_assert(not gs.buy_sound("kalimba") and not gs.buy_sound("classic") and not gs.buy_sound("nope") and gs.coins == 600, "Sounds: nothing is sold twice")
+
+	var shop: Control = await _playtest_shop(gs)
+	var use := shop.find_child("SoundBtn_classic", true, false) as Button
+	var buy := shop.find_child("SoundBtn_rain_drops", true, false) as Button
+	_assert(use.visible and use.text == "Use" and buy.visible and buy.text == "500" and not buy.disabled, "Sounds: the Shop offers Use and the price")
+	_assert(not (shop.find_child("SoundBtn_kalimba", true, false) as Button).visible, "Sounds: the sound in use has a tag, not a button")
+	buy.pressed.emit()
+	_assert(gs.active_sound == "rain_drops" and gs.coins == 100, "Sounds: buying in the Shop works")
+	_assert(not buy.visible, "Sounds: the row shows it in use at once")
+	var piano := shop.find_child("SoundBtn_soft_piano", true, false) as Button
+	_assert(piano.disabled and (shop.find_child("SoundRow_soft_piano", true, false).find_child("SoundNote", true, false) as Label).text == "Need 400 more coins", "Sounds: too few coins says how many are missing")
+	use.pressed.emit()
+	_assert(gs.active_sound == "classic" and buy.visible and buy.text == "Use" and not buy.has_node("HugIcon"), "Sounds: going back to Classic is free")
+	shop.get_parent().queue_free()
+
+	gs.set_active_sound("kalimba")
+	gs.save_settings()
+	gs.owned_sounds.clear()
+	gs.active_sound = "classic"
+	gs.load_settings()
+	_assert(gs.active_sound == "kalimba" and gs.owned_sounds == (["kalimba", "rain_drops"] as Array[String]), "Sounds: kept across a restart")
+	gs.active_sound = "from_the_future"
+	gs.save_settings()
+	gs.load_settings()
+	_assert(gs.active_sound == "classic", "Sounds: an unknown sound falls back to Classic")
+	gs.owned_sounds = orig_owned
+	gs.active_sound = orig_active
+	gs.coins = orig_coins
+	gs.settings_changed.emit()
+	await create_timer(0.6).timeout
+
+
+func _playtest_shop(gs: Node) -> Control:
+	var holder := Control.new()
+	holder.set_script(_shop_host_script())
+	holder.size = Vector2(393, 852)
+	root.add_child(holder)
+	var shop: Control = (load("res://scenes/shop/shop_view.gd") as GDScript).new()
+	holder.add_child(shop)
+	shop.set("host", holder)
+	shop.set("_tokens", gs.get_tokens())
+	shop.set("_is_phone", true)
+	shop.call("_build_hints")
+	shop.call("_build_sounds")
+	gs.settings_changed.connect(Callable(shop, "refresh_balance").bind(false))
+	await process_frame
+	return shop
+
+
+func _shop_host_script() -> GDScript:
+	var s := GDScript.new()
+	s.source_code = "extends Control\nfunc _show_shop_toast(_m: String) -> void:\n\tpass\n"
+	s.reload()
+	return s
+
+
 func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	gs.coins = 777
+	gs.owned_sounds.append("kalimba")
+	gs.active_sound = "kalimba"
+	gs.framed_packs["hero_studio"] = true
 	gs.ftue_completed = true
 	gs.magnifying_loupe_enabled = true
 	gs.set_canvas_completion("reset_probe_canvas", 1.0)
@@ -1538,6 +1861,7 @@ func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	fresh.free()
 	gs.reset_all_progress()
 	_assert(gs.coins == default_coins, "Reset restores default coins", str(gs.coins))
+	_assert(gs.owned_sounds.is_empty() and gs.active_sound == "classic" and gs.framed_packs.is_empty(), "Reset removes bought sounds and pack frames")
 	_assert(not gs.ftue_completed, "Reset clears FTUE completion")
 	_assert(not gs.magnifying_loupe_enabled, "Reset restores default settings")
 	_assert(gs.get_canvas_completion("reset_probe_canvas") < 0.001, "Reset clears canvas completion")
@@ -2716,35 +3040,35 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	_assert(ac.list_hero_canvases().size() == 27, "AssetCache.list_hero_canvases() returns 27 free starter canvases")
 
 	var new_pack_expected := {
-		"pack_botanical_gardens": 13,
-		"pack_cozy_retreats": 16,
-		"pack_wild_wander": 12,
-		"pack_starlight_reverie": 11,
-		"pack_sunlit_hilltowns": 8,
-		"pack_grand_alpine_hotel": 8,
-		"pack_cloudbound_isles": 7,
-		"pack_hollow_creek": 7,
-		"pack_coral_kingdom": 7,
-		"pack_starlight_express": 7,
-		"pack_apollo_splashdown": 6,
-		"pack_abyssal_dome": 8,
-		"pack_sand_sarcophagus": 7,
-		"pack_concrete_ivy": 7,
-		"pack_sunbridge_terraces": 8,
-		"pack_canyon_trestle": 6,
-		"pack_backlot_mirage": 7,
-		"pack_marble_trireme": 8,
-		"pack_bastion_sail": 7,
-		"pack_rivet_span": 5,
-		"pack_icebreaker_aurora": 7,
-		"pack_funnel_promenade": 7,
-		"pack_terrazzo_palm": 7,
-		"pack_indigo_tide": 6,
-		"pack_canvas_calliope": 6,
-		"pack_neon_noir": 7,
-		"pack_riviera_grand_prix": 7,
-		"pack_propeller_harbor": 6,
-		"pack_surf_starburst": 7,
+		"pack_botanical_gardens": 14,
+		"pack_cozy_retreats": 17,
+		"pack_wild_wander": 13,
+		"pack_starlight_reverie": 12,
+		"pack_sunlit_hilltowns": 9,
+		"pack_grand_alpine_hotel": 9,
+		"pack_cloudbound_isles": 8,
+		"pack_hollow_creek": 8,
+		"pack_coral_kingdom": 8,
+		"pack_starlight_express": 8,
+		"pack_apollo_splashdown": 7,
+		"pack_abyssal_dome": 9,
+		"pack_sand_sarcophagus": 8,
+		"pack_concrete_ivy": 8,
+		"pack_sunbridge_terraces": 9,
+		"pack_canyon_trestle": 7,
+		"pack_backlot_mirage": 8,
+		"pack_marble_trireme": 9,
+		"pack_bastion_sail": 8,
+		"pack_rivet_span": 6,
+		"pack_icebreaker_aurora": 8,
+		"pack_funnel_promenade": 8,
+		"pack_terrazzo_palm": 8,
+		"pack_indigo_tide": 7,
+		"pack_canvas_calliope": 7,
+		"pack_neon_noir": 8,
+		"pack_riviera_grand_prix": 8,
+		"pack_propeller_harbor": 7,
+		"pack_surf_starburst": 8,
 	}
 	for pid in new_pack_expected.keys():
 		var count: int = ac.list_store_pack_canvases(pid).size()
@@ -2758,6 +3082,19 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 			var rc := int(entry.get("region_count", 0))
 			if str(entry.get("difficulty", "")) != ("Breeze" if rc < 171 else "Relaxing" if rc < 220 else "Masterpiece"):
 				mislabelled.append(str(entry.get("canvas_id", "")))
+	# Every paid pack ends with one Grand Canvas, and the App Store text tells the same count.
+	var bad_boss: Array[String] = []
+	var kit: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://ios/Chalkin.storekit"))
+	for sp in gs.get_store_painting_packs():
+		var items: Array = ac.list_store_pack_canvases(str(sp["id"]))
+		var bosses := items.filter(func(c: Dictionary) -> bool: return c["is_boss"])
+		var parts := int(items[-1]["region_count"])
+		if bosses.size() != 1 or not items[-1]["is_boss"] or parts < 500 or parts > 1000:
+			bad_boss.append(str(sp["id"]))
+		for prod in kit["products"]:
+			if str(prod["productID"]) == str(sp["iap_sku"]) and not str(prod["localizations"][0]["description"]).begins_with("%d " % items.size()):
+				bad_boss.append("%s store text" % sp["id"])
+	_assert(bad_boss.is_empty(), "Every paid pack ends with one Grand Canvas of 500 to 1,000 parts", ", ".join(bad_boss))
 	_assert(mislabelled.is_empty(), "Difficulty labels follow the one region-count rule", ", ".join(mislabelled))
 	# The typed counts and "N ..." subtitles in the shop must match the shipped art.
 	for sp in gs.get_store_painting_packs():
@@ -2810,7 +3147,8 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var preview_modal: Node = main_inst.find_child("StorePackPreviewModal", true, false)
 	_assert(preview_modal is CanvasLayer, "StorePackPreviewModal opens as CanvasLayer")
 	var preview_grid: Node = main_inst.find_child("PackPreviewGrid", true, false)
-	_assert(preview_grid is GridContainer and preview_grid.get_child_count() == expected_canvases.size(), "PackPreviewGrid renders all canvases in pack_pets")
+	_assert(preview_grid is GridContainer and preview_grid.get_child_count() == expected_canvases.size() - 1, "PackPreviewGrid renders all canvases in pack_pets")
+	_assert(main_inst.find_child("PreviewTile_pack_pets_boss", true, false) != null, "The pack preview shows the Grand Canvas in its own row")
 	var preview_action_btn: Node = main_inst.find_child("PackPreviewActionButton", true, false)
 	_assert(preview_action_btn is Button and (preview_action_btn as Button).text == "Owned · Open in Library", "PackPreviewActionButton shows Owned · Open in Library for owned pack_pets")
 

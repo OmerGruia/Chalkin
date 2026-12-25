@@ -89,6 +89,21 @@
       "thumb_path": "canvases/pack_apollo_splashdown_dawn_crawler/thumb.webp",
       "meta_path": "canvases/pack_apollo_splashdown_dawn_crawler/meta.json",
       "meta_sha256": "5109e87626a645a124925c4672cb80406a3abf528de0f348149a52c9124df150"
+    },
+    {
+      "canvas_id": "pack_apollo_splashdown_boss",
+      "title": "Launch Morning",
+      "subtitle": "Rocket, gantry & recovery ship · Masterpiece",
+      "category": "Space Race",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 6,
+      "region_count": 738,
+      "thumb_path": "canvases/pack_apollo_splashdown_boss/thumb.webp",
+      "meta_path": "canvases/pack_apollo_splashdown_boss/meta.json",
+      "meta_sha256": "e8229cc3cf5c62f2b6af7173cb05de8bd52582b5d41ea8fe80070978f1453b1f"
     }
   ]
 }

@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_bastion_sail_signal_bastion/thumb.webp",
       "meta_path": "canvases/pack_bastion_sail_signal_bastion/meta.json",
       "meta_sha256": "1367de2f65b575b3bcb60d951071c3ade9031e88ffc91675e28900e7130ed6b9"
+    },
+    {
+      "canvas_id": "pack_bastion_sail_boss",
+      "title": "The Fortified Harbor",
+      "subtitle": "Tall ships & stone fort · Masterpiece",
+      "category": "Age of Sail",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 927,
+      "thumb_path": "canvases/pack_bastion_sail_boss/thumb.webp",
+      "meta_path": "canvases/pack_bastion_sail_boss/meta.json",
+      "meta_sha256": "2c381ab01bedb5eaa08563d79ad953c54d42acc6ffdcd6f79b59a046debf8586"
     }
   ]
 }

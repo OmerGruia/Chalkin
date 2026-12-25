@@ -159,6 +159,21 @@
       "thumb_path": "canvases/hero_rooftop_dovecote/thumb.webp",
       "meta_path": "canvases/hero_rooftop_dovecote/meta.json",
       "meta_sha256": "dfae030ac9b526855d030b6ee1e54098ccfc3770a5e4e9fd9979fc25eb23f590"
+    },
+    {
+      "canvas_id": "pack_starlight_reverie_boss",
+      "title": "The Moonlit City",
+      "subtitle": "Sky whale & paper butterflies · Masterpiece",
+      "category": "Portraits",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 11,
+      "region_count": 931,
+      "thumb_path": "canvases/pack_starlight_reverie_boss/thumb.webp",
+      "meta_path": "canvases/pack_starlight_reverie_boss/meta.json",
+      "meta_sha256": "fc3ae066a0fbc7ce99dcb4851b41292e80627a1fd3ebbb5cda194d1947c85e92"
     }
   ]
 }

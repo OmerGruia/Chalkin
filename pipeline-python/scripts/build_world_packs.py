@@ -104,6 +104,10 @@ def main() -> None:
         ]
         for pack, futures in jobs:
             canvases = [f.result() for f in futures]
+            manifest_path = PACKS_ROOT / pack["id"] / "pack_manifest.json"
+            if manifest_path.exists():  # the Grand Canvas comes from build_bosses.py
+                old = json.loads(manifest_path.read_text(encoding="utf-8"))
+                canvases += [c for c in old["canvases"] if c.get("is_boss")]
             manifest = {
                 "pack_id": pack["id"],
                 "title": pack["title"],
@@ -113,7 +117,7 @@ def main() -> None:
                 "cover_thumb": canvases[0]["thumb_path"],
                 "canvases": canvases,
             }
-            (PACKS_ROOT / pack["id"] / "pack_manifest.json").write_text(
+            manifest_path.write_text(
                 json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
             )
             counts = [c["region_count"] for c in canvases]

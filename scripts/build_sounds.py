@@ -6,6 +6,7 @@ the ambience, so any two sounds can overlap. Phone speakers play almost nothing
 below 400 Hz, so each sound carries its message above that.
 Needs numpy and soundfile. Seeds are fixed: the same script gives the same files.
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -176,6 +177,97 @@ def phrases() -> None:
         print(f"zen_phrase_{num}: peak {np.abs(x).max():.2f}")
 
 
+def seal() -> None:
+    """The three moments of the big wax seal: pour, stamp, reveal."""
+    global rng
+    rng = np.random.default_rng(6)
+    # Thick wax running into a pool: soft blips over a low hiss.
+    pour = 0.30 * noise(0.80, 420, 1500) * bump(0.80, 0.22)
+    for i in range(17):
+        at = 0.05 + 0.60 * i / 17 + rng.uniform(0, 0.025)
+        d = rng.uniform(0.05, 0.09)
+        t = secs(d)
+        f = rng.uniform(430, 760) * (1 + 0.55 * t / d)
+        blip = np.sin(2 * np.pi * np.cumsum(f) / SR) * bump(d, d * 0.25)
+        i0 = int(at * SR)
+        n = min(len(blip), len(pour) - i0)
+        pour[i0:i0 + n] += rng.uniform(0.35, 0.9) * blip[:n]
+    save("wax_pour", room(pour, 0.25, 0.25), 0.30)
+
+    # The stamp: a heavy thump, brass on wax, wax giving way.
+    t = secs(0.75)
+    thump = np.sin(2 * np.pi * (62 * t + 52 * (1 - np.exp(-t * 26)) / 26)) * np.exp(-t / 0.13) * np.clip(t / 0.002, 0, 1)
+    body = np.sin(2 * np.pi * (185 * t + 90 * (1 - np.exp(-t * 40)) / 40)) * np.exp(-t / 0.06) * np.clip(t / 0.002, 0, 1)
+    knock = tone(560, 0.3, 0.045, attack=0.0012, partials=((1, 1.0, 1.0), (2.0, 0.6, 0.7), (3.7, 0.25, 0.4)))
+    brass = tone(1480, 0.5, 0.07, GLASS, 0.001)
+    squish = noise(0.45, 450, 2100) * bump(0.45, 0.05) ** 2
+    save("wax_stamp", room(mix(0.75, (0, 0.95, thump), (0, 0.7, body), (0, 0.75, knock), (0, 0.10, brass), (0.012, 0.75, squish)), 0.35, 0.22), 0.86)
+
+    # The stamp lets go with a small pop, then gold: a rising D major shimmer.
+    t = secs(0.07)
+    pop = np.sin(2 * np.pi * np.cumsum(520 + 900 * t / 0.07) / SR) * bump(0.07, 0.012)
+    notes = (A5, D6, FS6, A6, 2 * D6)
+    shine = [(0.05 + 0.06 * i, 0.85 - 0.09 * i, tone(f, 1.0, 0.24, CHIME, 0.004)) for i, f in enumerate(notes)]
+    save("wax_reveal", room(mix(1.35, (0, 0.8, pop), *shine), 0.9, 0.45, 5000), 0.34)
+
+
+def sound_sets() -> None:
+    """The coloring sounds of the Shop: the pitches of the fill notes on other instruments."""
+    global rng
+    rng = np.random.default_rng(7)
+    steps = (D5, E5, FS5, A5, B5, D6, E6, FS6)
+
+    def loud_as_classic(x: np.ndarray, f: float) -> float:
+        """Peak at which `x` is as loud in its first 0.3 s as the classic note."""
+        n = int(0.3 * SR)
+        ref = tone(f, 0.5, 0.115, ((1, 1.0, 1.0), (4, 0.18, 0.4)))
+        ref *= 0.5 / np.abs(ref).max()
+        x = x / np.abs(x).max()
+        x = np.pad(x, (0, max(0, n - len(x))))
+        return float(min(0.72, np.sqrt((ref[:n] ** 2).mean() / (x[:n] ** 2).mean())))
+
+    def click(dur: float, low: float, high: float, decay: float) -> np.ndarray:
+        t = secs(dur)
+        return noise(dur, low, high) * np.clip(t / 0.0012, 0, 1) * np.exp(-t / decay)
+
+    def kalimba(f: float) -> np.ndarray:
+        tine = tone(f, 1.0, 0.24, ((1, 1.0, 1.0), (2.0, 0.14, 0.5), (5.42, 0.16, 0.12), (6.8, 0.06, 0.08)), 0.002)
+        return mix(1.0, (0, 1.0, tine), (0, 0.16, click(0.03, 700, 2200, 0.007)))
+
+    def music_box(f: float) -> np.ndarray:
+        comb = tone(f, 1.2, 0.30, ((1, 0.62, 1.0), (2.0, 1.0, 0.75), (4.08, 0.30, 0.35), (6.2, 0.10, 0.2)), 0.001)
+        return room(mix(1.2, (0, 1.0, comb), (0, 0.05, click(0.02, 3500, 7500, 0.004))), 0.4, 0.22, 6000)
+
+    def soft_piano(f: float) -> np.ndarray:
+        parts = ((1, 1.0, 1.0), (2.001, 0.34, 0.7), (3.004, 0.11, 0.5), (4.009, 0.04, 0.35))
+        strings = sum(tone(f * d, 1.3, 0.36, parts, 0.007) for d in (0.9994, 1.0, 1.0007))
+        low = tone(f / 2, 1.3, 0.40, parts, 0.009)
+        return room(mix(1.3, (0, 1 / 3, strings), (0, 0.38, low), (0, 0.07, click(0.05, 300, 1300, 0.012))), 0.5, 0.20, 2600)
+
+    def rain_drop(f: float) -> np.ndarray:
+        # A drop sings a rising note as its bubble closes, and a smaller one answers.
+        def plip(f0: float, d: float) -> np.ndarray:
+            t = secs(d)
+            sweep = f0 * (1 - 0.34 * np.exp(-t / 0.016))
+            return np.sin(2 * np.pi * np.cumsum(sweep) / SR) * np.clip(t / 0.003, 0, 1) * np.exp(-t / (d * 0.22)) * np.clip((d - t) / 0.02, 0, 1)
+        return room(mix(0.6, (0, 1.0, plip(f, 0.40)), (0.075, 0.26, plip(f * 2, 0.16))), 0.7, 0.42, 4200)
+
+    for name, voice, dab in (
+        ("kalimba", kalimba, click(0.03, 600, 2600, 0.007)),
+        ("music_box", music_box, click(0.02, 3000, 7000, 0.004)),
+        ("soft_piano", soft_piano, click(0.05, 300, 1600, 0.012)),
+        ("rain_drops", rain_drop, click(0.05, 1800, 6500, 0.010)),
+    ):
+        (OUT / f"fill_{name}").mkdir(exist_ok=True)
+        for i, f in enumerate(steps):
+            x = voice(f)
+            save(f"fill_{name}/note_{i}", x, loud_as_classic(x, f))
+        save(f"fill_{name}/dab", dab, 0.16)
+
+
+PARTS = {"effects": effects, "phrases": phrases, "seal": seal, "sound_sets": sound_sets}
+
 if __name__ == "__main__":
-    effects()
-    phrases()
+    # `build_sounds.py seal sound_sets` renders only those; no names renders everything.
+    for part in sys.argv[1:] or PARTS:
+        PARTS[part]()

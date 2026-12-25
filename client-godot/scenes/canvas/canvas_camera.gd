@@ -3,7 +3,8 @@ extends Camera2D
 signal zoom_changed(new_zoom: float)
 signal camera_moved()
 
-const MIN_ZOOM_FLOOR := 0.20
+# Below the fit of a whole Grand Canvas on the narrowest phone (375 pt over 2560 px).
+const MIN_ZOOM_FLOOR := 0.10
 # Absolute zoom ceiling. Past about 3x a 1200x1600 plate only magnifies blur; every
 # shape is already 28 pt or more across at 2.4x. Small plates still get 4x their fit.
 const MAX_ZOOM := 3.0
@@ -32,6 +33,9 @@ var _canvas_size: Vector2 = Vector2.ZERO
 var _visible_rect: Rect2 = Rect2()
 var _home_center: Vector2 = Vector2.ZERO
 var _home_zoom: float = 1.0
+# A wide picture on a tall screen: it fills the height, and one finger pans sideways even
+# at the fitted zoom.
+var _fills_height := false
 var _min_zoom: float = 0.8
 var _max_zoom: float = MAX_ZOOM
 var double_tap_count: int = 0
@@ -148,16 +152,20 @@ func is_gliding() -> bool:
 	return _tween != null and _tween.is_valid()
 
 
-func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true, fit_padding: float = 24.0) -> void:
+func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true, fit_padding: float = 24.0, fill_height: bool = false) -> void:
 	_pan_velocity = Vector2.ZERO
+	var keeps_place := _fills_height and fill_height and canvas_size == _canvas_size
 	_canvas_size = canvas_size
 	_visible_rect = visible_rect
 	var vp := get_viewport_rect().size
 	var avail_size := visible_rect.size if (visible_rect.size.x > 0.0 and visible_rect.size.y > 0.0) else Vector2(maxf(0.0, vp.x - 160.0), maxf(0.0, vp.y - 100.0))
 	if avail_size.x > 0.0 and avail_size.y > 0.0 and canvas_size.x > 0.0 and canvas_size.y > 0.0:
 		var fit := minf(maxf(1.0, avail_size.x - fit_padding) / canvas_size.x, maxf(1.0, avail_size.y - fit_padding) / canvas_size.y)
-		_home_zoom = clampf(fit, MIN_ZOOM_FLOOR, 2.0)
+		var tall_fit := maxf(1.0, avail_size.y - fit_padding) / canvas_size.y
+		_fills_height = fill_height and tall_fit > fit * 1.02
+		_home_zoom = clampf(tall_fit if _fills_height else fit, MIN_ZOOM_FLOOR, 2.0)
 	else:
+		_fills_height = false
 		_home_zoom = 1.0
 	_min_zoom = _home_zoom
 	_max_zoom = maxf(MAX_ZOOM, _home_zoom * MAX_ZOOM_OVER_HOME)
@@ -166,11 +174,11 @@ func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset
 	if vp.x > 0.0 and vp.y > 0.0 and visible_rect.size.x > 0.0 and visible_rect.size.y > 0.0 and _home_zoom > 0.0:
 		var vp_half := vp * 0.5
 		_home_center = canvas_size * 0.5 - (visible_rect.get_center() - vp_half) / _home_zoom
-	_home_center = _clamp_world_point(_home_center)
+	_home_center = _clamp_world_point(_home_center, _home_zoom)
 
 	if reset_view:
 		_kill_tween()
-		position = _home_center
+		position = _home_point() if keeps_place else _home_center
 		_set_zoom_scalar(_home_zoom)
 	else:
 		_set_zoom_scalar(zoom.x)
@@ -180,7 +188,7 @@ func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset
 func reset_zoom() -> void:
 	_kill_tween()
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
-		position = _home_center
+		position = _home_point()
 		_set_zoom_scalar(_home_zoom)
 		camera_moved.emit()
 		return
@@ -188,7 +196,7 @@ func reset_zoom() -> void:
 	_tween.set_parallel(true)
 	_tween.set_trans(Tween.TRANS_QUART)
 	_tween.set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "position", _home_center, 0.38)
+	_tween.tween_property(self, "position", _home_point(), 0.38)
 	_tween.tween_method(_set_zoom_scalar, zoom.x, _home_zoom, 0.38)
 	_tween.chain().tween_callback(_on_glide_done)
 
@@ -198,7 +206,7 @@ func reset_zoom() -> void:
 func _recenter_if_not_zoomed() -> void:
 	if _canvas_size.x <= 0.0 or is_zoomed_in() or is_gliding():
 		return
-	if position.distance_to(_home_center) * zoom.x < 0.5 and is_equal_approx(zoom.x, _home_zoom):
+	if position.distance_to(_home_point()) * zoom.x < 0.5 and is_equal_approx(zoom.x, _home_zoom):
 		return
 	reset_zoom()
 
@@ -242,10 +250,42 @@ func is_zoomed_in() -> bool:
 	return zoom.x > _home_zoom * 1.06
 
 
+## Part of the picture is off screen, so one finger moves it instead of painting.
+func can_pan() -> bool:
+	return _fills_height or is_zoomed_in()
+
+
+func fills_height() -> bool:
+	return _fills_height
+
+
+## Where the picture rests at the fitted zoom. A wide one stays where the player is looking.
+func _home_point() -> Vector2:
+	if not _fills_height:
+		return _home_center
+	return _clamp_world_point(Vector2(position.x, _home_center.y), _home_zoom)
+
+
+## The part of the picture on screen, 0 to 1 in both directions.
+func view_uv() -> Rect2:
+	if _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0 or not _visible_rect.has_area():
+		return Rect2(0.0, 0.0, 1.0, 1.0)
+	var shown := _visible_rect.size / zoom.x
+	var mid := position + (_visible_rect.get_center() - get_viewport_rect().size * 0.5) / zoom.x
+	return Rect2((mid - shown * 0.5) / _canvas_size, shown / _canvas_size).intersection(Rect2(0.0, 0.0, 1.0, 1.0))
+
+
+## Puts this place of the picture (0 to 1) in the middle of the screen, at the same zoom.
+func look_at_uv(uv: Vector2) -> void:
+	_kill_tween()
+	position = _clamp_world_point(uv * _canvas_size - (_visible_rect.get_center() - get_viewport_rect().size * 0.5) / zoom.x)
+	camera_moved.emit()
+
+
 func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_kill_tween()
-	var clamped_pos := _clamp_world_point(world_pos)
 	var clamped_zoom := clampf(maxf(target_zoom, zoom.x), _min_zoom, _max_zoom)
+	var clamped_pos := _clamp_world_point(world_pos, clamped_zoom if _fills_height else zoom.x)
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = clamped_pos
 		_set_zoom_scalar(clamped_zoom)
@@ -331,7 +371,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				return false
 			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
 				_last_tap_time_ms = 0
-			if is_zoomed_in():
+			if can_pan():
 				if not _pan_locked:
 					if de.position.distance_to(_single_touch_start_pos) < PAN_DEADZONE_PX:
 						return false
@@ -400,7 +440,7 @@ func _handle_double_tap(screen_pos: Vector2) -> void:
 	var vp_half := get_viewport_rect().size * 0.5
 	var offset_from_center := screen_pos - vp_half
 	var world_tap := position + offset_from_center / zoom.x
-	var target_cam_pos := _clamp_world_point(world_tap - offset_from_center / target_z)
+	var target_cam_pos := _clamp_world_point(world_tap - offset_from_center / target_z, target_z if _fills_height else zoom.x)
 	_kill_tween()
 	if GameState.reduced_motion:
 		position = target_cam_pos
@@ -431,20 +471,37 @@ func _zoom_around_screen_point(screen_pos: Vector2, target_zoom: float) -> void:
 	camera_moved.emit()
 
 
-func _clamp_world_point(pt: Vector2) -> Vector2:
+func _clamp_world_point(pt: Vector2, at_zoom: float = 0.0) -> Vector2:
 	if _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
 		return pt
+	if at_zoom <= 0.0:
+		at_zoom = zoom.x
+	if _fills_height and _visible_rect.has_area():
+		return _clamp_to_edges(pt, maxf(at_zoom, MIN_ZOOM_FLOOR))
 	var margin := _canvas_size * 0.15
 	var min_pt := -margin
 	var max_pt := _canvas_size + margin
 	var vp := get_viewport_rect().size
-	var z := maxf(zoom.x, MIN_ZOOM_FLOOR)
+	var z := maxf(at_zoom, MIN_ZOOM_FLOOR)
 	if vp.x > 0.0 and vp.y > 0.0 and _visible_rect.size.x > 0.0 and _visible_rect.size.y > 0.0:
 		# Offset camera center bounds so all plate edges can be panned into the unobstructed visible rect
 		var hud_offset := (_visible_rect.get_center() - vp * 0.5) / z
 		min_pt -= hud_offset
 		max_pt -= hud_offset
 	return pt.clamp(min_pt, max_pt)
+
+
+## A picture larger than the screen stops at its own edges, so no empty table shows beside
+## it. Zoomed in, a little room is left to bring a shape at the edge closer to the middle.
+func _clamp_to_edges(pt: Vector2, z: float) -> Vector2:
+	var hud := (_visible_rect.get_center() - get_viewport_rect().size * 0.5) / z
+	var room := 40.0 / z * clampf(z / _home_zoom - 1.0, 0.0, 1.0)
+	var lo := _visible_rect.size * 0.5 / z - Vector2(room, room)
+	var hi := _canvas_size - lo
+	var out := pt + hud
+	out.x = clampf(out.x, lo.x, hi.x) if lo.x < hi.x else _canvas_size.x * 0.5
+	out.y = clampf(out.y, lo.y, hi.y) if lo.y < hi.y else _canvas_size.y * 0.5
+	return out - hud
 
 
 func _clamp_position() -> void:

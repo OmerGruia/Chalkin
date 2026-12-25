@@ -173,6 +173,21 @@
       "thumb_path": "canvases/hero_petra_canyon/thumb.webp",
       "meta_path": "canvases/hero_petra_canyon/meta.json",
       "meta_sha256": "0882e1a727c7466780674275a7d63698239525faabb897c5450ac69eb6e6c94d"
+    },
+    {
+      "canvas_id": "pack_wild_wander_boss",
+      "title": "The Watering Hole",
+      "subtitle": "Snow, forest & savanna meet · Masterpiece",
+      "category": "Wildlife",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 12,
+      "region_count": 553,
+      "thumb_path": "canvases/pack_wild_wander_boss/thumb.webp",
+      "meta_path": "canvases/pack_wild_wander_boss/meta.json",
+      "meta_sha256": "29f9bff92f3bb640dfab4e6cc180a4b62f91a1a7aa16f9e6d67ccc7c3a5a2e78"
     }
   ]
 }

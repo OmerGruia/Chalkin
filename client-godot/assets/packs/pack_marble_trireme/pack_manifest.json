@@ -117,6 +117,21 @@
       "thumb_path": "canvases/pack_marble_trireme_appian_cypresses/thumb.webp",
       "meta_path": "canvases/pack_marble_trireme_appian_cypresses/meta.json",
       "meta_sha256": "41b2b135b3e1924c792a4636dd52b68c10677313fb27fed8fd69f29a17c721a2"
+    },
+    {
+      "canvas_id": "pack_marble_trireme_boss",
+      "title": "The Harbor at Midday",
+      "subtitle": "Temples, triremes & market · Masterpiece",
+      "category": "Antiquity",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 8,
+      "region_count": 942,
+      "thumb_path": "canvases/pack_marble_trireme_boss/thumb.webp",
+      "meta_path": "canvases/pack_marble_trireme_boss/meta.json",
+      "meta_sha256": "ae10ef03ae6bf5b0f89dc3004ccaa5668a762ad40852ead0d8b7fca52a78109b"
     }
   ]
 }

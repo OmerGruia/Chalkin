@@ -71,6 +71,7 @@ var _unlock_in_flight: bool = false
 var _active_category: String = "All"
 var _home_browse_mode: String = "packages"
 var _showing_framed_only: bool = false
+var _newly_framed_pack: PackFrame = null
 var _world_books_empty: bool = false
 ## My Studio shows a single empty-state card (centred, one column on iPad).
 var _my_art_empty: bool = false
@@ -465,6 +466,7 @@ func _sync_feature_flag_visibility() -> void:
 
 
 func _build_current_view() -> void:
+	(_cards_grid.get_parent() as ListColumn).clear_wide()
 	_view_build_gen += 1
 	_ensure_category_bar()
 	if _view_mode == "worlds":
@@ -1503,6 +1505,8 @@ func _make_library_package_card(
 	count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not subtitle_override.is_empty():
 		count_lbl.text = subtitle_override
+	elif PackFrame.is_finished(canvases):
+		count_lbl.text = "All %d painted" % total
 	elif completed > 0:
 		count_lbl.text = "%d / %d painted" % [completed, total]
 	else:
@@ -1537,7 +1541,44 @@ func _make_library_package_card(
 		bar_fill.offset_bottom = 0.0
 		bar_bg.add_child(bar_fill)
 
+	if PackFrame.is_finished(canvases):
+		var frame := PackFrame.attach(card)
+		if not GameState.framed_packs.has(pack_id):
+			_newly_framed_pack = frame
+			if DisplayServer.get_name() != "headless" and not GameState.reduced_motion:
+				frame.hide_for_moment()
+			frame.set_meta("pack_id", pack_id)
+
 	return card
+
+
+## The first look at a finished pack: its card comes into view and gets its gold frame.
+func _show_newly_framed_pack(build_gen: int) -> void:
+	var frame := _newly_framed_pack
+	_newly_framed_pack = null
+	if frame == null or not is_instance_valid(frame):
+		return
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		GameState.mark_pack_framed(str(frame.get_meta("pack_id")))
+		return
+	for i in range(3):
+		await get_tree().process_frame
+	while is_inside_tree() and (TransitionManager.is_busy() or _transitioning_view):
+		await get_tree().process_frame
+	# Rebuilt meanwhile: the new card plays it.
+	if not is_inside_tree() or build_gen != _view_build_gen or not is_instance_valid(frame):
+		return
+	FramePacer.hold(2.5)
+	var place := frame.get_parent() as Control
+	var view := _cards_scroll.get_global_rect()
+	view.size.y -= float(_margin.get_theme_constant("margin_bottom"))
+	if place.get_global_rect().position.y < view.position.y or place.get_global_rect().end.y > view.end.y:
+		SmoothScroll.attach(_cards_scroll).scroll_to(_cards_scroll.get_v_scroll_bar().value + place.get_global_rect().get_center().y - view.get_center().y)
+	await get_tree().create_timer(0.45).timeout
+	if not is_inside_tree() or build_gen != _view_build_gen or not is_instance_valid(frame):
+		return
+	GameState.mark_pack_framed(str(frame.get_meta("pack_id")))
+	frame.play_moment()
 
 
 ## Owned packs that have paintings: the ones being painted first, then shop order.
@@ -1623,6 +1664,7 @@ func _build_world_books() -> void:
 		if teaser != null:
 			_cards_grid.add_child(teaser)
 		_animate_cards_stagger()
+		_show_newly_framed_pack(build_gen)
 		return
 
 	var newly_id := GameState.newly_completed_canvas_id
@@ -1683,6 +1725,9 @@ func _build_painting_cards(indices: Array[int]) -> void:
 			continue
 		_painting_slots[card_idx] = null
 		var item := _painting_items[card_idx]
+		if bool(item.get("is_boss", false)):
+			item = item.duplicate()
+			item["in_grid"] = true # one cell like the others here, cut to its middle
 		var cid := str(item.get("id", ""))
 		var progress := GameState.get_canvas_completion(cid)
 		var is_completed := progress >= 0.999
@@ -2136,7 +2181,7 @@ func _update_coin_pill() -> void:
 		return
 	_coin_pill.icon = UITheme.coin_texture()
 	_coin_pill.add_theme_constant_override("icon_max_width", 18)
-	_coin_pill.tooltip_text = "Coins buy hints. Tap to see them."
+	_coin_pill.tooltip_text = "Coins buy hints and coloring sounds. Tap to see them."
 	if _displayed_coins < 0 or GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		if _coin_roll_tween != null and _coin_roll_tween.is_valid():
 			_coin_roll_tween.kill()
@@ -2219,7 +2264,7 @@ func _make_restore_button(tokens: Dictionary, is_phone: bool) -> Button:
 	return restore_btn
 
 
-## Coins only buy hints, so the coin pill goes to them, not to the top of the Shop.
+## The coin pill goes to what coins buy (hints, then sounds), not to the top of the Shop.
 func _on_coin_pill_pressed() -> void:
 	if _view_mode != "shop":
 		await _go_to_tab("shop")
@@ -2488,7 +2533,8 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 			tile_sb.set_border_width_all(1)
 			tile_sb.set_corner_radius_all(12)
 			tile.add_theme_stylebox_override("panel", tile_sb)
-			grid.add_child(tile)
+			var is_boss := bool(c_entry.get("is_boss", false))
+			(scroll_content if is_boss else grid).add_child(tile)
 
 			var tile_v := VBoxContainer.new()
 			tile_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2497,7 +2543,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 
 			var art_clip := PanelContainer.new()
 			art_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			art_clip.custom_minimum_size = Vector2(0, tile_img_h)
+			art_clip.custom_minimum_size = Vector2(0, round((modal_w - 2.0 * im_pad - 12.0) * 9.0 / 16.0) if is_boss else tile_img_h)
 			art_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var art_sb := StyleBoxFlat.new()
 			art_sb.bg_color = p_accent.lerp(tokens["surface"], 0.78)
@@ -2508,7 +2554,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 			art_clip.add_theme_stylebox_override("panel", art_sb)
 			tile_v.add_child(art_clip)
 
-			var slot := RoundedArt.new(Vector4(11.0, 11.0, 0.0, 0.0), COVER_CROP)
+			var slot := RoundedArt.new(Vector4(11.0, 11.0, 0.0, 0.0), 0.0 if is_boss else COVER_CROP)
 			art_clip.add_child(slot)
 			CardPress.attach(tile, func() -> void:
 				IOSBridge.trigger_haptic("light")
@@ -2556,7 +2602,7 @@ func _show_store_pack_preview(pack: Dictionary, animate: bool = true) -> void:
 			if not c_diff.is_empty():
 				var cap_diff := Label.new()
 				cap_diff.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				cap_diff.text = c_diff
+				cap_diff.text = "Grand Canvas · %d shapes" % int(c_entry.get("region_count", 0)) if is_boss else c_diff
 				cap_diff.add_theme_font_size_override("font_size", 11)
 				var diff_tier := DifficultyTier.tier_of(c_entry)
 				var night := (tokens["surface"] as Color).get_luminance() < 0.4
@@ -3273,10 +3319,18 @@ func _add_studio_piece(grid: GridContainer, item: Dictionary, prefix: String) ->
 	var sep := float(grid.get_theme_constant("h_separation"))
 	var room := size.x - float(_margin.get_theme_constant("margin_left") + _margin.get_theme_constant("margin_right"))
 	var width := (room - sep * float(_gallery_columns() - 1)) / float(_gallery_columns())
+	var column := _cards_grid.get_parent() as ListColumn
+	var is_boss := bool(item.get("is_boss", false))
+	var boss_cols := 1 if size.x < 720.0 else 2
+	if is_boss:
+		width = (room - sep * float(boss_cols - 1)) / float(boss_cols)
 	if done:
 		var piece := WallPiece.new(DifficultyTier.tier_of(item), item_title, tex, tokens, width)
 		piece.name = prefix + cid
-		grid.add_child(piece)
+		if is_boss:
+			column.add_wide(piece, boss_cols, true)
+		else:
+			grid.add_child(piece)
 		CardPress.attach(piece, func() -> void:
 			IOSBridge.trigger_haptic("light")
 			_open_my_art_lightbox(item, tex, piece.frame.get_global_rect())
@@ -3286,9 +3340,12 @@ func _add_studio_piece(grid: GridContainer, item: Dictionary, prefix: String) ->
 	shown["has_art_color"] = true
 	var card := AtlasCard.new()
 	card.name = prefix + cid
-	grid.add_child(card)
+	if is_boss:
+		column.add_wide(card, boss_cols, true)
+	else:
+		grid.add_child(card)
 	card.setup(shown, tex, _paper_grain_tex, _reveal_shader, prog, true, false, tokens, GameState.reduced_motion)
-	card.custom_minimum_size = AtlasCard.hero_card_size(width, UITheme.is_phone_portrait(self))
+	card.custom_minimum_size = AtlasCard.hero_card_size(width, UITheme.is_phone_portrait(self), is_boss)
 	card.open_requested.connect(_open_canvas)
 	if bool(item.get("is_custom_photo", false)):
 		var del := Button.new()
@@ -3310,6 +3367,7 @@ func _add_studio_piece(grid: GridContainer, item: Dictionary, prefix: String) ->
 
 
 func _build_my_art() -> void:
+	(_cards_grid.get_parent() as ListColumn).clear_wide()
 	for child in _cards_grid.get_children():
 		_cards_grid.remove_child(child)
 		child.queue_free()
@@ -3521,6 +3579,7 @@ func _animate_view_switch(slide_dir: float, scroll_to: int = 0) -> void:
 
 
 func _build_cards() -> void:
+	(_cards_grid.get_parent() as ListColumn).clear_wide()
 	for child in _cards_grid.get_children():
 		_cards_grid.remove_child(child)
 		child.queue_free()
@@ -3561,7 +3620,10 @@ func _build_cards() -> void:
 		var unlock_cost := GameState.get_canvas_unlock_cost(region_count)
 
 		var card := AtlasCard.new()
-		_cards_grid.add_child(card)
+		if bool(item.get("is_boss", false)):
+			(_cards_grid.get_parent() as ListColumn).add_wide(card)
+		else:
+			_cards_grid.add_child(card)
 		card.setup(
 			item,
 			tex,
@@ -3636,27 +3698,36 @@ func _show_newly_framed(index: int, build_gen: int) -> void:
 		await get_tree().process_frame
 	while is_inside_tree() and (TransitionManager.is_busy() or _transitioning_view):
 		await get_tree().process_frame
-	if not is_inside_tree() or build_gen != _view_build_gen or index >= _cards_grid.get_child_count():
+	if not is_inside_tree() or build_gen != _view_build_gen or _painting_place(index) == null:
 		return
 	FramePacer.hold(2.5)
-	var place := _cards_grid.get_child(index) as Control
+	var place := _painting_place(index)
 	var view := _cards_scroll.get_global_rect()
 	view.size.y -= float(_margin.get_theme_constant("margin_bottom"))
 	if not view.encloses(place.get_global_rect().grow(-4.0).intersection(Rect2(view.position.x, -1e6, view.size.x, 2e6))):
 		SmoothScroll.attach(_cards_scroll).scroll_to(_cards_scroll.get_v_scroll_bar().value + place.get_global_rect().get_center().y - view.get_center().y)
 	await get_tree().create_timer(0.45).timeout
-	if not is_inside_tree() or build_gen != _view_build_gen or index >= _cards_grid.get_child_count():
+	if not is_inside_tree() or build_gen != _view_build_gen or _painting_place(index) == null:
 		return
-	var card := _cards_grid.get_child(index) as AtlasCard
+	var card := _painting_place(index) as AtlasCard
 	if card != null:
 		card.play_framed_moment()
+
+
+## The place of painting `index` in the list; a Grand Canvas comes after the grid.
+func _painting_place(index: int) -> Control:
+	if index < _cards_grid.get_child_count():
+		return _cards_grid.get_child(index) as Control
+	var wide := (_cards_grid.get_parent() as ListColumn).wide_cards()
+	var i := index - _cards_grid.get_child_count()
+	return wide[i] as Control if i < wide.size() else null
 
 
 func _animate_cards_stagger() -> void:
 	if _suppress_card_stagger or _cards_grid == null or GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		return
 	var i := 0
-	for child in _cards_grid.get_children():
+	for child in _cards_grid.get_children() + (_cards_grid.get_parent() as ListColumn).wide_cards():
 		if child is CanvasItem:
 			var ci := child as CanvasItem
 			if i >= 12:

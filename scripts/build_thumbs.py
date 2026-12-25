@@ -12,12 +12,13 @@ from PIL import Image
 
 PACKS = Path(__file__).resolve().parents[1] / "client-godot" / "assets" / "packs"
 SIZE = (480, 640)
+WIDE_SIZE = (800, 450)  # a Grand Canvas fills a whole row
 
 
 def build_thumb(art: Path) -> int:
     out = art.with_name("thumb.webp")
     with Image.open(art) as im:
-        im.convert("RGB").resize(SIZE, Image.Resampling.LANCZOS).save(out, "WEBP", quality=88, method=6)
+        im.convert("RGB").resize(WIDE_SIZE if im.width > im.height else SIZE, Image.Resampling.LANCZOS).save(out, "WEBP", quality=88, method=6)
     return out.stat().st_size
 
 

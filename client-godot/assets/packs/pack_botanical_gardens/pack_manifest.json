@@ -187,6 +187,21 @@
       "meta_path": "canvases/pack_botanical_hive_gatherer/meta.json",
       "meta_sha256": "e448e73d54a5ac4a485e8d4c445a04adcb89a4bd3dc8463f09a838d0d2b166a7",
       "order_index": 12
+    },
+    {
+      "canvas_id": "pack_botanical_gardens_boss",
+      "title": "The Great Walled Garden",
+      "subtitle": "Glass conservatory & koi canal · Masterpiece",
+      "category": "Botanical",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 13,
+      "region_count": 999,
+      "thumb_path": "canvases/pack_botanical_gardens_boss/thumb.webp",
+      "meta_path": "canvases/pack_botanical_gardens_boss/meta.json",
+      "meta_sha256": "421a1ce9adbc49fe86a65f836491d5a55c4232887f9bf4c884c65d409233e86c"
     }
   ]
 }

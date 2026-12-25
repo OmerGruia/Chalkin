@@ -41,6 +41,17 @@ const HINT_BUNDLES: Array[Dictionary] = [
 	{"id": "hint_5", "count": 5, "price": 20, "title": "5 Hints", "tagline": "Save 20%"},
 	{"id": "hint_15", "count": 15, "price": 50, "title": "15 Hints", "tagline": "Best value · Save 33%"},
 ]
+## Coins for finishing a pack's Grand Canvas.
+const BOSS_REWARD := 150
+## Sounds of a filled shape. Files: assets/audio/fill_<id>/, made by scripts/build_sounds.py.
+const SOUND_SET_PRICE := 500
+const SOUND_SETS: Array[Dictionary] = [
+	{"id": "classic", "title": "Classic", "tagline": "Velvety marimba"},
+	{"id": "kalimba", "title": "Kalimba", "tagline": "Warm metal tines"},
+	{"id": "music_box", "title": "Music Box", "tagline": "Tiny and sparkling"},
+	{"id": "soft_piano", "title": "Soft Piano", "tagline": "Felt on strings"},
+	{"id": "rain_drops", "title": "Rain Drops", "tagline": "Drops in still water"},
+]
 const FREE_AD_PACK_LIMIT := 0
 ## 100% ad-free monetization model: priced packs + $9.99 Lifetime Studio Pass.
 const MONETIZATION_ENABLED := true
@@ -50,398 +61,398 @@ const STORE_PAINTING_PACKS: Array[Dictionary] = [
 	{
 		"id": "pack_botanical_gardens",
 		"title": "Secret Gardens",
-		"subtitle": "13 botanical & conservatory paintings",
+		"subtitle": "14 botanical & conservatory paintings",
 		"category": "Botanical",
 		"style_tag": "Botanical Watercolor",
 		"accent_hex": "#5A8A68",
 		"iap_sku": "com.omergruia.chalkin.pack.botanical_gardens",
 		"price_usd": "$0.99",
-		"expected_count": 13,
+		"expected_count": 14,
 	},
 	{
 		"id": "pack_cozy_retreats",
 		"title": "Cozy Retreats",
-		"subtitle": "16 sunlit rooms, cafés & quiet hideaways",
+		"subtitle": "17 sunlit rooms, cafés & quiet hideaways",
 		"category": "Cozy Spaces",
 		"style_tag": "Warm Studio Gouache",
 		"accent_hex": "#B87A52",
 		"iap_sku": "com.omergruia.chalkin.pack.cozy_retreats",
 		"price_usd": "$0.99",
-		"expected_count": 16,
+		"expected_count": 17,
 	},
 	{
 		"id": "pack_wild_wander",
 		"title": "Wildlife & Wanderlust",
-		"subtitle": "12 woodland wildlife & iconic travel scenes",
+		"subtitle": "13 woodland wildlife & iconic travel scenes",
 		"category": "Wildlife",
 		"style_tag": "Fieldbook Watercolor",
 		"accent_hex": "#4B7A8C",
 		"iap_sku": "com.omergruia.chalkin.pack.wild_wander",
 		"price_usd": "$0.99",
-		"expected_count": 12,
+		"expected_count": 13,
 	},
 	{
 		"id": "pack_starlight_reverie",
 		"title": "Starlight & Reverie",
-		"subtitle": "11 celestial nights, portraits & courtyards",
+		"subtitle": "12 celestial nights, portraits & courtyards",
 		"category": "Portraits",
 		"style_tag": "Luminous Ink & Wash",
 		"accent_hex": "#6A5B8E",
 		"iap_sku": "com.omergruia.chalkin.pack.starlight_reverie",
 		"price_usd": "$0.99",
-		"expected_count": 11,
+		"expected_count": 12,
 	},
 	{
 		"id": "pack_pets",
 		"title": "Paws & Mischief",
-		"subtitle": "5 playful storybook pet paintings",
+		"subtitle": "6 playful storybook pet paintings",
 		"category": "Pets",
 		"style_tag": "Storybook Gouache",
 		"accent_hex": "#D97B54",
 		"iap_sku": "com.omergruia.chalkin.pack.pets",
 		"price_usd": "$0.99",
-		"expected_count": 5,
+		"expected_count": 6,
 	},
 	{
 		"id": "pack_marine",
 		"title": "Deep Blue Sanctuary",
-		"subtitle": "7 sunlit underwater marine paintings",
+		"subtitle": "8 sunlit underwater marine paintings",
 		"category": "Marine",
 		"style_tag": "Sea-Glass Watercolor",
 		"accent_hex": "#2D7A8C",
 		"iap_sku": "com.omergruia.chalkin.pack.marine",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_fantasy",
 		"title": "Mythic Realms",
-		"subtitle": "5 gilded-frame fantasy & dreamscape paintings",
+		"subtitle": "6 gilded-frame fantasy & dreamscape paintings",
 		"category": "Fantasy",
 		"style_tag": "Gilded Storybook",
 		"accent_hex": "#6D5B97",
 		"iap_sku": "com.omergruia.chalkin.pack.fantasy",
 		"price_usd": "$0.99",
-		"expected_count": 5,
+		"expected_count": 6,
 	},
 	{
 		"id": "pack_clockwork",
 		"title": "Brass & Clockwork",
-		"subtitle": "10 luminous steampunk observatory paintings",
+		"subtitle": "11 luminous steampunk observatory paintings",
 		"category": "Clockwork",
 		"style_tag": "Brass Watercolor",
 		"accent_hex": "#B8843E",
 		"iap_sku": "com.omergruia.chalkin.pack.clockwork",
 		"price_usd": "$0.99",
-		"expected_count": 10,
+		"expected_count": 11,
 	},
 	{
 		"id": "pack_desert_modern",
 		"title": "Desert Modern",
-		"subtitle": "5 sunlit mid-century desert paintings",
+		"subtitle": "6 sunlit mid-century desert paintings",
 		"category": "Desert Modern",
 		"style_tag": "Sun-Bleached Gouache",
 		"accent_hex": "#C9784E",
 		"iap_sku": "com.omergruia.chalkin.pack.desert_modern",
 		"price_usd": "$0.99",
-		"expected_count": 5,
+		"expected_count": 6,
 	},
 	{
 		"id": "pack_winter_wonder",
 		"title": "Winter Hearth",
-		"subtitle": "8 cozy holiday & snowy wonder paintings",
+		"subtitle": "9 cozy holiday & snowy wonder paintings",
 		"category": "Winter",
 		"style_tag": "Fireside Watercolor",
 		"accent_hex": "#3E6B5C",
 		"iap_sku": "com.omergruia.chalkin.pack.winter_wonder",
 		"price_usd": "$0.99",
-		"expected_count": 8,
+		"expected_count": 9,
 	},
 	{
 		"id": "pack_twilight_academia",
 		"title": "Twilight & Lanterns",
-		"subtitle": "15 moody nocturnal & lantern-lit paintings",
+		"subtitle": "16 moody nocturnal & lantern-lit paintings",
 		"category": "Twilight",
 		"style_tag": "Nocturnal Watercolor",
 		"accent_hex": "#3B4A5E",
 		"iap_sku": "com.omergruia.chalkin.pack.twilight_academia",
 		"price_usd": "$0.99",
-		"expected_count": 15,
+		"expected_count": 16,
 	},
 	{
 		"id": "pack_sunlit_hilltowns",
 		"title": "Sunlit Hilltowns",
-		"subtitle": "8 breezy coastal & hillside watercolor paintings",
+		"subtitle": "9 breezy coastal & hillside watercolor paintings",
 		"category": "Hilltowns",
 		"style_tag": "Pastoral Watercolor",
 		"accent_hex": "#4F8EB8",
 		"iap_sku": "com.omergruia.chalkin.pack.sunlit_hilltowns",
 		"price_usd": "$0.99",
-		"expected_count": 8,
+		"expected_count": 9,
 	},
 	{
 		"id": "pack_grand_alpine_hotel",
 		"title": "Grand Alpine Hotel",
-		"subtitle": "8 symmetrical pastel storybook paintings",
+		"subtitle": "9 symmetrical pastel storybook paintings",
 		"category": "Alpine Hotel",
 		"style_tag": "Pastel Storybook",
 		"accent_hex": "#C98C9B",
 		"iap_sku": "com.omergruia.chalkin.pack.grand_alpine_hotel",
 		"price_usd": "$0.99",
-		"expected_count": 8,
+		"expected_count": 9,
 	},
 	{
 		"id": "pack_cloudbound_isles",
 		"title": "Cloudbound Isles",
-		"subtitle": "7 floating sky-island fantasy paintings",
+		"subtitle": "8 floating sky-island fantasy paintings",
 		"category": "Sky Isles",
 		"style_tag": "Fantasy Gouache",
 		"accent_hex": "#6699B8",
 		"iap_sku": "com.omergruia.chalkin.pack.cloudbound_isles",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_hollow_creek",
 		"title": "Hollow Creek Village",
-		"subtitle": "7 cozy miniature woodland storybook paintings",
+		"subtitle": "8 cozy miniature woodland storybook paintings",
 		"category": "Woodland",
 		"style_tag": "Cozy Storybook",
 		"accent_hex": "#B87846",
 		"iap_sku": "com.omergruia.chalkin.pack.hollow_creek",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_coral_kingdom",
 		"title": "Coral Tea Kingdom",
-		"subtitle": "7 bright undersea fairytale paintings",
+		"subtitle": "8 bright undersea fairytale paintings",
 		"category": "Undersea",
 		"style_tag": "Fairytale Reef",
 		"accent_hex": "#45A1A8",
 		"iap_sku": "com.omergruia.chalkin.pack.coral_kingdom",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_starlight_express",
 		"title": "Starlight Railway",
-		"subtitle": "7 dreamy night-sky railway paintings",
+		"subtitle": "8 dreamy night-sky railway paintings",
 		"category": "Starlight",
 		"style_tag": "Celestial Gouache",
 		"accent_hex": "#4B4E82",
 		"iap_sku": "com.omergruia.chalkin.pack.starlight_express",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_apollo_splashdown",
 		"title": "Apollo & Splashdown",
-		"subtitle": "6 vintage space-race paintings",
+		"subtitle": "7 vintage space-race paintings",
 		"category": "Space Race",
 		"style_tag": "Mission Watercolor",
 		"accent_hex": "#C4643C",
 		"iap_sku": "com.omergruia.chalkin.pack.apollo_splashdown",
 		"price_usd": "$0.99",
-		"expected_count": 6,
+		"expected_count": 7,
 	},
 	{
 		"id": "pack_abyssal_dome",
 		"title": "Abyssal Dome",
-		"subtitle": "8 vintage deep-sea research paintings",
+		"subtitle": "9 vintage deep-sea research paintings",
 		"category": "Deep Sea",
 		"style_tag": "Expedition Watercolor",
 		"accent_hex": "#1F6F8B",
 		"iap_sku": "com.omergruia.chalkin.pack.abyssal_dome",
 		"price_usd": "$0.99",
-		"expected_count": 8,
+		"expected_count": 9,
 	},
 	{
 		"id": "pack_sand_sarcophagus",
 		"title": "Sand & Sarcophagus",
-		"subtitle": "7 vintage archaeological expedition paintings",
+		"subtitle": "8 vintage archaeological expedition paintings",
 		"category": "Expedition",
 		"style_tag": "Field-Journal Watercolor",
 		"accent_hex": "#C08A45",
 		"iap_sku": "com.omergruia.chalkin.pack.sand_sarcophagus",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_concrete_ivy",
 		"title": "Concrete & Ivy",
-		"subtitle": "7 peaceful reclaimed-by-nature paintings",
+		"subtitle": "8 peaceful reclaimed-by-nature paintings",
 		"category": "Overgrown",
 		"style_tag": "Overgrown Watercolor",
 		"accent_hex": "#5F8557",
 		"iap_sku": "com.omergruia.chalkin.pack.concrete_ivy",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_sunbridge_terraces",
 		"title": "Sunbridge Terraces",
-		"subtitle": "8 sunlit solarpunk city paintings",
+		"subtitle": "9 sunlit solarpunk city paintings",
 		"category": "Solarpunk",
 		"style_tag": "Solarpunk Watercolor",
 		"accent_hex": "#D99A4E",
 		"iap_sku": "com.omergruia.chalkin.pack.sunbridge_terraces",
 		"price_usd": "$0.99",
-		"expected_count": 8,
+		"expected_count": 9,
 	},
 	{
 		"id": "pack_canyon_trestle",
 		"title": "Canyon & Trestle",
-		"subtitle": "6 wide-open western frontier paintings",
+		"subtitle": "7 wide-open western frontier paintings",
 		"category": "Frontier",
 		"style_tag": "Frontier Ink & Wash",
 		"accent_hex": "#B4532F",
 		"iap_sku": "com.omergruia.chalkin.pack.canyon_trestle",
 		"price_usd": "$0.99",
-		"expected_count": 6,
+		"expected_count": 7,
 	},
 	{
 		"id": "pack_backlot_mirage",
 		"title": "Backlot & Mirage",
-		"subtitle": "7 golden-age film studio paintings",
+		"subtitle": "8 golden-age film studio paintings",
 		"category": "Film Backlot",
 		"style_tag": "Silver-Screen Watercolor",
 		"accent_hex": "#A8693F",
 		"iap_sku": "com.omergruia.chalkin.pack.backlot_mirage",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_marble_trireme",
 		"title": "Marble & Trireme",
-		"subtitle": "8 classical Roman antiquity paintings",
+		"subtitle": "9 classical Roman antiquity paintings",
 		"category": "Antiquity",
 		"style_tag": "Classical Watercolor",
 		"accent_hex": "#A34A3A",
 		"iap_sku": "com.omergruia.chalkin.pack.marble_trireme",
 		"price_usd": "$0.99",
-		"expected_count": 8,
+		"expected_count": 9,
 	},
 	{
 		"id": "pack_bastion_sail",
 		"title": "Bastion & Sail",
-		"subtitle": "7 tall-ship and sea-fort paintings",
+		"subtitle": "8 tall-ship and sea-fort paintings",
 		"category": "Age of Sail",
 		"style_tag": "Maritime Ink & Wash",
 		"accent_hex": "#2F5D73",
 		"iap_sku": "com.omergruia.chalkin.pack.bastion_sail",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_rivet_span",
 		"title": "Rivet & Span",
-		"subtitle": "5 Art Deco bridge and dam paintings",
+		"subtitle": "6 Art Deco bridge and dam paintings",
 		"category": "Engineering",
 		"style_tag": "Blueprint Watercolor",
 		"accent_hex": "#B5432F",
 		"iap_sku": "com.omergruia.chalkin.pack.rivet_span",
 		"price_usd": "$0.99",
-		"expected_count": 5,
+		"expected_count": 6,
 	},
 	{
 		"id": "pack_icebreaker_aurora",
 		"title": "Icebreaker & Aurora",
-		"subtitle": "7 polar research expedition paintings",
+		"subtitle": "8 polar research expedition paintings",
 		"category": "Polar",
 		"style_tag": "Polar Watercolor",
 		"accent_hex": "#D2603A",
 		"iap_sku": "com.omergruia.chalkin.pack.icebreaker_aurora",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_funnel_promenade",
 		"title": "Funnel & Promenade",
-		"subtitle": "7 grand ocean-liner paintings",
+		"subtitle": "8 grand ocean-liner paintings",
 		"category": "Ocean Liner",
 		"style_tag": "Voyage Watercolor",
 		"accent_hex": "#9C3B32",
 		"iap_sku": "com.omergruia.chalkin.pack.funnel_promenade",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_terrazzo_palm",
 		"title": "Terrazzo & Palm",
-		"subtitle": "7 pastel modernist architecture paintings",
+		"subtitle": "8 pastel modernist architecture paintings",
 		"category": "Modernist",
 		"style_tag": "Pastel Gouache",
 		"accent_hex": "#E08A6B",
 		"iap_sku": "com.omergruia.chalkin.pack.terrazzo_palm",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_indigo_tide",
 		"title": "Indigo & Tide",
-		"subtitle": "6 Japanese woodblock-style water paintings",
+		"subtitle": "7 Japanese woodblock-style water paintings",
 		"category": "Woodblock",
 		"style_tag": "Woodblock Indigo",
 		"accent_hex": "#2F4F7A",
 		"iap_sku": "com.omergruia.chalkin.pack.indigo_tide",
 		"price_usd": "$0.99",
-		"expected_count": 6,
+		"expected_count": 7,
 	},
 	{
 		"id": "pack_canvas_calliope",
 		"title": "Canvas & Calliope",
-		"subtitle": "6 vintage traveling-circus paintings",
+		"subtitle": "7 vintage traveling-circus paintings",
 		"category": "Circus",
 		"style_tag": "Big-Top Watercolor",
 		"accent_hex": "#B84A4F",
 		"iap_sku": "com.omergruia.chalkin.pack.canvas_calliope",
 		"price_usd": "$0.99",
-		"expected_count": 6,
+		"expected_count": 7,
 	},
 	{
 		"id": "pack_neon_noir",
 		"title": "Neon & Noir",
-		"subtitle": "7 rainy jazz-age city paintings",
+		"subtitle": "8 rainy jazz-age city paintings",
 		"category": "Noir",
 		"style_tag": "Midnight Ink & Wash",
 		"accent_hex": "#8A5A2B",
 		"iap_sku": "com.omergruia.chalkin.pack.neon_noir",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_riviera_grand_prix",
 		"title": "Riviera Grand Prix",
-		"subtitle": "7 vintage coastal racing paintings",
+		"subtitle": "8 vintage coastal racing paintings",
 		"category": "Motor Racing",
 		"style_tag": "Riviera Watercolor",
 		"accent_hex": "#C8372D",
 		"iap_sku": "com.omergruia.chalkin.pack.riviera_grand_prix",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 	{
 		"id": "pack_propeller_harbor",
 		"title": "Propeller & Harbor",
-		"subtitle": "6 golden-age aviation paintings",
+		"subtitle": "7 golden-age aviation paintings",
 		"category": "Aviation",
 		"style_tag": "Aviator Watercolor",
 		"accent_hex": "#5B7F95",
 		"iap_sku": "com.omergruia.chalkin.pack.propeller_harbor",
 		"price_usd": "$0.99",
-		"expected_count": 6,
+		"expected_count": 7,
 	},
 	{
 		"id": "pack_surf_starburst",
 		"title": "Surf & Starburst",
-		"subtitle": "7 retro beach-town paintings",
+		"subtitle": "8 retro beach-town paintings",
 		"category": "Surf Coast",
 		"style_tag": "Seaside Watercolor",
 		"accent_hex": "#4FA7A0",
 		"iap_sku": "com.omergruia.chalkin.pack.surf_starburst",
 		"price_usd": "$0.99",
-		"expected_count": 7,
+		"expected_count": 8,
 	},
 ]
 
@@ -618,6 +629,11 @@ var last_restore_changed: bool = false
 var custom_photos_created_count: int = 0
 var last_review_prompt_count: int = 0
 var active_swatch_tray: String = "conservatory"
+## Bought with coins; Classic is everyone's and is not listed.
+var owned_sounds: Array[String] = []
+var active_sound: String = "classic"
+## Finished packs whose gold frame was already shown for the first time.
+var framed_packs: Dictionary = {}
 var gilded_explorer: bool = false
 var coins: int = 20:
 	set(v):
@@ -1081,7 +1097,9 @@ func has_pack(pack_id: String) -> bool:
 	return owned_packs.has(pack_id) or _granted_set.has(pack_id)
 
 
-func get_canvas_completion_reward(region_count: int) -> int:
+func get_canvas_completion_reward(region_count: int, is_boss: bool = false) -> int:
+	if is_boss:
+		return BOSS_REWARD
 	if region_count <= 48:
 		return 15
 	if region_count <= 95:
@@ -1105,13 +1123,13 @@ func get_canvas_unlock_cost(region_count: int) -> int:
 	return 25 if region_count <= 95 else 35
 
 
-func award_completion_coins(canvas_id: String, region_count: int) -> int:
+func award_completion_coins(canvas_id: String, region_count: int, is_boss: bool = false) -> int:
 	if canvas_id.is_empty():
 		return 0
 	if bool(coin_reward_claimed.get(canvas_id, false)):
 		return 0
 	coin_reward_claimed[canvas_id] = true
-	var reward := get_canvas_completion_reward(region_count)
+	var reward := get_canvas_completion_reward(region_count, is_boss)
 	coins += reward
 	return reward
 
@@ -1176,6 +1194,39 @@ func buy_hint_bundle(bundle_id: String) -> bool:
 	extra_hints += count
 	coins -= price
 	return true
+
+
+func has_sound(sound_id: String) -> bool:
+	return sound_id == "classic" or owned_sounds.has(sound_id)
+
+
+func _is_sound(sound_id: String) -> bool:
+	return SOUND_SETS.any(func(d: Dictionary) -> bool: return d["id"] == sound_id)
+
+
+## Buys a coloring sound and switches to it.
+func buy_sound(sound_id: String) -> bool:
+	if not _is_sound(sound_id) or has_sound(sound_id) or coins < SOUND_SET_PRICE:
+		return false
+	owned_sounds.append(sound_id)
+	active_sound = sound_id
+	coins -= SOUND_SET_PRICE # saves and tells everyone
+	return true
+
+
+func set_active_sound(sound_id: String) -> bool:
+	if not _is_sound(sound_id) or not has_sound(sound_id):
+		return false
+	if active_sound != sound_id:
+		active_sound = sound_id
+		settings_changed.emit()
+		save_settings()
+	return true
+
+
+func mark_pack_framed(pack_id: String) -> void:
+	framed_packs[pack_id] = true
+	save_settings()
 
 
 func unlock_canvas_with_coins(canvas_id: String, region_count: int) -> bool:
@@ -1554,6 +1605,9 @@ func save_settings() -> void:
 		"custom_photos_created_count": custom_photos_created_count,
 		"last_review_prompt_count": last_review_prompt_count,
 		"active_swatch_tray": active_swatch_tray,
+		"owned_sounds": owned_sounds,
+		"active_sound": active_sound,
+		"framed_packs": framed_packs,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
 		"daily_free_hints_date": daily_free_hints_date,
@@ -1652,6 +1706,18 @@ func load_settings() -> void:
 	last_review_prompt_count = maxi(0, int(parsed.get("last_review_prompt_count", 0)))
 	studio_pass_owned = bool(parsed.get("studio_pass_owned", false))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
+	owned_sounds = []
+	var snd: Variant = parsed.get("owned_sounds", [])
+	if typeof(snd) == TYPE_ARRAY:
+		for sid in snd:
+			# Unknown ones may come from a newer version: keep them.
+			if typeof(sid) == TYPE_STRING and not owned_sounds.has(sid):
+				owned_sounds.append(sid)
+	active_sound = str(parsed.get("active_sound", "classic"))
+	if not _is_sound(active_sound) or not has_sound(active_sound):
+		active_sound = "classic"
+	var fp: Variant = parsed.get("framed_packs", {})
+	framed_packs = fp if typeof(fp) == TYPE_DICTIONARY else {}
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))
 	daily_free_hints_date = str(parsed.get("daily_free_hints_date", ""))

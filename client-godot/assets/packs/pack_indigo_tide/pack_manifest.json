@@ -89,6 +89,21 @@
       "thumb_path": "canvases/pack_indigo_tide_ferry_rain/thumb.webp",
       "meta_path": "canvases/pack_indigo_tide_ferry_rain/meta.json",
       "meta_sha256": "264aef33e7310e31cfda35e26854b072e6f8d3e220644105fc29492a83c50b4a"
+    },
+    {
+      "canvas_id": "pack_indigo_tide_boss",
+      "title": "The Lantern Bay",
+      "subtitle": "Patterned waves & cliff pagoda · Masterpiece",
+      "category": "Woodblock",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 6,
+      "region_count": 768,
+      "thumb_path": "canvases/pack_indigo_tide_boss/thumb.webp",
+      "meta_path": "canvases/pack_indigo_tide_boss/meta.json",
+      "meta_sha256": "82ccc90ce60679f35c86e228763b7b46bf334b70d51aad7d5e3d246d2d95e720"
     }
   ]
 }

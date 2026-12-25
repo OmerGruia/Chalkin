@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_sand_sarcophagus_flooded_colonnade/thumb.webp",
       "meta_path": "canvases/pack_sand_sarcophagus_flooded_colonnade/meta.json",
       "meta_sha256": "1e006c3b942944adaeb465743802d7d447f7841a763478839951c3615fdfc40b"
+    },
+    {
+      "canvas_id": "pack_sand_sarcophagus_boss",
+      "title": "The Great Dig",
+      "subtitle": "Colossus, tents & survey balloon · Masterpiece",
+      "category": "Expedition",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 709,
+      "thumb_path": "canvases/pack_sand_sarcophagus_boss/thumb.webp",
+      "meta_path": "canvases/pack_sand_sarcophagus_boss/meta.json",
+      "meta_sha256": "1c586fac276a3d2c7ed3c6079d20712ba389e17c1a75e3dc89a346144c3457a4"
     }
   ]
 }

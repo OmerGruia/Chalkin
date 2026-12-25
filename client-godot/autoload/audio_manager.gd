@@ -71,6 +71,8 @@ const STINGER_COMPLETE_PATH := "res://assets/audio/stinger_complete.ogg"
 var _note_player: AudioStreamPlayer
 var _notes: Array[AudioStream] = []
 var _note_dab: AudioStream = null
+var _sound_id: String = ""
+var _preview_serial: int = 0
 var _note_ends: Array[float] = []
 var _streak_idx: int = 0
 var _wandering: bool = false
@@ -115,11 +117,9 @@ func _ensure_audio_buses() -> void:
 
 func _ready() -> void:
 	_ensure_audio_buses()
-	for path: String in NOTE_PATHS:
-		_notes.append(_load_audio_stream(path))
-	_note_dab = _load_audio_stream(NOTE_DAB_PATH)
+	_use_sound(GameState.active_sound if GameState != null else "classic")
 	var poly := AudioStreamPolyphonic.new()
-	poly.polyphony = NOTE_VOICES * 2
+	poly.polyphony = NOTE_VOICES * 4 # shop sounds ring up to 1.8 s
 	_note_player = AudioStreamPlayer.new()
 	_note_player.stream = poly
 	_note_player.bus = "SFX"
@@ -150,6 +150,7 @@ func _ready() -> void:
 
 	if GameState != null and GameState.has_signal("settings_changed"):
 		GameState.settings_changed.connect(_sync_ambience_state)
+		GameState.settings_changed.connect(_sync_sound)
 
 	set_world_biome(_current_biome_id)
 
@@ -195,6 +196,8 @@ func _notification(what: int) -> void:
 func _exit_tree() -> void:
 	if GameState != null and GameState.has_signal("settings_changed") and GameState.settings_changed.is_connected(_sync_ambience_state):
 		GameState.settings_changed.disconnect(_sync_ambience_state)
+	if GameState != null and GameState.settings_changed.is_connected(_sync_sound):
+		GameState.settings_changed.disconnect(_sync_sound)
 	if _ambience_tween != null and _ambience_tween.is_valid():
 		_ambience_tween.kill()
 	_ambience_tween = null
@@ -265,6 +268,48 @@ func _process(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- painting
+
+## The files of a coloring sound: eight notes, then the soft dab under each fill.
+static func sound_paths(sound_id: String) -> Array[String]:
+	var out: Array[String] = []
+	if sound_id == "classic":
+		out.assign(NOTE_PATHS)
+		out.append(NOTE_DAB_PATH)
+	else:
+		for i in range(NOTE_PATHS.size()):
+			out.append("%sfill_%s/note_%d.wav" % [SFX_DIR, sound_id, i])
+		out.append("%sfill_%s/dab.wav" % [SFX_DIR, sound_id])
+	return out
+
+
+func _use_sound(sound_id: String) -> void:
+	_sound_id = sound_id
+	_notes.clear()
+	for path in sound_paths(sound_id):
+		_notes.append(_load_audio_stream(path))
+	_note_dab = _notes.pop_back()
+
+
+func _sync_sound() -> void:
+	if _sound_id != GameState.active_sound:
+		_use_sound(GameState.active_sound)
+
+
+## Five rising notes of a sound the player may not own. A new preview ends the last one.
+func preview_sound(sound_id: String) -> void:
+	_preview_serial += 1
+	var serial := _preview_serial
+	var paths := sound_paths(sound_id)
+	for i in range(5):
+		if GameState.muted or serial != _preview_serial or not is_inside_tree() or _note_player == null:
+			return
+		if _note_player.playing:
+			var playback := _note_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
+			var stream := _load_audio_stream(paths[i])
+			if playback != null and stream != null:
+				playback.play_stream(stream, 0.0, NOTE_DB)
+		await get_tree().create_timer(0.17).timeout
+
 
 ## Overlapping notes share the room: each one still ringing takes 1.2 dB off the next.
 func _play_note(idx: int, volume_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -407,6 +452,18 @@ func play_ready_chime() -> void:
 
 func play_wax_seal() -> void:
 	_play_foley(FOLEY_WAX_SEAL_PATH, randf_range(0.97, 1.03))
+
+
+func play_wax_pour() -> void:
+	_play_sfx("wax_pour", -6.0)
+
+
+func play_wax_stamp() -> void:
+	_play_sfx("wax_stamp", -2.0, randf_range(0.98, 1.02))
+
+
+func play_wax_reveal() -> void:
+	_play_sfx("wax_reveal", -5.0)
 
 
 # ---------------------------------------------------------------- shop and settings

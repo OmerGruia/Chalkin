@@ -1,6 +1,6 @@
 class_name ListColumn extends Container
 ## The inside of the scrolling page: an optional card on top, then the grid, with a
-## margin all around. The margins are the usual margin_* theme constants.
+## margin all around. Wide pictures get rows of their own before or after the grid. The margins are the usual margin_* theme constants.
 
 ## Shown above the grid and scrolls away with it. May be hidden.
 var top_card: Control = null:
@@ -9,6 +9,44 @@ var top_card: Control = null:
 		queue_sort()
 		update_minimum_size()
 
+var _wide: GridContainer = null
+var _wide_first := false
+
+
+## Adds a picture that spans the page, `columns` in a row, before or after the grid.
+func add_wide(card: Control, columns: int = 1, first: bool = false) -> void:
+	if _wide == null:
+		_wide = GridContainer.new()
+		_wide.name = "WideRows"
+		_wide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_wide)
+	_wide.columns = maxi(1, columns)
+	for side in ["h_separation", "v_separation"]:
+		_wide.add_theme_constant_override(side, int(_gap()))
+	_wide_first = first
+	_wide.visible = true
+	_wide.add_child(card)
+	queue_sort()
+
+
+func clear_wide() -> void:
+	if _wide == null:
+		return
+	for child in _wide.get_children():
+		_wide.remove_child(child)
+		child.queue_free()
+	_wide.visible = false
+
+
+func wide_cards() -> Array[Node]:
+	return _wide.get_children() if _wide != null else ([] as Array[Node])
+
+
+func _wide_height() -> float:
+	if _wide == null or not _wide.visible:
+		return 0.0
+	return _wide.get_combined_minimum_size().y + _gap()
+
 
 func _m(side: String) -> float:
 	return float(get_theme_constant(side)) if has_theme_constant_override(side) else 0.0
@@ -16,7 +54,7 @@ func _m(side: String) -> float:
 
 ## How far down the grid starts, top margin included.
 func grid_top() -> float:
-	return _m("margin_top") + _top_height()
+	return _m("margin_top") + _top_height() + (_wide_height() if _wide_first else 0.0)
 
 
 func _top_height() -> float:
@@ -40,10 +78,10 @@ func _get_minimum_size() -> Vector2:
 			continue
 		var m := c.get_combined_minimum_size()
 		need.x = maxf(need.x, m.x)
-		if c != top_card:
+		if c != top_card and c != _wide:
 			need.y = maxf(need.y, m.y)
 	# The list reaches the screen edges, so the page's own margins already hold the sides.
-	return need + Vector2(0.0, _m("margin_top") + _m("margin_bottom") + _top_height())
+	return need + Vector2(0.0, _m("margin_top") + _m("margin_bottom") + _top_height() + _wide_height())
 
 
 func _notification(what: int) -> void:
@@ -58,5 +96,9 @@ func _notification(what: int) -> void:
 		var y := grid_top()
 		for child in get_children():
 			var c := child as Control
-			if c != null and c != top_card and not c.top_level:
-				fit_child_in_rect(c, Rect2(x, y, w, size.y - y - _m("margin_bottom")))
+			if c != null and c != top_card and c != _wide and not c.top_level:
+				fit_child_in_rect(c, Rect2(x, y, w, size.y - y - _m("margin_bottom") - (0.0 if _wide_first else _wide_height())))
+		if _wide != null and _wide.visible:
+			var tall := _wide_height()
+			var at := _m("margin_top") + _top_height() if _wide_first else size.y - _m("margin_bottom") - tall + _gap()
+			fit_child_in_rect(_wide, Rect2(x, at, w, tall - _gap()))
