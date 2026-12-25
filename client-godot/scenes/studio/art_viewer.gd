@@ -243,7 +243,7 @@ func _load_full(item: Dictionary) -> void:
 	if path.is_empty():
 		return
 	var tex: Texture2D = null
-	if path.begins_with("res://"):
+	if AssetCache.is_imported(path):
 		if ResourceLoader.load_threaded_request(path) != OK:
 			return
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:

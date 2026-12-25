@@ -3347,6 +3347,23 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	var marine: Array = ac.list_store_pack_canvases("pack_marine")
 	_assert(marine.size() > 0 and str((marine[0] as Dictionary).get("pack_id", "")) == "pack_marine", "list_store_pack_canvases includes pack_id")
 
+	# Paid art is not imported (it ships as raw files): paintings and framed exports read the files
+	var whale: Dictionary = marine[0]
+	var whale_dir := str(whale["dir"])
+	var orig_canvas_dir: String = gs.selected_canvas_dir
+	gs.selected_canvas_dir = whale_dir
+	var whale_view := (load("res://scenes/canvas/canvas_view.tscn") as PackedScene).instantiate() as Control
+	root.add_child(whale_view)
+	await process_frame
+	_assert(not ac.is_imported(whale_dir + "/art_color.webp") and ac.is_imported(whale_dir + "/thumb.webp"), "Paid pack art is not imported by Godot")
+	_assert(bool(whale_view.get("_has_art_color")) and whale_view.get("_lineart_tex") != null and whale_view.get("_id_map_img") != null, "A paid painting opens from its raw files")
+	whale_view.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_canvas_dir
+	var framed := load("res://scenes/studio/framed_export.gd") as GDScript
+	var whale_tex := framed.call("full_texture", whale) as Texture2D
+	_assert(whale_tex != null and whale_tex.get_width() > 480, "A framed paid painting uses the full-size art, not the thumbnail")
+
 	# 3. Main scene texture cache hits, never caches null, invalidates canvas keys, and switches tabs cleanly
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	var main_inst := main_scene.instantiate()

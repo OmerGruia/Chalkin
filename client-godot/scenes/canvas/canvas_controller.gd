@@ -1143,7 +1143,7 @@ func _load_png_image(res_or_user_path: String) -> Image:
 
 
 func _load_image_any(res_or_user_path: String) -> Image:
-	if res_or_user_path.begins_with("res://") and ResourceLoader.exists(res_or_user_path):
+	if AssetCache.is_imported(res_or_user_path):
 		var res := ResourceLoader.load(res_or_user_path)
 		if res is Texture2D:
 			var tex_img := (res as Texture2D).get_image()
@@ -1191,7 +1191,7 @@ func _get_cpu_image_from_tex(tex: Texture2D) -> Image:
 
 
 func _load_texture_direct(res_or_user_path: String) -> Texture2D:
-	if res_or_user_path.begins_with("res://") and ResourceLoader.exists(res_or_user_path):
+	if AssetCache.is_imported(res_or_user_path):
 		var res := ResourceLoader.load(res_or_user_path)
 		if res is Texture2D:
 			return res as Texture2D

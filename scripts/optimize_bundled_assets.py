@@ -64,6 +64,32 @@ def set_import_params(import_path: Path, updates: dict[str, str]) -> bool:
     return False
 
 
+KEEP_IMPORT = '[remap]\n\nimporter="keep"\n'
+PAID_ART_FILES = ("art_color.webp", "lineart.png", "id_map.png")
+
+
+def is_kept_raw(import_path: Path) -> bool:
+    return 'importer="keep"' in import_path.read_text(encoding="utf-8")
+
+
+def keep_paid_art_raw() -> tuple[int, int]:
+    """Tell Godot not to import paid pack art.
+
+    The iOS export leaves these files out (players download them as raw files), so
+    importing them only costs time and .godot space. The game decodes the raw files."""
+    changed = total = 0
+    for canvas in sorted(PACKS_DIR.glob("pack_*/canvases/*")):
+        for name in PAID_ART_FILES:
+            if not (canvas / name).is_file():
+                continue
+            total += 1
+            imp = canvas / f"{name}.import"
+            if not imp.is_file() or imp.read_text(encoding="utf-8") != KEEP_IMPORT:
+                imp.write_text(KEEP_IMPORT, encoding="utf-8")
+                changed += 1
+    return changed, total
+
+
 def downscale_thumb(thumb_path: Path, max_width: int = 320, quality: int = 75) -> tuple[bool, int, int]:
     """Downscale thumb.webp to max_width preserving aspect ratio using cwebp."""
     old_size = thumb_path.stat().st_size
@@ -154,7 +180,10 @@ def minify_json(json_path: Path) -> tuple[bool, int, int]:
 
 
 def main() -> None:
-    art_imports = sorted(ASSETS_DIR.rglob("art_color.webp.import"))
+    kept, paid_total = keep_paid_art_raw()
+    print(f"paid art kept raw (not imported): {kept}/{paid_total}")
+
+    art_imports = [p for p in sorted(ASSETS_DIR.rglob("art_color.webp.import")) if not is_kept_raw(p)]
     art_changed = 0
     for p in art_imports:
         if set_import_params(
@@ -226,7 +255,9 @@ def main() -> None:
         f"({la_old / 1e6:.2f} MB -> {la_new / 1e6:.2f} MB)"
     )
 
-    lineart_imports = sorted(PACKS_DIR.glob("*/canvases/*/lineart.png.import"))
+    lineart_imports = [
+        p for p in sorted(PACKS_DIR.glob("*/canvases/*/lineart.png.import")) if not is_kept_raw(p)
+    ]
     la_imp_changed = 0
     for p in lineart_imports:
         if set_import_params(
