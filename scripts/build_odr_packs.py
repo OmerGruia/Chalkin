@@ -100,8 +100,7 @@ def write_json(path: Path, data: dict) -> None:
 
 def patch_pbxproj(pbxproj_path: Path) -> bool:
     if not pbxproj_path.is_file():
-        print(f"Warning: {pbxproj_path} not found; skipping pbxproj patch.")
-        return False
+        raise SystemExit(f"{pbxproj_path} not found: the Xcode project was not updated")
 
     text = pbxproj_path.read_text(encoding="utf-8")
     orig = text
@@ -198,6 +197,11 @@ def patch_pbxproj(pbxproj_path: Path) -> bool:
             '\t\t\t\tEXCLUDED_SOURCE_FILE_NAMES = "$(inherited) $(UNRELEASED_$(ACTION))";\n'
             f'\t\t\t\tUNRELEASED_install = "{names}";',
         )
+
+    # Archiving runs with ACTION "install"; "archive" is covered too, in case that ever changes.
+    if "UNRELEASED_archive" not in text:
+        text = text.replace("EMBED_PACKS_install = NO;", "EMBED_PACKS_archive = NO;\n\t\t\t\tEMBED_PACKS_install = NO;")
+        text = re.sub(r'(\t*)UNRELEASED_install = ("[^"]*";)', r"\1UNRELEASED_archive = \2\n\g<0>", text)
 
     if text != orig:
         pbxproj_path.write_text(text, encoding="utf-8")

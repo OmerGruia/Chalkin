@@ -20,7 +20,7 @@ static var _preview := -1
 static func all() -> Array[Dictionary]:
 	if not _loaded:
 		_loaded = true
-		if OS.get_name() == "iOS" and FileAccess.file_exists(_unreleased_pck()):
+		if OS.get_name() == "iOS" and is_preview_install():
 			ProjectSettings.load_resource_pack(_unreleased_pck())
 		for path in [PATH, UNRELEASED_PATH]:
 			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
@@ -66,7 +66,10 @@ static func is_preview_install() -> bool:
 		return preview_override == 1
 	if _preview < 0:
 		if OS.get_name() == "iOS":
-			_preview = int(FileAccess.file_exists(_unreleased_pck()))
+			# Apple removes the provisioning profile from store installs, so even a build that
+			# carried the file by mistake would not show or unlock these albums there.
+			var dir := OS.get_executable_path().get_base_dir()
+			_preview = int(FileAccess.file_exists(_unreleased_pck()) and FileAccess.file_exists(dir.path_join("embedded.mobileprovision")))
 		else:
 			_preview = int(OS.has_feature("editor") and DisplayServer.get_name() != "headless")
 	return _preview == 1

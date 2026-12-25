@@ -6,6 +6,18 @@ var _passed: int = 0
 var _failed: int = 0
 
 
+## A script error ends a test early without a failed assert, so the runner counts them.
+class ScriptErrorCounter extends Logger:
+	var count := 0
+	var _mutex := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			_mutex.lock()
+			count += 1
+			_mutex.unlock()
+
+
 func _initialize() -> void:
 	call_deferred("_run_all")
 
@@ -32,6 +44,10 @@ func _run_all() -> void:
 				var pat := part.strip_edges().to_lower()
 				if not pat.is_empty():
 					filters.append(pat)
+		else:
+			print("[FAIL] Unknown argument %s (use --list, --timing, --fail-fast, --filter=name)" % arg)
+			quit(1)
+			return
 
 	var game_state := root.get_node("GameState")
 	var network_client := root.get_node("NetworkClient")
@@ -111,6 +127,8 @@ func _run_all() -> void:
 			quit(1)
 			return
 
+	var script_errors := ScriptErrorCounter.new()
+	OS.add_logger(script_errors)
 	var suite_t0 := Time.get_ticks_msec()
 	var ran_count: int = 0
 	for entry in suite:
@@ -126,8 +144,16 @@ func _run_all() -> void:
 				continue
 		var t0 := Time.get_ticks_msec()
 		var before_failed := _failed
+		var before_passed := _passed
+		var before_errors := script_errors.count
 		var fn: Callable = entry["fn"]
 		await fn.call()
+		if script_errors.count > before_errors:
+			_failed += 1
+			printerr("[FAIL] %s: %d script error(s), see SCRIPT ERROR above" % [test_name, script_errors.count - before_errors])
+		elif _passed == before_passed and _failed == before_failed:
+			_failed += 1
+			printerr("[FAIL] %s checked nothing" % test_name)
 		ran_count += 1
 		if show_timing:
 			print("[TIME] %s: %d ms" % [test_name, Time.get_ticks_msec() - t0])
@@ -135,6 +161,7 @@ func _run_all() -> void:
 			print("[FAIL-FAST] Stopping after failure in %s" % test_name)
 			break
 
+	OS.remove_logger(script_errors)
 	print("========================================")
 	if show_timing:
 		print("HEADLESS TEST SUMMARY: %d passed, %d failed (%d/%d groups, %d ms)" % [_passed, _failed, ran_count, suite.size(), Time.get_ticks_msec() - suite_t0])
@@ -1601,6 +1628,9 @@ func _test_playtest_pack_frame(gs: Node, ac: Node) -> void:
 	gs.completed_canvases[str(canvases[-1]["id"])] = 1.0
 	card = build.call()
 	_assert(card.find_child("PackFrame", true, false) != null, "Pack frame: a finished pack is framed in gold")
+	var second: PanelContainer = build.call()
+	_assert(main.get("_newly_framed_pack") == card.find_child("PackFrame", true, false) and second.find_child("PackFrame", true, false) != null, "Pack frame: with two new ones, the first plays and the second is simply there")
+	second.free()
 	_assert(not gs.framed_packs.has("hero_studio"), "Pack frame: its first showing is still to come")
 	main.set("_newly_framed_pack", card.find_child("PackFrame", true, false))
 	await main.call("_show_newly_framed_pack", int(main.get("_view_build_gen")))
@@ -1730,8 +1760,10 @@ func _test_boss_canvas(gs: Node) -> void:
 		if int(r["target_palette_idx"]) == int(cv.get("_active_palette_idx")) and at.x > 40.0 and at.x < 350.0 and at.y > 200.0 and at.y < 600.0:
 			open.append(at)
 	before = cam.position.x
+	var dots := (map.get("_dots") as PackedVector2Array).size()
 	swipe.call([open[0], open[1]] as Array[Vector2])
 	_assert(is_equal_approx(cam.position.x, before) and int(cv.call("_count_filled_regions")) == filled + 2, "Boss: a drag from an open shape of the chosen color paints, like in other paintings", str(int(cv.call("_count_filled_regions")) - filled))
+	_assert((map.get("_dots") as PackedVector2Array).size() == dots - 2, "Boss: painted shapes leave the mini-map at once")
 	_assert(not bool(cv.call("_drag_paints_from", open[0])), "Boss: once painted, a drag from there moves the picture again")
 	cam.call("zoom_by_factor", 2.0)
 	for i in range(3):

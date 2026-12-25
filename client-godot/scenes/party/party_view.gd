@@ -579,7 +579,7 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 
 
 func _load_png(path: String) -> Image:
-	if path.begins_with("res://") and ResourceLoader.exists(path):
+	if AssetCache.is_imported(path):
 		var res := ResourceLoader.load(path)
 		if res is Texture2D:
 			var tex_img := (res as Texture2D).get_image()

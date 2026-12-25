@@ -444,7 +444,7 @@ func _apply_theme() -> void:
 
 
 func _load_png_image(res_path: String) -> Image:
-	if res_path.begins_with("res://") and ResourceLoader.exists(res_path):
+	if AssetCache.is_imported(res_path):
 		var res := ResourceLoader.load(res_path)
 		if res is Texture2D:
 			var tex_img := (res as Texture2D).get_image()

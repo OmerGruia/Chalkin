@@ -769,7 +769,7 @@ func _ensure_texture(i: int) -> bool:
 
 
 static func _default_load_texture(path: String) -> Texture2D:
-	if path.begins_with("res://") and ResourceLoader.exists(path):
+	if AssetCache.is_imported(path):
 		var res := ResourceLoader.load(path)
 		if res is Texture2D:
 			return res

@@ -50,7 +50,7 @@ A full Godot re-export can remove this setting, so check step 4 again after one.
 2. Create the app with bundle ID `com.omergruia.chalkin`, then every in-app purchase listed in `docs/APP_STORE_LISTING.md`. The IDs must match exactly.
 3. **Users and Access > Sandbox**: create a test account.
 4. On the device: **Settings > Developer > Sandbox Apple Account**, and sign in with it.
-5. In Xcode, make sure StoreKit Configuration is **None**, then Archive and upload to **TestFlight**. TestFlight purchases are free.
+5. In Xcode, make sure StoreKit Configuration is **None**, then Archive. Run `scripts/check_archive.sh` (it checks that no unreleased album is inside), and upload to **TestFlight** only if it reports no problem. TestFlight purchases are free.
 
 Repeat the checklist from part A using the TestFlight app. Also test **Restore** and opening a pack that has to download.
 
@@ -70,4 +70,4 @@ If B offers a gift, iCloud was slow. Close and reopen the app. The earlier claim
 - [ ] StoreKit Configuration is **None**.
 - [ ] Promo text and review note from `docs/APP_STORE_LISTING.md` are added.
 - [ ] iCloud is still in the entitlements file (part B, step 4).
-- [ ] A new Release archive is uploaded.
+- [ ] A new Release archive passes `scripts/check_archive.sh` and is uploaded.

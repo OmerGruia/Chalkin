@@ -3740,6 +3740,7 @@ func _update_palette_buttons_in_place() -> void:
 
 func _sync_label_overlay() -> void:
 	_label_overlay.set_filled_regions(_region_state)
+	_update_minimap_dots()
 
 
 func _restore_lut_from_region_state() -> void:

@@ -75,6 +75,9 @@ scripts/export_ios_data.sh
 # 2b. Rebuild the paid pack downloads (after paid paintings or their labels change)
 python3 scripts/build_odr_packs.py
 
+# 2d. Before every upload: no unreleased album in the App Store archive (default: the newest one)
+scripts/check_archive.sh
+
 # 2c. Steps 2, 3 and 4 in one command (Debug or Release, any connected device)
 scripts/ios_deploy.sh Debug "Omer's iPad"
 

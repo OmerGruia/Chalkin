@@ -29,7 +29,23 @@ if [[ -e "$DEST" ]]; then
   exit 1
 fi
 
+# A cache copied while Godot is writing it may be half finished.
+if pgrep -fl "godot.*--import" >&2; then
+  echo "A Godot import is running; try again when it is done" >&2
+  exit 1
+fi
+
+# If anything below fails, leave nothing behind, so the same command can be run again.
+cleanup() {
+  local status=$?
+  [[ $status -eq 0 ]] && return
+  tail -20 "$DEST/client-godot/.godot/import.log" >&2 2>/dev/null || true
+  git -C "$MAIN" worktree remove --force "$DEST" >&2 || true
+  git -C "$MAIN" branch -D "$BRANCH" >&2 || true
+}
+
 git -C "$MAIN" worktree add --no-track -b "$BRANCH" "$DEST" "$BASE" >&2
+trap cleanup EXIT
 
 if [[ -d "$MAIN/$CACHE" ]]; then
   # -c clones on APFS; fall back to a plain copy on another volume.
@@ -40,7 +56,7 @@ if [[ -d "$MAIN/$CACHE" ]]; then
 fi
 
 "$GODOT" --headless --path "$DEST/client-godot" --import >"$DEST/client-godot/.godot/import.log" 2>&1 || {
-  echo "Godot import failed, see $DEST/client-godot/.godot/import.log" >&2
+  echo "Godot import failed" >&2
   exit 1
 }
 echo "$DEST"

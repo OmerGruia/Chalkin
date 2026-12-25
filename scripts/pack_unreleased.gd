@@ -5,6 +5,17 @@ extends SceneTree
 const LIST := "res://assets/albums_unreleased.json"
 
 
+var _done := false
+
+
+## A script error ends _initialize early; without this Godot would then run forever.
+func _process(_delta: float) -> bool:
+	if not _done:
+		printerr("Unreleased albums were not packed")
+		quit(1)
+	return true
+
+
 func _initialize() -> void:
 	var packer := PCKPacker.new()
 	var bad := packer.pck_start(OS.get_cmdline_user_args()[0])
@@ -22,4 +33,5 @@ func _initialize() -> void:
 			bad |= packer.add_file(tex, tex)
 	bad |= packer.flush()
 	print("Unreleased albums packed: %d" % albums.size())
+	_done = true
 	quit(1 if bad != OK else 0)

@@ -1543,7 +1543,8 @@ func _make_library_package_card(
 
 	if PackFrame.is_finished(canvases):
 		var frame := PackFrame.attach(card)
-		if not GameState.framed_packs.has(pack_id):
+		# One at a time: a second new frame is simply there, and plays on the next visit.
+		if not GameState.framed_packs.has(pack_id) and not is_instance_valid(_newly_framed_pack):
 			_newly_framed_pack = frame
 			if DisplayServer.get_name() != "headless" and not GameState.reduced_motion:
 				frame.hide_for_moment()
@@ -3910,7 +3911,7 @@ func _load_texture(res_path: String) -> Texture2D:
 			_tex_cache_order.append(res_path)
 			return cached
 		_invalidate_tex_cache_path(res_path)
-	if res_path.begins_with("res://") and ResourceLoader.exists(res_path):
+	if AssetCache.is_imported(res_path):
 		var res := ResourceLoader.load(res_path)
 		if res is Texture2D:
 			var loaded_tex := res as Texture2D
