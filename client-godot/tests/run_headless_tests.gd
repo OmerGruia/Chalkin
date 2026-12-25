@@ -4,14 +4,29 @@ const PaintParticles := preload("res://scenes/canvas/paint_particles.gd")
 
 var _passed: int = 0
 var _failed: int = 0
+## Test functions to run, from `-- --only=_test_a,_test_b`. Empty runs them all.
+var _only: PackedStringArray = []
+var _ran: Dictionary = {}
 
 
 func _initialize() -> void:
 	call_deferred("_run_all")
 
 
+func _wants(test_name: String) -> bool:
+	var wanted := _only.is_empty() or _only.has(test_name)
+	if wanted:
+		_ran[test_name] = true
+	return wanted
+
+
 func _run_all() -> void:
 	await process_frame
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			_only = arg.trim_prefix("--only=").split(",", false)
+			if _only.is_empty():
+				_assert(false, "--only names at least one test")
 
 	var game_state := root.get_node("GameState")
 	var network_client := root.get_node("NetworkClient")
@@ -20,54 +35,59 @@ func _run_all() -> void:
 	# the other store tests keep checking the plain purchase flow.
 	game_state.promo_window_override = {"off": true}
 
-	_test_save_sync()
-	_test_game_state(game_state)
-	_test_asset_cache(asset_cache)
-	_test_ink_unions_and_trays(game_state)
-	_test_mixing_dish(game_state)
-	await _test_network_client(game_state, network_client)
-	await _test_canvas_view_loads(game_state)
-	await _test_stale_save_reconciliation(game_state)
-	await _test_party_view_loads()
-	_test_pass1_pass2(game_state)
-	_test_pass6_typography_icons_haptics(game_state)
-	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
-	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
-	await _test_navigation_is_silent()
-	await _test_pass10_moods_living_breath_todays_picture(game_state)
-	await _test_store_painting_packages(game_state, asset_cache)
-	await _test_custom_photo_flow(game_state, asset_cache)
-	await _test_hints_economy_and_hud(game_state, asset_cache)
-	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
-	await _test_library_packages_navigation(game_state, asset_cache)
-	await _test_loading_screen(game_state)
-	await _test_tab_switch_caching(game_state, asset_cache)
-	await _test_maximized_home_fit()
-	await _test_iphone_portrait_layout(game_state)
-	await _test_atomic_json_and_about(game_state)
-	_test_storekit_config_and_bridge(game_state)
-	await _test_unlock_celebration(game_state, asset_cache)
-	await _test_welcome_gift(game_state, asset_cache)
-	await _test_launch_promo(game_state, asset_cache)
-	await _test_stripped_engine_compatibility(asset_cache)
-	await _test_home_fixes(game_state, asset_cache)
-	await _test_feel_fixes(game_state)
-	await _test_visual_fixes(game_state)
-	_test_ios_fixes(asset_cache)
-	await _test_polish_phase1(game_state, asset_cache)
-	await _test_tap_guard()
-	await _test_polish_motion(game_state)
-	await _test_polish_canvas(game_state)
-	_test_polish_sound(game_state)
-	await _test_smooth_scroll(game_state)
-	await _test_settings_drag(game_state)
-	await _test_library_pack_order(game_state, asset_cache)
-	await _test_polish_finish(game_state)
-	await _test_edge_swipe_back_and_studio_tabs(game_state)
-	_test_reset_all_progress(game_state, network_client)
+	if _wants("_test_save_sync"): _test_save_sync()
+	if _wants("_test_game_state"): _test_game_state(game_state)
+	if _wants("_test_asset_cache"): _test_asset_cache(asset_cache)
+	if _wants("_test_ink_unions_and_trays"): _test_ink_unions_and_trays(game_state)
+	if _wants("_test_mixing_dish"): _test_mixing_dish(game_state)
+	if _wants("_test_network_client"): await _test_network_client(game_state, network_client)
+	if _wants("_test_canvas_view_loads"): await _test_canvas_view_loads(game_state)
+	if _wants("_test_stale_save_reconciliation"): await _test_stale_save_reconciliation(game_state)
+	if _wants("_test_party_view_loads"): await _test_party_view_loads()
+	if _wants("_test_pass1_pass2"): _test_pass1_pass2(game_state)
+	if _wants("_test_pass6_typography_icons_haptics"): _test_pass6_typography_icons_haptics(game_state)
+	if _wants("_test_pass7_zen_atmosphere_threshold_transitions"): await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
+	if _wants("_test_pass9_covers_my_art_wax_seal_audio"): await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
+	if _wants("_test_navigation_is_silent"): await _test_navigation_is_silent()
+	if _wants("_test_pass10_moods_living_breath_todays_picture"): await _test_pass10_moods_living_breath_todays_picture(game_state)
+	if _wants("_test_store_painting_packages"): await _test_store_painting_packages(game_state, asset_cache)
+	if _wants("_test_custom_photo_flow"): await _test_custom_photo_flow(game_state, asset_cache)
+	if _wants("_test_hints_economy_and_hud"): await _test_hints_economy_and_hud(game_state, asset_cache)
+	if _wants("_test_hide_completed_and_framed_filter"): await _test_hide_completed_and_framed_filter(game_state, asset_cache)
+	if _wants("_test_library_packages_navigation"): await _test_library_packages_navigation(game_state, asset_cache)
+	if _wants("_test_loading_screen"): await _test_loading_screen(game_state)
+	if _wants("_test_tab_switch_caching"): await _test_tab_switch_caching(game_state, asset_cache)
+	if _wants("_test_maximized_home_fit"): await _test_maximized_home_fit()
+	if _wants("_test_iphone_portrait_layout"): await _test_iphone_portrait_layout(game_state)
+	if _wants("_test_atomic_json_and_about"): await _test_atomic_json_and_about(game_state)
+	if _wants("_test_storekit_config_and_bridge"): _test_storekit_config_and_bridge(game_state)
+	if _wants("_test_unlock_celebration"): await _test_unlock_celebration(game_state, asset_cache)
+	if _wants("_test_welcome_gift"): await _test_welcome_gift(game_state, asset_cache)
+	if _wants("_test_launch_promo"): await _test_launch_promo(game_state, asset_cache)
+	if _wants("_test_stripped_engine_compatibility"): await _test_stripped_engine_compatibility(asset_cache)
+	if _wants("_test_home_fixes"): await _test_home_fixes(game_state, asset_cache)
+	if _wants("_test_feel_fixes"): await _test_feel_fixes(game_state)
+	if _wants("_test_visual_fixes"): await _test_visual_fixes(game_state)
+	if _wants("_test_ios_fixes"): _test_ios_fixes(asset_cache)
+	if _wants("_test_polish_phase1"): await _test_polish_phase1(game_state, asset_cache)
+	if _wants("_test_tap_guard"): await _test_tap_guard()
+	if _wants("_test_polish_motion"): await _test_polish_motion(game_state)
+	if _wants("_test_polish_canvas"): await _test_polish_canvas(game_state)
+	if _wants("_test_polish_sound"): _test_polish_sound(game_state)
+	if _wants("_test_smooth_scroll"): await _test_smooth_scroll(game_state)
+	if _wants("_test_settings_drag"): await _test_settings_drag(game_state)
+	if _wants("_test_library_pack_order"): await _test_library_pack_order(game_state, asset_cache)
+	if _wants("_test_polish_finish"): await _test_polish_finish(game_state)
+	if _wants("_test_edge_swipe_back_and_studio_tabs"): await _test_edge_swipe_back_and_studio_tabs(game_state)
+	if _wants("_test_reset_all_progress"): _test_reset_all_progress(game_state, network_client)
 
+	for name in _only:
+		if not _ran.has(name):
+			_assert(false, "--only names a test that exists", name)
 	print("========================================")
 	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
+	if not _only.is_empty():
+		print("PARTIAL RUN (--only): run the full suite before merging")
 	print("========================================")
 	quit(0 if _failed == 0 else 1)
 
@@ -4117,6 +4137,7 @@ func _test_feel_fixes(gs: Node) -> void:
 		fwords += (l as Label).text + " "
 	_assert(fwords.contains("Painted in") and fwords.contains("Chalkin"), "Film: end card says Painted in Chalkin")
 	fcard.free()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports"))
 	_assert(FileAccess.file_exists(str(film.call("music_file"))), "Film: the music is copied out for native")
 
 	# An iPad window: the wide layout on a whole screen, a fitted one when narrow or upright.
