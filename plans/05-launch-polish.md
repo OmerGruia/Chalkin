@@ -14,8 +14,9 @@ IDs starting `C` (canvas), `H` (home, shop) and `A` (audio, app) come from the a
 > `pipeline-python/scripts/build_first_painting.py`; iPad windows that are narrow or upright get their own layout.
 > **Only a person can check:** haptics and music level on a phone speaker (A-26), 120 Hz (F-2, F-6), line edges at full
 > zoom (C-37), the shared video on a real device, purchases, iPadOS 27 windows (A-21).
-> **Still needed:** the App Store number in `ios_bridge.gd` (`APP_STORE_ID`, A-17), a full Xcode re-export for the sharp
-> launch image, new store screenshots, and the real release day in `LAUNCH_PROMO_START_UTC`.
+> **Still needed:** the App Store number in `ios_bridge.gd` (`APP_STORE_ID`, A-17) and the real release day in
+> `LAUNCH_PROMO_START_UTC`. Store screenshots were retaken on 25 December 2026. A full Xcode export was compared with
+> `build-ios/` the same day: launch image, icons and plugin are identical, so the customised project stays.
 
 ## Contents
 
