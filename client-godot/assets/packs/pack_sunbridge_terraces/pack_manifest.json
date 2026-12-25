@@ -117,6 +117,21 @@
       "thumb_path": "canvases/pack_sunbridge_terraces_cable_ferry/thumb.webp",
       "meta_path": "canvases/pack_sunbridge_terraces_cable_ferry/meta.json",
       "meta_sha256": "2948f2434126c88e18c9509d1715a06ec31f393d578f99b5b43d0e444d75f4f1"
+    },
+    {
+      "canvas_id": "pack_sunbridge_terraces_boss",
+      "title": "The River City",
+      "subtitle": "Terraced farms & sky trams · Masterpiece",
+      "category": "Solarpunk",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 8,
+      "region_count": 989,
+      "thumb_path": "canvases/pack_sunbridge_terraces_boss/thumb.webp",
+      "meta_path": "canvases/pack_sunbridge_terraces_boss/meta.json",
+      "meta_sha256": "fb7b1b76cf84562b59baadf22aa477831201045fbdc9e0b2e09f798a249d55a0"
     }
   ]
 }

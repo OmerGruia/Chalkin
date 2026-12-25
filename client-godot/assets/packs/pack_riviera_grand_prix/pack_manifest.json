@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_riviera_grand_prix_mahogany_runabout/thumb.webp",
       "meta_path": "canvases/pack_riviera_grand_prix_mahogany_runabout/meta.json",
       "meta_sha256": "b1a9c801ad55f6c6a915a112c63022bf427713c82b9f42b78a1c9e61e31f08c1"
+    },
+    {
+      "canvas_id": "pack_riviera_grand_prix_boss",
+      "title": "The Hillside Race",
+      "subtitle": "Hairpin, yachts & balconies · Masterpiece",
+      "category": "Motor Racing",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 984,
+      "thumb_path": "canvases/pack_riviera_grand_prix_boss/thumb.webp",
+      "meta_path": "canvases/pack_riviera_grand_prix_boss/meta.json",
+      "meta_sha256": "2ce1af836a7e341428ec99a8266d92205d2550b22365feb71c420b611036d34b"
     }
   ]
 }

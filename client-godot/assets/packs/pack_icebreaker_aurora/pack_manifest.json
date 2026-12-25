@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_icebreaker_aurora_radio_mast_hut/thumb.webp",
       "meta_path": "canvases/pack_icebreaker_aurora_radio_mast_hut/meta.json",
       "meta_sha256": "f7c8e6784a4bade7435e434eb6d59f7afbede6fc3aba9b41af16657afefd456e"
+    },
+    {
+      "canvas_id": "pack_icebreaker_aurora_boss",
+      "title": "Station Under the Aurora",
+      "subtitle": "Icebreaker, sled dogs & huts · Masterpiece",
+      "category": "Polar",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 509,
+      "thumb_path": "canvases/pack_icebreaker_aurora_boss/thumb.webp",
+      "meta_path": "canvases/pack_icebreaker_aurora_boss/meta.json",
+      "meta_sha256": "c1b8816ec47b1d910ec0bfedaa21d17664a114d1130264750aff3072b65b2cca"
     }
   ]
 }

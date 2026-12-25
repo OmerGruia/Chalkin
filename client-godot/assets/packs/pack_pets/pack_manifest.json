@@ -75,6 +75,21 @@
       "thumb_path": "canvases/pack_pets_bakery_dachshund/thumb.webp",
       "meta_path": "canvases/pack_pets_bakery_dachshund/meta.json",
       "meta_sha256": "6acfc6f59a511491677f8b3733295aea01554ad4580950acfbf2a4b0a078d25f"
+    },
+    {
+      "canvas_id": "pack_pets_boss",
+      "title": "The Pet Parlor",
+      "subtitle": "Bubble baths & happy chaos · Masterpiece",
+      "category": "Pets",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 5,
+      "region_count": 628,
+      "thumb_path": "canvases/pack_pets_boss/thumb.webp",
+      "meta_path": "canvases/pack_pets_boss/meta.json",
+      "meta_sha256": "9831dbe5315c07ab24f43322abd8e5914df3e3f7b8857e39ee492ccd2d417244"
     }
   ]
 }

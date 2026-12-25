@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_hollow_creek_station/thumb.webp",
       "meta_path": "canvases/pack_hollow_creek_station/meta.json",
       "meta_sha256": "752b958cf6e1ad96dc33d249f07afdc187ca2c47ab542cb3a3a92f9297541cad"
+    },
+    {
+      "canvas_id": "pack_hollow_creek_boss",
+      "title": "The Harvest Festival",
+      "subtitle": "Market stalls & acorn lanterns · Masterpiece",
+      "category": "Woodland",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 853,
+      "thumb_path": "canvases/pack_hollow_creek_boss/thumb.webp",
+      "meta_path": "canvases/pack_hollow_creek_boss/meta.json",
+      "meta_sha256": "09459bca319de4256db80753e2b6efa139325a58096579142b50b4b265706f17"
     }
   ]
 }

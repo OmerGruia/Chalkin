@@ -4,7 +4,7 @@ Written 25 December 2026 against `main` @ `6261bede`. Source: owner's notes from
 Follow [00-shared-rules.md](00-shared-rules.md). Boss art prompts: [06-boss-art-prompts.md](06-boss-art-prompts.md).
 
 > **Status (25 December 2026):** steps 1 to 4 are built, and so is the app side of step 5 (tall view, mini-map, wide cards, frame and video).
-> The trial itself waits for the full-size Hollow Creek picture. The trial boss art (Hollow Creek) passed the builder check:
+> All 36 bosses are built (500-1,000 parts each). Next: the owner's playtest on iPhone and iPad (step 6). The trial boss art (Hollow Creek) passed the builder check:
 > 855 parts and 32 colors with `min_region_area=450`, `min_inscribed_radius=8`, `max_regions=1000`, `target_colors=32`.
 > Next: step 5. **Only a person can check:** the four sounds and the seal's sound and haptics on a real iPhone.
 

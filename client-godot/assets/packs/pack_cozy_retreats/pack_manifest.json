@@ -229,6 +229,21 @@
       "meta_path": "canvases/pack_cozy_coastal_porch/meta.json",
       "meta_sha256": "344c8ff430a4c95111e89e538281eaef7b3677d84732c8d62643a6799901bad3",
       "order_index": 15
+    },
+    {
+      "canvas_id": "pack_cozy_retreats_boss",
+      "title": "The Lakeside Inn",
+      "subtitle": "Every cozy room at once · Masterpiece",
+      "category": "Cozy Spaces",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 16,
+      "region_count": 878,
+      "thumb_path": "canvases/pack_cozy_retreats_boss/thumb.webp",
+      "meta_path": "canvases/pack_cozy_retreats_boss/meta.json",
+      "meta_sha256": "6bfa9fc31aece07e009494fdfe0550d24fcb7bfd068cb72dc680be866f7358a2"
     }
   ]
 }

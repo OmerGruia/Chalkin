@@ -75,6 +75,21 @@
       "thumb_path": "canvases/pack_rivet_span_cliff_tramway/thumb.webp",
       "meta_path": "canvases/pack_rivet_span_cliff_tramway/meta.json",
       "meta_sha256": "23d2913cbfe8e1af1ddade4698b7ed1806e62be23b5788bbb1414af8408b5218"
+    },
+    {
+      "canvas_id": "pack_rivet_span_boss",
+      "title": "The Great Crossing",
+      "subtitle": "Steel bridge, dam & cranes · Masterpiece",
+      "category": "Engineering",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 5,
+      "region_count": 990,
+      "thumb_path": "canvases/pack_rivet_span_boss/thumb.webp",
+      "meta_path": "canvases/pack_rivet_span_boss/meta.json",
+      "meta_sha256": "75cc4d28e234d66ce5c900ef77409a3782c9b65e22dd2f74e44225ad104cb463"
     }
   ]
 }

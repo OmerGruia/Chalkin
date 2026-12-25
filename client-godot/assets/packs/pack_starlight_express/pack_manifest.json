@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_starlight_express_crane/thumb.webp",
       "meta_path": "canvases/pack_starlight_express_crane/meta.json",
       "meta_sha256": "ab0b7e55dbc7e24836fefc62252dc2e8530d77e59992d0c551f3363fbf4129ca"
+    },
+    {
+      "canvas_id": "pack_starlight_express_boss",
+      "title": "Grand Star Station",
+      "subtitle": "Crescent roof & paper moons · Masterpiece",
+      "category": "Starlight",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 970,
+      "thumb_path": "canvases/pack_starlight_express_boss/thumb.webp",
+      "meta_path": "canvases/pack_starlight_express_boss/meta.json",
+      "meta_sha256": "8584f1401a2f6c375071cba26c9f29a8a0078ce3c03cdaf70dd2e2874fa18297"
     }
   ]
 }

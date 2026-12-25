@@ -117,6 +117,21 @@
       "thumb_path": "canvases/pack_abyssal_dome_thermal_vent/thumb.webp",
       "meta_path": "canvases/pack_abyssal_dome_thermal_vent/meta.json",
       "meta_sha256": "b76559fd64583ea7d3c0647cf6f990c4664d2ab3fdb1ff6be6d3969bc2f7906c"
+    },
+    {
+      "canvas_id": "pack_abyssal_dome_boss",
+      "title": "The Seafloor Base",
+      "subtitle": "Linked domes & yellow submarines · Masterpiece",
+      "category": "Deep Sea",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 8,
+      "region_count": 744,
+      "thumb_path": "canvases/pack_abyssal_dome_boss/thumb.webp",
+      "meta_path": "canvases/pack_abyssal_dome_boss/meta.json",
+      "meta_sha256": "549fba6039112448e289f885d6b7420b35e8c7b85bfe8f4d7ffd7a824aea5503"
     }
   ]
 }

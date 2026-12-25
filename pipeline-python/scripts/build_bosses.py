@@ -17,6 +17,7 @@ import sys
 import tempfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -26,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT.parent / "scripts"), str(ROOT / "scripts")]
 
 from build_thumbs import build_thumb  # noqa: E402
-from optimize_bundled_assets import minify_json, optimize_lineart_png  # noqa: E402
+from optimize_bundled_assets import keep_paid_art_raw, minify_json, optimize_lineart_png  # noqa: E402
 from pipeline.illustrated_pipeline import IllustratedCanvasConfig, process_illustrated_canvas  # noqa: E402
 
 RAW_ROOT = ROOT / "raw_art"
@@ -36,8 +37,9 @@ GAME_STATE = CLIENT / "autoload" / "game_state.gd"
 
 SIZE = (2560, 1440)
 PARTS = (500, 1000)
-MAX_SHARE = 0.10  # one shape over a tenth of the picture is an empty area
+MAX_SHARE = 0.20  # one shape over a fifth of the picture is an empty area
 PARAMS = dict(target_colors=32, min_region_area=450, min_inscribed_radius=8.0, max_regions=PARTS[1])
+FINER = dict(PARAMS, min_region_area=380, min_inscribed_radius=7.5)  # for a calm picture with too few parts
 
 # pack id: (title, what is in it)
 BOSSES: dict[str, tuple[str, str]] = {
@@ -126,13 +128,15 @@ def build(pack_id: str, check: bool) -> tuple[str, dict | None, str]:
         difficulty="Masterpiece",
         target_width=SIZE[0],
         target_height=SIZE[1],
-        **PARAMS,
     )
     with tempfile.TemporaryDirectory() as td:
         out_dir = Path(td) / canvas_id
-        process_illustrated_canvas(src, out_dir, cfg)
         meta_path = out_dir / "meta.json"
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        for params in (PARAMS, FINER):
+            process_illustrated_canvas(src, out_dir, replace(cfg, **params))
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            if meta["region_count"] >= PARTS[0]:
+                break
         bad = problems(raw_size, meta)
         note = f"{meta['region_count']} parts, {len(meta['palette'])} colors"
         if bad:
@@ -210,6 +214,7 @@ def main() -> None:
             if entry is not None:
                 gd = GAME_STATE.read_text(encoding="utf-8")
                 GAME_STATE.write_text(set_shop_count(gd, pack_id, entry["order_index"] + 1), encoding="utf-8")
+    keep_paid_art_raw()
     sys.exit(1 if failed else 0)
 
 

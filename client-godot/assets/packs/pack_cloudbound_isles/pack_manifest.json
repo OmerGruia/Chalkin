@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_cloudbound_windmill/thumb.webp",
       "meta_path": "canvases/pack_cloudbound_windmill/meta.json",
       "meta_sha256": "40e99fc464fc6aed6b282eace86a1d4692fa4f39387dabb4f515b19b813af1a5"
+    },
+    {
+      "canvas_id": "pack_cloudbound_isles_boss",
+      "title": "The Sky Archipelago",
+      "subtitle": "Cloud train & rope bridges · Masterpiece",
+      "category": "Sky Isles",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 721,
+      "thumb_path": "canvases/pack_cloudbound_isles_boss/thumb.webp",
+      "meta_path": "canvases/pack_cloudbound_isles_boss/meta.json",
+      "meta_sha256": "2636ed59aac0caf64565061ae496e1a936a167309034ce4cbd9243b638eb5847"
     }
   ]
 }

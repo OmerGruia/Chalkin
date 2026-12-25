@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_terrazzo_palm_rooftop_pergola/thumb.webp",
       "meta_path": "canvases/pack_terrazzo_palm_rooftop_pergola/meta.json",
       "meta_sha256": "bb12c02a16eb3b4768575e7fc4303f29f06438d768d0c2028cb05b7f5d5916e4"
+    },
+    {
+      "canvas_id": "pack_terrazzo_palm_boss",
+      "title": "The Seaside Resort",
+      "subtitle": "Arches, pools & spiral stairs · Masterpiece",
+      "category": "Modernist",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 693,
+      "thumb_path": "canvases/pack_terrazzo_palm_boss/thumb.webp",
+      "meta_path": "canvases/pack_terrazzo_palm_boss/meta.json",
+      "meta_sha256": "04bf78e1b0cfdc6724365cd0183f16e69c1b42a34a9251c2ecd8e59532bcddfc"
     }
   ]
 }

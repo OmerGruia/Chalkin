@@ -3040,35 +3040,35 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	_assert(ac.list_hero_canvases().size() == 27, "AssetCache.list_hero_canvases() returns 27 free starter canvases")
 
 	var new_pack_expected := {
-		"pack_botanical_gardens": 13,
-		"pack_cozy_retreats": 16,
-		"pack_wild_wander": 12,
-		"pack_starlight_reverie": 11,
-		"pack_sunlit_hilltowns": 8,
-		"pack_grand_alpine_hotel": 8,
-		"pack_cloudbound_isles": 7,
-		"pack_hollow_creek": 7,
-		"pack_coral_kingdom": 7,
-		"pack_starlight_express": 7,
-		"pack_apollo_splashdown": 6,
-		"pack_abyssal_dome": 8,
-		"pack_sand_sarcophagus": 7,
-		"pack_concrete_ivy": 7,
-		"pack_sunbridge_terraces": 8,
-		"pack_canyon_trestle": 6,
-		"pack_backlot_mirage": 7,
-		"pack_marble_trireme": 8,
-		"pack_bastion_sail": 7,
-		"pack_rivet_span": 5,
-		"pack_icebreaker_aurora": 7,
-		"pack_funnel_promenade": 7,
-		"pack_terrazzo_palm": 7,
-		"pack_indigo_tide": 6,
-		"pack_canvas_calliope": 6,
-		"pack_neon_noir": 7,
-		"pack_riviera_grand_prix": 7,
-		"pack_propeller_harbor": 6,
-		"pack_surf_starburst": 7,
+		"pack_botanical_gardens": 14,
+		"pack_cozy_retreats": 17,
+		"pack_wild_wander": 13,
+		"pack_starlight_reverie": 12,
+		"pack_sunlit_hilltowns": 9,
+		"pack_grand_alpine_hotel": 9,
+		"pack_cloudbound_isles": 8,
+		"pack_hollow_creek": 8,
+		"pack_coral_kingdom": 8,
+		"pack_starlight_express": 8,
+		"pack_apollo_splashdown": 7,
+		"pack_abyssal_dome": 9,
+		"pack_sand_sarcophagus": 8,
+		"pack_concrete_ivy": 8,
+		"pack_sunbridge_terraces": 9,
+		"pack_canyon_trestle": 7,
+		"pack_backlot_mirage": 8,
+		"pack_marble_trireme": 9,
+		"pack_bastion_sail": 8,
+		"pack_rivet_span": 6,
+		"pack_icebreaker_aurora": 8,
+		"pack_funnel_promenade": 8,
+		"pack_terrazzo_palm": 8,
+		"pack_indigo_tide": 7,
+		"pack_canvas_calliope": 7,
+		"pack_neon_noir": 8,
+		"pack_riviera_grand_prix": 8,
+		"pack_propeller_harbor": 7,
+		"pack_surf_starburst": 8,
 	}
 	for pid in new_pack_expected.keys():
 		var count: int = ac.list_store_pack_canvases(pid).size()
@@ -3082,6 +3082,19 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 			var rc := int(entry.get("region_count", 0))
 			if str(entry.get("difficulty", "")) != ("Breeze" if rc < 171 else "Relaxing" if rc < 220 else "Masterpiece"):
 				mislabelled.append(str(entry.get("canvas_id", "")))
+	# Every paid pack ends with one Grand Canvas, and the App Store text tells the same count.
+	var bad_boss: Array[String] = []
+	var kit: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://ios/Chalkin.storekit"))
+	for sp in gs.get_store_painting_packs():
+		var items: Array = ac.list_store_pack_canvases(str(sp["id"]))
+		var bosses := items.filter(func(c: Dictionary) -> bool: return c["is_boss"])
+		var parts := int(items[-1]["region_count"])
+		if bosses.size() != 1 or not items[-1]["is_boss"] or parts < 500 or parts > 1000:
+			bad_boss.append(str(sp["id"]))
+		for prod in kit["products"]:
+			if str(prod["productID"]) == str(sp["iap_sku"]) and not str(prod["localizations"][0]["description"]).begins_with("%d " % items.size()):
+				bad_boss.append("%s store text" % sp["id"])
+	_assert(bad_boss.is_empty(), "Every paid pack ends with one Grand Canvas of 500 to 1,000 parts", ", ".join(bad_boss))
 	_assert(mislabelled.is_empty(), "Difficulty labels follow the one region-count rule", ", ".join(mislabelled))
 	# The typed counts and "N ..." subtitles in the shop must match the shipped art.
 	for sp in gs.get_store_painting_packs():
@@ -3134,7 +3147,8 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var preview_modal: Node = main_inst.find_child("StorePackPreviewModal", true, false)
 	_assert(preview_modal is CanvasLayer, "StorePackPreviewModal opens as CanvasLayer")
 	var preview_grid: Node = main_inst.find_child("PackPreviewGrid", true, false)
-	_assert(preview_grid is GridContainer and preview_grid.get_child_count() == expected_canvases.size(), "PackPreviewGrid renders all canvases in pack_pets")
+	_assert(preview_grid is GridContainer and preview_grid.get_child_count() == expected_canvases.size() - 1, "PackPreviewGrid renders all canvases in pack_pets")
+	_assert(main_inst.find_child("PreviewTile_pack_pets_boss", true, false) != null, "The pack preview shows the Grand Canvas in its own row")
 	var preview_action_btn: Node = main_inst.find_child("PackPreviewActionButton", true, false)
 	_assert(preview_action_btn is Button and (preview_action_btn as Button).text == "Owned · Open in Library", "PackPreviewActionButton shows Owned · Open in Library for owned pack_pets")
 

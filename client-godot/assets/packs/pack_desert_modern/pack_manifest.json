@@ -75,6 +75,21 @@
       "thumb_path": "canvases/pack_desert_modern_artist_studio/thumb.webp",
       "meta_path": "canvases/pack_desert_modern_artist_studio/meta.json",
       "meta_sha256": "65976dd51326457fc8b19093acea4d2096ad5779467f25b34c0175bf02c3509c"
+    },
+    {
+      "canvas_id": "pack_desert_modern_boss",
+      "title": "The Golden Hour Estate",
+      "subtitle": "Glass walls & red mesas · Masterpiece",
+      "category": "Desert Modern",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 5,
+      "region_count": 651,
+      "thumb_path": "canvases/pack_desert_modern_boss/thumb.webp",
+      "meta_path": "canvases/pack_desert_modern_boss/meta.json",
+      "meta_sha256": "e6e9e037556a04bc0954a3d07486182365fa9bd7493e8eb52c6714c604be472d"
     }
   ]
 }

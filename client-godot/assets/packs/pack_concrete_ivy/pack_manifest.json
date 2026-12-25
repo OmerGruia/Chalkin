@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_concrete_ivy_submerged_escalator/thumb.webp",
       "meta_path": "canvases/pack_concrete_ivy_submerged_escalator/meta.json",
       "meta_sha256": "6ca3ba6022eff2666b2dc70b7fb9b0ce954fcf6ac896ea39501c89c6d3e91e52"
+    },
+    {
+      "canvas_id": "pack_concrete_ivy_boss",
+      "title": "The Green City",
+      "subtitle": "Ivy towers & lily-pad station · Masterpiece",
+      "category": "Overgrown",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 996,
+      "thumb_path": "canvases/pack_concrete_ivy_boss/thumb.webp",
+      "meta_path": "canvases/pack_concrete_ivy_boss/meta.json",
+      "meta_sha256": "c3738d2600f399b79c2fd2390446d5bb0a528db41bbb0e3e2ca43d1ab2898ed1"
     }
   ]
 }

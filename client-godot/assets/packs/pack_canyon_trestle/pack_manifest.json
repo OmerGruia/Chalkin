@@ -89,6 +89,21 @@
       "thumb_path": "canvases/pack_canyon_trestle_swinging_doors/thumb.webp",
       "meta_path": "canvases/pack_canyon_trestle_swinging_doors/meta.json",
       "meta_sha256": "c88a4204d7f0fa783a8dd998233ff530788af3c5c2733571486614b84add0c37"
+    },
+    {
+      "canvas_id": "pack_canyon_trestle_boss",
+      "title": "The Steam Train Arrives",
+      "subtitle": "Frontier town & tall trestle · Masterpiece",
+      "category": "Frontier",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 6,
+      "region_count": 734,
+      "thumb_path": "canvases/pack_canyon_trestle_boss/thumb.webp",
+      "meta_path": "canvases/pack_canyon_trestle_boss/meta.json",
+      "meta_sha256": "b7fa14cf4b00650dd1ed89dfea8ebc7d4f74d7527ee76071ae5e1cab4cbde4c4"
     }
   ]
 }

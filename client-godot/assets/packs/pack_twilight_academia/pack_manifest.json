@@ -215,6 +215,21 @@
       "meta_path": "canvases/pack_twilight_curiosities_attic/meta.json",
       "meta_sha256": "7b557b394b8e5673d9476c2b11f3d68fa6a7b594d7acbc78a84b623bf6c0dcb6",
       "order_index": 14
+    },
+    {
+      "canvas_id": "pack_twilight_academia_boss",
+      "title": "The Scholars' Cliff",
+      "subtitle": "Observatory & lantern canal · Masterpiece",
+      "category": "Twilight",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 15,
+      "region_count": 966,
+      "thumb_path": "canvases/pack_twilight_academia_boss/thumb.webp",
+      "meta_path": "canvases/pack_twilight_academia_boss/meta.json",
+      "meta_sha256": "623dcafdcfb99db8a1b773fcda79a088e877260f0ae7b88e3036eafe03052987"
     }
   ]
 }

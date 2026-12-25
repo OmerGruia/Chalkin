@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_coral_kingdom_gazebo/thumb.webp",
       "meta_path": "canvases/pack_coral_kingdom_gazebo/meta.json",
       "meta_sha256": "73d499e866dad74c702f8655878908565a87328b03242c89fce287b41fe31bbb"
+    },
+    {
+      "canvas_id": "pack_coral_kingdom_boss",
+      "title": "The Royal Tea Party",
+      "subtitle": "Shell table & seahorse carriages · Masterpiece",
+      "category": "Undersea",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 979,
+      "thumb_path": "canvases/pack_coral_kingdom_boss/thumb.webp",
+      "meta_path": "canvases/pack_coral_kingdom_boss/meta.json",
+      "meta_sha256": "0834cea69e2bcabfac211f7a777e84ec3ec10fe922cbe207e1c90c311ee141e7"
     }
   ]
 }

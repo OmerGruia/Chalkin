@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_backlot_mirage_rain_street/thumb.webp",
       "meta_path": "canvases/pack_backlot_mirage_rain_street/meta.json",
       "meta_sha256": "01a1da4d3ff8f9f8963bea63a3052d77d495c50c2c7590f37b559c482f741634"
+    },
+    {
+      "canvas_id": "pack_backlot_mirage_boss",
+      "title": "The Whole Backlot",
+      "subtitle": "Venice, rain & an ice ballroom · Masterpiece",
+      "category": "Film Backlot",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 993,
+      "thumb_path": "canvases/pack_backlot_mirage_boss/thumb.webp",
+      "meta_path": "canvases/pack_backlot_mirage_boss/meta.json",
+      "meta_sha256": "3719b7495ec0d2990d1b9c24563237e39ac2cb95c9994ad6d3210ba990364a58"
     }
   ]
 }

@@ -89,6 +89,21 @@
       "thumb_path": "canvases/pack_propeller_harbor_control_tower/thumb.webp",
       "meta_path": "canvases/pack_propeller_harbor_control_tower/meta.json",
       "meta_sha256": "f8220f41491e8e17335f2388ad83a80fe98aef104e05dc86ceb143d1e83afd75"
+    },
+    {
+      "canvas_id": "pack_propeller_harbor_boss",
+      "title": "The Flying Boat Harbor",
+      "subtitle": "Hangars, docks & biplanes · Masterpiece",
+      "category": "Aviation",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 6,
+      "region_count": 604,
+      "thumb_path": "canvases/pack_propeller_harbor_boss/thumb.webp",
+      "meta_path": "canvases/pack_propeller_harbor_boss/meta.json",
+      "meta_sha256": "9bac65f87e818f2996513867e120e4476e1faed4ecb3b33577316a36e2632f00"
     }
   ]
 }

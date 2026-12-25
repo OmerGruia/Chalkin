@@ -22,7 +22,7 @@ Ready-to-paste copy for **App Store Connect** (`com.omergruia.chalkin`, Universa
 
 ## Promotional Text *(170 chars max — editable anytime without a new build)*
 
-> 27 free watercolor paintings, zero ads. Works offline once a pack is downloaded. Turn your photos into private paintings, or unlock all 307 with Studio Pass.
+> 27 free watercolor paintings, zero ads. Works offline once a pack is downloaded. Turn your photos into private paintings, or unlock all 343 with Studio Pass.
 
 *(157 chars)*
 
@@ -56,7 +56,7 @@ Choose any photo from your library or snap one with your camera and turn it into
 
 • 27 FREE STARTER PAINTINGS + 36 THEMED PACKS
 Start right away with 27 free illustrations across Botanical, Cozy Spaces, Celestial, Portraits, Wildlife, and Travel. Want more? Pick individual themed packs ($0.99 each) or unlock everything forever with the one-time Chalkin Studio Pass ($9.99, no subscription, Family Sharing supported):
-  - All 36 painting packages (280 additional paintings)
+  - All 36 painting packages (316 additional paintings)
   - Unlimited Create from Photo
   - 6 daily free hints (up from 3)
 

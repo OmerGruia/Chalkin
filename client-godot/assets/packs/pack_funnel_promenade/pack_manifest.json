@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_funnel_promenade_engine_telegraph/thumb.webp",
       "meta_path": "canvases/pack_funnel_promenade_engine_telegraph/meta.json",
       "meta_sha256": "b7d5cc4bc4cbe31ce00ad1955b8d1b0ec2d3d8dd4835a8531a869ed311554b75"
+    },
+    {
+      "canvas_id": "pack_funnel_promenade_boss",
+      "title": "The Grand Liner",
+      "subtitle": "Every deck from bridge to engine · Masterpiece",
+      "category": "Ocean Liner",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 770,
+      "thumb_path": "canvases/pack_funnel_promenade_boss/thumb.webp",
+      "meta_path": "canvases/pack_funnel_promenade_boss/meta.json",
+      "meta_sha256": "4d11ce8b24762cffd62862ad66524c2d8768f3b64c11029d30b020c0cd1f2860"
     }
   ]
 }

@@ -103,6 +103,21 @@
       "thumb_path": "canvases/pack_surf_starburst_bait_pier/thumb.webp",
       "meta_path": "canvases/pack_surf_starburst_bait_pier/meta.json",
       "meta_sha256": "614bcd8a44c5b851259b51a72bafb1cc0c19e4c07ef0ef5aa2ea417a45c596b0"
+    },
+    {
+      "canvas_id": "pack_surf_starburst_boss",
+      "title": "Summer on the Pier",
+      "subtitle": "Rides, surf shop & diner · Masterpiece",
+      "category": "Surf Coast",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 7,
+      "region_count": 557,
+      "thumb_path": "canvases/pack_surf_starburst_boss/thumb.webp",
+      "meta_path": "canvases/pack_surf_starburst_boss/meta.json",
+      "meta_sha256": "f9ad5ef58a0184349edccfc31f1c2024beed55611dbfb33401a00faf51ab2204"
     }
   ]
 }

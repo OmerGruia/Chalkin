@@ -144,9 +144,9 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ---
 
-## 5. Content Catalog (307 Total Canvases)
+## 5. Content Catalog (343 Total Canvases)
 
-### Active Library & Add-On Packages (`307` Full-Color Illustrated Canvases)
+### Active Library & Add-On Packages (`343` Full-Color Illustrated Canvases)
 
 | Pack ID | Title | Access | Price | Count | Regions | Categories / Difficulty |
 |---|---|---|---:|---:|---:|---|
@@ -188,9 +188,11 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **6** | 149–209 | Aviation · Breeze, Relaxing |
 | `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **7** | 134–206 | Surf Coast · Breeze, Relaxing |
 
+**Grand Canvas:** every paid pack ends with one wide 2560x1440 painting of 500 to 1,000 parts (`is_boss` in the data, built by `pipeline-python/scripts/build_bosses.py`). An iPhone fills the height and shows a mini-map; an iPad fits the whole picture. Finishing one pays 150 coins.
+
 **Difficulty rule (all packs):** fewer than 171 regions is Breeze, 171–219 is Relaxing, 220 or more is Masterpiece. `scripts/apply_difficulty_labels.py` applies it. Cards show 1, 2 or 3 brushstrokes in sage, dusty blue or plum, and finished paintings get an oak, silver or gold frame (`scenes/atlas/difficulty_tier.gd`).
 
-*(Total `meta.json` files: `307` inside `client-godot/assets/packs/` — `27` free + `280` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
+*(Total `meta.json` files: `343` inside `client-godot/assets/packs/` — `27` free + `316` across `36` store packs / `36` ODR datasets; plus `10` fallback assets inside `client-godot/assets/mock_canvases/`.)*
 
 ---
 
@@ -223,7 +225,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 
 ### Monetization & StoreKit 2 (`v1.0` — 100% Ad-Free)
 - `GameState.MONETIZATION_ENABLED := true`, `FREE_AD_PACK_LIMIT := 0` — **zero ads**.
-- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 36 store packs (`280` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
+- **One-Time Lifetime Bundle:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`, **`$9.99`**, Family Sharing enabled; `Best Value` badge — kept simple with no multiplier) unlocks all 36 store packs (`316` paintings), unlimited Create from Photo (`FREE_CUSTOM_PHOTO_LIMIT := 1` for free users), and **`6` daily free hints** (`STUDIO_PASS_DAILY_HINTS := 6`, up from `3`).
 - **Native StoreKit 2 Bridge:** [`client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/plugins/chalkin_share/chalkin_storekit.swift) + [`client-godot/ios/Chalkin.storekit`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/ios/Chalkin.storekit) handles localized `Product.displayPrice`, JWS-verified purchases, `AppStore.sync()` restore (checking local entitlements first and surfacing cancel/error messages, guarded against concurrent calls), `Transaction.updates`, and explicit-SKU refund revocation. `GameState.last_restore_changed` ensures `main.gd` displays `"Purchases restored!"` (and plays wax-seal SFX) even though `GameState._on_iap_restore_result` applies entitlements first.
 - **Native iOS Polish (Pass A):** CoreHaptics (`CHHapticEngine` + UIKit fallback), bottom edge-gesture deferral while painting (`preferredScreenEdgesDeferringSystemGestures`), and gentle `SKStoreReviewController` prompts (milestones `2` & `5`, plus **Rate Chalkin** in About & Help).
 
@@ -415,7 +417,7 @@ chalkin/
 
 ## 15. Known State & Notes
 
-- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (27 paintings) and metadata bundled locally; the 36 store packs (`280` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
+- **Bundle size (`build-ios/Chalkin.pck` + ODR):** **`~39 MB`** base `.pck` with `hero_studio` (27 paintings) and metadata bundled locally; the 36 store packs (`316` paintings) + 2 legacy paid packs are split into **On-Demand Resources** (`205.32 MB` across `19` ODR datasets).
 - **Fast `.pck`-only re-export (preserves custom Xcode project patches like `ODR.xcassets` / orientations):**
   ```bash
   /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck

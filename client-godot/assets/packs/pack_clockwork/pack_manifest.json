@@ -145,6 +145,21 @@
       "meta_path": "canvases/pack_clockwork_beacon_core/meta.json",
       "meta_sha256": "3c362c579a90ee420a1b0ed32e86d26949f4b787dd6ca68098be95edf978b3e6",
       "order_index": 9
+    },
+    {
+      "canvas_id": "pack_clockwork_boss",
+      "title": "Inside the Clock Tower",
+      "subtitle": "Giant gears & a half-built airship · Masterpiece",
+      "category": "Clockwork",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 10,
+      "region_count": 998,
+      "thumb_path": "canvases/pack_clockwork_boss/thumb.webp",
+      "meta_path": "canvases/pack_clockwork_boss/meta.json",
+      "meta_sha256": "a29b86d2a07c4e40e403b17b66007b2c000af5a540f7555a578f7294a4cd31ea"
     }
   ]
 }

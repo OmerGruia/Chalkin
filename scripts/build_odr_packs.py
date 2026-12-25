@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKS_DIR = REPO_ROOT / "client-godot" / "assets" / "packs"
-BUILD_IOS_DIR = REPO_ROOT / "build-ios"
+BUILD_IOS_DIR = Path(os.environ.get("CHALKIN_BUILD_IOS", REPO_ROOT / "build-ios"))
 ODR_XCASSETS_DIR = BUILD_IOS_DIR / "Chalkin" / "ODR.xcassets"
 PBXPROJ_PATH = BUILD_IOS_DIR / "Chalkin.xcodeproj" / "project.pbxproj"
 

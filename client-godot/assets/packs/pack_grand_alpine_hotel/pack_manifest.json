@@ -117,6 +117,21 @@
       "thumb_path": "canvases/pack_grand_alpine_courtyard/thumb.webp",
       "meta_path": "canvases/pack_grand_alpine_courtyard/meta.json",
       "meta_sha256": "c8e13468fac0a926cdcc127a368f82a5a19dabaafd5dfdbd223043c0eec1cfe2"
+    },
+    {
+      "canvas_id": "pack_grand_alpine_hotel_boss",
+      "title": "The Whole Hotel",
+      "subtitle": "Lobby, spa & two funiculars · Masterpiece",
+      "category": "Alpine Hotel",
+      "difficulty": "Masterpiece",
+      "has_art_color": true,
+      "is_boss": true,
+      "tier": 1,
+      "order_index": 8,
+      "region_count": 986,
+      "thumb_path": "canvases/pack_grand_alpine_hotel_boss/thumb.webp",
+      "meta_path": "canvases/pack_grand_alpine_hotel_boss/meta.json",
+      "meta_sha256": "868e4cbb58bc122957497efb1b9600c5f3ae5db0550def2c5eb606560ee32696"
     }
   ]
 }
