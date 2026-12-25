@@ -88,6 +88,14 @@ SLIDES: list[SlideSpec] = [
         theme="dark",
         accent_hex="#C89B4B",
     ),
+    SlideSpec(
+        filename="08_my_studio.png",
+        eyebrow="MY STUDIO",
+        headline="Your Own Gallery",
+        subheadline="Every finished piece, framed on your wall",
+        theme="light",
+        accent_hex="#B08328",
+    ),
 ]
 
 

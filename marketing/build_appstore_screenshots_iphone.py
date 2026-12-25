@@ -90,6 +90,14 @@ SLIDES: list[SlideSpec] = [
         "Pets, ocean scenes, gardens & more",
         "#2D7A8C",
     ),
+    SlideSpec(
+        "08_my_studio.png",
+        "appstore_iphone_08_my_studio.png",
+        "MY STUDIO",
+        "Your Own Gallery",
+        "Every finished piece, framed on your wall",
+        "#B08328",
+    ),
 ]
 
 

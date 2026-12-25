@@ -24,7 +24,7 @@
     - `pack_sunlit_hilltowns` (8), `pack_grand_alpine_hotel` (8, border auto-cropped), `pack_cloudbound_isles` (7), `pack_hollow_creek` (7), `pack_coral_kingdom` (7), `pack_starlight_express` (7) — **44 new paintings**, `17 ODR datasets`.
   - **20 World packs added (149 paintings, paper borders kept):** specs in `pipeline-python/scripts/world_pack_specs.py`, built with `build_world_packs.py`. `Fossil & Glass` was named but has no art yet.
   - **39 paintings cut before release (2026-12-24, owner decision):** weak or near-duplicate art, including the whole Mainframe & Signal pack and its SKU. Remaining: 36 store packs (280 paintings) + 27 free (First Bloom, the short first painting, was added 2026-12-25).
-  - **Screenshots (retaken 2026-12-24):** raws in `marketing/raw_screenshots_iphone/01_…07_*.png` and `marketing/raw_screenshots/`; framed sets in `marketing/appstore_screenshots_iphone/` and `marketing/appstore_screenshots/`. They show the new cards, 36 packs and no Daily page. `raw_screenshots/07_shop.png` is the IAP review shot. The `IMG_23xx.PNG` raws are old and unused.
+  - **Screenshots (retaken 2026-12-25 with the launch polish, plus a My Studio slide):** raws in `marketing/raw_screenshots_iphone/01_…08_*.png` and `marketing/raw_screenshots/`; framed sets in `marketing/appstore_screenshots_iphone/` and `marketing/appstore_screenshots/`. They show the wax seal, 36 packs and no Daily page. `raw_screenshots/07_shop.png` is the IAP review shot. The `IMG_23xx.PNG` raws are old and unused.
   - **Pre-launch checks verified:** Support & Privacy URLs return HTTP `200`, `PrivacyInfo.xcprivacy` bundled, `icon.png` is `1024×1024` RGB (no alpha), `ITSAppUsesNonExemptEncryption = false`, and `Release` build passed `-validate-for-store`.
 
 ---
@@ -81,6 +81,8 @@ xcrun devicectl device install app --device 00008122-001270D9226B801C \
   build-ios/DerivedData/Build/Products/Debug-iphoneos/Chalkin.app
 xcrun devicectl device process launch --device 00008122-001270D9226B801C com.omergruia.chalkin
 ```
+
+> **Full export (checked 25 December 2026):** export from a throwaway copy of `client-godot` into another folder and compare; never over `build-ios/`. Godot refuses to export while `import_etc2_astc=false`, so set it to `true` in that copy only. A fresh export lacks the ODR packs, portrait iPhone, the A12 minimum and the small engine library, and has empty permission texts.
 
 > **Warning:** Avoid running `--export-debug "iOS"` blindly — it can overwrite custom edits in `build-ios/Chalkin.xcodeproj` (such as `ODR.xcassets`, `Chalkin.storekit` ref, and orientation patches). Use `--export-pack` for GDScript/asset updates; only re-run full project export when plugin/plist config changes, then re-apply `scripts/patch_ios_orientations.py` and verify `project.pbxproj`.
 
