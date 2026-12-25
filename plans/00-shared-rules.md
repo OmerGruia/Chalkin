@@ -8,7 +8,7 @@
 - Do not change prices or existing SKUs, or remove existing behavior the plan does not mention.
 - Tests: add cases to `client-godot/tests/run_headless_tests.gd`. Baseline is 446 passed, 0 failed. Run from the repo root (about 4 seconds):
   `godot --headless --path client-godot --script res://tests/run_headless_tests.gd`
-  In a fresh checkout run `godot --headless --path client-godot --import` once first.
+  Create worktrees with `scripts/new_worktree.sh <branch>`: it reuses the main checkout's import cache. Without it, run `godot --headless --path client-godot --import` once first (about 45 s on all cores).
 - Never weaken or delete a test to get a pass, unless the plan removes the behavior it covers.
 - Git: the working tree has many unrelated changes under `pipeline-python/raw_art/`. Never stage, restore, stash or clean them. Stage your own files by explicit path. Never use `git add -A`, `git add .` or `git commit -a`. Do not push.
 - Do not run `--export-debug "iOS"`, install on devices, or edit `build-ios/`.
