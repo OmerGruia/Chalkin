@@ -161,12 +161,12 @@ func _make_pass_card() -> Control:
 		pill.add_child(_label(GameState.get_studio_pass_value_label(), 12, Color("#F0CD82") if night else Color("#7A5410")))
 
 	var total := 0
-	for p in GameState.STORE_PAINTING_PACKS:
+	for p in GameState.get_store_painting_packs():
 		total += int(p.get("expected_count", 0))
 	var line := "All %d packs (%d paintings), unlimited Create from Photo, and 6 daily free hints."
 	if not GameState.studio_pass_owned:
 		line = "Unlock " + line.substr(0, 1).to_lower() + line.substr(1)
-	var desc := _label(line % [GameState.STORE_PAINTING_PACKS.size(), total], 13 if _is_phone else 14, _tokens["text_muted"])
+	var desc := _label(line % [GameState.get_store_painting_packs().size(), total], 13 if _is_phone else 14, _tokens["text_muted"])
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(desc)
 
@@ -625,6 +625,11 @@ func _make_pack_card(pack: Dictionary, offer: Node, offer_skus: Array[String]) -
 		tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		corner.add_child(tag)
+	var news := "" if owned else AlbumCatalog.badge(pack)
+	if not news.is_empty():
+		var top := _pad(8, 8)
+		cover.add_child(top)
+		top.add_child(AlbumCatalog.make_badge(news))
 
 	var words := VBoxContainer.new()
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -517,7 +517,8 @@ func purchase_iap(sku: String) -> void:
 	if sku.is_empty():
 		iap_purchase_result.emit("error", "Missing product identifier.")
 		return
-	if OS.get_name() != "iOS":
+	# An unreleased album has no App Store product yet, so a test install just unlocks it.
+	if OS.get_name() != "iOS" or AlbumCatalog.is_upcoming(sku):
 		iap_purchase_result.emit("ok", sku)
 		return
 	if _waiting_for_iap_purchase:

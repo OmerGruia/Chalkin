@@ -1,0 +1,18 @@
+{
+  "id": "pack_pocket_dragons",
+  "title": "Pocket Dragons",
+  "blurb": "wild & elegant dragon paintings",
+  "category": "Dragons",
+  "style_tag": "Ink & Gouache",
+  "accent_hex": "#A8512F",
+  "biome_theme": "observatory",
+  "canvases": [
+    ["kitchen_thief", "The Kitchen Thief", "Stolen sausages & a furious cat"],
+    ["moth_hunt", "The Moth Hunt", "Petal wings in a moonlit glasshouse"],
+    ["glassblower", "The Glassblower's Furnace", "One breath of fire lights the glass"],
+    ["library", "The Library Guardian", "A garnet watcher above the shelves"],
+    ["koi_raid", "The Koi Raid", "Silver fins scatter the pond"],
+    ["rose_window", "The Rose Window", "Ivory wings & stained glass"]
+  ],
+  "boss": ["The Great Migration", "Dragons return to the harbor city"]
+}

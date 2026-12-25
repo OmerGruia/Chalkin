@@ -2661,7 +2661,7 @@ func _close_store_pack_preview(animate: bool = true) -> void:
 func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	_close_iap_modal()
 	var painting_total := 0
-	for _p in GameState.STORE_PAINTING_PACKS:
+	for _p in GameState.get_store_painting_packs():
 		painting_total += int(_p.get("expected_count", 0))
 	var covers: Array[Texture2D] = []
 	for pack in GameState.get_store_painting_packs().slice(0, 4):
@@ -2671,7 +2671,7 @@ func _show_studio_pass_confirm(on_unlocked: Callable = Callable()) -> void:
 	var dialog := PurchaseDialog.open(self, "StudioPassConfirmModal", {
 		"title": "Chalkin Studio Pass",
 		"lines": [
-			"All %d packs, %d paintings" % [GameState.STORE_PAINTING_PACKS.size(), painting_total],
+			"All %d packs, %d paintings" % [GameState.get_store_painting_packs().size(), painting_total],
 			"Unlimited Create from Photo and 6 free hints every day.",
 			"Yours forever. One-time purchase.",
 		],

@@ -90,6 +90,7 @@ func _run_all() -> void:
 		{"name": "playtest_wax_seal", "fn": func() -> void: await _test_playtest_wax_seal()},
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
+		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
@@ -264,8 +265,8 @@ func _test_storekit_config_and_bridge(gs: Node) -> void:
 		var d := parsed as Dictionary
 		var products: Array = d.get("products", [])
 		var expected_skus: Array[String] = gs.get_all_iap_skus()
-		_assert(expected_skus.size() == 37, "GameState.get_all_iap_skus() returns 37 SKUs", str(expected_skus.size()))
-		_assert(products.size() == 37, "Chalkin.storekit has 37 products", str(products.size()))
+		_assert(expected_skus.size() == 37 + _released_albums(), "GameState.get_all_iap_skus() returns the pass, 36 packs and every released album", str(expected_skus.size()))
+		_assert(products.size() == expected_skus.size(), "Chalkin.storekit has a product for each SKU", str(products.size()))
 		var found_ids := {}
 		for prod in products:
 			var pd := prod as Dictionary
@@ -1876,6 +1877,71 @@ func _shop_host_script() -> GDScript:
 	return s
 
 
+func _released_albums() -> int:
+	return AlbumCatalog.all().filter(func(a: Dictionary) -> bool: return a["released_on"] != "").size()
+
+
+func _test_new_albums(gs: Node, ac: Node) -> void:
+	var known := {}
+	for p in gs.STORE_PAINTING_PACKS:
+		known[p["id"]] = true
+	var bad: Array[String] = []
+	for a in AlbumCatalog.all():
+		known[a["id"]] = true
+		var items: Array = ac.list_store_pack_canvases(str(a["id"]))
+		var bosses := items.filter(func(c: Dictionary) -> bool: return c["is_boss"])
+		if items.size() != int(a["expected_count"]) or not str(a["subtitle"]).begins_with("%d " % items.size()) or bosses.size() != 1 or not items[-1]["is_boss"]:
+			bad.append(str(a["id"]))
+	_assert(bad.is_empty(), "Albums: the text matches the art, and each ends with a Grand Canvas", ", ".join(bad))
+	var strays: Array[String] = []
+	for dir_name in DirAccess.get_directories_at("res://assets/packs"):
+		if dir_name.begins_with("pack_") and not known.has(dir_name):
+			strays.append(dir_name)
+	_assert(strays.is_empty(), "Albums: every pack folder is in the Shop list or the album list", ", ".join(strays))
+
+	var day := {"released_on": "2027-01-10"}
+	_assert(AlbumCatalog.badge(day, "2027-01-10") == "New this week" and AlbumCatalog.badge(day, "2027-01-16") == "New this week", "Albums: 'New this week' for 7 days")
+	_assert(AlbumCatalog.badge(day, "2027-01-17") == "New" and AlbumCatalog.badge(day, "2027-02-06") == "New", "Albums: then 'New' up to 28 days")
+	_assert(AlbumCatalog.badge(day, "2027-02-07") == "" and AlbumCatalog.badge(gs.STORE_PAINTING_PACKS[0]) == "", "Albums: then nothing, and launch packs have no badge")
+
+	var orig_albums: Array[Dictionary] = AlbumCatalog.all().duplicate()
+	var orig_packs: Array[String] = gs.owned_packs.duplicate()
+	var orig_pass: bool = gs.studio_pass_owned
+	gs.studio_pass_owned = false
+	var old_album: Dictionary = orig_albums[0].duplicate()
+	old_album.merge({"id": "pack_test_old", "iap_sku": "test.old", "released_on": "2027-01-03"}, true)
+	var newer: Dictionary = old_album.duplicate()
+	newer.merge({"id": "pack_test_newer", "iap_sku": "test.newer", "released_on": "2027-01-10"}, true)
+	var draft: Dictionary = orig_albums[0].duplicate()
+	draft["released_on"] = ""
+	var draft_id := str(draft["id"])
+	var draft_sku := str(draft["iap_sku"])
+	gs.owned_packs.erase(draft_id)
+	AlbumCatalog._albums.assign([old_album, draft, newer])
+	AlbumCatalog.preview_override = 0
+	var ids: Array = gs.get_store_painting_packs().slice(0, 3).map(func(p: Dictionary) -> String: return p["id"])
+	_assert(ids == ["pack_test_newer", "pack_test_old", gs.STORE_PAINTING_PACKS[0]["id"]], "Albums: newest first, and an unreleased one is hidden in the App Store", str(ids))
+	_assert(not gs.get_all_iap_skus().has(draft_sku) and not gs.unlock_store_pack_with_iap(draft_id) and not AlbumCatalog.is_upcoming(draft_sku), "Albums: an unreleased one cannot be bought in the App Store")
+	AlbumCatalog.preview_override = 1
+	_assert(gs.get_store_painting_packs()[0]["id"] == draft_id and AlbumCatalog.is_upcoming(draft_sku) and not AlbumCatalog.is_upcoming("test.old"), "Albums: an Xcode install shows it first")
+	var offered: Array = gs.get_unowned_store_packs().map(func(p: Dictionary) -> String: return p["id"])
+	_assert(not offered.has(draft_id), "Albums: an unreleased one is never a free gift")
+	AlbumCatalog._albums.assign([draft])
+	var shop_scene := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(shop_scene)
+	await process_frame
+	shop_scene.call("_build_shop")
+	await process_frame
+	var card: Node = shop_scene.find_child("ShopPackCard_" + draft_id, true, false)
+	_assert(card != null and card.get_index() == 0 and card.find_child("NewAlbumBadge", true, false) != null, "Albums: the first Shop card has the badge")
+	shop_scene.queue_free()
+	await process_frame
+	AlbumCatalog.preview_override = -1
+	AlbumCatalog._albums.assign(orig_albums)
+	gs.owned_packs = orig_packs
+	gs.studio_pass_owned = orig_pass
+
+
 func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	gs.coins = 777
 	gs.owned_sounds.append("kalimba")
@@ -3067,7 +3133,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 
 	_assert(gs.FREE_AD_PACK_LIMIT == 0, "GameState.FREE_AD_PACK_LIMIT == 0 (100% ad-free)")
 	_assert(gs.MONETIZATION_ENABLED == true, "GameState.MONETIZATION_ENABLED == true")
-	_assert(gs.get_store_painting_packs().size() == 36, "GameState.get_store_painting_packs() has 36 packages")
+	_assert(gs.get_store_painting_packs().size() == 36 + _released_albums(), "The Shop sells 36 launch packs and every released album")
 	_assert(ac.list_hero_canvases().size() == 27, "AssetCache.list_hero_canvases() returns 27 free starter canvases")
 
 	var new_pack_expected := {
@@ -3163,7 +3229,7 @@ func _test_store_painting_packages(gs: Node, ac: Node) -> void:
 	var val_badge := main_inst.find_child("StudioPassValueBadge", true, false) as PanelContainer
 	_assert(val_badge != null or gs.has_studio_pass(), "Shop renders StudioPassValueBadge when Studio Pass is unowned")
 	var packs_grid: Node = main_inst.find_child("ShopPacksGrid", true, false)
-	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 36, "Shop renders ShopPacksGrid with 36 pack cards")
+	_assert(packs_grid is GridContainer and packs_grid.get_child_count() == 36 + _released_albums(), "Shop renders a card for every pack")
 
 	var pets_pack: Dictionary = {}
 	for p in gs.get_store_painting_packs():
@@ -3581,7 +3647,7 @@ func _test_library_packages_navigation(gs: Node, asset_cache: Node) -> void:
 	main_inst.call("_build_world_books")
 	await process_frame
 	var store_packs: Array = gs.get_store_painting_packs()
-	_assert(store_packs.size() == 36, "Store has 36 packs for Library package check")
+	_assert(store_packs.size() == 36 + _released_albums(), "Store has every pack for Library package check")
 	var missing_packs: Array[String] = []
 	for p in store_packs:
 		var pid := str((p as Dictionary).get("id", ""))

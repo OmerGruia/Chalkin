@@ -29,7 +29,7 @@ static func empty() -> Dictionary:
 ## Valid pack ids / SKUs default to the store catalogue.
 static func default_pack_ids() -> Dictionary:
 	var out := {}
-	for pack in GameState.STORE_PAINTING_PACKS:
+	for pack in GameState.get_store_painting_packs():
 		var pid := str(pack.get("id", ""))
 		if not pid.is_empty():
 			out[pid] = true

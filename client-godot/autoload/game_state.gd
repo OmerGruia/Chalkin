@@ -842,7 +842,7 @@ func _accessible_skus() -> Dictionary:
 	var out := {}
 	if studio_pass_owned:
 		out[STUDIO_PASS_SKU] = true
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var pid := str(pack.get("id", ""))
 		var sku := str(pack.get("iap_sku", ""))
 		if not sku.is_empty() and (owned_packs.has(pid) or _granted_set.has(pid)):
@@ -1329,15 +1329,17 @@ func grant_local_dev_sku(sku: String) -> bool:
 	return true
 
 
+## Every pack the Shop sells: new albums first, then the launch packs.
 func get_store_painting_packs() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	out.assign(STORE_PAINTING_PACKS)
+	out.assign(AlbumCatalog.visible())
+	out.append_array(STORE_PAINTING_PACKS)
 	return out
 
 
 func get_all_iap_skus() -> Array[String]:
 	var skus: Array[String] = [STUDIO_PASS_SKU]
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var sku := str(pack.get("iap_sku", ""))
 		if not sku.is_empty():
 			skus.append(sku)
@@ -1356,7 +1358,7 @@ func _parse_usd_price(price_str: String) -> float:
 
 func get_studio_pass_total_pack_value() -> float:
 	var total := 0.0
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		total += _parse_usd_price(str(pack.get("price_usd", "0")))
 	return total
 
@@ -1386,7 +1388,7 @@ func revoke_storekit_skus(revoked_skus: Array) -> bool:
 	if revoked_set.has(STUDIO_PASS_SKU) and studio_pass_owned:
 		studio_pass_owned = false
 		changed = true
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var pid := str(pack.get("id", ""))
 		var sku := str(pack.get("iap_sku", ""))
 		if not pid.is_empty() and not sku.is_empty() and revoked_set.has(sku) and owned_packs.has(pid):
@@ -1415,7 +1417,7 @@ func apply_storekit_entitlements(owned_skus: Array, allow_revoke: bool = false) 
 		studio_pass_owned = false
 		changed = true
 
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var pid := str(pack.get("id", ""))
 		var sku := str(pack.get("iap_sku", ""))
 		if pid.is_empty() or sku.is_empty():
@@ -1424,7 +1426,7 @@ func apply_storekit_entitlements(owned_skus: Array, allow_revoke: bool = false) 
 			if not owned_packs.has(pid):
 				owned_packs.append(pid)
 				changed = true
-		elif can_revoke and owned_packs.has(pid):
+		elif can_revoke and owned_packs.has(pid) and not AlbumCatalog.is_upcoming(pid):
 			owned_packs.erase(pid)
 			changed = true
 
@@ -1435,7 +1437,7 @@ func apply_storekit_entitlements(owned_skus: Array, allow_revoke: bool = false) 
 
 
 func get_store_pack_meta(pack_id: String) -> Dictionary:
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		if str(pack.get("id", "")) == pack_id:
 			return pack
 	return {}
@@ -1486,7 +1488,7 @@ func unlock_store_pack_with_ad(pack_id: String) -> bool:
 
 func unlock_store_pack_with_iap(pack_id: String) -> bool:
 	var resolved_id := ""
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var pid := str(pack.get("id", ""))
 		var sku := str(pack.get("iap_sku", ""))
 		if pack_id == pid or (not sku.is_empty() and pack_id == sku):
@@ -1883,9 +1885,9 @@ func get_unowned_store_packs() -> Array[Dictionary]:
 	if studio_pass_owned:
 		return out
 	var ac := get_node_or_null("/root/AssetCache")
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var pid := str(pack.get("id", ""))
-		if pid.is_empty() or has_store_pack(pid):
+		if pid.is_empty() or has_store_pack(pid) or AlbumCatalog.is_upcoming(pid):
 			continue
 		if ac != null and ac.has_method("list_store_pack_canvases") and (ac.list_store_pack_canvases(pid) as Array).is_empty():
 			continue
@@ -1959,7 +1961,7 @@ func _promo_now() -> int:
 func _pack_id_for_sku(sku: String) -> String:
 	if sku.is_empty():
 		return ""
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		if str(pack.get("iap_sku", "")) == sku:
 			return str(pack.get("id", ""))
 	return ""
@@ -2098,7 +2100,7 @@ func _promo_capacity() -> Dictionary:
 
 func _promo_sku_earns(sku: String, cap: Dictionary) -> bool:
 	var pid := _pack_id_for_sku(sku)
-	if pid.is_empty() or has_store_pack(pid) or _ledger_bonus().has(sku):
+	if pid.is_empty() or has_store_pack(pid) or AlbumCatalog.is_upcoming(pid) or _ledger_bonus().has(sku):
 		return false
 	var unowned: Dictionary = cap["unowned"]
 	var left := unowned.size() - (1 if unowned.has(pid) else 0)
@@ -2111,7 +2113,7 @@ func get_promo_offer_skus() -> Array[String]:
 	if not _promo_can_advertise():
 		return out
 	var cap := _promo_capacity()
-	for pack in STORE_PAINTING_PACKS:
+	for pack in get_store_painting_packs():
 		var sku := str(pack.get("iap_sku", ""))
 		if _promo_sku_earns(sku, cap):
 			out.append(sku)

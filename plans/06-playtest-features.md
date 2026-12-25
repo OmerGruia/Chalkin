@@ -158,11 +158,15 @@ landscape frame and export. They get a wide card across the full row, last in th
 ## 6. Weekly albums (M, then weekly work)
 
 ### Code
-- Optional `released_on` on each pack. The Shop puts the newest one first with a "New this week" badge for 7 days,
-  then a plain "New" badge up to 28 days. Launch packs have no date.
-- New `scripts/new_album.py <spec>`: builds paintings and boss, then adds the pack entry, StoreKit product and
-  listing text, and raises the version. It stops if a painting, thumbnail or the boss is missing.
-- One test checks that `game_state.gd`, `Chalkin.storekit` and the pack folders agree.
+- `client-godot/assets/albums.json` lists the albums; `ui/album_catalog.gd` reads it. The newest is first in the Shop,
+  with a "New this week" badge for 7 days, then "New" up to 28 days. Launch packs have no badge.
+- An album without a date (`released_on` empty) is not released: only installs made with Xcode's Run show it, and
+  there Unlock is free. App Store and TestFlight builds hide it. It is still inside the archive, unlisted.
+- `scripts/new_album.py <id>` builds paintings and Grand Canvas from `pipeline-python/albums/<id>.json` and the raw art.
+  Then run `scripts/build_odr_packs.py`.
+- `scripts/new_album.py <id> --release YYYY-MM-DD` sets the date, adds the StoreKit product and listing row, updates the
+  counts and raises the version. It stops without writing anything if something is missing.
+- Test group `new_albums`; the StoreKit test checks that every released album has its product.
 
 ### Each week
 1. Agent sends 5-8 painting prompts and 1 boss prompt.
