@@ -5,6 +5,7 @@ const W := 18.0
 
 var _list: ScrollContainer = null
 var _color := Color.WHITE
+var _color_given := false
 var _last := Vector2(-1, -1)
 
 
@@ -22,8 +23,22 @@ static func attach(list: ScrollContainer) -> SideFade:
 
 
 func set_color(c: Color) -> void:
+	_color_given = true
 	_color = c
 	queue_redraw()
+
+
+## Without a colour of its own the fade takes the panel's behind the list, by day and by night.
+func _follow_panel() -> void:
+	var p := _list.get_parent()
+	while p != null and not p is PanelContainer:
+		p = p.get_parent()
+	if p == null:
+		return
+	var box := (p as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	if box != null and Color(box.bg_color, 1.0) != _color:
+		_color = Color(box.bg_color, 1.0)
+		queue_redraw()
 
 
 # The list lays its children out along with its content; this one stays put.
@@ -38,6 +53,8 @@ func _process(_delta: float) -> void:
 	if not _list.is_visible_in_tree():
 		return
 	_place()
+	if not _color_given:
+		_follow_panel()
 	var bar := _list.get_h_scroll_bar()
 	var now := Vector2(clampf(bar.value / W, 0.0, 1.0), clampf((bar.max_value - bar.page - bar.value) / W, 0.0, 1.0))
 	if now != _last:
