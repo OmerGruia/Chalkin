@@ -5,9 +5,9 @@ Text only, no reference images needed.
 
 ## How to work
 
-1. Start a new Gemini chat for each album and paste its whole prompt. It makes picture 1.
-2. Write `next` for each following picture, up to 7. Stay in the same chat, so the style stays the same.
-3. If a picture is wrong, write what to fix, for example `again, without writing on the sign`.
+1. Start a new Gemini chat for each album and paste its whole prompt. It makes all 7 pictures.
+2. If it stops early, write `continue with the remaining pictures`.
+3. If a picture is wrong, write what to fix, for example `picture 3 again, without writing on the sign`.
 4. Download on the iPhone at full size. Put the files in `pipeline-python/raw_art/dropoff/` with the names listed under the prompt.
 
 **Paintings:** portrait 3:4, at least 1500x2000. **Grand Canvas:** landscape 16:9, at least 2560x1440.
@@ -23,7 +23,7 @@ Text only, no reference images needed.
 # Album 1: Pocket Dragons
 
 ```text
-You are illustrating "Pocket Dragons", a set of 7 pictures for a paint-by-number app. Make 7 separate images, one at a time, never a collage or a grid. Make picture 1 now. Each time I write "next", make the next picture in the list. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
+You are illustrating "Pocket Dragons", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
 STYLE FOR ALL 7: In cozy storybook gouache style, with warm light and a palette of moss green, coral, honey yellow and sky blue. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
@@ -54,7 +54,7 @@ PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 sepa
 # Album 2: Lantern Night Market
 
 ```text
-You are illustrating "Lantern Night Market", a set of 7 pictures for a paint-by-number app. Make 7 separate images, one at a time, never a collage or a grid. Make picture 1 now. Each time I write "next", make the next picture in the list. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
+You are illustrating "Lantern Night Market", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
 STYLE FOR ALL 7: In rich ink and gouache style, with a deep blue evening behind warm red, orange and gold. Lanterns are drawn as solid outlined shapes. Every sign and banner is plain or shows only a simple picture of food. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
@@ -85,7 +85,7 @@ PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 sepa
 # Album 3: Sweetheart Lane
 
 ```text
-You are illustrating "Sweetheart Lane", a set of 7 pictures for a paint-by-number app. Make 7 separate images, one at a time, never a collage or a grid. Make picture 1 now. Each time I write "next", make the next picture in the list. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
+You are illustrating "Sweetheart Lane", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
 STYLE FOR ALL 7: In soft romantic watercolor and ink style, with a palette of rose, raspberry red, cream, peach and fresh green. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
@@ -116,7 +116,7 @@ PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 sepa
 # Album 4: Dinosaur Valley
 
 ```text
-You are illustrating "Dinosaur Valley", a set of 7 pictures for a paint-by-number app. Make 7 separate images, one at a time, never a collage or a grid. Make picture 1 now. Each time I write "next", make the next picture in the list. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
+You are illustrating "Dinosaur Valley", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
 STYLE FOR ALL 7: In classic nature-book watercolor and ink style, with a palette of fern green, terracotta, ochre, teal and warm sunrise pink. The dinosaurs are gentle and friendly, with large, clear skin patterns. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
