@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import filecmp
 import io
 import json
 import os
@@ -35,8 +36,19 @@ def get_paid_packs() -> list[str]:
     return packs
 
 
-def build_pack_tar(pack_id: str, out_tar: Path) -> tuple[int, int]:
-    """Write a POSIX ustar tar archive containing <pack_id>/canvases/<canvas_id>/{files}."""
+def replace_if_changed(new: Path, dest: Path) -> bool:
+    """Move new over dest unless the bytes match, so Xcode only sees packs that changed."""
+    if dest.is_file() and filecmp.cmp(new, dest, shallow=False):
+        new.unlink()
+        return False
+    os.replace(new, dest)
+    return True
+
+
+def build_pack_tar(pack_id: str, out_tar: Path) -> tuple[int, int, bool]:
+    """Write a POSIX ustar tar archive containing <pack_id>/canvases/<canvas_id>/{files}.
+
+    Returns (file count, tar size, whether the tar changed)."""
     pack_dir = PACKS_DIR / pack_id
     canvases_dir = pack_dir / "canvases"
     file_count = 0
@@ -65,13 +77,16 @@ def build_pack_tar(pack_id: str, out_tar: Path) -> tuple[int, int]:
                 tf.addfile(ti, io.BytesIO(data))
                 file_count += 1
 
-    os.replace(tmp_tar, out_tar)
-    return file_count, out_tar.stat().st_size
+    changed = replace_if_changed(tmp_tar, out_tar)
+    return file_count, out_tar.stat().st_size, changed
 
 
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(data, indent=2) + "\n"
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return
+    path.write_text(text, encoding="utf-8")
 
 
 def patch_pbxproj(pbxproj_path: Path) -> bool:
@@ -152,11 +167,13 @@ def main() -> None:
     )
 
     total_bytes = 0
+    changed_packs = 0
     for pack_id in paid_packs:
         dataset_dir = ODR_XCASSETS_DIR / f"{pack_id}.dataset"
         tar_path = dataset_dir / f"{pack_id}.tar"
-        count, size = build_pack_tar(pack_id, tar_path)
+        count, size, changed = build_pack_tar(pack_id, tar_path)
         total_bytes += size
+        changed_packs += changed
         write_json(
             dataset_dir / "Contents.json",
             {
@@ -175,10 +192,11 @@ def main() -> None:
                 },
             },
         )
-        print(f"  {pack_id}: {count} files -> {size / (1024 * 1024):.2f} MB")
+        note = "" if changed else " (unchanged)"
+        print(f"  {pack_id}: {count} files -> {size / (1024 * 1024):.2f} MB{note}")
 
     patched = patch_pbxproj(PBXPROJ_PATH)
-    print(f"Built {len(paid_packs)} ODR datasets ({total_bytes / (1024 * 1024):.2f} MB total) in {ODR_XCASSETS_DIR}")
+    print(f"Built {len(paid_packs)} ODR datasets, {changed_packs} changed ({total_bytes / (1024 * 1024):.2f} MB total) in {ODR_XCASSETS_DIR}")
     print(f"project.pbxproj patched: {patched}")
 
 
