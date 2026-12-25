@@ -9,6 +9,8 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+
+import numpy as np
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -104,11 +106,13 @@ def optimize_lineart_png(png_path: Path) -> tuple[bool, int, int]:
         w, h = img.size
         unique_rgba = [rgba for _, rgba in colors]
         # Build indexed image manually so tRNS alpha is exact and lossless
-        color_to_idx = {rgba: idx for idx, rgba in enumerate(unique_rgba)}
-        raw_pixels = list(img.getdata())
-        indexed = bytes(color_to_idx[p] for p in raw_pixels)
+        src = np.asarray(img)
+        keys = np.ascontiguousarray(src).view(np.uint32)[..., 0]
+        color_keys = np.array(unique_rgba, dtype=np.uint8).view(np.uint32)[:, 0]
+        order = np.argsort(color_keys)
+        indexed = order[np.searchsorted(color_keys[order], keys)].astype(np.uint8)
 
-        pal_img = Image.new("P", (w, h))
+        pal_img = Image.frombytes("P", (w, h), indexed.tobytes())
         palette: list[int] = []
         trns: list[int] = []
         for r, g, b, a in unique_rgba:
@@ -117,7 +121,6 @@ def optimize_lineart_png(png_path: Path) -> tuple[bool, int, int]:
         while len(palette) < 768:
             palette.append(0)
         pal_img.putpalette(palette)
-        pal_img.putdata(indexed)
 
         with tempfile.TemporaryDirectory() as td:
             tmp_png = Path(td) / "lineart.png"
@@ -130,13 +133,12 @@ def optimize_lineart_png(png_path: Path) -> tuple[bool, int, int]:
                 check_rgba = check.convert("RGBA")
                 if check_rgba.size != img.size:
                     return False, old_size, old_size
-                src_data = raw_pixels
-                dst_data = list(check_rgba.getdata())
-                for s, d in zip(src_data, dst_data):
-                    if s[3] != d[3]:
-                        return False, old_size, old_size
-                    if s[3] > 0 and (s[0] != d[0] or s[1] != d[1] or s[2] != d[2]):
-                        return False, old_size, old_size
+                dst = np.asarray(check_rgba)
+                visible = src[..., 3] > 0
+                if not np.array_equal(src[..., 3], dst[..., 3]) or not np.array_equal(
+                    src[visible], dst[visible]
+                ):
+                    return False, old_size, old_size
             png_path.write_bytes(tmp_png.read_bytes())
             return True, old_size, new_size
 

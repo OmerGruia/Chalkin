@@ -514,12 +514,19 @@ def _subdivide_large_multitone_regions(
 
     unique_ids, counts = np.unique(out, return_counts=True)
     min_focal_px = max(min_area * 4, int(total_px * 0.002))
+    # Work inside each region's bounding box: scanning the whole canvas per region is slow.
+    from scipy import ndimage
+
+    boxes = ndimage.find_objects(out)
     for rid, cnt in zip(unique_ids.tolist(), counts.tolist()):
         if rid == 0 or rid in locked or cnt < min_focal_px:
             continue
         area_frac = cnt / float(total_px)
-        mask = out == rid
-        pix_ok = work_oklab[mask]
+        box = boxes[rid - 1]
+        sub_view = out[box]
+        mask = sub_view == rid
+        box_oklab = work_oklab[box]
+        pix_ok = box_oklab[mask]
         std_ok = float(np.linalg.norm(np.std(pix_ok, axis=0)))
         # Higher variance bar for smaller focal regions so solid shapes stay intact,
         # while multi-color subjects (e.g. robin breast + brown body, eyes, flower centers) split cleanly.
@@ -537,26 +544,22 @@ def _subdivide_large_multitone_regions(
                 continue
             target_sub = 2
 
-        ys, xs = np.where(mask)
-        y0, y1 = int(ys.min()), int(ys.max()) + 1
-        x0, x1 = int(xs.min()), int(xs.max()) + 1
         sub_labels = _subdivide_single_region_watershed_rag(
-            mask, work_oklab, edge_strength, min_area=min_area, target_sub=target_sub
+            mask, box_oklab, edge_strength[box], min_area=min_area, target_sub=target_sub
         )
         max_sub = int(sub_labels.max())
         if max_sub <= 1:
             continue
 
-        sub_view = out[y0:y1, x0:x1]
-        for s_lbl in range(1, max_sub + 1):
-            smask = sub_labels == s_lbl
-            if not np.any(smask):
+        for s_lbl, s_box in enumerate(ndimage.find_objects(sub_labels), start=1):
+            if s_box is None:
                 continue
-            n_cc, cc_map, _, _ = cv2.connectedComponentsWithStats(
-                smask.astype(np.uint8), connectivity=4
+            n_cc, cc_map = cv2.connectedComponents(
+                (sub_labels[s_box] == s_lbl).astype(np.uint8), connectivity=4
             )
+            s_view = sub_view[s_box]
             for j in range(1, n_cc):
-                sub_view[cc_map == j] = next_id
+                s_view[cc_map == j] = next_id
                 next_id += 1
 
     return out
