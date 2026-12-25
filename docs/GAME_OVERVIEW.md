@@ -315,9 +315,10 @@ Located in `pipeline-python/` (uses `.venv` with `cv2`, `numpy`, `PIL`):
   4. Emits per-canvas bundle: `art_color.webp` (`1200×1600`), `thumb.webp` (`512×682`), `id_map.png`, `lineart.png`, `meta.json` (with `canonical_luma` & `region_count`), `seeds.json`.
   5. Writes `pack_manifest.json` with SHA-256 hashes and precomputed `region_count`.
 - **Builder Scripts (`pipeline-python/scripts/`):**
-  - `build_hero_canvases.py` — builds all 69 `hero_studio` canvases.
-  - `build_store_packs.py` — builds all 6 store packs (`pack_pets`, `pack_marine`, `pack_fantasy`, `pack_clockwork`, `pack_desert_modern`, `pack_winter_wonder`).
-  - `build_starter_canvases.py`, `generate_mock_canvases.py`, `generate_daily_queue_sql.py`.
+  - `build_world_packs.py` — builds the World store packs listed in `world_pack_specs.py`.
+  - `build_first_painting.py` — builds `hero_first_bloom`, the short first painting.
+  - `generate_mock_canvases.py`, `generate_daily_queue_sql.py`, `recolor_canvases.py`.
+  - Retired, and refuse to run: `build_hero_canvases.py`, `build_store_packs.py`, `build_starter_canvases.py`. Their lists no longer match the shipped paintings, so a run would bring back cut paintings, drop shipped ones or change region shapes under saved progress.
 - **QA & Bundling:** `segmenter.py`, `palette_assigner.py`, `label_placer.py`, `seed_generator.py`, `qa_gate.py`, `bundler.py`, `cli.py`.
 
 ---

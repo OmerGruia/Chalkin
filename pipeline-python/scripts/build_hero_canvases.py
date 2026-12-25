@@ -1,4 +1,4 @@
-"""Build the Sprint 1 'hero_studio' full-color illustrated canvases."""
+"""RETIRED, kept for reference: running it only prints why. Build the Sprint 1 'hero_studio' full-color illustrated canvases."""
 
 from __future__ import annotations
 
@@ -1056,4 +1056,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(
+        "build_hero_canvases.py is retired and does nothing.\n"
+        "Its list no longer matches the shipped hero_studio set: a run would bring back 49 cut paintings\n"
+        "and drop 7 shipped ones from the manifest.\n"
+        "New packs are built by build_world_packs.py; First Bloom by build_first_painting.py."
+    )

@@ -1,4 +1,4 @@
-"""Build themed Store Painting Packages (pack_pets, pack_marine, etc.) into client-godot/assets/packs/."""
+"""RETIRED, kept for reference: running it only prints why. Build themed Store Painting Packages (pack_pets, pack_marine, etc.) into client-godot/assets/packs/."""
 
 from __future__ import annotations
 
@@ -594,4 +594,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(
+        "build_store_packs.py is retired and does nothing.\n"
+        "A run would drop 7 shipped paintings from the Clockwork and Winter Wonder manifests, and --force\n"
+        "would redraw region shapes, which can break players' saved progress.\n"
+        "New packs are built by build_world_packs.py; First Bloom by build_first_painting.py."
+    )

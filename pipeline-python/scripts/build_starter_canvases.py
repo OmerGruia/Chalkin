@@ -1,4 +1,4 @@
-"""Build the 3 illustrated starter canvases for Chalkin from pipeline-python/raw_art/."""
+"""RETIRED, kept for reference: running it only prints why. Build the 3 illustrated starter canvases for Chalkin from pipeline-python/raw_art/."""
 
 from __future__ import annotations
 
@@ -680,4 +680,8 @@ def build_all() -> None:
 
 
 if __name__ == "__main__":
-    build_all()
+    raise SystemExit(
+        "build_starter_canvases.py is retired and does nothing.\n"
+        "The raw art it reads is no longer in the repo.\n"
+        "New packs are built by build_world_packs.py; First Bloom by build_first_painting.py."
+    )
