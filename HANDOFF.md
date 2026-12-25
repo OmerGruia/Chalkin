@@ -65,7 +65,8 @@
 # 1. Run Godot headless test suite (last run: 405 passed, 0 failed)
 /opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd
 # 1b. While iterating, run only the tests you are working on; run the full suite once before merging
-/opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd -- --only=_test_tap_guard,_test_smooth_scroll
+/opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd -- --filter=tap_guard,smooth_scroll
+#     (--list shows the names; --timing and --fail-fast also work)
 
 # 2. Re-export ONLY Chalkin.pck (preserves custom Xcode ODR/orientation patches!)
 /opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck
