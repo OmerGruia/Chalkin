@@ -149,15 +149,17 @@ def patch_pbxproj(pbxproj_path: Path) -> bool:
             target_anchor + "\n\t\t\t\tENABLE_ON_DEMAND_RESOURCES = YES;",
         )
 
-    # Test builds carry the packs inside the app. Without this they ask the Mac for them, which
-    # only works while Xcode is attached. Release keeps real On-Demand downloads.
-    if "EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE" not in text:
-        debug_at = text.find("/* Debug */ = {", text.find("ENABLE_ON_DEMAND_RESOURCES") - 1500)
-        key_at = text.find("ENABLE_ON_DEMAND_RESOURCES = YES;", debug_at)
-        if 0 <= debug_at < key_at < text.find("name = Debug;", debug_at):
-            text = text[:key_at] + "EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE = YES;\n\t\t\t\t" + text[key_at:]
-        else:
-            print("Warning: Debug settings not found; test builds will not carry the packs.")
+    # Builds run on a device carry the packs inside the app. Without this they ask the Mac for
+    # them, which only works while Xcode is attached. ACTION is "install" when archiving, so
+    # App Store builds keep real On-Demand downloads.
+    text = text.replace("\t\t\t\tEMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE = YES;\n", "")
+    if "EMBED_PACKS_build" not in text:
+        key = "ENABLE_ON_DEMAND_RESOURCES = YES;"
+        text = text.replace(
+            key,
+            'EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE = "$(EMBED_PACKS_$(ACTION))";\n'
+            "\t\t\t\tEMBED_PACKS_build = YES;\n\t\t\t\tEMBED_PACKS_install = NO;\n\t\t\t\t" + key,
+        )
 
     if text != orig:
         pbxproj_path.write_text(text, encoding="utf-8")
