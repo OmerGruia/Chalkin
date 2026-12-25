@@ -1823,6 +1823,16 @@ func _test_playtest_sounds(gs: Node) -> void:
 	_assert(not gs.buy_sound("kalimba") and not gs.buy_sound("classic") and not gs.buy_sound("nope") and gs.coins == 600, "Sounds: nothing is sold twice")
 
 	var shop: Control = await _playtest_shop(gs)
+	var list := shop.find_child("ShopSoundsList", true, false) as Control
+	var header := shop.find_child("SoundsHeaderBtn", true, false) as Button
+	var note := shop.find_child("SoundsHeaderNote", true, false) as Label
+	_assert(not list.visible and note.text == "%s in use" % gs.SOUND_SETS.filter(func(s: Dictionary) -> bool: return s["id"] == "kalimba")[0]["title"], "Sounds: the Shop starts with one row naming the sound in use", note.text)
+	_assert(header.size.y >= 44.0 and (shop.find_child("ShopSoundsCard", true, false) as Control).size.y < 90.0, "Sounds: the closed section is one short row")
+	header.pressed.emit()
+	_assert(list.visible, "Sounds: a tap opens the list")
+	var again: Control = await _playtest_shop(gs)
+	_assert((again.find_child("ShopSoundsList", true, false) as Control).visible, "Sounds: the list stays open when the Shop is rebuilt")
+	again.get_parent().free()
 	var use := shop.find_child("SoundBtn_classic", true, false) as Button
 	var buy := shop.find_child("SoundBtn_rain_drops", true, false) as Button
 	_assert(use.visible and use.text == "Use" and buy.visible and buy.text == "500" and not buy.disabled, "Sounds: the Shop offers Use and the price")
@@ -1834,6 +1844,8 @@ func _test_playtest_sounds(gs: Node) -> void:
 	_assert(piano.disabled and (shop.find_child("SoundRow_soft_piano", true, false).find_child("SoundNote", true, false) as Label).text == "Need 400 more coins", "Sounds: too few coins says how many are missing")
 	use.pressed.emit()
 	_assert(gs.active_sound == "classic" and buy.visible and buy.text == "Use" and not buy.has_node("HugIcon"), "Sounds: going back to Classic is free")
+	header.pressed.emit()
+	_assert(not list.visible and note.text == "Classic in use", "Sounds: a second tap closes the list", note.text)
 	shop.get_parent().queue_free()
 
 	gs.set_active_sound("kalimba")

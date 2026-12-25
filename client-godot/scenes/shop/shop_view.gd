@@ -14,6 +14,11 @@ var _hints_box: VBoxContainer = null
 var _hint_cards: Array[Dictionary] = []
 var _hints_left: Label = null
 var _sound_rows: Array[Dictionary] = []
+var _sounds_list: VBoxContainer = null
+var _sounds_note: Label = null
+var _sounds_chevron: _Chevron = null
+## Static: buying a pack or switching day and night rebuilds the page, and an open list stays open.
+static var _sounds_open := false
 var _shown_hints := -1
 var _roll: Tween = null
 var _glow: Tween = null
@@ -350,17 +355,6 @@ func _build_sounds() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
-	var head := HBoxContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(head)
-	var title := _label("Coloring Sounds", 0, _tokens["text"])
-	UITheme.apply_serif_title(title, 20 if _is_phone else 24)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	var note := _label("Tap play to listen", 13, _tokens["text_muted"])
-	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(note)
-
 	var card := PanelContainer.new()
 	card.name = "ShopSoundsCard"
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -369,19 +363,80 @@ func _build_sounds() -> void:
 	box.add_child(card)
 	var pad := _pad(12 if _is_phone else 20, 6 if _is_phone else 8)
 	card.add_child(pad)
-	var rows := VBoxContainer.new()
-	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 0)
-	pad.add_child(rows)
-	for i in range(GameState.SOUND_SETS.size()):
-		if i > 0:
-			var line := ColorRect.new()
-			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			line.color = Color(_tokens["border"], 0.6)
-			line.custom_minimum_size = Vector2(0, 1)
-			rows.add_child(line)
-		rows.add_child(_make_sound_row(GameState.SOUND_SETS[i]))
+	var stack := VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", 0)
+	pad.add_child(stack)
+	stack.add_child(_make_sounds_header())
+	_sounds_list = VBoxContainer.new()
+	_sounds_list.name = "ShopSoundsList"
+	_sounds_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sounds_list.add_theme_constant_override("separation", 0)
+	stack.add_child(_sounds_list)
+	for sound in GameState.SOUND_SETS:
+		var line := ColorRect.new()
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.color = Color(_tokens["border"], 0.6)
+		line.custom_minimum_size = Vector2(0, 1)
+		_sounds_list.add_child(line)
+		_sounds_list.add_child(_make_sound_row(sound))
 	_refresh_sounds()
+	_apply_sounds_open()
+
+
+## Closed, the whole section is this one row, so the painting packs sit high on the page.
+func _make_sounds_header() -> Button:
+	var btn := Button.new()
+	btn.name = "SoundsHeaderBtn"
+	btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	btn.custom_minimum_size = Vector2(0, 60 if _is_phone else 66)
+	btn.tooltip_text = "Coloring Sounds"
+	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
+		btn.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	btn.add_child(row)
+	var text := VBoxContainer.new()
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text.add_theme_constant_override("separation", 0)
+	row.add_child(text)
+	var title := _label("Coloring Sounds", 0, _tokens["text"])
+	UITheme.apply_serif_title(title, 20 if _is_phone else 24)
+	text.add_child(title)
+	_sounds_note = _label("", 12 if _is_phone else 13, _tokens["text_muted"])
+	_sounds_note.name = "SoundsHeaderNote"
+	text.add_child(_sounds_note)
+	_sounds_chevron = _Chevron.new()
+	_sounds_chevron.color = _tokens["text_muted"]
+	row.add_child(_sounds_chevron)
+	btn.pressed.connect(func() -> void:
+		_sounds_open = not _sounds_open
+		_apply_sounds_open()
+		if _sounds_open and not GameState.reduced_motion:
+			_sounds_list.modulate.a = 0.0
+			create_tween().tween_property(_sounds_list, "modulate:a", 1.0, 0.18)
+	)
+	return btn
+
+
+func _apply_sounds_open() -> void:
+	_sounds_list.visible = _sounds_open
+	_sounds_list.modulate.a = 1.0
+	_sounds_chevron.up = _sounds_open
+	_sounds_chevron.queue_redraw()
+	_refresh_sounds_note()
+
+
+func _refresh_sounds_note() -> void:
+	if _sounds_open:
+		_sounds_note.text = "Tap play to listen"
+		return
+	for sound in GameState.SOUND_SETS:
+		if sound["id"] == GameState.active_sound:
+			_sounds_note.text = "%s in use" % sound["title"]
 
 
 func _make_sound_row(sound: Dictionary) -> Control:
@@ -455,6 +510,9 @@ func _make_sound_row(sound: Dictionary) -> Control:
 
 ## "In use", "Use", or the price; too few coins spells out how many are missing.
 func _refresh_sounds() -> void:
+	if _sound_rows.is_empty(): # the hints section refreshes before this one exists
+		return
+	_refresh_sounds_note()
 	for r in _sound_rows:
 		var act := r["act"] as Button
 		var owned := GameState.has_sound(r["id"])
@@ -480,6 +538,21 @@ func _refresh_sounds() -> void:
 				act.add_theme_color_override(c, Color.WHITE)
 			act.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.6))
 			UITheme.hug_icon(act, 6.0)
+
+
+class _Chevron extends Control:
+	var color := Color.BLACK
+	var up := false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(32, 44)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var d := -3.5 if up else 3.5
+		draw_polyline(PackedVector2Array([c + Vector2(-7, -d), c + Vector2(0, d), c + Vector2(7, -d)]), color, 2.2, true)
 
 
 class _PlayMark extends Control:
