@@ -1,12 +1,12 @@
 class_name StudioTabs extends PanelContainer
-## The tab bar. One coloured pill marks the open tab and slides to the next one.
+## The tab bar: icons only on a phone, icon and label on an iPad. One coloured pill marks the open tab and slides to the next one.
 
 signal tab_pressed(mode: String)
 
 const SLIDE_SEC := 0.24
 const PHONE_H := 58.0
 
-## mode -> {btn, icon, label, short_label}
+## mode -> {btn, icon, label}
 var buttons: Dictionary = {}
 
 var _row: HBoxContainer = null
@@ -48,14 +48,15 @@ func _init() -> void:
 	set_process(false)
 
 
-func add_tab(mode: String, label: String, short_label: String, icon: String) -> void:
+func add_tab(mode: String, label: String, icon: String) -> void:
 	var btn := Button.new()
 	btn.name = "%sTabButton" % label.replace(" ", "")
 	btn.focus_mode = Control.FOCUS_NONE
+	btn.accessibility_name = label
 	UITheme.attach_button_feedback(btn, false, true)
 	btn.pressed.connect(func() -> void: tab_pressed.emit(mode))
 	_row.add_child(btn)
-	buttons[mode] = {"btn": btn, "icon": icon, "label": label, "short_label": short_label}
+	buttons[mode] = {"btn": btn, "icon": icon, "label": label}
 	_styled_once = false
 
 
@@ -98,17 +99,15 @@ func restyle(tokens: Dictionary, active: String, is_phone: bool) -> void:
 		var entry: Dictionary = buttons[mode]
 		var btn := entry["btn"] as Button
 		btn.icon = UITheme.load_icon(str(entry["icon"]))
-		btn.text = str(entry["short_label"]) if is_phone else str(entry["label"])
+		btn.text = "" if is_phone else str(entry["label"])
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if is_phone:
 			btn.custom_minimum_size = Vector2(0, 48)
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.size_flags_stretch_ratio = 1.0
 			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			btn.add_theme_constant_override("icon_max_width", 21)
-			btn.add_theme_constant_override("h_separation", 1)
-			btn.add_theme_font_size_override("font_size", 11)
+			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+			btn.add_theme_constant_override("icon_max_width", 26)
 		else:
 			btn.custom_minimum_size = Vector2(126, 46)
 			btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -216,7 +215,6 @@ func _draw() -> void:
 		if mode == _active or not buttons.has(mode):
 			continue
 		var btn := (buttons[mode] as Dictionary)["btn"] as Button
-		var stacked := btn.vertical_icon_alignment == VERTICAL_ALIGNMENT_TOP
-		var c := _margin.position + _row.position + btn.position + (Vector2(btn.size.x * 0.5 + 14.0, 9.0) if stacked else Vector2(btn.size.x - 14.0, 12.0))
+		var c := _margin.position + _row.position + btn.position + (Vector2(btn.size.x * 0.5 + 14.0, 12.0) if _is_phone else Vector2(btn.size.x - 14.0, 12.0))
 		draw_circle(c, 5.5, _tokens["surface"], true, -1.0, true)
 		draw_circle(c, 4.0, Color("#C8553D"), true, -1.0, true)

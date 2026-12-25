@@ -97,7 +97,7 @@ Key files:
 
 ## 4. App Navigation & Screens
 
-Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/scenes/main.gd) with a floating bottom pill tab bar (`StudioTabBar`):
+Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/projects/chalkin/client-godot/scenes/main.gd) with a floating bottom pill tab bar (`StudioTabBar`). iPhone shows icons only; iPad shows icon + label:
 
 | Tab Index | View Mode | Label | Purpose |
 |---:|---|---|---|

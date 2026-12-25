@@ -3426,6 +3426,9 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 		_assert(bar_w <= 393.0, "StudioTabBar width fits 393pt", str(bar_w))
 		var tab_btns: Dictionary = main_inst.get("_studio_tab_buttons")
 		_assert(tab_btns.size() == 4 and not tab_btns.has("daily"), "StudioTabBar has 4 tabs without Daily", str(tab_btns.size()))
+		for tab_mode in tab_btns:
+			var phone_tab := tab_btns[tab_mode]["btn"] as Button
+			_assert(phone_tab.text.is_empty() and phone_tab.icon != null and not phone_tab.accessibility_name.is_empty(), "Phone tab is icon only, with a spoken name", str(tab_mode))
 		for mode in tab_btns.keys():
 			var btn := (tab_btns[mode] as Dictionary).get("btn") as Button
 			if btn != null:
@@ -3517,6 +3520,10 @@ func _test_iphone_portrait_layout(_game_state: Node) -> void:
 	if tab_bar != null:
 		var ipad_bar_w := tab_bar.offset_right - tab_bar.offset_left
 		_assert(ipad_bar_w < 1100.0, "StudioTabBar reverts to centered iPad width", str(ipad_bar_w))
+		var ipad_tabs: Dictionary = main_inst.get("_studio_tab_buttons")
+		for tab_mode in ipad_tabs:
+			var ipad_tab := ipad_tabs[tab_mode]["btn"] as Button
+			_assert(ipad_tab.text == str(ipad_tabs[tab_mode]["label"]) and ipad_tab.icon != null, "iPad tab shows icon and label", str(tab_mode))
 
 	main_inst.queue_free()
 	await process_frame
@@ -5134,8 +5141,8 @@ func _test_edge_swipe_back_and_studio_tabs(gs: Node) -> void:
 	# StudioTabs tests
 	var tabs_gd: GDScript = load("res://ui/studio_tabs.gd")
 	var tabs: PanelContainer = tabs_gd.new()
-	tabs.add_tab("worlds", "Library", "Library", "atlas")
-	tabs.add_tab("shop", "Shop", "Shop", "bag")
+	tabs.add_tab("worlds", "Library", "atlas")
+	tabs.add_tab("shop", "Shop", "bag")
 	root.add_child(tabs)
 	var tokens: Dictionary = gs.get_tokens()
 	var sb_ref: StyleBoxFlat = tabs.get("_pill_sb")

@@ -812,12 +812,12 @@ func _ensure_studio_tab_bar() -> void:
 	add_child(_studio_tab_bar)
 	if _drawer_scrim != null:
 		move_child(_studio_tab_bar, _drawer_scrim.get_index())
-	_studio_tab_bar.add_tab("worlds", "Library", "Library", "atlas")
+	_studio_tab_bar.add_tab("worlds", "Library", "atlas")
 	if GameState.daily_studio_enabled:
-		_studio_tab_bar.add_tab("daily", "Daily", "Daily", "daily")
-	_studio_tab_bar.add_tab("create", "Create", "Create", "mix")
-	_studio_tab_bar.add_tab("shop", "Shop", "Shop", "bag")
-	_studio_tab_bar.add_tab("my_art", "My Studio", "Studio", "frame")
+		_studio_tab_bar.add_tab("daily", "Daily", "daily")
+	_studio_tab_bar.add_tab("create", "Create", "mix")
+	_studio_tab_bar.add_tab("shop", "Shop", "bag")
+	_studio_tab_bar.add_tab("my_art", "My Studio", "frame")
 	_studio_tab_buttons = _studio_tab_bar.buttons
 	_studio_tab_bar.tab_pressed.connect(_on_studio_tab_pressed)
 	_update_studio_tab_bar_theme()
