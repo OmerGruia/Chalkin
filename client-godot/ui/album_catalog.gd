@@ -1,10 +1,12 @@
 class_name AlbumCatalog
 extends RefCounted
 
-## Albums added after launch, from assets/albums.json (written by scripts/new_album.py).
-## One without a date is not released: only an install made with Xcode's Run shows it.
+## Albums added after launch, written by scripts/new_album.py: released ones in assets/albums.json,
+## the others in assets/albums_unreleased.json. Only an install made with Xcode's Run has those:
+## they are in Unreleased.pck, which an App Store archive leaves out.
 
 const PATH := "res://assets/albums.json"
+const UNRELEASED_PATH := "res://assets/albums_unreleased.json"
 const THIS_WEEK_DAYS := 7
 const NEW_DAYS := 28
 
@@ -18,8 +20,12 @@ static var _preview := -1
 static func all() -> Array[Dictionary]:
 	if not _loaded:
 		_loaded = true
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH)) if FileAccess.file_exists(PATH) else null
-		if typeof(parsed) == TYPE_ARRAY:
+		if OS.get_name() == "iOS" and FileAccess.file_exists(_unreleased_pck()):
+			ProjectSettings.load_resource_pack(_unreleased_pck())
+		for path in [PATH, UNRELEASED_PATH]:
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+			if typeof(parsed) != TYPE_ARRAY:
+				continue
 			for a in parsed:
 				if typeof(a) == TYPE_DICTIONARY and not str(a.get("id", "")).is_empty():
 					_albums.append(a)
@@ -51,14 +57,16 @@ static func is_upcoming(pack_id_or_sku: String) -> bool:
 	return false
 
 
-## Xcode's Run puts the painting packs inside the app; an archive for the App Store or
-## TestFlight does not (EMBED_PACKS_install = NO, see scripts/build_odr_packs.py).
+static func _unreleased_pck() -> String:
+	return OS.get_executable_path().get_base_dir().path_join("Unreleased.pck")
+
+
 static func is_preview_install() -> bool:
 	if preview_override >= 0:
 		return preview_override == 1
 	if _preview < 0:
 		if OS.get_name() == "iOS":
-			_preview = int(DirAccess.dir_exists_absolute(OS.get_executable_path().get_base_dir().path_join("OnDemandResources")))
+			_preview = int(FileAccess.file_exists(_unreleased_pck()))
 		else:
 			_preview = int(OS.has_feature("editor") and DisplayServer.get_name() != "headless")
 	return _preview == 1

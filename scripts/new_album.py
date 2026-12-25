@@ -5,10 +5,10 @@
     pipeline-python/.venv/bin/python scripts/new_album.py pack_pocket_dragons --release 2027-01-15
 
 Building reads pipeline-python/albums/<id>.json and raw_art/<id>/<id>_<name>.jpg (the Grand
-Canvas is <id>_boss), and adds the album to client-godot/assets/albums.json without a date.
-An album without a date shows only in installs made with Xcode's Run, never from the App Store.
+Canvas is <id>_boss), and adds the album to client-godot/assets/albums_unreleased.json.
+Unreleased albums are only in installs made with Xcode's Run. An App Store archive leaves them out.
 
---release sets the date, adds the StoreKit product and the App Store listing row, updates the
+--release sets the date, moves the album to albums.json, adds the StoreKit product and the App Store listing row, updates the
 pack and painting counts in both, and raises the app version. Commit before running it.
 """
 
@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PIPE = ROOT / "pipeline-python"
 CLIENT = ROOT / "client-godot"
 CATALOG = CLIENT / "assets" / "albums.json"
+UNRELEASED = CLIENT / "assets" / "albums_unreleased.json"
+PRESET = CLIENT / "export_presets.cfg"
 PACKS = CLIENT / "assets" / "packs"
 SPECS = PIPE / "albums"
 
@@ -35,11 +37,21 @@ def read(path: Path):
 
 
 def catalog() -> list[dict]:
-    return read(CATALOG) if CATALOG.is_file() else []
+    return read(CATALOG) + read(UNRELEASED)
 
 
 def save_catalog(albums: list[dict]) -> None:
-    CATALOG.write_text(json.dumps(albums, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    """Each album goes to its list, and the export leaves the unreleased ones out."""
+    for path, dated in ((CATALOG, True), (UNRELEASED, False)):
+        mine = [a for a in albums if bool(a["released_on"]) == dated]
+        path.write_text(json.dumps(mine, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    preset = PRESET.read_text(encoding="utf-8")
+    line = re.search(r'^exclude_filter="(.*)"$', preset, flags=re.M)
+    ids = {a["id"] for a in albums}
+    kept = [f for f in line.group(1).split(",") if f.removeprefix("assets/packs/").removesuffix("/*") not in ids]
+    drafts = [f"assets/packs/{a['id']}/*" for a in albums if not a["released_on"]]
+    new = f'exclude_filter="{",".join(kept[:1] + drafts + kept[1:])}"'
+    PRESET.write_text(preset[: line.start()] + new + preset[line.end() :], encoding="utf-8")
 
 
 def swap(text: str, pattern: str, new: str, where: str) -> str:
@@ -118,7 +130,7 @@ def build(spec: dict, force: bool) -> None:
     save_catalog([album] + [a for a in catalog() if a["id"] != pid])
     for c in read(manifest_path)["canvases"]:
         print(f"  {c['title']}: {c['region_count']} shapes, {c['difficulty']}")
-    print(f"{spec['title']}: {count} paintings, not released. Next: scripts/build_odr_packs.py")
+    print(f"{spec['title']}: {count} paintings, not released. Next: scripts/build_odr_packs.py and scripts/export_ios_data.sh")
 
 
 def release(pid: str, day: str) -> None:
@@ -170,8 +182,7 @@ def release(pid: str, day: str) -> None:
     row = f"| `{album['iap_sku']}` | {album['title']} | `$0.99` | Optional |\n"
     text = text[: rows[-1].end()] + row + text[rows[-1].end() :]
 
-    preset_path = CLIENT / "export_presets.cfg"
-    preset = preset_path.read_text(encoding="utf-8")
+    preset = PRESET.read_text(encoding="utf-8")
     major, minor, _ = re.search(r'application/short_version="(\d+)\.(\d+)\.(\d+)"', preset).groups()
     build_no = int(re.search(r'application/version="(\d+)"', preset).group(1)) + 1
     version = f"{major}.{int(minor) + 1}.0"
@@ -179,11 +190,12 @@ def release(pid: str, day: str) -> None:
     preset = re.sub(r'(application/version=")[^"]+', rf"\g<1>{build_no}", preset)
 
     # Everything matched: only now write.
+    PRESET.write_text(preset, encoding="utf-8")
     save_catalog(albums)
     kit_path.write_text(kit_text, encoding="utf-8")
     list_path.write_text(text, encoding="utf-8")
-    preset_path.write_text(preset, encoding="utf-8")
     print(f"{album['title']} is released on {day}. Version {version} ({build_no}).")
+    print("Next: scripts/build_odr_packs.py and scripts/export_ios_data.sh")
     print(f"Still by hand: create {album['iap_sku']} in App Store Connect, and set version {version} ({build_no}) in Xcode.")
 
 

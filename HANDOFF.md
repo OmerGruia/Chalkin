@@ -70,7 +70,7 @@
 #     (--list shows the names; --timing and --fail-fast also work)
 
 # 2. Re-export ONLY Chalkin.pck (preserves custom Xcode ODR/orientation patches!)
-/opt/homebrew/bin/godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck
+scripts/export_ios_data.sh
 
 # 2b. Rebuild the paid pack downloads (after paid paintings or their labels change)
 python3 scripts/build_odr_packs.py

@@ -9,7 +9,7 @@ Xcode can fake the App Store using the project's own price list. No real money i
 1. In `client-godot/autoload/launch_promo.gd`, set `LAUNCH_PROMO_START_UTC` to today, for example `"2026-12-24"`. Without a date the promo stays hidden on a device.
 2. From the repo root, update the game data:
    ```bash
-   godot --headless --path client-godot --export-pack "iOS" ../build-ios/Chalkin.pck
+   scripts/export_ios_data.sh
    ```
 3. Open `build-ios/Chalkin.xcodeproj` in Xcode.
 4. **Product > Scheme > Edit Scheme > Run > Options > StoreKit Configuration**: choose `Chalkin.storekit`.

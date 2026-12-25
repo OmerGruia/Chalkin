@@ -40,7 +40,7 @@ UDID="$(grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' <<<"$MATCH" | head -1)"
 LOG="$CHALKIN_BUILD_IOS/DerivedData/deploy.log"
 mkdir -p "$(dirname "$LOG")"
 echo "Exporting game data..."
-"$GODOT" --headless --path "$ROOT/client-godot" --export-pack iOS "$CHALKIN_BUILD_IOS/Chalkin.pck" >"$LOG" 2>&1 ||
+GODOT="$GODOT" "$ROOT/scripts/export_ios_data.sh" >"$LOG" 2>&1 ||
   { tail -20 "$LOG" >&2; exit 1; }
 echo "Building $CONFIG for $UDID..."
 "$ROOT/scripts/build_ios.sh" "$CONFIG" -destination "id=$UDID" -allowProvisioningUpdates >"$LOG" 2>&1 ||

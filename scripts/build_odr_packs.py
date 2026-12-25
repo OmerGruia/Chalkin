@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import shutil
 import tarfile
 from pathlib import Path
 
@@ -15,6 +16,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKS_DIR = REPO_ROOT / "client-godot" / "assets" / "packs"
 BUILD_IOS_DIR = Path(os.environ.get("CHALKIN_BUILD_IOS", REPO_ROOT / "build-ios"))
 ODR_XCASSETS_DIR = BUILD_IOS_DIR / "Chalkin" / "ODR.xcassets"
+# Albums that are not released: in Xcode's Run, left out of an App Store archive.
+UNRELEASED_XCASSETS_DIR = BUILD_IOS_DIR / "Chalkin" / "ODRUnreleased.xcassets"
+UNRELEASED_LIST = REPO_ROOT / "client-godot" / "assets" / "albums_unreleased.json"
 PBXPROJ_PATH = BUILD_IOS_DIR / "Chalkin.xcodeproj" / "project.pbxproj"
 
 INCLUDED_PACK_EXCLUSIONS = {"hero_studio", "starter_conservatory"}
@@ -22,6 +26,11 @@ CANVAS_FILES = ("meta.json", "lineart.png", "id_map.png", "art_color.webp")
 
 ODR_BUILD_FILE_ID = "589384020000000000000001"
 ODR_FILE_REF_ID = "589384020000000000000002"
+# (name, file type, line it goes after, build file id, file reference id)
+UNRELEASED_FILES = (
+    ("ODRUnreleased.xcassets", "folder.assetcatalog", "ODR.xcassets", "589384020000000000000003", "589384020000000000000004"),
+    ("Unreleased.pck", "file", "Chalkin.pck", "589384020000000000000005", "589384020000000000000006"),
+)
 
 
 def get_paid_packs() -> list[str]:
@@ -161,6 +170,35 @@ def patch_pbxproj(pbxproj_path: Path) -> bool:
             "\t\t\t\tEMBED_PACKS_build = YES;\n\t\t\t\tEMBED_PACKS_install = NO;\n\t\t\t\t" + key,
         )
 
+    for name, kind, beside, build_id, ref_id in UNRELEASED_FILES:
+        if ref_id in text:
+            continue
+        old_ref = re.search(rf"(\w{{24}}) /\* {re.escape(beside)} \*/ = \{{isa = PBXFileReference", text).group(1)
+        old_build = re.search(rf"(\w{{24}}) /\* {re.escape(beside)} in Resources \*/ = ", text).group(1)
+        out = []
+        for line in text.split("\n"):
+            out.append(line)
+            if old_ref in line and "isa = PBXFileReference" in line:
+                out.append(
+                    f'\t\t{ref_id} /* {name} */ = {{isa = PBXFileReference; lastKnownFileType = {kind}; '
+                    f'path = {name}; sourceTree = "<group>"; }};'
+                )
+            elif old_build in line and "isa = PBXBuildFile" in line:
+                out.append(f"\t\t{build_id} /* {name} in Resources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {name} */; }};")
+            elif line.strip() == f"{old_ref} /* {beside} */,":
+                out.append(f"\t\t\t\t{ref_id} /* {name} */,")
+            elif line.strip() == f"{old_build} /* {beside} in Resources */,":
+                out.append(f"\t\t\t\t{build_id} /* {name} in Resources */,")
+        text = "\n".join(out)
+    if "UNRELEASED_install" not in text:
+        names = " ".join(f[0] for f in UNRELEASED_FILES)
+        text = text.replace(
+            "EMBED_PACKS_install = NO;",
+            "EMBED_PACKS_install = NO;\n"
+            '\t\t\t\tEXCLUDED_SOURCE_FILE_NAMES = "$(inherited) $(UNRELEASED_$(ACTION))";\n'
+            f'\t\t\t\tUNRELEASED_install = "{names}";',
+        )
+
     if text != orig:
         pbxproj_path.write_text(text, encoding="utf-8")
         return True
@@ -172,16 +210,18 @@ def main() -> None:
     if not paid_packs:
         raise RuntimeError(f"No paid packs found in {PACKS_DIR}")
 
-    ODR_XCASSETS_DIR.mkdir(parents=True, exist_ok=True)
-    write_json(
-        ODR_XCASSETS_DIR / "Contents.json",
-        {"info": {"author": "xcode", "version": 1}},
-    )
+    unreleased = {a["id"] for a in json.loads(UNRELEASED_LIST.read_text(encoding="utf-8"))}
+    for catalog in (ODR_XCASSETS_DIR, UNRELEASED_XCASSETS_DIR):
+        catalog.mkdir(parents=True, exist_ok=True)
+        write_json(catalog / "Contents.json", {"info": {"author": "xcode", "version": 1}})
 
     total_bytes = 0
     changed_packs = 0
     for pack_id in paid_packs:
-        dataset_dir = ODR_XCASSETS_DIR / f"{pack_id}.dataset"
+        hidden = pack_id in unreleased
+        dataset_dir = (UNRELEASED_XCASSETS_DIR if hidden else ODR_XCASSETS_DIR) / f"{pack_id}.dataset"
+        # Released or withdrawn since the last run: the old copy must not stay in the other catalog.
+        shutil.rmtree((ODR_XCASSETS_DIR if hidden else UNRELEASED_XCASSETS_DIR) / f"{pack_id}.dataset", ignore_errors=True)
         tar_path = dataset_dir / f"{pack_id}.tar"
         count, size, changed = build_pack_tar(pack_id, tar_path)
         total_bytes += size
@@ -204,7 +244,7 @@ def main() -> None:
                 },
             },
         )
-        note = "" if changed else " (unchanged)"
+        note = ("" if changed else " (unchanged)") + (" NOT RELEASED" if hidden else "")
         print(f"  {pack_id}: {count} files -> {size / (1024 * 1024):.2f} MB{note}")
 
     patched = patch_pbxproj(PBXPROJ_PATH)

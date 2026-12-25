@@ -158,12 +158,12 @@ landscape frame and export. They get a wide card across the full row, last in th
 ## 6. Weekly albums (M, then weekly work)
 
 ### Code
-- `client-godot/assets/albums.json` lists the albums; `ui/album_catalog.gd` reads it. The newest is first in the Shop,
+- `client-godot/assets/albums.json` lists released albums, `albums_unreleased.json` the others; `ui/album_catalog.gd` reads both. The newest is first in the Shop,
   with a "New this week" badge for 7 days, then "New" up to 28 days. Launch packs have no badge.
-- An album without a date (`released_on` empty) is not released: only installs made with Xcode's Run show it, and
-  there Unlock is free. App Store and TestFlight builds hide it. It is still inside the archive, unlisted.
+- Unreleased albums are only in installs made with Xcode's Run, and there Unlock is free. They live in
+  `build-ios/Unreleased.pck` and `ODRUnreleased.xcassets`, which an archive (App Store, TestFlight) leaves out.
 - `scripts/new_album.py <id>` builds paintings and Grand Canvas from `pipeline-python/albums/<id>.json` and the raw art.
-  Then run `scripts/build_odr_packs.py`.
+  Then run `scripts/build_odr_packs.py` and `scripts/export_ios_data.sh` (also after a release).
 - `scripts/new_album.py <id> --release YYYY-MM-DD` sets the date, adds the StoreKit product and listing row, updates the
   counts and raises the version. It stops without writing anything if something is missing.
 - Test group `new_albums`; the StoreKit test checks that every released album has its product.

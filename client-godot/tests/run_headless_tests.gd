@@ -1899,6 +1899,19 @@ func _test_new_albums(gs: Node, ac: Node) -> void:
 			strays.append(dir_name)
 	_assert(strays.is_empty(), "Albums: every pack folder is in the Shop list or the album list", ", ".join(strays))
 
+	# An App Store build must not contain an unreleased album.
+	var leaks: Array[String] = []
+	var preset := FileAccess.get_file_as_string("res://export_presets.cfg")
+	if not preset.contains("assets/albums_unreleased.json,"):
+		leaks.append("list")
+	for a in JSON.parse_string(FileAccess.get_file_as_string("res://assets/albums_unreleased.json")):
+		if a["released_on"] != "" or not preset.contains("assets/packs/%s/*," % a["id"]):
+			leaks.append(str(a["id"]))
+	for a in JSON.parse_string(FileAccess.get_file_as_string("res://assets/albums.json")):
+		if a["released_on"] == "" or preset.contains("assets/packs/%s/*," % a["id"]):
+			leaks.append(str(a["id"]))
+	_assert(leaks.is_empty(), "Albums: the export leaves out exactly the unreleased ones", ", ".join(leaks))
+
 	var day := {"released_on": "2027-01-10"}
 	_assert(AlbumCatalog.badge(day, "2027-01-10") == "New this week" and AlbumCatalog.badge(day, "2027-01-16") == "New this week", "Albums: 'New this week' for 7 days")
 	_assert(AlbumCatalog.badge(day, "2027-01-17") == "New" and AlbumCatalog.badge(day, "2027-02-06") == "New", "Albums: then 'New' up to 28 days")
