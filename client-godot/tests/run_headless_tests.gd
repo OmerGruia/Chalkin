@@ -3336,6 +3336,17 @@ func _test_tab_switch_caching(gs: Node, ac: Node) -> void:
 	var d_item: Dictionary = main_inst.call("_get_daily_canvas_for_date", 2026, 12, 20, preloaded)
 	_assert(not d_item.is_empty(), "_get_daily_canvas_for_date works with preloaded heroes")
 
+	# Startup warmup only decodes covers that are still cached when the Shop asks for them
+	var warm: Array = main_inst.call("_warmup_cover_paths")
+	var shop_first: Dictionary = (load("res://scenes/shop/shop_view.gd") as GDScript).call("packs_in_shop_order")[0]
+	var first_cover := str((ac.list_store_pack_canvases(str(shop_first["id"]))[0] as Dictionary)["thumb_path"])
+	_assert(not warm.is_empty() and warm.size() <= int(main_inst.get("WARMUP_COVERS_MAX")) and str(warm[0]) == first_cover, "Startup warmup loads the Shop's first covers, within its limit", str(warm.size()))
+	(main_inst.get("_tex_cache") as Dictionary).clear()
+	(main_inst.get("_tex_cache_order") as Array).clear()
+	await main_inst.call("_run_staged_startup_warmup")
+	var still_cached := warm.filter(func(p: String) -> bool: return (main_inst.get("_tex_cache") as Dictionary).has(p))
+	_assert(still_cached.size() == warm.size(), "Every warmed cover is still cached afterwards", "%d of %d" % [still_cached.size(), warm.size()])
+
 	main_inst.queue_free()
 	await process_frame
 

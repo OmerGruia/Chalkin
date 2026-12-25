@@ -381,6 +381,10 @@ func _build_packs(offer: Node) -> void:
 		_fill_packs(packs, first, offer, offer_skus)
 
 
+static func covers_per_pack(is_phone: bool) -> int:
+	return 1 if is_phone else 3
+
+
 ## New packs first; the ones already owned go last.
 static func packs_in_shop_order() -> Array[Dictionary]:
 	var fresh: Array[Dictionary] = []
@@ -453,7 +457,7 @@ func _make_pack_card(pack: Dictionary, offer: Node, offer_skus: Array[String]) -
 	arts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arts.add_theme_constant_override("separation", 2)
 	cover.add_child(arts)
-	var shown := mini(1 if _is_phone else 3, canvases.size())
+	var shown := mini(covers_per_pack(_is_phone), canvases.size())
 	for i in range(shown):
 		var entry: Dictionary = canvases[i]
 		var art := RoundedArt.new(RoundedArt.in_row(i, shown, 12.0), 0.035)

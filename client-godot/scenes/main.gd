@@ -120,6 +120,7 @@ var _photo_prep_controls: Array[Control] = []
 var _pending_custom_photo_meta: Dictionary = {}
 
 const TEX_CACHE_MAX := 80
+const WARMUP_COVERS_MAX := 36
 # Pack covers trim the paintings' own white edges.
 const COVER_CROP := 0.035
 const PAINTING_CARDS_FIRST := 24
@@ -296,18 +297,7 @@ func _run_staged_startup_warmup() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
-	var paths: Array[String] = []
-	for pack in GameState.get_store_painting_packs():
-		var pid := str(pack.get("id", ""))
-		if pid.is_empty():
-			continue
-		var pack_canvases := AssetCache.list_store_pack_canvases(pid)
-		for ci in range(mini(3, pack_canvases.size())):
-			var c_entry: Dictionary = pack_canvases[ci]
-			var c_dir := str(c_entry.get("dir", ""))
-			var thumb_path := str(c_entry.get("thumb_path", c_dir + "/thumb.webp"))
-			if not thumb_path.is_empty():
-				paths.append(thumb_path)
+	var paths := _warmup_cover_paths()
 	var total := paths.size()
 	var batch_size := 6
 	for i in range(total):
@@ -319,6 +309,22 @@ func _run_staged_startup_warmup() -> void:
 			if not is_inside_tree():
 				return
 	TransitionManager.set_launch_progress(1.0, "Ready")
+
+
+## The covers the Shop shows first, in its order. Never more than the texture cache can
+## hold beside Home's own pictures: past that, the Shop finds none of them still there.
+func _warmup_cover_paths() -> Array[String]:
+	var paths: Array[String] = []
+	var per_pack := ShopView.covers_per_pack(UITheme.is_phone_portrait(self))
+	for pack in ShopView.packs_in_shop_order():
+		var pack_canvases := AssetCache.list_store_pack_canvases(str(pack.get("id", "")))
+		for ci in range(mini(per_pack, pack_canvases.size())):
+			if paths.size() >= WARMUP_COVERS_MAX:
+				return paths
+			var thumb_path := str((pack_canvases[ci] as Dictionary).get("thumb_path", ""))
+			if not thumb_path.is_empty():
+				paths.append(thumb_path)
+	return paths
 
 
 func _launch_first_time_welcome() -> void:
