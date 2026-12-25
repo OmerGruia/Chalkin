@@ -7,6 +7,8 @@ signal unlock_coins_requested(canvas_id: String, region_count: int)
 signal unlock_ad_requested(canvas_id: String)
 
 const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
+# On an iPad a wide picture is cut to a banner, so the row does not fill the screen.
+const WIDE_ART_MAX := 400.0
 const ORGANIC_TILTS := [-0.8, 0.5, -0.5]
 
 var _canvas_dir: String = ""
@@ -25,6 +27,8 @@ var _thumb_rect: TextureRect = null
 var _reduced_motion: bool = false
 var _base_rotation_deg: float = 0.0
 var _is_hero_card: bool = false
+# A Grand Canvas: the card is a wide banner.
+var _is_wide: bool = false
 
 
 func _ready() -> void:
@@ -54,6 +58,7 @@ func setup(
 	_canvas_id = str(item.get("id", ""))
 	_region_count = int(item.get("region_count", 0))
 	_is_locked = is_locked
+	_is_wide = bool(item.get("is_boss", false)) and not bool(item.get("in_grid", false))
 	_reduced_motion = reduced_motion
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -478,6 +483,8 @@ func _setup_hero_card(item: Dictionary, tex: Texture2D, progress: float, tokens:
 	_badge_label = Label.new()
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge_label.text = str(item.get("difficulty", item.get("badge", "Relaxing")))
+	if bool(item.get("is_boss", false)):
+		_badge_label.text = "Grand Canvas · %d shapes" % _region_count if _is_wide else "Grand Canvas"
 	_badge_label.add_theme_font_size_override("font_size", 11 if is_phone else 12)
 	_badge_label.add_theme_color_override("font_color", (DifficultyTier.ON_DARK if night else DifficultyTier.ON_LIGHT)[tier])
 	_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -582,7 +589,9 @@ func _fit_title(max_size: int) -> void:
 
 
 ## The minimum size of a painting card this wide.
-static func hero_card_size(width: float, is_phone: bool) -> Vector2:
+static func hero_card_size(width: float, is_phone: bool, wide: bool = false) -> Vector2:
+	if wide:
+		return Vector2(140.0 if is_phone else 210.0, minf(round(width * 9.0 / 16.0), WIDE_ART_MAX) + (50.0 if is_phone else 58.0))
 	# Paintings are 3:4, so this shows almost the whole picture plus the caption.
 	var h := clampf(round(width * 1.27) + (50.0 if is_phone else 58.0), 220.0 if is_phone else 300.0, 480.0)
 	return Vector2(140.0 if is_phone else 210.0, h)
@@ -593,7 +602,7 @@ func _on_card_resized() -> void:
 	if _is_hero_card and size.x > 40.0:
 		var is_phone := UITheme.is_phone_portrait(self)
 		var min_w := 140.0 if is_phone else custom_minimum_size.x
-		var target_h := hero_card_size(size.x, is_phone).y
+		var target_h := hero_card_size(size.x, is_phone, _is_wide).y
 		if absf(custom_minimum_size.y - target_h) > 8.0 or absf(custom_minimum_size.x - min_w) > 1.0:
 			set_deferred("custom_minimum_size", Vector2(min_w, target_h))
 

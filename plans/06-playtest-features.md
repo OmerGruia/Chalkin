@@ -3,7 +3,8 @@
 Written 25 December 2026 against `main` @ `6261bede`. Source: owner's notes from watching a playtest.
 Follow [00-shared-rules.md](00-shared-rules.md). Boss art prompts: [06-boss-art-prompts.md](06-boss-art-prompts.md).
 
-> **Status (25 December 2026):** steps 1 to 4 are built. The trial boss art (Hollow Creek) passed the builder check:
+> **Status (25 December 2026):** steps 1 to 4 are built, and so is the app side of step 5 (tall view, mini-map, wide cards, frame and video).
+> The trial itself waits for the full-size Hollow Creek picture. The trial boss art (Hollow Creek) passed the builder check:
 > 855 parts and 32 colors with `min_region_area=450`, `min_inscribed_radius=8`, `max_regions=1000`, `target_colors=32`.
 > Next: step 5. **Only a person can check:** the four sounds and the seal's sound and haptics on a real iPhone.
 
@@ -120,10 +121,9 @@ four sounds on a phone speaker.
 Raw art goes in `pipeline-python/raw_art/<pack_id>/<pack_id>_boss.png`.
 
 ### Pipeline
-- Add a Boss preset to `build_world_packs.py`: 2560x1440, `max_regions=1000`, 32 colors. Start with
-  `min_region_area` about 700 and tune on the trial.
+- `pipeline-python/scripts/build_bosses.py [--check] <pack_id>` builds a boss for any paid pack, adds it to the pack
+  and updates the Shop count. Settings that worked on the trial: 32 colors, `min_region_area=450`, radius 8.
 - The build fails if a boss is outside 500-1000 parts or not 16:9.
-- `build_store_packs.py` packs need the same path.
 
 ### Canvas
 - **iPad** is landscape only: fit the whole picture.

@@ -233,6 +233,7 @@ func list_atlas_canvases(pack_id: String = "hero_studio") -> Array[Dictionary]:
 				"category": str(entry.get("category", "Botanical")),
 				"difficulty": str(entry.get("difficulty", badge)),
 				"has_art_color": bool(entry.get("has_art_color", false)),
+				"is_boss": bool(entry.get("is_boss", false)),
 				"tier": tier,
 				"is_ftue": is_ftue,
 				"thumb_path": thumb_abs,

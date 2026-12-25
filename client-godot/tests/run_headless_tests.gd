@@ -89,6 +89,7 @@ func _run_all() -> void:
 		{"name": "playtest_pack_frame", "fn": func() -> void: await _test_playtest_pack_frame(game_state, asset_cache)},
 		{"name": "playtest_wax_seal", "fn": func() -> void: await _test_playtest_wax_seal()},
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
+		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
@@ -1643,6 +1644,125 @@ func _test_playtest_wax_seal() -> void:
 	_assert(cues.is_empty() and not seal.visible, "Wax seal: a removed seal says nothing")
 	seal.queue_free()
 	await process_frame
+
+
+## A Grand Canvas made on the spot: 40 by 25 square shapes in 32 colors.
+func _make_test_boss(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var ids := Image.create_empty(2560, 1440, false, Image.FORMAT_RGBA8)
+	var regions: Array = []
+	for i in range(1000):
+		var cell := Rect2i((i % 40) * 64, (i / 40) * 57, 64, 57)
+		var id := i + 1
+		ids.fill_rect(cell, Color.from_rgba8(id & 0xFF, id >> 8, 0, 255))
+		regions.append({"id": id, "target_palette_idx": 1 + i % 32, "canonical_luma": 0.5, "area_px": 3648, "inscribed_radius_px": 28.0,
+			"centroid_uv": [(cell.position.x + 32.0) / 2560.0, (cell.position.y + 28.5) / 1440.0],
+			"bbox_uv": [cell.position.x / 2560.0, cell.position.y / 1440.0, cell.end.x / 2560.0, cell.end.y / 1440.0]})
+	ids.save_png(dir + "/id_map.png")
+	Image.create_empty(2560, 1440, false, Image.FORMAT_RGBA8).save_png(dir + "/lineart.png")
+	var palette: Array = []
+	for i in range(32):
+		palette.append({"idx": i + 1, "hex": "#%s" % Color.from_hsv(i / 32.0, 0.6, 0.8).to_html(false).to_upper(), "name": "c%d" % i})
+	var f := FileAccess.open(dir + "/meta.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"canvas_id": "test_boss", "title": "Test Boss", "pack_id": "test", "pipeline_version": 2, "difficulty": "Masterpiece",
+		"is_boss": true, "width": 2560, "height": 1440, "region_count": 1000, "palette": palette, "regions": regions}))
+	f.close()
+
+
+func _test_boss_canvas(gs: Node) -> void:
+	_assert(gs.award_completion_coins("__test_boss__", 855, true) == 150 and gs.award_completion_coins("__test_boss__", 855, true) == 0, "Boss: finishing it pays 150 coins, once")
+	gs.coin_reward_claimed.erase("__test_boss__")
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+	_make_test_boss("user://test_boss")
+	gs.selected_canvas_dir = "user://test_boss"
+	var vp := SubViewport.new()
+	vp.size = Vector2i(393, 852)
+	root.add_child(vp)
+	var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	vp.add_child(cv)
+	for i in range(6):
+		await process_frame
+	var cam: Camera2D = cv.get("_camera")
+	var map: Control = cv.get("_minimap")
+	var shown: Rect2 = cam.call("view_uv")
+	_assert(bool(cam.call("fills_height")) and map.visible, "Boss: on an iPhone the picture fills the height and the mini-map shows")
+	_assert(shown.size.y > 0.97 and shown.size.x > 0.25 and shown.size.x < 0.6, "Boss: full height, about a third of the width at once", str(shown))
+	_assert(map.size.x >= 44.0 and map.size.y >= 44.0 and map.get_global_rect().end.y <= (cv.get("_palette_rail") as Control).get_global_rect().position.y, "Boss: the mini-map is easy to touch and sits above the colors", str(map.get_global_rect()))
+	cam.call("look_at_uv", Vector2(0.0, 0.5))
+	var left: Rect2 = cam.call("view_uv")
+	cam.call("look_at_uv", Vector2(1.0, 0.5))
+	var right: Rect2 = cam.call("view_uv")
+	_assert(absf(left.position.x) < 0.002 and absf(right.end.x - 1.0) < 0.002 and is_equal_approx(left.size.x, right.size.x), "Boss: the view stops at both ends of the picture", "%s %s" % [left, right])
+	var at_right := cam.position.x
+	cam.call("reset_zoom")
+	_assert(is_equal_approx(cam.position.x, at_right), "Boss: resetting the zoom keeps the place")
+	var before := cam.position.x
+	var filled := int(cv.call("_count_filled_regions"))
+	for step in [["down", 200.0], ["drag", 240.0], ["drag", 300.0], ["up", 300.0]]:
+		if step[0] == "drag":
+			var d := InputEventScreenDrag.new()
+			d.position = Vector2(step[1], 400.0)
+			d.relative = Vector2(50.0, 0.0)
+			cv.call("_unhandled_input", d)
+		else:
+			var t := InputEventScreenTouch.new()
+			t.position = Vector2(step[1], 400.0)
+			t.pressed = step[0] == "down"
+			cv.call("_unhandled_input", t)
+			if not t.pressed:
+				cam.call("_erase_touch", 0)
+	_assert(cam.position.x < before - 10.0 and int(cv.call("_count_filled_regions")) == filled, "Boss: one finger moves the picture and paints nothing")
+	_assert((map.get("_dots") as PackedVector2Array).size() == 32, "Boss: the mini-map marks every open shape of the chosen color", str((map.get("_dots") as PackedVector2Array).size()))
+	# Everything painted: the save keeps every stroke, then the whole picture shows.
+	var hist: Array[Dictionary] = []
+	for r in cv.get("_regions_list"):
+		var hex: String = cv.call("_get_palette_hex", int(r["target_palette_idx"]))
+		cv.get("_region_state")[int(r["id"])] = {"hex": hex, "tex": 0, "ts": 1766700000000}
+		hist.append({"r": int(r["id"]), "hex": hex, "tex": 0, "t": 1766700000000})
+	cv.set("_history", hist)
+	var payload: Dictionary = cv.call("_build_state_payload")
+	_assert((payload["history"] as Array).size() == 1000, "Boss: a finished one keeps its whole replay in the save", str((payload["history"] as Array).size()))
+	cv.call("_handle_canvas_completed")
+	for i in range(4):
+		await process_frame
+	var whole: Rect2 = cam.call("view_uv")
+	_assert(whole.size.x > 0.99 and whole.size.y > 0.99 and not map.visible, "Boss: finished, an iPhone shows the whole picture", str(whole))
+	cv.call("_on_clear_pressed")
+	for i in range(4):
+		await process_frame
+	_assert(bool(cam.call("fills_height")) and map.visible, "Boss: starting fresh goes back to the tall view")
+	vp.size = Vector2i(1194, 834)
+	for i in range(4):
+		await process_frame
+	var pad: Rect2 = cam.call("view_uv")
+	_assert(not bool(cam.call("fills_height")) and not map.visible and pad.size.x > 0.99 and pad.size.y > 0.99, "Boss: an iPad shows the whole picture", str(pad))
+	vp.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+
+	var export := load("res://scenes/studio/framed_export.gd") as GDScript
+	var film := load("res://scenes/canvas/video_film.gd") as GDScript
+	_assert(export.call("size_for", 2560, 1440) == Vector2i(2731, 2048) and export.call("size_for", 1200, 1600) == Vector2i(2048, 2731), "Boss: the saved picture is wide for a wide painting")
+	_assert(film.call("size_for", Vector2(2560, 1440)) == Vector2(1920, 1080) and film.call("size_for", Vector2(1200, 1600)) == Vector2(1080, 1440), "Boss: so is the video")
+	var column: Control = (load("res://ui/list_column.gd") as GDScript).new()
+	var grid := GridContainer.new()
+	column.add_child(grid)
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(100, 200)
+	grid.add_child(cell)
+	root.add_child(column)
+	var wide := Control.new()
+	wide.custom_minimum_size = Vector2(100, 300)
+	wide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.call("add_wide", wide)
+	column.size = Vector2(400, column.get_combined_minimum_size().y)
+	for i in range(3):
+		await process_frame
+	_assert(wide.global_position.y >= 200.0 and is_equal_approx(wide.size.x, 400.0), "Boss: its card takes a whole row under the others", str(wide.get_global_rect()))
+	column.queue_free()
 
 
 func _test_playtest_sounds(gs: Node) -> void:

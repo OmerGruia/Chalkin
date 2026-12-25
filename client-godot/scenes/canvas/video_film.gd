@@ -4,7 +4,7 @@ class_name VideoFilm extends RefCounted
 ## The pictures go to a folder with a frames.txt list; native joins them and adds the
 ## music (assets/video/finish_music.m4a, made by scripts/build_video_music.py to these times).
 
-const WIDTH := 1080
+const WIDTH := 1080 # the shorter side of a wide painting
 const FPS := 30
 const PAINT_FRAMES := 96
 const PAINT_HOLD := 6
@@ -40,7 +40,7 @@ func write_gpu(host: Node, dir: String, tex: Texture2D, src_mat: ShaderMaterial,
 	for off in ["swatch_flash_intensity", "living_breath", "reveal_progress"]:
 		mat.set_shader_parameter(off, 0.0)
 
-	var full := Vector2(WIDTH, int(round(float(WIDTH) * tex.get_height() / maxf(tex.get_width(), 1.0) * 0.5)) * 2)
+	var full := size_for(tex.get_size())
 	var vp := SubViewport.new()
 	vp.size = Vector2i(full)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -98,6 +98,14 @@ func write_gpu(host: Node, dir: String, tex: Texture2D, src_mat: ShaderMaterial,
 		vp.queue_free()
 	_finish_saves()
 	return ok and _write_list()
+
+
+## The video's size for a picture of this shape: 1080 on the shorter side of a wide one,
+## 1080 across otherwise, both even as the encoder needs.
+static func size_for(pic: Vector2) -> Vector2:
+	if pic.x > pic.y:
+		return Vector2(roundi(WIDTH * pic.x / maxf(pic.y, 1.0) * 0.5) * 2, WIDTH)
+	return Vector2(WIDTH, roundi(WIDTH * pic.y / maxf(pic.x, 1.0) * 0.5) * 2)
 
 
 static func _apply_fill(lut: Image, fill: Dictionary) -> void:

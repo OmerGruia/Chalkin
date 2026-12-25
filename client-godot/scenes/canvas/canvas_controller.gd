@@ -11,6 +11,7 @@ const CoinChip := preload("res://scenes/canvas/coin_chip.gd")
 const SwatchButton := preload("res://scenes/canvas/swatch_button.gd")
 const EdgeCue := preload("res://scenes/canvas/edge_cue.gd")
 const ShapeRings := preload("res://scenes/canvas/shape_rings.gd")
+const BossMinimap := preload("res://scenes/canvas/boss_minimap.gd")
 
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.34
@@ -25,6 +26,9 @@ const MAX_UNDO_ACTIONS := 100
 const MAX_HISTORY_ENTRIES := 2500
 const SAVE_DEBOUNCE_SEC := 0.6
 const MAX_SAVE_BYTES := 64000
+# A Grand Canvas has up to 1,000 shapes: about 110 KB with every stroke of its replay.
+const MAX_BOSS_SAVE_BYTES := 200000
+const BOSS_WAX := Vector3(0.74, 0.53, 0.19)
 const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
 
 const TOUCH_GRACE_SEC := 0.055
@@ -129,6 +133,7 @@ var _active_palette_idx: int = 1
 var _erase_tool: bool = false
 
 var _region_state: Dictionary = {} # int(id) -> { "hex": String|null, "tex": int, "ts": int }
+var _minimap: BossMinimap = null
 var _history: Array[Dictionary] = [] # { "r": int, "hex": String|null, "tex": int, "t": int }
 var _undo_stack: Array[Dictionary] = []
 var _redo_stack: Array[Dictionary] = []
@@ -677,11 +682,11 @@ func _on_save_picture_pressed() -> void:
 	if _has_art_color and _art_reveal_progress >= 0.5:
 		art_img = _extract_art_color_image()
 	if art_img == null and DisplayServer.get_name() != "headless":
-		art_img = await _capture_gpu_canvas_image(1200)
+		art_img = await _capture_gpu_canvas_image(_picture_width(1200))
 	if art_img == null and _has_art_color:
 		art_img = _extract_art_color_image()
 	if art_img == null:
-		art_img = _render_colored_image(768)
+		art_img = _render_colored_image(_picture_width(768))
 	if art_img == null:
 		_saving_picture = false
 		if _save_picture_btn != null:
@@ -1365,6 +1370,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_canvas_sprite.material = _shader_mat
 
 	_label_overlay.setup(_regions_list, _canvas_size)
+	_setup_boss(id_map_tex)
 	_sync_camera_bounds(true)
 	_label_overlay.set_zoom(_camera.zoom.x)
 
@@ -1420,7 +1426,7 @@ func _process(delta: float) -> void:
 	# Commit single-finger touch after 0.055s grace window in Free Expression mode only
 	# (In Paint-by-Number mode, regions only fill on deliberate tap release so swiping never cheats)
 	# Not while zoomed in: there a one-finger drag pans, so only a tap (on release) paints.
-	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and not _camera.is_zoomed_in() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
+	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and not _camera.can_pan() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
 		_commit_pending_touch()
 
 	# Hint highlight timeout
@@ -1555,7 +1561,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_is_painting = (_mode != "paint_by_number") or (not _camera.is_zoomed_in())
+				_is_painting = (_mode != "paint_by_number") or (not _camera.can_pan())
 				_last_swept_region_id = 0
 				_ftue_drag_swept_count = 0
 				_try_paint_at_screen_pos(mb.position, false)
@@ -1607,7 +1613,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_loupe(Vector2.ZERO, false)
 			return
 		# Zoomed in (both modes): a finger drag is a pan, never paint. Stylus still paints.
-		if _camera.is_zoomed_in() and not _camera.is_stylus_event_index(de.index):
+		if _camera.can_pan() and not _camera.is_stylus_event_index(de.index):
 			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 				_cancel_pending_touch()
 			_update_loupe(Vector2.ZERO, false)
@@ -1982,7 +1988,7 @@ func _handle_canvas_completed() -> void:
 		GameState.palette_stamps += 1
 		GameState.save_settings()
 
-	var earned_coins := GameState.award_completion_coins(_canvas_id, _regions_list.size())
+	var earned_coins := GameState.award_completion_coins(_canvas_id, _regions_list.size(), _is_boss())
 
 	_flush_pending_save()
 	# Music starts with the artwork and petals fly as it completes, not over line art.
@@ -1992,7 +1998,7 @@ func _handle_canvas_completed() -> void:
 	IOSBridge.trigger_haptic("canvas_complete")
 	_start_living_breath()
 	_hide_edge_cue()
-	_camera.reset_zoom()
+	_refit_glide()
 	var defer_banner := (not _region_state.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
 	_pending_celebration_reveal = defer_banner
 	_pending_completion_thumbnail = defer_banner
@@ -2376,6 +2382,7 @@ func _clear_now() -> void:
 	_celebration_banner.visible = false
 	_leave_finished_view()
 	_set_celebration_hud_dimmed(false)
+	_refit_boss()
 	_sync_selected_palette_shader()
 	var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
 	if FileAccess.file_exists(thumb_path):
@@ -2415,6 +2422,7 @@ func _on_mode_pressed() -> void:
 		_celebration_banner.visible = false
 		_set_art_reveal(0.0)
 		_set_celebration_hud_dimmed(false)
+		_refit_boss()
 	_load_saved_state_for_mode(_mode)
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
 		_start_living_breath()
@@ -3052,6 +3060,7 @@ func _enter_finished_view() -> void:
 	_sync_selected_palette_shader()
 	_update_zoom_pill_state()
 	_hide_edge_cue()
+	_refit_boss()
 	_pending_celebration_reveal = true
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		_set_art_reveal(1.0 if _has_art_color else 0.0)
@@ -3242,9 +3251,9 @@ func _save_colored_thumbnail() -> void:
 	var state_hash := _region_state.hash()
 	if state_hash == _thumb_state_hash:
 		return
-	var out_img: Image = await _capture_gpu_canvas_image(320)
+	var out_img: Image = await _capture_gpu_canvas_image(_picture_width(320))
 	if out_img == null or out_img.is_empty():
-		out_img = _render_colored_image(320)
+		out_img = _render_colored_image(_picture_width(320))
 	if out_img == null:
 		return
 	_thumb_state_hash = state_hash
@@ -3584,6 +3593,7 @@ func _sync_selected_palette_shader() -> void:
 		_set_outlined_shape(0)
 	if _label_overlay != null:
 		_label_overlay.set_selected_palette(sel)
+	_update_minimap_dots()
 
 
 func _rebuild_palette_buttons() -> void:
@@ -3754,7 +3764,7 @@ func _build_state_payload() -> Dictionary:
 		"region_state": serialized_regions,
 		"history": _history,
 	}
-	while JSON.stringify(payload).to_utf8_buffer().size() > MAX_SAVE_BYTES and not _history.is_empty():
+	while JSON.stringify(payload).to_utf8_buffer().size() > (MAX_BOSS_SAVE_BYTES if _is_boss() else MAX_SAVE_BYTES) and not _history.is_empty():
 		var drop_count := maxi(1, _history.size() / 4)
 		_history = _history.slice(drop_count)
 		payload["history"] = _history
@@ -4042,6 +4052,8 @@ func _get_canvas_home_fit_rect() -> Rect2:
 			rail_rect = b_rect
 	if rail_rect.position.y <= 0.0:
 		return _get_canvas_visible_rect()
+	if _shows_minimap():
+		rail_rect.position.y -= BossMinimap.H + 12.0
 	var top_row_node := _left_pill.get_parent() as Control if _left_pill != null else null
 	var top_row_bottom := top_row_node.get_global_rect().end.y if top_row_node != null and top_row_node.visible else 0.0
 	var hud_vbox := _hud_margin.get_node_or_null("HUDVBox") as VBoxContainer if _hud_margin != null else null
@@ -4058,7 +4070,74 @@ func _get_canvas_home_fit_rect() -> Rect2:
 func _sync_camera_bounds(reset_view: bool) -> void:
 	if _camera == null or _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
 		return
-	_camera.configure_bounds(_canvas_size, _get_canvas_home_fit_rect(), reset_view, 0.0)
+	_camera.configure_bounds(_canvas_size, _get_canvas_home_fit_rect(), reset_view, 0.0, _shows_minimap())
+	_update_minimap()
+
+
+func _is_boss() -> bool:
+	return bool(_meta.get("is_boss", false))
+
+
+## A Grand Canvas on an iPhone: the picture fills the height while it is being painted.
+func _shows_minimap() -> bool:
+	return _is_boss() and _minimap != null and UITheme.is_phone_portrait(self) and not _completed_this_session and not _finished_view and not _timelapse_active
+
+
+func _setup_boss(id_map_tex: Texture2D) -> void:
+	if not _is_boss():
+		return
+	(_wax_seal.material as ShaderMaterial).set_shader_parameter("wax", BOSS_WAX)
+	if _minimap == null:
+		_minimap = BossMinimap.new()
+		_hud_layer.add_child(_minimap)
+		_hud_layer.move_child(_minimap, 0)
+		_minimap.look_requested.connect(_camera.look_at_uv)
+		_camera.camera_moved.connect(_update_minimap_view)
+	_minimap.setup(id_map_tex, _lut_color_tex)
+
+
+## Places the strip above the colors and marks what is left of the chosen one.
+func _update_minimap() -> void:
+	if _minimap == null:
+		return
+	_minimap.visible = _shows_minimap()
+	if not _minimap.visible:
+		return
+	var insets := UITheme.get_safe_insets(self)
+	_minimap.position = Vector2(float(insets.get("left", 0.0)) + 12.0, _palette_rail.get_global_rect().position.y - BossMinimap.H - 9.0)
+	_minimap.queue_redraw()
+	_update_minimap_view()
+	_update_minimap_dots()
+
+
+func _update_minimap_view() -> void:
+	if _minimap != null and _minimap.visible:
+		_minimap.show_view(_camera.view_uv())
+
+
+func _update_minimap_dots() -> void:
+	if _minimap == null or not _minimap.visible:
+		return
+	var places := PackedVector2Array()
+	if _mode == "paint_by_number" and not _is_palette_locked(_active_palette_idx):
+		for r in _regions_list:
+			if int(r["target_palette_idx"]) == _active_palette_idx and not _is_region_filled(int(r["id"])):
+				var uv: Array = r.get("centroid_uv", [0.5, 0.5])
+				places.append(Vector2(float(uv[0]), float(uv[1])))
+	_minimap.show_missing(places, _readable_ink(Color(_get_palette_hex(_active_palette_idx))))
+
+
+## Between painting and the finished view an iPhone changes how a Grand Canvas is fitted.
+func _refit_boss() -> void:
+	if not _is_boss() or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	_refit_glide()
+
+
+## Pixels across for a picture whose shorter side has `short_side` pixels.
+func _picture_width(short_side: int) -> int:
+	return int(round(short_side * maxf(1.0, _canvas_size.x / maxf(1.0, _canvas_size.y))))
 
 
 func _position_mixing_dish() -> void:
@@ -4595,10 +4674,10 @@ func _is_edge_cue_free() -> bool:
 func _update_edge_cue() -> void:
 	if _edge_cue_btn == null:
 		return
-	if _mode != "paint_by_number" or _camera == null or _camera.is_gliding() or not _camera.is_zoomed_in() or _completed_this_session or _celebration_banner.visible or _timelapse_active or _is_palette_locked(_active_palette_idx) or (GameState.get_total_hints_remaining() <= 0 and not _is_edge_cue_free()):
+	if _mode != "paint_by_number" or _camera == null or _camera.is_gliding() or not _camera.can_pan() or _completed_this_session or _celebration_banner.visible or _timelapse_active or _is_palette_locked(_active_palette_idx) or (GameState.get_total_hints_remaining() <= 0 and not _is_edge_cue_free()):
 		_hide_edge_cue()
 		return
-	var vis_rect := _get_canvas_visible_rect()
+	var vis_rect := _get_canvas_home_fit_rect() if _camera.fills_height() else _get_canvas_visible_rect()
 	var xform := get_viewport().get_canvas_transform()
 	var vis_center := vis_rect.get_center()
 	var closest_dist := INF

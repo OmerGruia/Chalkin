@@ -41,6 +41,8 @@ const HINT_BUNDLES: Array[Dictionary] = [
 	{"id": "hint_5", "count": 5, "price": 20, "title": "5 Hints", "tagline": "Save 20%"},
 	{"id": "hint_15", "count": 15, "price": 50, "title": "15 Hints", "tagline": "Best value · Save 33%"},
 ]
+## Coins for finishing a pack's Grand Canvas.
+const BOSS_REWARD := 150
 ## Sounds of a filled shape. Files: assets/audio/fill_<id>/, made by scripts/build_sounds.py.
 const SOUND_SET_PRICE := 500
 const SOUND_SETS: Array[Dictionary] = [
@@ -1095,7 +1097,9 @@ func has_pack(pack_id: String) -> bool:
 	return owned_packs.has(pack_id) or _granted_set.has(pack_id)
 
 
-func get_canvas_completion_reward(region_count: int) -> int:
+func get_canvas_completion_reward(region_count: int, is_boss: bool = false) -> int:
+	if is_boss:
+		return BOSS_REWARD
 	if region_count <= 48:
 		return 15
 	if region_count <= 95:
@@ -1119,13 +1123,13 @@ func get_canvas_unlock_cost(region_count: int) -> int:
 	return 25 if region_count <= 95 else 35
 
 
-func award_completion_coins(canvas_id: String, region_count: int) -> int:
+func award_completion_coins(canvas_id: String, region_count: int, is_boss: bool = false) -> int:
 	if canvas_id.is_empty():
 		return 0
 	if bool(coin_reward_claimed.get(canvas_id, false)):
 		return 0
 	coin_reward_claimed[canvas_id] = true
-	var reward := get_canvas_completion_reward(region_count)
+	var reward := get_canvas_completion_reward(region_count, is_boss)
 	coins += reward
 	return reward
 

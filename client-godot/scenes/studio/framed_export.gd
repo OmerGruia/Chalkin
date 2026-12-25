@@ -1,8 +1,9 @@
 class_name FramedExport
-## The picture a player saves or shares: the painting in its frame on a warm wall, 3:4,
-## with its name and a small "Chalkin".
+## The picture a player saves or shares: the painting in its frame on a warm wall, 3:4
+## (4:3 for a wide painting), with its name and a small "Chalkin".
 
 const SIZE := Vector2i(2048, 2731)
+const WIDE_SIZE := Vector2i(2731, 2048)
 const WALL := Color("#EFE7D9")
 const JPG_QUALITY := 0.92
 
@@ -22,9 +23,13 @@ static func save(host: Node, canvas_id: String, title: String, tier: int, art: I
 	return path if out.save_jpg(path, JPG_QUALITY) == OK else ""
 
 
+static func size_for(art_w: int, art_h: int) -> Vector2i:
+	return WIDE_SIZE if art_w > art_h else SIZE
+
+
 static func _render(host: Node, title: String, tier: int, art: Image) -> Image:
 	var vp := SubViewport.new()
-	vp.size = SIZE
+	vp.size = size_for(art.get_width(), art.get_height())
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp.disable_3d = true
 	host.add_child(vp)
@@ -40,7 +45,7 @@ static func _render(host: Node, title: String, tier: int, art: Image) -> Image:
 
 
 static func make_scene(title: String, tier: int, tex: Texture2D) -> Control:
-	var full := Vector2(SIZE)
+	var full := Vector2(size_for(tex.get_width(), tex.get_height()))
 	var page := Control.new()
 	page.size = full
 	var wall := TextureRect.new()
@@ -61,7 +66,7 @@ static func make_scene(title: String, tier: int, tex: Texture2D) -> Control:
 
 	var framed := FramedArt.new(tier)
 	framed.set_art(tex)
-	var room := Vector2(full.x * 0.80, full.y * 0.795)
+	var room := Vector2(full.x * (0.80 if full.x < full.y else 0.88), full.y * 0.795)
 	var w := minf(room.x, FramedArt.width_for(room.y, framed.art_aspect))
 	framed.size = Vector2(w, FramedArt.height_for(w, framed.art_aspect))
 	framed.position = Vector2((full.x - w) * 0.5, full.y * 0.065 + (room.y - framed.size.y) * 0.5)
@@ -93,12 +98,13 @@ static func _plain(art: Image) -> Image:
 		return null
 	if src.get_format() != Image.FORMAT_RGB8:
 		src.convert(Image.FORMAT_RGB8)
-	var room := Vector2(SIZE) * 0.8
+	var page := size_for(src.get_width(), src.get_height())
+	var room := Vector2(page) * 0.8
 	var k := minf(room.x / src.get_width(), room.y / src.get_height())
 	src.resize(maxi(1, int(src.get_width() * k)), maxi(1, int(src.get_height() * k)), Image.INTERPOLATE_BILINEAR)
-	var out := Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_RGB8)
+	var out := Image.create_empty(page.x, page.y, false, Image.FORMAT_RGB8)
 	out.fill(WALL)
-	out.blit_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), (SIZE - src.get_size()) / 2)
+	out.blit_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), (page - src.get_size()) / 2)
 	return out
 
 
