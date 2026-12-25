@@ -273,11 +273,58 @@ func _ready() -> void:
 		_run_staged_startup_warmup()
 	if GameState.should_prompt_review():
 		_ask_for_review_when_settled()
+	elif Reminders.should_offer():
+		_offer_reminders_when_settled()
+	else:
+		Reminders.just_left = ""
+	Reminders.changed.connect(_sync_reminder_switch)
+	Reminders.blocked.connect(_on_reminders_blocked)
+	Reminders.painting_tapped.connect(_open_reminded_painting)
+	if not Reminders.pending_tap.is_empty():
+		_open_reminded_painting(Reminders.pending_tap)
+
+
+func _on_reminders_blocked() -> void:
+	ReminderCard.show_blocked(self)
+
+
+func _offer_reminders_when_settled() -> void:
+	while is_inside_tree() and TransitionManager.is_busy():
+		await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(REMINDER_SETTLE_SEC).timeout
+	if is_inside_tree() and Reminders.should_offer() and not _profile_drawer.visible and not TransitionManager.is_busy() and not Modal.any_open(self):
+		ReminderCard.show_on(self)
+	Reminders.just_left = ""
+
+
+## A tapped reminder opens its painting, once the loading screen is out of the way.
+func _open_reminded_painting(canvas_dir: String) -> void:
+	Reminders.pending_tap = ""
+	while is_inside_tree() and TransitionManager.is_busy():
+		await get_tree().process_frame
+	if not is_inside_tree() or Modal.any_open(self):
+		return
+	for item in AssetCache.list_all_library_canvases() + AssetCache.list_custom_canvases():
+		if str(item.get("dir", "")) == canvas_dir:
+			_open_canvas(canvas_dir)
+			return
+
+
+func _sync_reminder_switch() -> void:
+	if not Reminders.is_available():
+		return
+	var was := _syncing_drawer
+	_syncing_drawer = true
+	ReminderCard.settings_switch(_haptics_check).button_pressed = GameState.reminders_enabled
+	_syncing_drawer = was
 
 
 ## The rating window waits until Home has been still for a moment, and never sits on top
 ## of a gift, the Shop or any other window. No good moment now: ask on a later visit.
 const REVIEW_SETTLE_SEC := 1.5
+const REMINDER_SETTLE_SEC := 0.7
 func _ask_for_review_when_settled() -> void:
 	while is_inside_tree() and TransitionManager.is_busy():
 		await get_tree().process_frame
@@ -1218,35 +1265,7 @@ func _fit_header_title_size(text: String, max_size: int, min_size: int) -> int:
 
 
 func _find_continue_painting_item() -> Dictionary:
-	var candidates: Array[Dictionary] = []
-	candidates.append_array(AssetCache.list_all_library_canvases())
-	candidates.append_array(AssetCache.list_custom_canvases())
-	var best_item: Dictionary = {}
-	var best_progress := 0.0
-	var best_mtime := -1
-	var last_dir := GameState.last_canvas_dir
-	for item in candidates:
-		var cid := str(item.get("id", ""))
-		if cid.is_empty():
-			continue
-		var prog := GameState.get_canvas_completion(cid)
-		if prog <= 0.005 or prog >= 0.999:
-			continue
-		# The painting opened last wins; otherwise the newest save file.
-		if not last_dir.is_empty() and str(item.get("dir", "")) == last_dir:
-			return {"item": item, "progress": prog}
-		var mtime := 0
-		for save_mode in ["paint_by_number", "free_expression"]:
-			var save_path := GameState.get_save_path(cid, save_mode)
-			if FileAccess.file_exists(save_path):
-				mtime = maxi(mtime, int(FileAccess.get_modified_time(save_path)))
-		if best_item.is_empty() or mtime > best_mtime or (mtime == best_mtime and prog > best_progress):
-			best_item = item
-			best_progress = prog
-			best_mtime = mtime
-	if best_item.is_empty():
-		return {}
-	return {"item": best_item, "progress": best_progress}
+	return Reminders.find_unfinished()
 
 
 func _build_continue_painting_card() -> void:
@@ -4346,6 +4365,7 @@ func _sync_profile_drawer() -> void:
 		_close_drawer_btn.custom_minimum_size = Vector2(44, 44)
 
 	_ensure_profile_sfx_toggle()
+	_sync_reminder_switch()
 	_ensure_profile_about_section()
 	for check in _profile_drawer.find_children("", "CheckButton", true, false):
 		SwitchKnob.on_check(check as CheckButton).set_tokens(GameState.get_tokens())
@@ -4542,6 +4562,7 @@ func _on_about_privacy_pressed() -> void:
 		+ "• No Ads & No Tracking: We do not include ad networks, cross-app trackers, or third-party analytics.\n\n"
 		+ "• On-Device Photos: Create from Photo runs entirely on your iPhone or iPad. Your photos are never uploaded to any server.\n\n"
 		+ "• Local Storage: Painting progress, coins, hints, and preferences are stored locally on your device.\n\n"
+		+ "• Painting Reminders: Off until you say yes. Your device creates them itself, and nothing is sent anywhere.\n\n"
 		+ "• Free Gift Packs: A small record of which free pack you chose, and when, is kept on your device and in the iOS Keychain. If iCloud is on, it is also kept in your private iCloud storage. It holds no personal information and is never sent to us.\n\n"
 		+ "• In-App Purchases: Optional packs and the Lifetime Studio Pass are processed securely by Apple.\n\n"
 		+ "Questions? Contact theinformationaction@gmail.com"
@@ -4775,6 +4796,7 @@ func _apply_theme() -> void:
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])
 	_ensure_profile_sfx_toggle()
+	_sync_reminder_switch()
 	_ensure_profile_about_section()
 
 

@@ -180,6 +180,8 @@ const FTUE_ZOOM_TIP_SEC := 5.0
 const BULB_TIP_AFTER_SEC := 20.0
 const BULB_TIP_SEC := 6.0
 var _unpainted_sec: float = 0.0
+const REMINDER_PICTURE_SEC := 3.0
+var _reminder_picture_in: float = 0.0
 var _bulb_tip_active: bool = false
 var _completed_this_session: bool = false
 var _wax_seal: WaxSeal = null
@@ -242,6 +244,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not _canvas_id.is_empty() and not party_mode:
 			_save_state(true)
+			Reminders.plan()
 	elif what == NOTIFICATION_OS_MEMORY_WARNING:
 		# Drop optional CPU copies; GPU textures remain valid and re-decompress lazily if exporting
 		_lineart_img = null
@@ -1124,6 +1127,16 @@ func _place_tip_chip() -> void:
 	_ftue_sweep_chip.offset_bottom = top + 40.0
 
 
+## A reminder shows the painting as it was left, also when the app is closed from here:
+## the picture is saved in a quiet moment, never while painting.
+func _tick_reminder_picture(delta: float) -> void:
+	if not GameState.reminders_enabled or _reminder_picture_in <= 0.0:
+		return
+	_reminder_picture_in -= delta
+	if _reminder_picture_in <= 0.0 and not _leaving and not _finished_view and not _completed_this_session and not _timelapse_active and not party_mode:
+		_save_colored_thumbnail()
+
+
 func _tick_bulb_tip(delta: float) -> void:
 	if GameState.bulb_tip_done or _bulb_tip_active:
 		return
@@ -1458,6 +1471,7 @@ func _process(delta: float) -> void:
 		_push_bloom_uniforms()
 
 	_tick_bulb_tip(delta)
+	_tick_reminder_picture(delta)
 	_idle_time += delta
 	if _idle_time >= LAST_SHAPES_PULSE_SEC and not _timelapse_active and not _completed_this_session and _mode == "paint_by_number":
 		_idle_time = 0.0
@@ -1892,6 +1906,7 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_save_state()
 
 	_unpainted_sec = 0.0
+	_reminder_picture_in = REMINDER_PICTURE_SEC
 	_hide_bulb_tip()
 	var filled_count := _count_filled_regions()
 	if prev_hex == null and new_hex != null:
@@ -3186,6 +3201,7 @@ func _on_back_pressed() -> void:
 	await _save_colored_thumbnail()
 	if not is_inside_tree():
 		return
+	Reminders.just_left = _canvas_id
 	GameState.active_daily_calendar_date = ""
 	if GameState.active_daily_mode:
 		TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")

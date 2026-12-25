@@ -163,6 +163,7 @@ Chalkin is a 100% ad-free, offline watercolor paint-by-number app with no accoun
 • Free content: 26 full illustrated paintings are playable immediately, plus 1 free custom photo painting and 3 free daily hints.
 • In-App Purchases: All 37 products are Non-Consumable StoreKit 2 purchases (36 themed packs + a one-time $9.99 Chalkin Studio Pass that unlocks all packs, unlimited Create from Photo, and 6 daily free hints). Restore Purchases is available in the top-right corner of the Studio Shop tab.
 • Photo & Camera privacy: Create from Photo uses PHPickerViewController / UIImagePickerController strictly for the single photo selected or captured by the user. All segmentation happens locally on-device with zero network uploads.
+• Notifications: optional local reminders about an unfinished painting (at most three, after 2, 7 and 21 days away). They are off until the user accepts, contain no promotions, and can be turned off in Settings. No push notifications are used.
 • Export compliance: Uses standard OS encryption only (ITSAppUsesNonExemptEncryption = false).
 ```
 

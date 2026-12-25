@@ -14,6 +14,7 @@ __asm__(".linker_option \"-framework\", \"ImageIO\"");
 #import <objc/runtime.h>
 #import "chalkin_photo_seg.h"
 #import "chalkin_video.h"
+#import "chalkin_notify.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -1039,6 +1040,9 @@ static void chalkin_check_share_request(NSString *exportsDir) {
             chalkin_grants_write(ledgerJson.UTF8String, exportsDir.UTF8String);
         }
     }
+
+    // 14. Painting reminders
+    chalkin_notify_check_request(exportsDir);
 }
 
 static void chalkin_start_dir_watcher(void);
@@ -1113,6 +1117,7 @@ void chalkin_share_init(void) {
                                                     error:nil];
     chalkin_sk_start(exportsDir.UTF8String);
     s_exports_dir = [exportsDir copy];
+    chalkin_notify_start(exportsDir);
     dispatch_async(dispatch_get_main_queue(), ^{
         chalkin_watch_system_state();
     });

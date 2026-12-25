@@ -628,6 +628,9 @@ var store_prices: Dictionary = {}
 var last_restore_changed: bool = false
 var custom_photos_created_count: int = 0
 var last_review_prompt_count: int = 0
+var reminders_enabled: bool = false
+## Chalkin has asked once; after that only the switch in Settings turns reminders on.
+var reminders_asked: bool = false
 var active_swatch_tray: String = "conservatory"
 ## Bought with coins; Classic is everyone's and is not listed.
 var owned_sounds: Array[String] = []
@@ -1606,6 +1609,8 @@ func save_settings() -> void:
 		"studio_pass_owned": studio_pass_owned,
 		"custom_photos_created_count": custom_photos_created_count,
 		"last_review_prompt_count": last_review_prompt_count,
+		"reminders_enabled": reminders_enabled,
+		"reminders_asked": reminders_asked,
 		"active_swatch_tray": active_swatch_tray,
 		"owned_sounds": owned_sounds,
 		"active_sound": active_sound,
@@ -1706,6 +1711,8 @@ func load_settings() -> void:
 				ad_unlocked_pack_ids.append(ps)
 	custom_photos_created_count = maxi(0, int(parsed.get("custom_photos_created_count", 0)))
 	last_review_prompt_count = maxi(0, int(parsed.get("last_review_prompt_count", 0)))
+	reminders_enabled = bool(parsed.get("reminders_enabled", false))
+	reminders_asked = bool(parsed.get("reminders_asked", false))
 	studio_pass_owned = bool(parsed.get("studio_pass_owned", false))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	owned_sounds = []

@@ -107,6 +107,7 @@ func _run_all() -> void:
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
+		{"name": "reminders", "fn": func() -> void: await _test_reminders(game_state, asset_cache)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
@@ -1919,6 +1920,101 @@ func _shop_host_script() -> GDScript:
 	s.source_code = "extends Control\nfunc _show_shop_toast(_m: String) -> void:\n\tpass\n"
 	s.reload()
 	return s
+
+
+## plans/08-reminders.md
+func _test_reminders(gs: Node, ac: Node) -> void:
+	var rem := root.get_node("Reminders")
+	var orig_done: Dictionary = gs.completed_canvases.duplicate()
+	var orig_last: String = gs.last_canvas_dir
+	var heroes: Array = ac.call("list_hero_canvases")
+	var half: Dictionary = heroes[1]
+	gs.completed_canvases = {str(half["id"]): 0.724}
+	gs.last_canvas_dir = str(half["dir"])
+	gs.reminders_enabled = false
+	gs.reminders_asked = false
+	rem.just_left = str(half["id"])
+	_assert(not rem.should_offer(), "Reminders: never offered where they cannot work")
+	rem.available_override = 1
+	rem.sent.clear()
+	_assert(not rem.should_offer(), "Reminders: not offered before the first finished painting")
+	gs.completed_canvases[str(heroes[0]["id"])] = 1.0
+	_assert(rem.should_offer(), "Reminders: offered after leaving a painting halfway")
+	rem.just_left = str(heroes[0]["id"])
+	_assert(not rem.should_offer(), "Reminders: not offered after leaving a finished painting")
+	rem.plan()
+	_assert(rem.sent.is_empty(), "Reminders: nothing is planned without a yes")
+
+	var main: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	rem.just_left = str(half["id"])
+	var card: CanvasLayer = (load("res://ui/reminder_card.gd") as GDScript).call("show_on", main)
+	_assert(gs.reminders_asked and not rem.should_offer(), "Reminders: the card shows only once")
+	var yes := card.find_child("RemindMeButton", true, false) as Button
+	_assert(yes.custom_minimum_size.y >= 44.0, "Reminders: the buttons are easy to touch")
+	yes.pressed.emit()
+	_assert(rem.sent.size() == 1 and rem.sent[0] == {"ask": true} and not gs.reminders_enabled, "Reminders: a yes lets iOS ask, and nothing is on before its answer")
+	rem.apply_status("refused")
+	_assert(not gs.reminders_enabled and not Modal.any_open(main), "Reminders: a no to iOS is left alone")
+	rem.apply_status("granted")
+	_assert(gs.reminders_enabled, "Reminders: on once iOS allows them")
+
+	var today := int(Time.get_unix_time_from_datetime_string("2026-12-30"))
+	var items: Array = rem.make_items(today)
+	var days: Array = items.map(func(i: Dictionary) -> String: return i["date"])
+	_assert(days == ["2027-01-01", "2027-01-06", "2027-01-20"], "Reminders: after 2, 7 and 21 days, then silence", str(days))
+	_assert(items.all(func(i: Dictionary) -> bool: return i["hour"] == 19 and i["minute"] == 30), "Reminders: always at 19:30")
+	_assert(items[0]["title"] == "%s is 72%% painted" % half["title"] and items[0]["open"] == half["dir"], "Reminders: names the painting and how far it is", items[0]["title"])
+	rem.make_first_soon(items, {"year": 2026, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 10})
+	_assert(items[0]["date"] == "2027-01-01" and items[0]["hour"] == 0 and items[0]["minute"] == 1 and items[1]["hour"] == 19, "Reminders: an Xcode install gets the first one two minutes later")
+	gs.completed_canvases[str(half["id"])] = 0.9985
+	_assert(str(rem.make_items(today)[0]["title"]).contains("99%"), "Reminders: an unfinished painting is never 100%")
+	gs.completed_canvases[str(half["id"])] = 0.5
+
+	rem.sent.clear()
+	rem.plan()
+	rem.plan()
+	_assert(rem.sent.size() == 1 and (rem.sent[0]["items"] as Array).size() == 3, "Reminders: planned when the app is put away, once per state")
+	gs.completed_canvases[str(half["id"])] = 1.0
+	rem.plan()
+	_assert(rem.sent.size() == 2 and (rem.sent[1]["items"] as Array).is_empty(), "Reminders: finishing the painting cancels them")
+
+	main.call("_sync_profile_drawer")
+	var check := main.find_child("RemindersCheck", true, false) as CheckButton
+	_assert(check != null and check.button_pressed, "Reminders: Settings has the switch, and it is on")
+	rem.sent.clear()
+	check.button_pressed = false
+	_assert(not gs.reminders_enabled and rem.sent.size() == 1 and rem.sent[0] == {"items": []}, "Reminders: switching off cancels what was planned")
+	check.button_pressed = true
+	rem.apply_status("denied")
+	_assert(not check.button_pressed and main.find_child("RemindersBlocked", true, false) != null, "Reminders: blocked in iOS, the switch goes back and the app says where to allow them")
+	rem.apply_status("granted")
+	rem.sent.clear()
+	gs.reminders_enabled = false
+	gs.settings_changed.emit()
+	_assert(rem.sent.size() == 1 and rem.sent[0] == {"items": []}, "Reminders: Reset Progress cancels them too")
+
+	var orig_custom: Array[Dictionary] = ac.get("_custom_cache")
+	var orig_loaded: bool = ac.get("_custom_cache_loaded")
+	var photo: Array[Dictionary] = [{"id": "custom_x", "title": "Grandma", "dir": "user://custom_canvases/custom_x"}]
+	ac.set("_custom_cache", photo)
+	ac.set("_custom_cache_loaded", true)
+	gs.completed_canvases = {"custom_x": 0.4}
+	var mine: Dictionary = rem.make_items(today)[0]
+	_assert(mine["title"] == "Your painting is 40% painted" and mine["image"] == "", "Reminders: a painting from the player's own photo is not named or shown", mine["title"])
+	ac.set("_custom_cache", orig_custom)
+	ac.set("_custom_cache_loaded", orig_loaded)
+
+	main.queue_free()
+	await process_frame
+	rem.available_override = -1
+	rem.just_left = ""
+	rem.sent.clear()
+	gs.reminders_asked = false
+	gs.completed_canvases = orig_done
+	gs.last_canvas_dir = orig_last
+	gs.save_settings()
 
 
 func _released_albums() -> int:
