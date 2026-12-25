@@ -9,6 +9,7 @@ var _on := false
 var _t := 0.0
 var _tokens: Dictionary = {}
 var _tween: Tween = null
+var _track_sb: StyleBoxFlat = StyleBoxFlat.new()
 
 
 func _init() -> void:
@@ -67,6 +68,7 @@ func set_on(on: bool, animate: bool = true) -> void:
 		_t = goal
 		queue_redraw()
 		return
+	FramePacer.hold(SLIDE_SEC + 0.1)
 	_tween = create_tween()
 	_tween.tween_method(func(v: float) -> void:
 		_t = v
@@ -79,10 +81,9 @@ func _draw() -> void:
 	var night := UITheme.is_night_tokens(tokens)
 	var off := Color("#4A423B") if night else Color("#CFC5B7")
 	var on: Color = tokens["accent"]
-	var track := StyleBoxFlat.new()
-	track.bg_color = off.lerp(on, _t)
-	track.set_corner_radius_all(int(H * 0.5))
-	draw_style_box(track, Rect2(0, 0, W, H))
+	_track_sb.bg_color = off.lerp(on, _t)
+	_track_sb.set_corner_radius_all(int(H * 0.5))
+	draw_style_box(_track_sb, Rect2(0, 0, W, H))
 	var r := H * 0.5 - 3.0
 	var c := Vector2(lerpf(H * 0.5, W - H * 0.5, _t), H * 0.5)
 	draw_circle(c + Vector2(0, 1.2), r + 0.6, Color(0, 0, 0, 0.16), true, -1.0, true)

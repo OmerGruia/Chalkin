@@ -60,8 +60,10 @@ func _run_all() -> void:
 	await _test_polish_canvas(game_state)
 	_test_polish_sound(game_state)
 	await _test_smooth_scroll(game_state)
+	await _test_settings_drag(game_state)
 	await _test_library_pack_order(game_state, asset_cache)
 	await _test_polish_finish(game_state)
+	await _test_edge_swipe_back_and_studio_tabs(game_state)
 	_test_reset_all_progress(game_state, network_client)
 
 	print("========================================")
@@ -4949,6 +4951,80 @@ func _test_smooth_scroll(gs: Node) -> void:
 	themed.queue_free()
 
 
+func _settings_touch(pos: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.device = InputEvent.DEVICE_ID_EMULATION
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	ev.pressed = pressed
+	ev.position = pos
+	ev.global_position = pos
+	root.push_input(ev, true)
+
+
+## A finger put down on any row of Settings scrolls it, and a plain tap still works.
+func _test_settings_drag(gs: Node) -> void:
+	var was_music: bool = gs.get("ambient_enabled")
+	var old_size := root.size
+	var old_scale := root.content_scale_size
+	root.size = Vector2i(375, 667)
+	root.content_scale_size = Vector2i(375, 667)
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	m.call("_set_profile_drawer_open", true)
+	for i in range(4):
+		await process_frame
+	var sc := (m.get("_profile_drawer") as Control).find_child("DrawerScroll", true, false) as ScrollContainer
+	var s: Node = load("res://ui/smooth_scroll.gd").attach(sc)
+	_assert(float(s.call("max_scroll")) > 100.0, "Settings: the list is longer than a short screen", str(s.call("max_scroll")))
+	var stuck := PackedStringArray()
+	var box := sc.find_child("DrawerVBox", true, false) as Control
+	var rows: Array[Node] = box.get_children() + box.get_node("AboutButtonsGrid").get_children()
+	for row: Control in rows:
+		if not row.is_visible_in_tree() or row.name == "DisplayNameRow":
+			continue
+		var place := row.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical
+		s.call("jump_to", place)
+		await process_frame
+		var before := sc.get_v_scroll_bar().value
+		var way := 1.0 if before < 60.0 else -1.0
+		var at := row.get_global_rect().get_center()
+		_settings_touch(at, true)
+		for i in range(1, 6):
+			var mv := InputEventMouseMotion.new()
+			mv.device = InputEvent.DEVICE_ID_EMULATION
+			mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+			mv.position = at - Vector2(0, way * 10.0 * i)
+			mv.global_position = mv.position
+			root.push_input(mv, true)
+		if absf(sc.get_v_scroll_bar().value - before) < 30.0:
+			stuck.append(row.name)
+		_settings_touch(at - Vector2(0, way * 50.0), false)
+		s.call("stop")
+	_assert(stuck.is_empty(), "Settings: a drag from any row scrolls the list", ", ".join(stuck))
+	_assert(gs.get("ambient_enabled") == was_music, "Settings: a drag does not flip a switch")
+	var music := m.get("_ambient_check") as Control
+	s.call("jump_to", music.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical)
+	await process_frame
+	_settings_touch(music.get_global_rect().get_center(), true)
+	_settings_touch(music.get_global_rect().get_center(), false)
+	_assert(gs.get("ambient_enabled") != was_music, "Settings: a tap still flips a switch")
+	gs.set("ambient_enabled", was_music)
+	root.size = Vector2i(1024, 1366)
+	root.content_scale_size = Vector2i(1024, 1366)
+	for i in range(3):
+		await process_frame
+	m.call("_sync_profile_drawer")
+	await process_frame
+	await process_frame
+	_assert(is_zero_approx(float(s.call("max_scroll"))), "Settings: nothing to scroll when it all fits", str(s.call("max_scroll")))
+	m.queue_free()
+	root.size = old_size
+	root.content_scale_size = old_scale
+	await process_frame
+
+
 func _test_library_pack_order(gs: Node, asset_cache: Node) -> void:
 	var saved_owned: Variant = gs.get("owned_packs").duplicate()
 	var saved_done: Dictionary = (gs.get("completed_canvases") as Dictionary).duplicate()
@@ -4999,3 +5075,86 @@ func _test_polish_finish(gs: Node) -> void:
 	await process_frame
 	gs.selected_canvas_dir = orig_dir
 	gs.ftue_completed = orig_ftue
+
+
+func _test_edge_swipe_back_and_studio_tabs(gs: Node) -> void:
+	# EdgeSwipeBack tests
+	var host := Control.new()
+	root.add_child(host)
+	var state := {"back": 0, "lock": 0, "can": true}
+	var edge_swipe_gd: GDScript = load("res://ui/edge_swipe_back.gd")
+	var swipe: Node = edge_swipe_gd.call("attach",
+		host,
+		func() -> void: state["back"] += 1,
+		func() -> bool: return bool(state["can"]),
+		func() -> void: state["lock"] += 1
+	)
+	var touch_at := func(pressed: bool, pos: Vector2, idx: int = 0) -> void:
+		var ev := InputEventScreenTouch.new()
+		ev.index = idx
+		ev.pressed = pressed
+		ev.position = pos
+		swipe._input(ev)
+	var drag_to := func(pos: Vector2, idx: int = 0) -> void:
+		var ev := InputEventScreenDrag.new()
+		ev.index = idx
+		ev.position = pos
+		swipe._input(ev)
+
+	# 1. Left-edge swipe right triggers lock & back
+	touch_at.call(true, Vector2(10, 300))
+	drag_to.call(Vector2(35, 302))
+	_assert(int(state["lock"]) == 1 and int(state["back"]) == 0, "EdgeSwipeBack: locks on horizontal drag right")
+	drag_to.call(Vector2(100, 304))
+	touch_at.call(false, Vector2(100, 304))
+	_assert(int(state["back"]) == 1, "EdgeSwipeBack: triggers back on left-edge swipe right")
+
+	# 2. Swipe starting away from left edge is ignored
+	touch_at.call(true, Vector2(120, 300))
+	drag_to.call(Vector2(240, 300))
+	touch_at.call(false, Vector2(240, 300))
+	_assert(int(state["lock"]) == 1 and int(state["back"]) == 1, "EdgeSwipeBack: ignores swipe away from left edge")
+
+	# 3. Vertical swipe cancels before lock
+	touch_at.call(true, Vector2(10, 300))
+	drag_to.call(Vector2(12, 340))
+	drag_to.call(Vector2(100, 342))
+	touch_at.call(false, Vector2(100, 342))
+	_assert(int(state["lock"]) == 1 and int(state["back"]) == 1, "EdgeSwipeBack: ignores vertical swipe")
+
+	# 4. Respects can_back returning false
+	state["can"] = false
+	touch_at.call(true, Vector2(10, 300))
+	drag_to.call(Vector2(120, 300))
+	touch_at.call(false, Vector2(120, 300))
+	_assert(int(state["lock"]) == 1 and int(state["back"]) == 1, "EdgeSwipeBack: respects can_back returning false")
+
+	host.queue_free()
+
+	# StudioTabs tests
+	var tabs_gd: GDScript = load("res://ui/studio_tabs.gd")
+	var tabs: PanelContainer = tabs_gd.new()
+	tabs.add_tab("worlds", "Library", "Library", "atlas")
+	tabs.add_tab("shop", "Shop", "Shop", "bag")
+	root.add_child(tabs)
+	var tokens: Dictionary = gs.get_tokens()
+	var sb_ref: StyleBoxFlat = tabs.get("_pill_sb")
+	tabs.restyle(tokens, "worlds", true)
+	await process_frame
+	tabs.restyle(tokens, "shop", true)
+	_assert(tabs.get("_pill_sb") == sb_ref and sb_ref != null, "StudioTabs: caches _pill_sb instance")
+	var btn_shop: Button = (tabs.buttons["shop"] as Dictionary)["btn"]
+	var btn_worlds: Button = (tabs.buttons["worlds"] as Dictionary)["btn"]
+	_assert(btn_shop.get_theme_color("font_color").is_equal_approx(Color.WHITE), "StudioTabs: sets font_color override once to white")
+	_assert(not btn_shop.self_modulate.is_equal_approx(btn_worlds.self_modulate), "StudioTabs: updates self_modulate per tab")
+	# Simulate clamped _process slide step directly
+	tabs.set("_active", "shop")
+	tabs.set("_from", Rect2(0, 0, 100, 48))
+	tabs.set("_t", 0.0)
+	tabs.set("_slide_elapsed", 0.0)
+	tabs.set("_sliding", true)
+	tabs.call("_process", 0.5)
+	_assert(is_equal_approx(float(tabs.get("_slide_elapsed")), 0.025) and bool(tabs.call("is_sliding")), "StudioTabs: clamps _process delta to 0.025s")
+	tabs.queue_free()
+	await process_frame
+

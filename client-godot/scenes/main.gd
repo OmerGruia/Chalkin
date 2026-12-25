@@ -223,6 +223,14 @@ func _ready() -> void:
 	_settings_btn.custom_minimum_size = Vector2(44, 44) if is_phone else Vector2(118, 44)
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_ensure_studio_tab_bar()
+	EdgeSwipeBack.attach(
+		self,
+		_on_back_to_books_pressed,
+		func() -> bool:
+			return _view_mode == "gallery" and not _transitioning_view and not _profile_drawer.visible and not Modal.any_open(self),
+		func() -> void:
+			SmoothScroll.attach(_cards_scroll).stop()
+	)
 	if not IOSBridge.photo_picked.is_connected(_on_ios_photo_picked):
 		IOSBridge.photo_picked.connect(_on_ios_photo_picked)
 	if not IOSBridge.photo_built.is_connected(_on_ios_photo_built):
@@ -747,7 +755,9 @@ func _slide_category_bar(opening: bool) -> void:
 	if _bar_tween != null and _bar_tween.is_valid():
 		_bar_tween.kill()
 	var step := _category_bar.custom_minimum_size.y + float(($Margin/VBox as VBoxContainer).get_theme_constant("separation"))
+	FramePacer.hold(0.35)
 	_cards_scroll.offset_transform_enabled = true
+	_cards_scroll.offset_transform_visual_only = true
 	_bar_tween = create_tween()
 	_bar_tween.tween_method(func(t: float) -> void:
 		_cards_scroll.offset_transform_position.y = (-step if opening else step) * (1.0 - t)
@@ -756,6 +766,7 @@ func _slide_category_bar(opening: bool) -> void:
 	, 0.0, 1.0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_bar_tween.tween_callback(func() -> void:
 		_cards_scroll.offset_transform_enabled = false
+		_cards_scroll.offset_transform_visual_only = false
 		_cards_scroll.offset_transform_position = Vector2.ZERO
 	)
 
@@ -856,7 +867,8 @@ func _go_to_tab(target_mode: String) -> void:
 	GameState.last_home_pack_id = ""
 	_pack_return = {}
 	_view_mode = target_mode
-	_update_studio_tab_bar_theme()
+	if _studio_tab_bar != null:
+		_studio_tab_bar.select(target_mode)
 	await _animate_view_switch(-1.0 if new_idx >= old_idx else 1.0)
 
 
@@ -3434,10 +3446,12 @@ func _page_parts() -> Array[Control]:
 	return out
 
 
-func _set_page_shift(alpha: float, x: float) -> void:
-	for part in _page_parts():
+func _set_page_shift(alpha: float, x: float, parts: Array[Control] = []) -> void:
+	var list := parts if not parts.is_empty() else _page_parts()
+	for part in list:
 		part.modulate.a = alpha
 		part.offset_transform_enabled = x != 0.0
+		part.offset_transform_visual_only = x != 0.0
 		part.offset_transform_position = Vector2.ZERO if part == _title_vbox else Vector2(x, 0.0)
 
 
@@ -3452,11 +3466,13 @@ func _animate_view_switch(slide_dir: float, scroll_to: int = 0) -> void:
 	var shift := 0.0 if GameState.reduced_motion else 20.0 * slide_dir
 	_transitioning_view = not still
 	if not still:
+		FramePacer.hold(0.6)
 		var from_a := _cards_scroll.modulate.a
+		var parts_out := _page_parts()
 		var tw_out := create_tween()
 		_switch_tween = tw_out
 		tw_out.tween_method(func(t: float) -> void:
-			_set_page_shift(from_a * (1.0 - t), shift * t)
+			_set_page_shift(from_a * (1.0 - t), shift * t, parts_out)
 		, 0.0, 1.0, 0.05 if GameState.reduced_motion else 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		await tw_out.finished
 		if not is_inside_tree() or my_gen != _switch_gen:
@@ -3465,7 +3481,8 @@ func _animate_view_switch(slide_dir: float, scroll_to: int = 0) -> void:
 	_suppress_card_stagger = true
 	_build_current_view()
 	_suppress_card_stagger = false
-	_update_studio_tab_bar_theme()
+	if _studio_tab_bar != null:
+		_studio_tab_bar.select(_tab_for_view())
 	_cards_scroll.scroll_vertical = 0
 	if scroll_to > 0:
 		if still:
@@ -3479,19 +3496,20 @@ func _animate_view_switch(slide_dir: float, scroll_to: int = 0) -> void:
 		return
 
 	# The build took a while: start the way in on a fresh frame, so none of it is skipped.
-	_set_page_shift(0.0, -shift)
+	var parts_in := _page_parts()
+	_set_page_shift(0.0, -shift, parts_in)
 	await get_tree().process_frame
 	if not is_inside_tree() or my_gen != _switch_gen:
 		return
 	var tw_in := create_tween()
 	_switch_tween = tw_in
 	tw_in.tween_method(func(t: float) -> void:
-		_set_page_shift(t, -shift * (1.0 - t))
+		_set_page_shift(t, -shift * (1.0 - t), parts_in)
 	, 0.0, 1.0, 0.07 if GameState.reduced_motion else 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw_in.finished
 	if not is_inside_tree() or my_gen != _switch_gen:
 		return
-	_set_page_shift(1.0, 0.0)
+	_set_page_shift(1.0, 0.0, parts_in)
 	_switch_tween = null
 	_transitioning_view = false
 
@@ -4243,6 +4261,7 @@ func _sync_profile_drawer() -> void:
 					raw_vbox.remove_child(fixed)
 					column.add_child(fixed)
 			column.add_child(sc)
+			TapGuard.watch(sc)
 			SmoothScroll.attach(sc)
 			sc.add_child(raw_vbox)
 	if _close_drawer_btn != null:
@@ -4253,6 +4272,7 @@ func _sync_profile_drawer() -> void:
 	for check in _profile_drawer.find_children("", "CheckButton", true, false):
 		SwitchKnob.on_check(check as CheckButton).set_tokens(GameState.get_tokens())
 		_wire_switch_feedback(check as CheckButton)
+	_let_drag_through(_profile_drawer.find_child("DrawerScroll", true, false) as ScrollContainer)
 
 	_profile_drawer.reset_size()
 	var max_h := maxf(240.0, vp_size.y - top_inset - bottom_inset - (32.0 if is_phone else 48.0))
@@ -4264,6 +4284,8 @@ func _sync_profile_drawer() -> void:
 		for fixed_child in drawer_column.get_children():
 			if fixed_child is Control and fixed_child.name != "DrawerScroll" and (fixed_child as Control).visible:
 				desired_h += (fixed_child as Control).get_combined_minimum_size().y + column_sep
+	# The card's own border; without it the list always had 2 pt left to scroll.
+	desired_h += _profile_drawer.get_theme_stylebox("panel").get_minimum_size().y
 	var min_h := minf(desired_h, max_h)
 	var safe_center_y := top_inset + (vp_size.y - top_inset - bottom_inset) * 0.5
 	var offset_y := safe_center_y - vp_size.y * 0.5
@@ -4272,6 +4294,17 @@ func _sync_profile_drawer() -> void:
 		_profile_drawer.offset_right = sheet_w * 0.5
 		_profile_drawer.offset_top = offset_y - min_h * 0.5
 		_profile_drawer.offset_bottom = offset_y + min_h * 0.5
+
+
+## Switches, buttons and lines keep a touch to themselves by default, so a drag that starts
+## on one never reaches the list. They fill nearly all of Settings.
+func _let_drag_through(list: ScrollContainer) -> void:
+	if list == null:
+		return
+	for node in list.find_children("*", "Control", true, false):
+		var c := node as Control
+		if c.mouse_filter == Control.MOUSE_FILTER_STOP and not c is LineEdit:
+			c.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 ## "Larger Text", first in the Comfort group.

@@ -80,12 +80,18 @@ func _build(config: Dictionary) -> void:
 	_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_chrome)
 	_build_chrome(config, tokens)
+	EdgeSwipeBack.attach(
+		self,
+		close,
+		func() -> bool: return not _closing and _zoom <= 1.05
+	)
 	_layout()
 	_stage.resized.connect(_layout)
 	_from = config.get("from", Rect2())
 	_load_full(config.get("item", {}))
 	if DisplayServer.get_name() == "headless":
 		return
+	FramePacer.hold(OPEN_SEC + 0.15)
 	_dim.modulate.a = 0.0
 	_chrome.modulate.a = 0.0
 	_tween = create_tween().set_parallel(true)
@@ -276,6 +282,7 @@ func close() -> void:
 		return
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+	FramePacer.hold(CLOSE_SEC + 0.15)
 	_tween = create_tween().set_parallel(true)
 	var sec := 0.12 if GameState.reduced_motion else CLOSE_SEC
 	_tween.tween_property(_dim, "modulate:a", 0.0, sec)

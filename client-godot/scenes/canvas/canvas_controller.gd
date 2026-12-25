@@ -266,6 +266,18 @@ func _ready() -> void:
 	call_deferred("_position_zoom_pill")
 	call_deferred("_sync_camera_bounds", true)
 	IOSBridge.set_edge_defer(true)
+	EdgeSwipeBack.attach(
+		self,
+		_on_back_pressed,
+		func() -> bool:
+			return not _leaving and not _is_finish_animating() and not _clear_confirm.visible and not _studio_menu.visible and not Modal.any_open(self) and (_mixing_dish == null or not _mixing_dish.visible) and not _camera.is_multi_touch_active(),
+		func() -> void:
+			_cancel_pending_touch()
+			_is_painting = false
+			_last_swept_region_id = 0
+			_update_loupe(Vector2.ZERO, false)
+			_camera.reset_touches()
+	)
 	_play_entrance()
 
 

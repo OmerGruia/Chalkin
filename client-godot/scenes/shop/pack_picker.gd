@@ -90,6 +90,11 @@ func _ready() -> void:
 	_build()
 	_show_list()
 	Modal.present(self, _scrim, _card)
+	EdgeSwipeBack.attach(
+		self,
+		go_back,
+		func() -> bool: return _back_btn != null and _back_btn.visible and not is_closed()
+	)
 
 
 # ---------------------------------------------------------------- public API
@@ -330,6 +335,7 @@ func _begin_step(forward: bool) -> void:
 		return
 	var side := 0.0 if GameState.reduced_motion else (24.0 if forward else -24.0)
 	var sec := 0.12 if GameState.reduced_motion else 0.22
+	FramePacer.hold(0.35)
 	var fresh := _step_root
 	fresh.modulate.a = 0.0
 	for n: Control in [old, fresh]:

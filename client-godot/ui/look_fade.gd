@@ -25,6 +25,7 @@ static func cover(node: Node) -> void:
 	layer.add_child(pic)
 	tree.root.add_child(layer)
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	FramePacer.hold(FADE_SEC + 0.1)
 	var tw := layer.create_tween()
 	tw.tween_property(pic, "modulate:a", 0.0, 0.12 if GameState.reduced_motion else FADE_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(layer.queue_free)

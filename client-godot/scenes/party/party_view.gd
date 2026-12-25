@@ -93,6 +93,11 @@ func _ready() -> void:
 	_on_viewport_resized()
 	_apply_theme()
 	_show_only_panel(_entry_panel)
+	EdgeSwipeBack.attach(
+		self,
+		_on_back_to_atlas,
+		func() -> bool: return _back_btn.visible and not Modal.any_open(self)
+	)
 
 
 func _on_viewport_resized() -> void:

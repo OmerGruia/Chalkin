@@ -374,6 +374,7 @@ func show_launch_splash(_title: String = "Chalkin", duration_sec: float = LAUNCH
 		return
 	_is_transitioning = true
 	_startup_active = true
+	FramePacer.hold(duration_sec + 1.0)
 	var tokens := GameState.get_tokens()
 	_color_startup(tokens)
 	_show_startup_progress(false)
@@ -466,6 +467,7 @@ func show_download_overlay(title: String = "Painting Pack", status_text: String 
 	_startup_active = true
 	_download_active = true
 	if fresh and DisplayServer.get_name() != "headless":
+		FramePacer.hold(0.4)
 		_startup_group.self_modulate.a = 0.0
 		_download_fade_tween = create_tween()
 		_download_fade_tween.tween_property(_startup_group, "self_modulate:a", 1.0, 0.12 if GameState.reduced_motion else 0.22)
@@ -513,6 +515,7 @@ func hide_download_overlay() -> void:
 		return
 	if _download_fade_tween != null and _download_fade_tween.is_valid():
 		_download_fade_tween.kill()
+	FramePacer.hold(0.4)
 	_download_fade_tween = create_tween()
 	_download_fade_tween.tween_property(_startup_group, "self_modulate:a", 0.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await _download_fade_tween.finished
@@ -533,6 +536,7 @@ func show_busy_overlay(title: String = "") -> void:
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless" or _mat == null:
 		return
 	_busy_active = true
+	FramePacer.hold(WASH_IN_SEC + 0.35)
 	_configure_overlay(title)
 	_set_progress(0.0)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -542,7 +546,7 @@ func show_busy_overlay(title: String = "") -> void:
 
 	_busy_tween = create_tween()
 	_busy_tween.set_parallel(true)
-	_busy_tween.tween_method(_set_progress, 0.0, 1.0, WASH_IN_SEC)
+	_busy_tween.tween_method(_set_progress, 0.0, 1.0, WASH_IN_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_busy_tween.tween_property(_loading_overlay, "modulate:a", 1.0, 0.2).set_delay(WASH_IN_SEC * 0.9)
 
 
@@ -552,12 +556,13 @@ func hide_busy_overlay() -> void:
 	_busy_active = false
 	if _is_transitioning:
 		return
+	FramePacer.hold(WASH_OUT_SEC + 0.2)
 	if _busy_tween != null and _busy_tween.is_valid():
 		_busy_tween.kill()
 	_busy_tween = create_tween()
 	_busy_tween.set_parallel(true)
 	_busy_tween.tween_property(_loading_overlay, "modulate:a", 0.0, 0.12)
-	_busy_tween.tween_method(_set_progress, 1.0, 0.0, WASH_OUT_SEC).set_delay(0.06)
+	_busy_tween.tween_method(_set_progress, 1.0, 0.0, WASH_OUT_SEC).set_delay(0.06).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await _busy_tween.finished
 	if not _busy_active and not _is_transitioning:
 		if _loading_anim != null:
@@ -595,6 +600,7 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 			push_error("TransitionManager failed to load scene '%s' (err=%d)" % [scene_path, err_fast])
 		return
 	_is_transitioning = true
+	FramePacer.hold(WASH_IN_SEC + WASH_OUT_SEC + MIN_DISPLAY_SEC + 0.5)
 	var seamless_from_busy := _busy_active
 	_busy_active = false
 
@@ -614,7 +620,7 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 		_loading_overlay.visible = not going_back
 		_loading_anim.modulate.a = 0.0
 		var tw_in := create_tween().set_parallel(true)
-		tw_in.tween_method(_set_progress, 0.0, 1.0, WASH_IN_SEC)
+		tw_in.tween_method(_set_progress, 0.0, 1.0, WASH_IN_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		if not going_back:
 			# No words before the paper covers the page behind them.
 			tw_in.tween_property(_loading_overlay, "modulate:a", 1.0, 0.12).set_delay(WASH_IN_SEC * 0.9)
@@ -655,10 +661,11 @@ func transition_to_scene(scene_path: String, loading_title: String = "") -> void
 	await get_tree().process_frame
 
 	uncovering.emit()
+	FramePacer.hold(WASH_OUT_SEC + 0.2)
 	var tw_out := create_tween()
 	tw_out.set_parallel(true)
 	tw_out.tween_property(_loading_overlay, "modulate:a", 0.0, 0.10)
-	tw_out.tween_method(_set_progress, 1.0, 0.0, WASH_OUT_SEC).set_delay(0.0 if going_back else 0.06)
+	tw_out.tween_method(_set_progress, 1.0, 0.0, WASH_OUT_SEC).set_delay(0.0 if going_back else 0.06).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw_out.finished
 
 	_loading_anim.stop()

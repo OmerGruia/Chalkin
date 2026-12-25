@@ -22,6 +22,13 @@ static func _reduced() -> bool:
 	return gs != null and bool(gs.get("reduced_motion"))
 
 
+static func _hold_frames(sec: float = 0.4) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var pacer := tree.root.get_node_or_null("FramePacer") if tree != null else null
+	if pacer != null:
+		pacer.call("hold", sec)
+
+
 static func _live(list: Array[WeakRef]) -> Array[Node]:
 	var out: Array[Node] = []
 	for i in range(list.size() - 1, -1, -1):
@@ -64,6 +71,7 @@ static func present(root: Node, scrim: ColorRect, card: Control, animate: bool =
 	_open.append(weakref(root))
 	if _still() or not animate:
 		return
+	_hold_frames(0.4)
 	var dark := take_over_scrim()
 	scrim.self_modulate.a = dark
 	card.modulate.a = 0.0
@@ -97,6 +105,7 @@ static func dismiss(root: Node, animate: bool = true) -> void:
 		root.queue_free()
 		return
 	# Look-ups by name must not find a window that is on its way out.
+	_hold_frames(0.4)
 	root.name = "Closing_%s" % root.name
 	_closing.append(weakref(root))
 	var guard := Control.new()
@@ -270,6 +279,7 @@ static func show_panel(scrim: CanvasItem, card: Control, rise: float = 12.0, fro
 	card.visible = true
 	if _still():
 		return
+	_hold_frames(0.4)
 	_ready_card(card)
 	var tw := card.create_tween().set_parallel(true)
 	card.set_meta("panel_tween", tw)
@@ -294,6 +304,7 @@ static func slide_up_panel(scrim: CanvasItem, card: Control) -> void:
 		show_panel(scrim, card)
 		return
 	_stop_panel(card)
+	_hold_frames(0.4)
 	scrim.visible = true
 	scrim.self_modulate.a = 0.0
 	card.visible = true
@@ -315,6 +326,7 @@ static func hide_panel(scrim: CanvasItem, card: Control, sink: float = 0.0, to_s
 			scrim.visible = false
 		return
 	# Nothing on a window that is closing can be tapped.
+	_hold_frames(0.4)
 	var guard := Control.new()
 	guard.mouse_filter = Control.MOUSE_FILTER_STOP
 	guard.top_level = true

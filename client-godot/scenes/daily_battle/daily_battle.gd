@@ -81,6 +81,11 @@ func _ready() -> void:
 	_apply_theme()
 	_refresh_stamps()
 	_load_daily_battle()
+	EdgeSwipeBack.attach(
+		self,
+		_on_back_pressed,
+		func() -> bool: return not Modal.any_open(self)
+	)
 
 
 func _exit_tree() -> void:

@@ -13,11 +13,20 @@ var _row: HBoxContainer = null
 var _margin: MarginContainer = null
 var _active := ""
 var _tokens: Dictionary = {}
+var _is_phone: bool = false
+var _styled_once: bool = false
 var _pill := Rect2()
 var _from := Rect2()
 var _t := 1.0
-var _tween: Tween = null
+var _sliding := false
+var _slide_elapsed := 0.0
+var _pill_sb: StyleBoxFlat = StyleBoxFlat.new()
 var _dots: Dictionary = {}
+
+const _COLOR_KEYS := [
+	"font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color",
+	"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color",
+]
 
 
 func _init() -> void:
@@ -36,6 +45,7 @@ func _init() -> void:
 	_row.add_theme_constant_override("separation", 4)
 	_row.sort_children.connect(_on_row_sorted)
 	_margin.add_child(_row)
+	set_process(false)
 
 
 func add_tab(mode: String, label: String, short_label: String, icon: String) -> void:
@@ -46,6 +56,7 @@ func add_tab(mode: String, label: String, short_label: String, icon: String) -> 
 	btn.pressed.connect(func() -> void: tab_pressed.emit(mode))
 	_row.add_child(btn)
 	buttons[mode] = {"btn": btn, "icon": icon, "label": label, "short_label": short_label}
+	_styled_once = false
 
 
 ## A small dot on a tab, for something waiting there.
@@ -65,9 +76,24 @@ func has_dot(mode: String) -> bool:
 	return _dots.has(mode)
 
 
+func is_sliding() -> bool:
+	return _sliding
+
+
 func restyle(tokens: Dictionary, active: String, is_phone: bool) -> void:
-	_tokens = tokens
+	var needs_style := not _styled_once or is_phone != _is_phone or tokens != _tokens
+	if not needs_style:
+		select(active)
+		return
+	_styled_once = true
+	_tokens = tokens.duplicate()
+	_is_phone = is_phone
 	add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 29 if is_phone else 28))
+	var flat := StyleBoxEmpty.new()
+	flat.content_margin_left = 4 if is_phone else 16
+	flat.content_margin_right = flat.content_margin_left
+	flat.content_margin_top = 4 if is_phone else 6
+	flat.content_margin_bottom = 4 if is_phone else 6
 	for mode in buttons:
 		var entry: Dictionary = buttons[mode]
 		var btn := entry["btn"] as Button
@@ -92,13 +118,10 @@ func restyle(tokens: Dictionary, active: String, is_phone: bool) -> void:
 			btn.add_theme_constant_override("icon_max_width", 20)
 			btn.add_theme_constant_override("h_separation", 7)
 			btn.add_theme_font_size_override("font_size", 15)
-		var flat := StyleBoxEmpty.new()
-		flat.content_margin_left = 4 if is_phone else 16
-		flat.content_margin_right = flat.content_margin_left
-		flat.content_margin_top = 4 if is_phone else 6
-		flat.content_margin_bottom = 4 if is_phone else 6
 		for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 			btn.add_theme_stylebox_override(st, flat)
+		for key in _COLOR_KEYS:
+			btn.add_theme_color_override(key, Color.WHITE)
 	select(active)
 
 
@@ -107,12 +130,12 @@ func select(mode: String) -> void:
 		return
 	var changed := mode != _active and not _active.is_empty()
 	_active = mode
-	if _tween != null and _tween.is_valid():
-		if not changed:
-			_paint_labels()
-			return
-		_tween.kill()
+	if _sliding and not changed:
+		_paint_labels()
+		return
 	if not changed or not is_visible_in_tree() or DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		_sliding = false
+		set_process(false)
 		_t = 1.0
 		_pill = _target()
 		_paint_labels()
@@ -120,8 +143,23 @@ func select(mode: String) -> void:
 		return
 	_from = _pill
 	_t = 0.0
-	_tween = create_tween()
-	_tween.tween_method(_slide, 0.0, 1.0, SLIDE_SEC)
+	_slide_elapsed = 0.0
+	_sliding = true
+	set_process(true)
+	FramePacer.hold(SLIDE_SEC + 0.15)
+
+
+func _process(delta: float) -> void:
+	if not _sliding:
+		set_process(false)
+		return
+	var dt := minf(delta, 0.025)
+	_slide_elapsed += dt
+	var t := clampf(_slide_elapsed / SLIDE_SEC, 0.0, 1.0)
+	_slide(t)
+	if t >= 1.0:
+		_sliding = false
+		set_process(false)
 
 
 func _slide(t: float) -> void:
@@ -144,7 +182,7 @@ func _target() -> Rect2:
 
 
 func _on_row_sorted() -> void:
-	if _tween == null or not _tween.is_valid():
+	if not _sliding:
 		_pill = _target()
 		_paint_labels()
 	queue_redraw()
@@ -164,18 +202,16 @@ func _paint_labels() -> void:
 			near = clampf(1.0 - absf(x - _pill.get_center().x) / (_pill.size.x * 0.6), 0.0, 1.0)
 			near = smoothstep(0.15, 0.85, near)
 		var c := idle.lerp(lit, near)
-		for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color",
-				"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-			btn.add_theme_color_override(key, c)
+		if not btn.self_modulate.is_equal_approx(c):
+			btn.self_modulate = c
 
 
 func _draw() -> void:
 	if _tokens.is_empty() or _pill.size.x < 1.0:
 		return
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = _tokens["accent"]
-	sb.set_corner_radius_all(int(_pill.size.y * 0.5))
-	draw_style_box(sb, _pill)
+	_pill_sb.bg_color = _tokens["accent"]
+	_pill_sb.set_corner_radius_all(int(_pill.size.y * 0.5))
+	draw_style_box(_pill_sb, _pill)
 	for mode in _dots:
 		if mode == _active or not buttons.has(mode):
 			continue
