@@ -4,8 +4,8 @@ Project state and commands: `HANDOFF.md`. Feature rules: `plans/00-shared-rules.
 
 **Machine:** one 10-core, 16 GB Mac, shared by every agent, Godot and Xcode.
 
-- **Worktrees:** after `git worktree add`, clone the main checkout's import cache before running Godot: `cp -cR <main checkout>/client-godot/.godot <worktree>/client-godot/.godot`. Without it Godot re-imports every texture (about 290 CPU-seconds). Remove a worktree when its branch is merged.
-- **Tests:** run the full suite once before handing over, and again only if the code changed since. When several agents run it at once, give each its own `HOME`, because tests write to `user://`.
+- **Worktrees:** create them with `scripts/new_worktree.sh <branch>`. A bare `git worktree add` makes Godot re-import every texture (about 290 CPU-seconds). Remove a worktree when its branch is merged.
+- **Tests:** while iterating, run `-- --filter=name` (`-- --list` shows the names). Run the full suite once before handing over, and again only if the code changed since. When several agents run it at once, give each its own `HOME`, because tests write to `user://`.
 - **iOS builds:** use `scripts/build_ios.sh`, never bare `xcodebuild` (a relink without its cache takes 37 s on all cores). One build at a time. Only build when the change must be seen on a device.
 - **Heavy jobs** (cold import, iOS link, painting rebuilds): one at a time across all agents. Check with `pgrep -fl 'godot|xcodebuild|build_.*packs'`.
 - **Waiting:** never `sleep` for a fixed time to wait for work. Run it in the background and wait for its completion notice.

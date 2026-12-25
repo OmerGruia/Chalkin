@@ -13,6 +13,26 @@ func _initialize() -> void:
 func _run_all() -> void:
 	await process_frame
 
+	var filters: Array[String] = []
+	var filter_given: bool = false
+	var list_only: bool = false
+	var show_timing: bool = false
+	var fail_fast: bool = false
+	for raw_arg in OS.get_cmdline_user_args():
+		var arg := str(raw_arg).strip_edges()
+		if arg == "--list":
+			list_only = true
+		elif arg == "--timing":
+			show_timing = true
+		elif arg == "--fail-fast":
+			fail_fast = true
+		elif arg.begins_with("--filter="):
+			filter_given = true
+			for part in arg.substr(9).split(",", false):
+				var pat := part.strip_edges().to_lower()
+				if not pat.is_empty():
+					filters.append(pat)
+
 	var game_state := root.get_node("GameState")
 	var network_client := root.get_node("NetworkClient")
 	var asset_cache := root.get_node("AssetCache")
@@ -20,54 +40,102 @@ func _run_all() -> void:
 	# the other store tests keep checking the plain purchase flow.
 	game_state.promo_window_override = {"off": true}
 
-	_test_save_sync()
-	_test_game_state(game_state)
-	_test_asset_cache(asset_cache)
-	_test_ink_unions_and_trays(game_state)
-	_test_mixing_dish(game_state)
-	await _test_network_client(game_state, network_client)
-	await _test_canvas_view_loads(game_state)
-	await _test_stale_save_reconciliation(game_state)
-	await _test_party_view_loads()
-	_test_pass1_pass2(game_state)
-	_test_pass6_typography_icons_haptics(game_state)
-	await _test_pass7_zen_atmosphere_threshold_transitions(game_state)
-	await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)
-	await _test_navigation_is_silent()
-	await _test_pass10_moods_living_breath_todays_picture(game_state)
-	await _test_store_painting_packages(game_state, asset_cache)
-	await _test_custom_photo_flow(game_state, asset_cache)
-	await _test_hints_economy_and_hud(game_state, asset_cache)
-	await _test_hide_completed_and_framed_filter(game_state, asset_cache)
-	await _test_library_packages_navigation(game_state, asset_cache)
-	await _test_loading_screen(game_state)
-	await _test_tab_switch_caching(game_state, asset_cache)
-	await _test_maximized_home_fit()
-	await _test_iphone_portrait_layout(game_state)
-	await _test_atomic_json_and_about(game_state)
-	_test_storekit_config_and_bridge(game_state)
-	await _test_unlock_celebration(game_state, asset_cache)
-	await _test_welcome_gift(game_state, asset_cache)
-	await _test_launch_promo(game_state, asset_cache)
-	await _test_stripped_engine_compatibility(asset_cache)
-	await _test_home_fixes(game_state, asset_cache)
-	await _test_feel_fixes(game_state)
-	await _test_visual_fixes(game_state)
-	_test_ios_fixes(asset_cache)
-	await _test_polish_phase1(game_state, asset_cache)
-	await _test_tap_guard()
-	await _test_polish_motion(game_state)
-	await _test_polish_canvas(game_state)
-	_test_polish_sound(game_state)
-	await _test_smooth_scroll(game_state)
-	await _test_settings_drag(game_state)
-	await _test_library_pack_order(game_state, asset_cache)
-	await _test_polish_finish(game_state)
-	await _test_edge_swipe_back_and_studio_tabs(game_state)
-	_test_reset_all_progress(game_state, network_client)
+	var suite: Array[Dictionary] = [
+		{"name": "save_sync", "fn": func() -> void: _test_save_sync()},
+		{"name": "game_state", "fn": func() -> void: _test_game_state(game_state)},
+		{"name": "asset_cache", "fn": func() -> void: _test_asset_cache(asset_cache)},
+		{"name": "ink_unions_and_trays", "fn": func() -> void: _test_ink_unions_and_trays(game_state)},
+		{"name": "mixing_dish", "fn": func() -> void: _test_mixing_dish(game_state)},
+		{"name": "network_client", "fn": func() -> void: await _test_network_client(game_state, network_client)},
+		{"name": "canvas_view_loads", "fn": func() -> void: await _test_canvas_view_loads(game_state)},
+		{"name": "stale_save_reconciliation", "fn": func() -> void: await _test_stale_save_reconciliation(game_state)},
+		{"name": "party_view_loads", "fn": func() -> void: await _test_party_view_loads()},
+		{"name": "pass1_pass2", "fn": func() -> void: _test_pass1_pass2(game_state)},
+		{"name": "pass6_typography_icons_haptics", "fn": func() -> void: _test_pass6_typography_icons_haptics(game_state)},
+		{"name": "pass7_zen_atmosphere_threshold_transitions", "fn": func() -> void: await _test_pass7_zen_atmosphere_threshold_transitions(game_state)},
+		{"name": "pass9_covers_my_art_wax_seal_audio", "fn": func() -> void: await _test_pass9_covers_my_art_wax_seal_audio(asset_cache)},
+		{"name": "navigation_is_silent", "fn": func() -> void: await _test_navigation_is_silent()},
+		{"name": "pass10_moods_living_breath_todays_picture", "fn": func() -> void: await _test_pass10_moods_living_breath_todays_picture(game_state)},
+		{"name": "store_painting_packages", "fn": func() -> void: await _test_store_painting_packages(game_state, asset_cache)},
+		{"name": "custom_photo_flow", "fn": func() -> void: await _test_custom_photo_flow(game_state, asset_cache)},
+		{"name": "hints_economy_and_hud", "fn": func() -> void: await _test_hints_economy_and_hud(game_state, asset_cache)},
+		{"name": "hide_completed_and_framed_filter", "fn": func() -> void: await _test_hide_completed_and_framed_filter(game_state, asset_cache)},
+		{"name": "library_packages_navigation", "fn": func() -> void: await _test_library_packages_navigation(game_state, asset_cache)},
+		{"name": "loading_screen", "fn": func() -> void: await _test_loading_screen(game_state)},
+		{"name": "tab_switch_caching", "fn": func() -> void: await _test_tab_switch_caching(game_state, asset_cache)},
+		{"name": "maximized_home_fit", "fn": func() -> void: await _test_maximized_home_fit()},
+		{"name": "iphone_portrait_layout", "fn": func() -> void: await _test_iphone_portrait_layout(game_state)},
+		{"name": "atomic_json_and_about", "fn": func() -> void: await _test_atomic_json_and_about(game_state)},
+		{"name": "storekit_config_and_bridge", "fn": func() -> void: _test_storekit_config_and_bridge(game_state)},
+		{"name": "unlock_celebration", "fn": func() -> void: await _test_unlock_celebration(game_state, asset_cache)},
+		{"name": "welcome_gift", "fn": func() -> void: await _test_welcome_gift(game_state, asset_cache)},
+		{"name": "launch_promo", "fn": func() -> void: await _test_launch_promo(game_state, asset_cache)},
+		{"name": "stripped_engine_compatibility", "fn": func() -> void: await _test_stripped_engine_compatibility(asset_cache)},
+		{"name": "home_fixes", "fn": func() -> void: await _test_home_fixes(game_state, asset_cache)},
+		{"name": "feel_fixes", "fn": func() -> void: await _test_feel_fixes(game_state)},
+		{"name": "visual_fixes", "fn": func() -> void: await _test_visual_fixes(game_state)},
+		{"name": "ios_fixes", "fn": func() -> void: _test_ios_fixes(asset_cache)},
+		{"name": "polish_phase1", "fn": func() -> void: await _test_polish_phase1(game_state, asset_cache)},
+		{"name": "tap_guard", "fn": func() -> void: await _test_tap_guard()},
+		{"name": "polish_motion", "fn": func() -> void: await _test_polish_motion(game_state)},
+		{"name": "polish_canvas", "fn": func() -> void: await _test_polish_canvas(game_state)},
+		{"name": "polish_sound", "fn": func() -> void: _test_polish_sound(game_state)},
+		{"name": "smooth_scroll", "fn": func() -> void: await _test_smooth_scroll(game_state)},
+		{"name": "settings_drag", "fn": func() -> void: await _test_settings_drag(game_state)},
+		{"name": "library_pack_order", "fn": func() -> void: await _test_library_pack_order(game_state, asset_cache)},
+		{"name": "polish_finish", "fn": func() -> void: await _test_polish_finish(game_state)},
+		{"name": "edge_swipe_back_and_studio_tabs", "fn": func() -> void: await _test_edge_swipe_back_and_studio_tabs(game_state)},
+		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
+	]
+
+	if list_only:
+		for entry in suite:
+			print(entry["name"])
+		quit(0)
+		return
+
+	# A typo must fail the run, not quietly test less than asked (or everything).
+	if filter_given and filters.is_empty():
+		print("[FAIL] --filter needs at least one test name")
+		quit(1)
+		return
+	for pat in filters:
+		if not suite.any(func(entry: Dictionary) -> bool: return str(entry["name"]).to_lower().contains(pat)):
+			print("[FAIL] No test matches --filter=%s" % pat)
+			quit(1)
+			return
+
+	var suite_t0 := Time.get_ticks_msec()
+	var ran_count: int = 0
+	for entry in suite:
+		var test_name: String = str(entry["name"])
+		if not filters.is_empty():
+			var matched := false
+			var lower_name := test_name.to_lower()
+			for pat in filters:
+				if lower_name.contains(pat):
+					matched = true
+					break
+			if not matched:
+				continue
+		var t0 := Time.get_ticks_msec()
+		var before_failed := _failed
+		var fn: Callable = entry["fn"]
+		await fn.call()
+		ran_count += 1
+		if show_timing:
+			print("[TIME] %s: %d ms" % [test_name, Time.get_ticks_msec() - t0])
+		if fail_fast and _failed > before_failed:
+			print("[FAIL-FAST] Stopping after failure in %s" % test_name)
+			break
 
 	print("========================================")
-	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
+	if show_timing:
+		print("HEADLESS TEST SUMMARY: %d passed, %d failed (%d/%d groups, %d ms)" % [_passed, _failed, ran_count, suite.size(), Time.get_ticks_msec() - suite_t0])
+	else:
+		print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [_passed, _failed])
+	if not filters.is_empty():
+		print("PARTIAL RUN (--filter): run the full suite before merging")
 	print("========================================")
 	quit(0 if _failed == 0 else 1)
 
@@ -4128,6 +4196,7 @@ func _test_feel_fixes(gs: Node) -> void:
 		fwords += (l as Label).text + " "
 	_assert(fwords.contains("Painted in") and fwords.contains("Chalkin"), "Film: end card says Painted in Chalkin")
 	fcard.free()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://exports"))
 	_assert(FileAccess.file_exists(str(film.call("music_file"))), "Film: the music is copied out for native")
 
 	# An iPad window: the wide layout on a whole screen, a fitted one when narrow or upright.
