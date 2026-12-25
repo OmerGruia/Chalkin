@@ -454,6 +454,18 @@ func play_button_tap() -> void:
 
 
 func _play_sfx(sound: String, volume_db: float, pitch: float = 1.0) -> void:
+func play_wax_pour() -> void:
+	_play_sfx("wax_pour", -6.0)
+
+
+func play_wax_stamp() -> void:
+	_play_sfx("wax_stamp", -2.0, randf_range(0.98, 1.02))
+
+
+func play_wax_reveal() -> void:
+	_play_sfx("wax_reveal", -5.0)
+
+
 	_play_foley(SFX_DIR + sound + ".wav", pitch, volume_db)
 
 

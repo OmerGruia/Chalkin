@@ -322,6 +322,7 @@ func _setup_wax_seal_ritual() -> void:
 	if vbox == null or old_row == null:
 		return
 	_wax_seal = WaxSeal.new()
+	_wax_seal.cue.connect(_on_wax_seal_cue)
 	_canvas_sprite.get_parent().add_child(_wax_seal)
 
 	_coin_chip = CoinChip.new()
@@ -462,27 +463,43 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 		)
 
 
+## One tap pours and stamps the seal; another one, here or on the picture, skips to the end.
 func _on_stamp_wax_seal_pressed() -> void:
+	if _wax_seal.is_playing():
+		_wax_seal.skip()
+		return
 	if _wax_seal_stamped:
 		return
 	_wax_seal_stamped = true
-	_stamp_seal_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place_wax_seal()
-	# Sound, haptic and the dip of the picture land together with the seal.
-	_wax_seal.press(func() -> void:
-		AudioManager.play_wax_seal()
-		IOSBridge.trigger_haptic("wax_seal")
-		UITheme.trigger_haptic(22, 0.65)
-		_dip_picture()
-		_show_stamped_controls()
-		_fit_celebration_banner_size()
-	)
+	FramePacer.hold(WaxSeal.TOTAL_SEC + 0.3)
+	_stamp_seal_btn.modulate.a = 0.45
+	_wax_seal.play()
+
+
+func _on_wax_seal_cue(cue: String) -> void:
+	match cue:
+		"pour":
+			AudioManager.play_wax_pour()
+			IOSBridge.trigger_haptic("light")
+		"drip":
+			IOSBridge.trigger_haptic("light")
+		"contact":
+			AudioManager.play_wax_stamp()
+			IOSBridge.trigger_haptic("wax_seal")
+			UITheme.trigger_haptic(22, 0.65)
+			_dip_picture()
+		"release":
+			AudioManager.play_wax_reveal()
+			IOSBridge.trigger_haptic("success")
+			_show_stamped_controls()
+			_fit_celebration_banner_size()
 
 
 func _place_wax_seal() -> void:
 	if _wax_seal == null or _camera == null:
 		return
-	_wax_seal.place(_canvas_size, float(_camera.get("_home_zoom")), 76.0 if UITheme.is_phone_portrait(self) else 104.0)
+	_wax_seal.place(_canvas_size, float(_camera.get("_home_zoom")), 104.0 if UITheme.is_phone_portrait(self) else 140.0)
 
 
 func _dip_picture() -> void:
@@ -490,16 +507,16 @@ func _dip_picture() -> void:
 		return
 	if _seal_dip_tween != null and _seal_dip_tween.is_valid():
 		_seal_dip_tween.kill()
-	var dip := -3.0 / maxf(_camera.zoom.y, 0.05)
+	var dip := -7.0 / maxf(_camera.zoom.y, 0.05)
 	_seal_dip_tween = create_tween()
-	_seal_dip_tween.tween_property(_camera, "offset:y", dip, 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_seal_dip_tween.tween_property(_camera, "offset:y", 0.0, 0.11).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_seal_dip_tween.tween_property(_camera, "offset:y", dip, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_seal_dip_tween.tween_property(_camera, "offset:y", 0.0, 0.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## The card after stamping: Next and the four tools.
 func _show_stamped_controls() -> void:
 	_stamp_seal_btn.visible = false
-	_stamp_seal_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_stamp_seal_btn.modulate.a = 1.0
 	_finish_icons_row.visible = true
 	for b: Button in [_save_picture_btn, _share_video_btn, _soften_lines_btn, _replay_timelapse_btn]:
 		b.visible = true
@@ -1352,6 +1369,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_label_overlay.set_zoom(_camera.zoom.x)
 
 	_load_saved_state()
+	_pick_open_color()
 	_mixing_dish.configure(_palette, GameState.unlocked_mixes_by_canvas.get(_canvas_id, []))
 	_mixing_dish.visible = false
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
@@ -1369,7 +1387,6 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_ftue_drag_swept_count = 0
 	_ftue_sweep_dismissed = false
 	_ftue_sweep_chip.visible = false
-	_pick_open_color()
 	_celebration_banner.visible = false
 	_finished_view = false
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
@@ -1385,6 +1402,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 			_shader_mat.set_shader_parameter("hatch_glow", 1.0)
 		_show_tip_chip("Tap any shaded shape to paint")
 		_rebuild_palette_buttons()
+	_show_active_swatch.call_deferred()
 
 
 
@@ -1402,7 +1420,6 @@ func _process(delta: float) -> void:
 	# Commit single-finger touch after 0.055s grace window in Free Expression mode only
 	# (In Paint-by-Number mode, regions only fill on deliberate tap release so swiping never cheats)
 	# Not while zoomed in: there a one-finger drag pans, so only a tap (on release) paints.
-	_show_active_swatch.call_deferred()
 	if _mode != "paint_by_number" and _pending_touch_id >= 0 and not _camera.is_multi_touch_active() and not _camera.is_zoomed_in() and (_current_time - _pending_touch_time) >= TOUCH_GRACE_SEC:
 		_commit_pending_touch()
 
@@ -1487,6 +1504,12 @@ func _is_finish_animating() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	_idle_time = 0.0
+	if _wax_seal != null and _wax_seal.is_playing() and _is_primary_press(event):
+		_swallow_press_until_release = true
+		get_viewport().set_input_as_handled()
+		# Deferred: a touch also arrives as a mouse press, which must not hit the new card.
+		_wax_seal.skip.call_deferred()
+		return
 	# The short wait keeps a quick extra paint tap from skipping by accident.
 	if _is_finish_animating() and _is_primary_press(event) and not _clear_confirm.visible \
 			and not (_timelapse_active and _finish_anim_elapsed < FINISH_SKIP_GUARD_SEC):
@@ -1994,6 +2017,7 @@ func _handle_canvas_completed() -> void:
 	_wax_seal_stamped = false
 	_wax_seal.remove()
 	_stamp_seal_btn.visible = true
+	_stamp_seal_btn.modulate.a = 1.0
 	_reset_save_button()
 	_share_video_btn.text = "Video"
 	_share_video_btn.disabled = false
@@ -2397,6 +2421,8 @@ func _on_mode_pressed() -> void:
 		_enter_finished_view()
 	else:
 		_stop_living_breath()
+	_pick_open_color()
+	_show_active_swatch.call_deferred()
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	if _mixing_dish != null and not _mix_btn.visible:
 		_mixing_dish.visible = false
@@ -2421,8 +2447,6 @@ func _setup_zoom_pill() -> void:
 	_zoom_pill.name = "ZoomPill"
 	_zoom_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hud_layer.add_child(_zoom_pill)
-	_pick_open_color()
-	_show_active_swatch.call_deferred()
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3505,30 +3529,6 @@ func _is_swatch_complete(palette_idx: int) -> bool:
 	return total > 0
 
 
-func _fill_finishes_swatch(rid: int) -> bool:
-	if _mode != "paint_by_number":
-		return false
-	var reg: Dictionary = _regions_by_id.get(rid, {})
-	if reg.is_empty():
-		return false
-	return _is_swatch_complete(int(reg.get("target_palette_idx", -1)))
-
-
-func _count_remaining_for_swatch(palette_idx: int) -> int:
-	var rem := 0
-	for r in _regions_list:
-		if int(r["target_palette_idx"]) == palette_idx and not _is_region_filled(int(r["id"])):
-			rem += 1
-	return rem
-
-
-func _sync_selected_palette_shader() -> void:
-	var sel := -1
-	if _mode == "paint_by_number" and not _timelapse_active and not _completed_this_session and not _erase_tool and not _is_palette_locked(_active_palette_idx):
-		sel = _active_palette_idx
-	if _shader_mat != null:
-		_shader_mat.set_shader_parameter("selected_palette_idx", sel)
-		if sel >= 1:
 ## A finished colour has nothing left to shade, so the picture would look as if no colour
 ## were chosen: take the first one in the rail that still has shapes.
 func _pick_open_color() -> void:
@@ -3554,6 +3554,30 @@ func _show_active_swatch() -> void:
 			_palette_scroll.scroll_horizontal = int(round(_get_swatch_target_scroll(btn)))
 
 
+func _fill_finishes_swatch(rid: int) -> bool:
+	if _mode != "paint_by_number":
+		return false
+	var reg: Dictionary = _regions_by_id.get(rid, {})
+	if reg.is_empty():
+		return false
+	return _is_swatch_complete(int(reg.get("target_palette_idx", -1)))
+
+
+func _count_remaining_for_swatch(palette_idx: int) -> int:
+	var rem := 0
+	for r in _regions_list:
+		if int(r["target_palette_idx"]) == palette_idx and not _is_region_filled(int(r["id"])):
+			rem += 1
+	return rem
+
+
+func _sync_selected_palette_shader() -> void:
+	var sel := -1
+	if _mode == "paint_by_number" and not _timelapse_active and not _completed_this_session and not _erase_tool and not _is_palette_locked(_active_palette_idx):
+		sel = _active_palette_idx
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("selected_palette_idx", sel)
+		if sel >= 1:
 			var ink := _readable_ink(Color(_get_palette_hex(sel)))
 			_shader_mat.set_shader_parameter("hatch_rgb", Vector3(ink.r, ink.g, ink.b))
 	if _outlined_rid > 0 and int((_regions_by_id.get(_outlined_rid, {}) as Dictionary).get("target_palette_idx", -1)) != sel:
