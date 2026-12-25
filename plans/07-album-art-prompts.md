@@ -25,30 +25,30 @@ Text only, no reference images needed.
 ```text
 You are illustrating "Pocket Dragons", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
-STYLE FOR ALL 7: In cozy storybook gouache style, with warm light and a palette of moss green, coral, honey yellow and sky blue. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
+STYLE FOR ALL 7: In refined natural-history ink and gouache style, like a vintage field guide, with warm window light and a palette of deep moss green, copper, antique gold, garnet and dusk blue. The dragons are small, elegant, believable wild animals, about the size of a cat: slender bodies, long necks and tails, narrow heads, small sharp eyes, folded leathery wings and large, clear scale plates. They behave like cats or hawks, calm and proud, never smiling, never dressed and never doing human things. Sophisticated illustration for adults, not a children's book: no cartoon faces, no oversized eyes or heads, no blush cheeks, no toy-like shapes. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
 PICTURES 1 TO 6: vertical 3:4 portrait. One large, clear main subject that fills much of the picture, with a detailed setting around it: roughly 180 separate, medium-sized colorable shapes.
 
-1. Teacup Nap: A tiny round green dragon curled up asleep in a large flowered teacup on a kitchen table, its tail hanging over the rim, with a teapot, a honey jar, lemon slices, biscuits on a plate and a sunny window with checked curtains.
-2. Marshmallow Toast: A small coral-red dragon sitting on a log and toasting a marshmallow on a stick with one neat little flame, with a striped tent, a picnic basket, mugs, a folded blanket, pine trees and rounded hills at sunset.
-3. The Button Hoard: A proud little blue dragon lying on its treasure, a heap of large colorful buttons, in an open sewing drawer, with thread spools, a pincushion, a thimble, ribbons, folded fabric and scissors around it.
-4. Flower Pot Hatchling: A baby yellow dragon breaking out of a big speckled egg in a terracotta flower pot, wearing a piece of shell as a hat, on a potting bench with a watering can, seed trays, garden gloves, tulips and a greenhouse window.
-5. The Library Helper: A small purple dragon with round glasses reading a huge open picture book on top of a stack of books, with a library ladder, shelves of plain colored books, a globe, a desk lamp and a sleeping cat. The books and their spines have no writing, only simple shapes.
-6. Bath Time: A chubby teal dragon in a claw-foot bathtub full of big round bubbles, a rubber duck on its head, with folded towels, soap bottles without labels, a potted fern, a tiled floor and a round window.
+1. The Porcelain Cup: A slender moss-green dragon coiled around a fine porcelain teacup, asleep with its chin on the rim and its wings folded, on a dark wooden table with a silver teapot, a honey jar, cut lemons, an open tea tin without a label, a linen cloth and a patterned curtain beside a tall window.
+2. Keeper of the Hearth: A copper-red dragon stretched along a stone hearth in front of a fire, one wing half open to the warmth, with carved mantel panels, brass fire tools, stacked logs, a patterned rug, a leather armchair, candlesticks and a clock without numbers.
+3. The Jewel Box: A deep blue dragon curled possessively around an open carved jewel box, looking straight at the viewer, with large cut gems, strings of pearls, gold rings, a hand mirror, perfume bottles, a velvet drape and a dressing table.
+4. The Hatching: A golden dragon hatchling breaking out of a large patterned egg in a nest of moss and copper wire, its mother's long neck and head curving protectively around it, on a greenhouse bench with clay pots, orchids, broad-leaved plants and garden tools.
+5. The Library Guardian: A garnet-purple dragon draped along the top of a carved bookcase, its tail hanging down past the shelves, watching the room, with plain leather books, a brass globe, a ladder, a reading lamp, a bust and an arched window. The books and their spines have no writing.
+6. The Garden Fountain: A teal dragon perched on the edge of an old tiered stone fountain, lowering its neck to drink, wings half spread for balance, with large water lilies, koi, climbing roses, carved stone panels, cypress trees and an iron garden gate.
 
 PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 separate, medium-sized colorable shapes spread evenly from left to right, with interesting things to find in every third of the picture and one clear focal point near the center.
 
-7. The Dragon Nursery: A hillside dragon nursery at sunrise: round-door cottages built into a green hill, baby dragons learning to fly from wooden platforms, nests with large speckled eggs, a mother dragon curled around the tallest tree in the center, keepers with milk pails, a dragon slide, a pond with splashing hatchlings, washing lines and vegetable gardens.
+7. The Dragon Cliffs: A wild dragon colony on sea cliffs at golden hour: many slender dragons of different colors nesting on ledges, gliding between rock towers and sunning on ruins, one great old copper dragon on a broken stone arch in the center, nests with large patterned eggs, an abandoned watchtower and stairs, waterfalls, wild flowers, layered rock, a small sailing ship and outlined waves below.
 ```
 
 **File names:**
 
 1. `pack_pocket_dragons_teacup`
-2. `pack_pocket_dragons_marshmallow`
-3. `pack_pocket_dragons_buttons`
+2. `pack_pocket_dragons_hearth`
+3. `pack_pocket_dragons_jewel_box`
 4. `pack_pocket_dragons_hatchling`
 5. `pack_pocket_dragons_library`
-6. `pack_pocket_dragons_bath`
+6. `pack_pocket_dragons_fountain`
 7. `pack_pocket_dragons_boss`
 
 # Album 2: Lantern Night Market
@@ -56,11 +56,11 @@ PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 sepa
 ```text
 You are illustrating "Lantern Night Market", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
-STYLE FOR ALL 7: In rich ink and gouache style, with a deep blue evening behind warm red, orange and gold. Lanterns are drawn as solid outlined shapes. Every sign and banner is plain or shows only a simple picture of food. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
+STYLE FOR ALL 7: In rich ink and gouache style, with a deep blue evening behind warm red, orange and gold. Lanterns are drawn as solid outlined shapes. Every sign and banner is plain or shows only a simple picture of food. Sophisticated illustration for adults, not a children's book: no cartoon faces, no oversized eyes or heads, no blush cheeks, no toy-like shapes. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
 PICTURES 1 TO 6: vertical 3:4 portrait. One large, clear main subject that fills much of the picture, with a detailed setting around it: roughly 180 separate, medium-sized colorable shapes.
 
-1. Dumpling Steam: A cheerful cook at a dumpling stall lifting the lid from a tall stack of round bamboo steamers, with plates of large dumplings, sauce bowls, chopsticks in a jar, a striped awning and round paper lanterns. Steam is drawn as a few big outlined curls.
+1. Dumpling Steam: A focused cook at a dumpling stall lifting the lid from a tall stack of round bamboo steamers, with plates of large dumplings, sauce bowls, chopsticks in a jar, a striped awning and round paper lanterns. Steam is drawn as a few big outlined curls.
 2. Noodle Counter: A cozy noodle counter seen from the front, with a big bowl of noodles, egg and vegetables in the foreground, a cook tossing a wok behind it, wooden stools, hanging ladles, stacked bowls, a cloth half-curtain and lanterns.
 3. The Fruit Stall: A night fruit stall with neat piles of large dragon fruit, mangoes, pineapples, oranges and cut watermelon in crates, a smiling seller with a woven hat, a hanging scale, paper bags, a cat under the table and lanterns above.
 4. Candy Maker: An older candy maker shaping an animal from golden sugar on a stick at a wooden cart, with a rack of finished sugar rabbits, fish and birds, candied fruit skewers, jars of colored sweets, and two excited children watching.
@@ -87,7 +87,7 @@ PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 sepa
 ```text
 You are illustrating "Sweetheart Lane", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
-STYLE FOR ALL 7: In soft romantic watercolor and ink style, with a palette of rose, raspberry red, cream, peach and fresh green. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
+STYLE FOR ALL 7: In soft romantic watercolor and ink style, with a palette of rose, raspberry red, cream, peach and fresh green. Sophisticated illustration for adults, not a children's book: no cartoon faces, no oversized eyes or heads, no blush cheeks, no toy-like shapes. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
 PICTURES 1 TO 6: vertical 3:4 portrait. One large, clear main subject that fills much of the picture, with a detailed setting around it: roughly 180 separate, medium-sized colorable shapes.
 
@@ -118,16 +118,16 @@ PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 sepa
 ```text
 You are illustrating "Dinosaur Valley", a set of 7 pictures for a paint-by-number app. Generate all 7 now, in this one reply, as 7 separate full-size image files, in the order of the list. Each file shows one scene only, never a collage or a grid. All 7 must look like the work of one artist, with the same line weight, coloring and level of finish.
 
-STYLE FOR ALL 7: In classic nature-book watercolor and ink style, with a palette of fern green, terracotta, ochre, teal and warm sunrise pink. The dinosaurs are gentle and friendly, with large, clear skin patterns. Storybook illustration. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
+STYLE FOR ALL 7: In classic nature-book watercolor and ink style, with a palette of fern green, terracotta, ochre, teal and warm sunrise pink. The dinosaurs are calm, majestic, anatomically believable wild animals with natural proportions and large, clear skin patterns. Sophisticated illustration for adults, not a children's book: no cartoon faces, no oversized eyes or heads, no blush cheeks, no toy-like shapes. Full scene edge to edge, no border, frame or paper margin. Clean, thin, dark, closed ink outlines around every object, with flat, clearly separated color areas and only soft shading inside them. Avoid tiny specks, hair-thin patterns, dense leaves, fog, blur, large empty areas and glow without outlines. No text, letters, numbers, logos, signature or watermark anywhere. Do not write the picture's title in the image.
 
 PICTURES 1 TO 6: vertical 3:4 portrait. One large, clear main subject that fills much of the picture, with a detailed setting around it: roughly 180 separate, medium-sized colorable shapes.
 
 1. Long-Neck Lake: A huge long-necked dinosaur drinking from a clear lake with its calf beside it, with large ferns, water lilies, smooth rocks, a dragonfly, tall palm-like trees and layered hills at sunrise.
 2. Triceratops Family: A triceratops mother with a colorful patterned frill walking with two babies through giant ferns, with big mushrooms, broad-leaved plants, flowers, a fallen log and a stream with stepping stones.
-3. The Hatching Nest: A round nest with large speckled eggs, two baby dinosaurs hatching and looking around, the gentle head of a duck-billed parent leaning in from above, with broad leaves, ferns, flowers and pebbles.
+3. The Hatching Nest: A round nest with large speckled eggs, two baby dinosaurs hatching, the watchful head of a duck-billed parent leaning in from above, with broad leaves, ferns, flowers and pebbles.
 4. Cliff Gliders: Three pterosaurs with wide, colorful patterned wings gliding beside a tall sea cliff, with a nest on a ledge, layered rock bands, clumps of large plants, sea stacks, outlined waves and a few big rounded clouds.
 5. Stegosaurus Meadow: A stegosaurus with large, brightly patterned back plates standing in a flower meadow, small feathered dinosaurs around its feet, butterflies, cycads, big round stones and a distant volcano with one rounded puff of smoke.
-6. The Feathered Hunter: A friendly young tyrannosaurus with colorful feathers on its head and back stepping through a jungle stream, a little bird-like dinosaur riding on its back, with hanging vines, giant leaves, orchids, mossy rocks and a waterfall.
+6. The Feathered Hunter: A powerful tyrannosaurus with colorful feathers on its head and back stepping through a jungle stream, a little bird-like dinosaur riding on its back, with hanging vines, giant leaves, orchids, mossy rocks and a waterfall.
 
 PICTURE 7: wide 16:9 landscape panorama, much richer in detail: roughly 800 separate, medium-sized colorable shapes spread evenly from left to right, with interesting things to find in every third of the picture and one clear focal point near the center.
 
