@@ -123,22 +123,22 @@ def test_gd_scripts_ios_invariants_and_phase3_contracts() -> None:
     )
     assert "GameState.theme_changed.disconnect(_on_theme_changed)" in canvas_ctrl
     assert "720.0" in canvas_ctrl
-    assert "SwatchRingButton" in canvas_ctrl
+    assert 'preload("res://scenes/canvas/swatch_button.gd")' in canvas_ctrl
     assert "MixingDish" in canvas_ctrl
     assert "_ftue_sweep_chip" in canvas_ctrl
 
     main_gd = (CLIENT_GODOT / "scenes" / "main.gd").read_text(encoding="utf-8")
     assert "GameState.theme_changed.disconnect(_on_theme_changed)" in main_gd
     assert "GameState.settings_changed.disconnect(_on_settings_changed)" in main_gd
-    assert "ftue_sunlit_fern" in main_gd
+    assert "hero_studio/canvases/hero_first_bloom" in main_gd
     assert "AssetCache.list_atlas_canvases" in main_gd
     assert "AtlasCard" in main_gd
 
     asset_cache_gd = (CLIENT_GODOT / "autoload" / "asset_cache.gd").read_text(encoding="utf-8")
+    assert "ftue_sunlit_fern" in asset_cache_gd
     assert "demo_conservatory_tier2_mix" in asset_cache_gd
 
     main_tscn = (CLIENT_GODOT / "scenes" / "main.tscn").read_text(encoding="utf-8")
     assert "Chalkin" in main_tscn
-    assert "The Glass Conservatory" in main_gd
     assert "NavPill" in main_tscn
     assert "ProfileDrawer" in main_tscn

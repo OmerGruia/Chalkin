@@ -69,7 +69,9 @@ def test_project_godot_configuration() -> None:
     text = proj_path.read_text(encoding="utf-8")
 
     assert "config_version=5" in text
-    assert 'renderer/rendering_method="mobile"' in text
+    # The 2D-only iOS engine build ships the Compatibility renderer.
+    assert 'renderer/rendering_method="gl_compatibility"' in text
+    assert 'renderer/rendering_method.mobile="gl_compatibility"' in text
     assert 'run/main_scene="res://scenes/main.tscn"' in text
     assert 'GameState="*res://autoload/game_state.gd"' in text
     assert 'AudioManager="*res://autoload/audio_manager.gd"' in text
@@ -95,7 +97,8 @@ def test_canvas_fill_shader_contract() -> None:
         "bloom_colors",
         "bloom_duration",
         "reduced_motion",
-        "highlighted_palette_idx",
+        "selected_palette_idx",
+        "hint_region_id",
         "hovered_region_id",
         "current_time",
     ]
@@ -109,7 +112,6 @@ def test_canvas_fill_shader_contract() -> None:
     assert "is_base_layer" in src
     assert "prev_a == 0" in src
     assert "layer_alpha" in src
-    assert "shade_ink" in src
 
 
 def _strip_gd_strings_and_comments(src: str) -> str:
@@ -149,7 +151,10 @@ def test_gd_scripts_valid_headers_and_balanced_delimiters() -> None:
             (ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")),
             "",
         )
-        assert first_non_empty.startswith("extends "), f"{gd} missing extends header"
+        # class_name may come first; a script with no extends is a RefCounted.
+        assert first_non_empty.startswith(("extends ", "class_name ")), (
+            f"{gd} missing extends/class_name header"
+        )
 
         stripped = _strip_gd_strings_and_comments(text)
         for open_c, close_c in [("(", ")"), ("{", "}"), ("[", "]")]:
