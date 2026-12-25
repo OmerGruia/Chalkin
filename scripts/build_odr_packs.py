@@ -149,6 +149,16 @@ def patch_pbxproj(pbxproj_path: Path) -> bool:
             target_anchor + "\n\t\t\t\tENABLE_ON_DEMAND_RESOURCES = YES;",
         )
 
+    # Test builds carry the packs inside the app. Without this they ask the Mac for them, which
+    # only works while Xcode is attached. Release keeps real On-Demand downloads.
+    if "EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE" not in text:
+        debug_at = text.find("/* Debug */ = {", text.find("ENABLE_ON_DEMAND_RESOURCES") - 1500)
+        key_at = text.find("ENABLE_ON_DEMAND_RESOURCES = YES;", debug_at)
+        if 0 <= debug_at < key_at < text.find("name = Debug;", debug_at):
+            text = text[:key_at] + "EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE = YES;\n\t\t\t\t" + text[key_at:]
+        else:
+            print("Warning: Debug settings not found; test builds will not carry the packs.")
+
     if text != orig:
         pbxproj_path.write_text(text, encoding="utf-8")
         return True
