@@ -288,8 +288,7 @@ func _play_entrance() -> void:
 	var tops: Array[Control] = [_left_pill, _center_pill, _right_pill]
 	var swatches: Array[Control] = []
 	for entry in _palette_buttons:
-		if swatches.size() < 8:
-			swatches.append(entry["btn"] as Control)
+		swatches.append(entry["btn"] as Control)
 	for c: Control in tops + [_palette_rail]:
 		c.offset_transform_enabled = true
 		c.offset_transform_position.y = 24.0 if c == _palette_rail else -12.0
@@ -304,9 +303,15 @@ func _play_entrance() -> void:
 	for c: Control in tops + [_palette_rail]:
 		tw.tween_property(c, "modulate:a", 1.0, 0.22).set_delay(0.08)
 		tw.tween_property(c, "offset_transform_position:y", 0.0, 0.34).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	for i in range(swatches.size()):
-		if is_instance_valid(swatches[i]):
-			tw.tween_property(swatches[i], "offset_transform_position:y", 0.0, 0.32).set_delay(0.12 + 0.025 * float(i)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# The wave runs over the swatches on screen: about 6 on a phone, 16 or more on an iPad.
+	var order := {}
+	for c in swatches:
+		if is_instance_valid(c) and c.position.x + c.size.x > _palette_scroll.scroll_horizontal and c.position.x < _palette_scroll.scroll_horizontal + _palette_scroll.size.x:
+			order[c] = order.size()
+	var step := minf(0.025, 0.3 / maxf(1.0, float(order.size())))
+	for c in swatches:
+		if is_instance_valid(c):
+			tw.tween_property(c, "offset_transform_position:y", 0.0, 0.32).set_delay(0.12 + step * float(order.get(c, 0))).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## The finish card: name, coins, the stamp button; once stamped, a big Next and four
