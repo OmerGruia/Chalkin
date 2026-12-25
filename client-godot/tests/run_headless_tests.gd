@@ -1700,20 +1700,51 @@ func _test_boss_canvas(gs: Node) -> void:
 	_assert(is_equal_approx(cam.position.x, at_right), "Boss: resetting the zoom keeps the place")
 	var before := cam.position.x
 	var filled := int(cv.call("_count_filled_regions"))
-	for step in [["down", 200.0], ["drag", 240.0], ["drag", 300.0], ["up", 300.0]]:
-		if step[0] == "drag":
-			var d := InputEventScreenDrag.new()
-			d.position = Vector2(step[1], 400.0)
-			d.relative = Vector2(50.0, 0.0)
-			cv.call("_unhandled_input", d)
-		else:
+	var swipe := func(points: Array[Vector2]) -> void:
+		for i in range(points.size() + 1):
+			if i > 0 and i < points.size():
+				var d := InputEventScreenDrag.new()
+				d.position = points[i]
+				d.relative = points[i] - points[i - 1]
+				cv.call("_unhandled_input", d)
+				continue
 			var t := InputEventScreenTouch.new()
-			t.position = Vector2(step[1], 400.0)
-			t.pressed = step[0] == "down"
+			t.position = points[mini(i, points.size() - 1)]
+			t.pressed = i == 0
 			cv.call("_unhandled_input", t)
 			if not t.pressed:
 				cam.call("_erase_touch", 0)
-	_assert(cam.position.x < before - 10.0 and int(cv.call("_count_filled_regions")) == filled, "Boss: one finger moves the picture and paints nothing")
+	# A place with no open shape of the chosen color in reach.
+	var empty := Vector2(150.0, 400.0)
+	while bool(cv.call("_drag_paints_from", empty)):
+		empty.x += 8.0
+	swipe.call([empty, empty + Vector2(40, 0), empty + Vector2(100, 0)] as Array[Vector2])
+	_assert(cam.position.x < before - 10.0 and int(cv.call("_count_filled_regions")) == filled, "Boss: a drag from anywhere else moves the picture and paints nothing")
+	# Two open shapes of the chosen color on screen: a drag from one to the other paints both.
+	cam.set("_pan_velocity", Vector2.ZERO)
+	var open: Array[Vector2] = []
+	for r in cv.get("_regions_list"):
+		var uv := Vector2(r["centroid_uv"][0], r["centroid_uv"][1])
+		var at: Vector2 = vp.canvas_transform * (uv * Vector2(2560, 1440))
+		if int(r["target_palette_idx"]) == int(cv.get("_active_palette_idx")) and at.x > 40.0 and at.x < 350.0 and at.y > 200.0 and at.y < 600.0:
+			open.append(at)
+	before = cam.position.x
+	swipe.call([open[0], open[1]] as Array[Vector2])
+	_assert(is_equal_approx(cam.position.x, before) and int(cv.call("_count_filled_regions")) == filled + 2, "Boss: a drag from an open shape of the chosen color paints, like in other paintings", str(int(cv.call("_count_filled_regions")) - filled))
+	_assert(not bool(cv.call("_drag_paints_from", open[0])), "Boss: once painted, a drag from there moves the picture again")
+	cam.call("zoom_by_factor", 2.0)
+	for i in range(3):
+		await process_frame
+	var mid: Vector2 = Vector2.ZERO
+	for y in range(200, 600, 6):
+		for x in range(40, 350, 6):
+			if int(cv.call("_find_nearest_matching_region", Vector2(x, y), 14.0).get("rid", 0)) > 0:
+				mid = Vector2(x, y)
+	_assert(mid != Vector2.ZERO and not bool(cv.call("_drag_paints_from", mid)), "Boss: zoomed in, a drag always moves the picture")
+	cam.call("reset_zoom")
+	cv.call("_on_undo_pressed")
+	cv.call("_on_undo_pressed")
+	_assert(int(cv.call("_count_filled_regions")) == filled, "Boss: undo takes the painted shapes back")
 	_assert((map.get("_dots") as PackedVector2Array).size() == 32, "Boss: the mini-map marks every open shape of the chosen color", str((map.get("_dots") as PackedVector2Array).size()))
 	# Everything painted: the save keeps every stroke, then the whole picture shows.
 	var hist: Array[Dictionary] = []

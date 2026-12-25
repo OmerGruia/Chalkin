@@ -36,6 +36,9 @@ var _home_zoom: float = 1.0
 # A wide picture on a tall screen: it fills the height, and one finger pans sideways even
 # at the fitted zoom.
 var _fills_height := false
+# This touch began on a shape to paint, so its drag paints instead of panning. Set by the
+# canvas on each press; only a wide picture at the fitted zoom needs it.
+var finger_paints := false
 var _min_zoom: float = 0.8
 var _max_zoom: float = MAX_ZOOM
 var double_tap_count: int = 0
@@ -321,6 +324,7 @@ func handle_input_event(event: InputEvent) -> bool:
 			_pan_velocity = Vector2.ZERO
 			_touches[te.index] = te.position
 			_touch_times[te.index] = now_ms
+			finger_paints = false
 			if _touches.size() == 1:
 				_single_touch_start_pos = te.position
 				_pan_locked = false
@@ -371,7 +375,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				return false
 			if de.position.distance_to(_last_tap_pos) > DOUBLE_TAP_DIST:
 				_last_tap_time_ms = 0
-			if can_pan():
+			if can_pan() and not finger_paints:
 				if not _pan_locked:
 					if de.position.distance_to(_single_touch_start_pos) < PAN_DEADZONE_PX:
 						return false

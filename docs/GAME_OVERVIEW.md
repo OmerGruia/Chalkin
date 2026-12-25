@@ -188,7 +188,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 | `pack_propeller_harbor` | **Propeller & Harbor** | Store Pack | `$0.99` | **6** | 149–209 | Aviation · Breeze, Relaxing |
 | `pack_surf_starburst` | **Surf & Starburst** | Store Pack | `$0.99` | **7** | 134–206 | Surf Coast · Breeze, Relaxing |
 
-**Grand Canvas:** every paid pack ends with one wide 2560x1440 painting of 500 to 1,000 parts (`is_boss` in the data, built by `pipeline-python/scripts/build_bosses.py`). An iPhone fills the height and shows a mini-map; an iPad fits the whole picture. Finishing one pays 150 coins.
+**Grand Canvas:** every paid pack ends with one wide 2560x1440 painting of 500 to 1,000 parts (`is_boss` in the data, built by `pipeline-python/scripts/build_bosses.py`). An iPhone fills the height and shows a mini-map; there a drag that starts on an open shape of the chosen color paints, and a drag from anywhere else moves the picture; an iPad fits the whole picture. Finishing one pays 150 coins.
 
 **Difficulty rule (all packs):** fewer than 171 regions is Breeze, 171–219 is Relaxing, 220 or more is Masterpiece. `scripts/apply_difficulty_labels.py` applies it. Cards show 1, 2 or 3 brushstrokes in sage, dusty blue or plum, and finished paintings get an oak, silver or gold frame (`scenes/atlas/difficulty_tier.gd`).
 

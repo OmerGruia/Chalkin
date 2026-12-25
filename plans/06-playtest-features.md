@@ -131,7 +131,7 @@ Raw art goes in `pipeline-python/raw_art/<pack_id>/<pack_id>_boss.png`.
   screens wide.
 - New `scenes/canvas/boss_minimap.gd`, iPhone only: a slim strip above the palette showing the picture, a window for
   the current view, and dots for unfilled shapes of the selected color. Drag or tap to jump. At least 44 pt to touch.
-- Painting by dragging must not pan. Keep today's gesture rules: check one-finger drag on filled and empty areas.
+- At the fitted zoom a drag from an open shape of the chosen color paints; from anywhere else it pans. Painting by dragging must not pan. Keep today's gesture rules: check one-finger drag on filled and empty areas.
 - `MAX_ZOOM` is an absolute 3.0 chosen for 1200x1600. Check it against the smallest boss shape.
 - **Save size:** `MAX_SAVE_BYTES` is 64,000. A boss with 1,000 filled parts uses about 55,000 before any history, so
   replay and video would lose most of their history. Raise it for bosses and store history more compactly.

@@ -33,6 +33,7 @@ const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
 
 const TOUCH_GRACE_SEC := 0.055
 const TOUCH_DRAG_COMMIT_PX := 6.0
+const DRAG_PAINT_REACH_PX := 22.0
 
 @onready var _bg_rect: ColorRect = $BackgroundLayer/Background
 @onready var _camera: Camera2D = $WorldViewport/CanvasCamera
@@ -1593,6 +1594,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pending_touch_id = te.index
 			_pending_touch_pos = te.position
 			_pending_touch_time = _current_time
+			_camera.finger_paints = _drag_paints_from(te.position)
 		else:
 			if te.index == _pending_touch_id:
 				if not te.canceled and te.position.distance_to(_pending_touch_pos) <= TOUCH_DRAG_COMMIT_PX:
@@ -1613,7 +1615,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_loupe(Vector2.ZERO, false)
 			return
 		# Zoomed in (both modes): a finger drag is a pan, never paint. Stylus still paints.
-		if _camera.can_pan() and not _camera.is_stylus_event_index(de.index):
+		# A Grand Canvas at the fitted zoom does both; see _drag_paints_from.
+		if _camera.can_pan() and not _camera.finger_paints and not _camera.is_stylus_event_index(de.index):
 			if de.index == _pending_touch_id and de.position.distance_to(_pending_touch_pos) > TOUCH_DRAG_COMMIT_PX:
 				_cancel_pending_touch()
 			_update_loupe(Vector2.ZERO, false)
@@ -1632,6 +1635,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_try_paint_at_screen_pos(de.position, false)
 		elif _is_painting:
 			_try_paint_at_screen_pos(de.position, false)
+
+
+## A Grand Canvas on an iPhone runs off the screen even at the fitted zoom. There a drag
+## that starts on (or right beside) an open shape of the chosen color paints, like in any
+## other painting, and a drag from anywhere else moves the picture.
+func _drag_paints_from(screen_pos: Vector2) -> bool:
+	if _mode != "paint_by_number" or not _camera.fills_height() or _camera.is_zoomed_in() or _is_palette_locked(_active_palette_idx):
+		return false
+	return int(_find_nearest_matching_region(screen_pos, DRAG_PAINT_REACH_PX).get("rid", 0)) > 0
 
 
 func _commit_pending_touch(is_drag_sweep: bool = false) -> void:
