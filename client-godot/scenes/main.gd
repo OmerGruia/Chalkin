@@ -71,6 +71,7 @@ var _unlock_in_flight: bool = false
 var _active_category: String = "All"
 var _home_browse_mode: String = "packages"
 var _showing_framed_only: bool = false
+var _newly_framed_pack: PackFrame = null
 var _world_books_empty: bool = false
 ## My Studio shows a single empty-state card (centred, one column on iPad).
 var _my_art_empty: bool = false
@@ -1503,6 +1504,8 @@ func _make_library_package_card(
 	count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not subtitle_override.is_empty():
 		count_lbl.text = subtitle_override
+	elif PackFrame.is_finished(canvases):
+		count_lbl.text = "All %d painted" % total
 	elif completed > 0:
 		count_lbl.text = "%d / %d painted" % [completed, total]
 	else:
@@ -1537,7 +1540,44 @@ func _make_library_package_card(
 		bar_fill.offset_bottom = 0.0
 		bar_bg.add_child(bar_fill)
 
+	if PackFrame.is_finished(canvases):
+		var frame := PackFrame.attach(card)
+		if not GameState.framed_packs.has(pack_id):
+			_newly_framed_pack = frame
+			if DisplayServer.get_name() != "headless" and not GameState.reduced_motion:
+				frame.hide_for_moment()
+			frame.set_meta("pack_id", pack_id)
+
 	return card
+
+
+## The first look at a finished pack: its card comes into view and gets its gold frame.
+func _show_newly_framed_pack(build_gen: int) -> void:
+	var frame := _newly_framed_pack
+	_newly_framed_pack = null
+	if frame == null or not is_instance_valid(frame):
+		return
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+		GameState.mark_pack_framed(str(frame.get_meta("pack_id")))
+		return
+	for i in range(3):
+		await get_tree().process_frame
+	while is_inside_tree() and (TransitionManager.is_busy() or _transitioning_view):
+		await get_tree().process_frame
+	# Rebuilt meanwhile: the new card plays it.
+	if not is_inside_tree() or build_gen != _view_build_gen or not is_instance_valid(frame):
+		return
+	FramePacer.hold(2.5)
+	var place := frame.get_parent() as Control
+	var view := _cards_scroll.get_global_rect()
+	view.size.y -= float(_margin.get_theme_constant("margin_bottom"))
+	if place.get_global_rect().position.y < view.position.y or place.get_global_rect().end.y > view.end.y:
+		SmoothScroll.attach(_cards_scroll).scroll_to(_cards_scroll.get_v_scroll_bar().value + place.get_global_rect().get_center().y - view.get_center().y)
+	await get_tree().create_timer(0.45).timeout
+	if not is_inside_tree() or build_gen != _view_build_gen or not is_instance_valid(frame):
+		return
+	GameState.mark_pack_framed(str(frame.get_meta("pack_id")))
+	frame.play_moment()
 
 
 ## Owned packs that have paintings: the ones being painted first, then shop order.
@@ -1623,6 +1663,7 @@ func _build_world_books() -> void:
 		if teaser != null:
 			_cards_grid.add_child(teaser)
 		_animate_cards_stagger()
+		_show_newly_framed_pack(build_gen)
 		return
 
 	var newly_id := GameState.newly_completed_canvas_id
@@ -2136,7 +2177,7 @@ func _update_coin_pill() -> void:
 		return
 	_coin_pill.icon = UITheme.coin_texture()
 	_coin_pill.add_theme_constant_override("icon_max_width", 18)
-	_coin_pill.tooltip_text = "Coins buy hints. Tap to see them."
+	_coin_pill.tooltip_text = "Coins buy hints and coloring sounds. Tap to see them."
 	if _displayed_coins < 0 or GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		if _coin_roll_tween != null and _coin_roll_tween.is_valid():
 			_coin_roll_tween.kill()
@@ -2219,7 +2260,7 @@ func _make_restore_button(tokens: Dictionary, is_phone: bool) -> Button:
 	return restore_btn
 
 
-## Coins only buy hints, so the coin pill goes to them, not to the top of the Shop.
+## The coin pill goes to what coins buy (hints, then sounds), not to the top of the Shop.
 func _on_coin_pill_pressed() -> void:
 	if _view_mode != "shop":
 		await _go_to_tab("shop")

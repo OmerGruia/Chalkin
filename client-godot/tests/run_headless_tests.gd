@@ -85,6 +85,10 @@ func _run_all() -> void:
 		{"name": "library_pack_order", "fn": func() -> void: await _test_library_pack_order(game_state, asset_cache)},
 		{"name": "polish_finish", "fn": func() -> void: await _test_polish_finish(game_state)},
 		{"name": "edge_swipe_back_and_studio_tabs", "fn": func() -> void: await _test_edge_swipe_back_and_studio_tabs(game_state)},
+		{"name": "playtest_color", "fn": func() -> void: await _test_playtest_color(game_state)},
+		{"name": "playtest_pack_frame", "fn": func() -> void: await _test_playtest_pack_frame(game_state, asset_cache)},
+		{"name": "playtest_wax_seal", "fn": func() -> void: await _test_playtest_wax_seal()},
+		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
@@ -1525,8 +1529,207 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 	_assert(true, "IOSBridge edge defer, review, and haptic are safe headless no-ops")
 
 
+## Reopening a painting never lands on a colour with nothing left to paint.
+func _test_playtest_color(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	cv.call("_on_clear_pressed")
+	var pal: Array = cv.get("_palette")
+	var regs: Array = cv.get("_regions_list")
+	var ids: Array[int] = []
+	for p in pal:
+		if regs.any(func(r: Dictionary) -> bool: return int(r["target_palette_idx"]) == int(p["idx"])):
+			ids.append(int(p["idx"]))
+	var state: Dictionary = cv.get("_region_state")
+	var fill := func(idx: int) -> void:
+		for r in regs:
+			if int(r["target_palette_idx"]) == idx:
+				state[int(r["id"])] = {"hex": "#112233", "tex": 0, "ts": 1}
+	var reopen := func() -> int:
+		cv.set("_active_palette_idx", int(pal[0]["idx"]))
+		cv.call("_pick_open_color")
+		return int(cv.get("_active_palette_idx"))
+	_assert(int(reopen.call()) == int(pal[0]["idx"]), "Reopen: an untouched painting starts on its first colour")
+	fill.call(ids[0])
+	_assert(int(reopen.call()) == ids[1], "Reopen: a finished first colour gives way to the next one")
+	for i in range(1, ids.size() - 1):
+		fill.call(ids[i])
+	_assert(int(reopen.call()) == ids[-1], "Reopen: only the last colour is left and it is chosen")
+
+	# The real thing: save, leave, open again.
+	cv.call("_save_state", true)
+	cv.queue_free()
+	await process_frame
+	cv = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	_assert(int(cv.get("_active_palette_idx")) == ids[-1], "Reopen: the saved painting opens on the colour still to do")
+	_assert(int((cv.get("_shader_mat") as ShaderMaterial).get_shader_parameter("selected_palette_idx")) == ids[-1], "Reopen: its shapes are shaded")
+	for i in range(3):
+		await process_frame
+	for entry in cv.get("_palette_buttons"):
+		if int(entry["idx"]) == ids[-1]:
+			_assert(bool(cv.call("_is_swatch_in_view", entry["btn"])), "Reopen: the chosen colour is in view in the rail")
+	cv.call("_on_clear_pressed")
+	cv.call("_save_state", true)
+	cv.queue_free()
+	await process_frame
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+
+
+func _test_playtest_pack_frame(gs: Node, ac: Node) -> void:
+	var orig_done: Dictionary = gs.completed_canvases.duplicate()
+	var orig_framed: Dictionary = gs.framed_packs.duplicate()
+	var orig_mode: bool = gs.reduced_motion
+	gs.framed_packs = {}
+	var main: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var canvases: Array = ac.call("list_hero_canvases")
+	var build := func() -> PanelContainer:
+		var covers: Array[String] = []
+		return main.call("_make_library_package_card", "hero_studio", "Chalkin Studio", Color.RED, canvases, covers, "", gs.get_tokens(), func() -> void: pass) as PanelContainer
+	for c in canvases:
+		gs.completed_canvases[str(c["id"])] = 1.0
+	gs.completed_canvases[str(canvases[-1]["id"])] = 0.99
+	var card: PanelContainer = build.call()
+	_assert(card.find_child("PackFrame", true, false) == null, "Pack frame: none while one painting is open")
+	card.free()
+	gs.completed_canvases[str(canvases[-1]["id"])] = 1.0
+	card = build.call()
+	_assert(card.find_child("PackFrame", true, false) != null, "Pack frame: a finished pack is framed in gold")
+	_assert(not gs.framed_packs.has("hero_studio"), "Pack frame: its first showing is still to come")
+	main.set("_newly_framed_pack", card.find_child("PackFrame", true, false))
+	await main.call("_show_newly_framed_pack", int(main.get("_view_build_gen")))
+	_assert(gs.framed_packs.has("hero_studio"), "Pack frame: the first showing is remembered")
+	card.free()
+	card = build.call()
+	_assert(card.find_child("PackFrame", true, false) != null and main.get("_newly_framed_pack") == null, "Pack frame: later it is simply there")
+	card.free()
+	_assert(not bool((load("res://ui/pack_frame.gd") as GDScript).call("is_finished", [])), "Pack frame: a pack without paintings is not finished")
+	main.queue_free()
+	await process_frame
+	gs.completed_canvases = orig_done
+	gs.framed_packs = orig_framed
+	gs.reduced_motion = orig_mode
+
+
+func _test_playtest_wax_seal() -> void:
+	var seal: Sprite2D = (load("res://scenes/canvas/wax_seal.gd") as GDScript).new()
+	root.add_child(seal)
+	seal.call("place", Vector2(1200, 1600), 0.32, 104.0)
+	var cues: Array[String] = []
+	seal.connect("cue", func(c: String) -> void: cues.append(c))
+	seal.set("_next_cue", 0)
+	var t := 0.0
+	while t < float(seal.get("TOTAL_SEC")):
+		seal.call("_advance", t)
+		t += 1.0 / 60.0
+	_assert(cues == (["pour", "drip", "drip", "contact", "release"] as Array[String]), "Wax seal: each moment is announced once, in order", str(cues))
+	_assert(not bool(seal.call("is_playing")), "Wax seal: the sequence ends")
+	cues.clear()
+	seal.set("_next_cue", 0)
+	seal.call("_advance", 0.3)
+	cues.clear()
+	seal.call("skip")
+	seal.call("skip")
+	_assert(cues == (["contact", "release"] as Array[String]), "Wax seal: skipping still stamps, once", str(cues))
+	_assert(seal.visible and float((seal.material as ShaderMaterial).get_shader_parameter("press")) == 1.0, "Wax seal: skipping leaves the finished seal")
+	cues.clear()
+	seal.set("_next_cue", 0)
+	seal.call("remove")
+	seal.call("skip")
+	_assert(cues.is_empty() and not seal.visible, "Wax seal: a removed seal says nothing")
+	seal.queue_free()
+	await process_frame
+
+
+func _test_playtest_sounds(gs: Node) -> void:
+	var am := root.get_node("AudioManager")
+	var orig_coins: int = gs.coins
+	var orig_owned: Array[String] = gs.owned_sounds.duplicate()
+	var orig_active: String = gs.active_sound
+	gs.owned_sounds.clear()
+	gs.active_sound = "classic"
+	var missing: Array[String] = []
+	for s in gs.SOUND_SETS:
+		var paths: Array = am.call("sound_paths", s["id"])
+		if paths.size() != 9:
+			missing.append("%s count" % s["id"])
+		for p in paths:
+			if not ResourceLoader.exists(p):
+				missing.append(p)
+	_assert(missing.is_empty() and gs.SOUND_SETS.size() == 5, "Sounds: every set has eight notes and a dab", str(missing))
+
+	gs.coins = 499
+	_assert(not gs.buy_sound("kalimba") and gs.coins == 499, "Sounds: 499 coins are not enough")
+	_assert(not gs.set_active_sound("kalimba"), "Sounds: a sound that is not owned cannot be used")
+	gs.coins = 1100
+	_assert(gs.buy_sound("kalimba") and gs.coins == 600 and gs.active_sound == "kalimba", "Sounds: buying costs 500 and switches to it")
+	_assert((am.get("_notes") as Array)[0] == am.call("_load_audio_stream", "res://assets/audio/fill_kalimba/note_0.wav") and (am.get("_notes") as Array).size() == 8, "Sounds: painting plays the new notes")
+	_assert(not gs.buy_sound("kalimba") and not gs.buy_sound("classic") and not gs.buy_sound("nope") and gs.coins == 600, "Sounds: nothing is sold twice")
+
+	var shop: Control = await _playtest_shop(gs)
+	var use := shop.find_child("SoundBtn_classic", true, false) as Button
+	var buy := shop.find_child("SoundBtn_rain_drops", true, false) as Button
+	_assert(use.visible and use.text == "Use" and buy.visible and buy.text == "500" and not buy.disabled, "Sounds: the Shop offers Use and the price")
+	_assert(not (shop.find_child("SoundBtn_kalimba", true, false) as Button).visible, "Sounds: the sound in use has a tag, not a button")
+	buy.pressed.emit()
+	_assert(gs.active_sound == "rain_drops" and gs.coins == 100, "Sounds: buying in the Shop works")
+	_assert(not buy.visible, "Sounds: the row shows it in use at once")
+	var piano := shop.find_child("SoundBtn_soft_piano", true, false) as Button
+	_assert(piano.disabled and (shop.find_child("SoundRow_soft_piano", true, false).find_child("SoundNote", true, false) as Label).text == "Need 400 more coins", "Sounds: too few coins says how many are missing")
+	use.pressed.emit()
+	_assert(gs.active_sound == "classic" and buy.visible and buy.text == "Use" and not buy.has_node("HugIcon"), "Sounds: going back to Classic is free")
+	shop.get_parent().queue_free()
+
+	gs.set_active_sound("kalimba")
+	gs.save_settings()
+	gs.owned_sounds.clear()
+	gs.active_sound = "classic"
+	gs.load_settings()
+	_assert(gs.active_sound == "kalimba" and gs.owned_sounds == (["kalimba", "rain_drops"] as Array[String]), "Sounds: kept across a restart")
+	gs.active_sound = "from_the_future"
+	gs.save_settings()
+	gs.load_settings()
+	_assert(gs.active_sound == "classic", "Sounds: an unknown sound falls back to Classic")
+	gs.owned_sounds = orig_owned
+	gs.active_sound = orig_active
+	gs.coins = orig_coins
+	gs.settings_changed.emit()
+	await create_timer(0.6).timeout
+
+
+func _playtest_shop(gs: Node) -> Control:
+	var holder := Control.new()
+	holder.set_script(_shop_host_script())
+	holder.size = Vector2(393, 852)
+	root.add_child(holder)
+	var shop: Control = (load("res://scenes/shop/shop_view.gd") as GDScript).new()
+	holder.add_child(shop)
+	shop.set("host", holder)
+	shop.set("_tokens", gs.get_tokens())
+	shop.set("_is_phone", true)
+	shop.call("_build_hints")
+	shop.call("_build_sounds")
+	gs.settings_changed.connect(Callable(shop, "refresh_balance").bind(false))
+	await process_frame
+	return shop
+
+
+func _shop_host_script() -> GDScript:
+	var s := GDScript.new()
+	s.source_code = "extends Control\nfunc _show_shop_toast(_m: String) -> void:\n\tpass\n"
+	s.reload()
+	return s
+
+
 func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	gs.coins = 777
+	gs.owned_sounds.append("kalimba")
+	gs.active_sound = "kalimba"
+	gs.framed_packs["hero_studio"] = true
 	gs.ftue_completed = true
 	gs.magnifying_loupe_enabled = true
 	gs.set_canvas_completion("reset_probe_canvas", 1.0)
@@ -1538,6 +1741,7 @@ func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	fresh.free()
 	gs.reset_all_progress()
 	_assert(gs.coins == default_coins, "Reset restores default coins", str(gs.coins))
+	_assert(gs.owned_sounds.is_empty() and gs.active_sound == "classic" and gs.framed_packs.is_empty(), "Reset removes bought sounds and pack frames")
 	_assert(not gs.ftue_completed, "Reset clears FTUE completion")
 	_assert(not gs.magnifying_loupe_enabled, "Reset restores default settings")
 	_assert(gs.get_canvas_completion("reset_probe_canvas") < 0.001, "Reset clears canvas completion")

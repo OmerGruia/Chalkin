@@ -1,5 +1,5 @@
 class_name ShopView extends VBoxContainer
-## The Shop page: free picks, Studio Pass, hints, then the packs two to a row with the
+## The Shop page: free picks, Studio Pass, hints, coloring sounds, then the packs two to a row with the
 ## owned ones last. The first packs are built at once and the rest a couple per frame, so
 ## opening the Shop never freezes.
 
@@ -13,6 +13,7 @@ var _packs_grid: GridContainer = null
 var _hints_box: VBoxContainer = null
 var _hint_cards: Array[Dictionary] = []
 var _hints_left: Label = null
+var _sound_rows: Array[Dictionary] = []
 var _shown_hints := -1
 var _roll: Tween = null
 var _glow: Tween = null
@@ -51,6 +52,7 @@ func build(for_host: Control) -> void:
 		add_child(offer.make_pick_card(_tokens, _is_phone))
 	add_child(_make_pass_card())
 	_build_hints()
+	_build_sounds()
 	_build_packs(offer)
 
 
@@ -292,6 +294,7 @@ func refresh_balance(animate: bool = true) -> void:
 		(h["buy"] as Button).visible = missing <= 0
 		(h["need"] as Label).visible = missing > 0
 		(h["need"] as Label).text = "%d coins\nNeed %d more" % [h["price"], missing]
+	_refresh_sounds()
 	var now := GameState.get_total_hints_remaining()
 	var free := GameState.get_free_hints_remaining()
 	var write := func(v: float) -> void:
@@ -337,6 +340,158 @@ func show_hints(scroll: ScrollContainer) -> void:
 	_glow.tween_method(paint, 0.0, 1.0, 0.12)
 	_glow.tween_interval(0.4)
 	_glow.tween_method(paint, 1.0, 0.0, 0.4)
+
+
+# ---------------------------------------------------------------- coloring sounds
+
+func _build_sounds() -> void:
+	var box := VBoxContainer.new()
+	box.name = "ShopSounds"
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 10)
+	add_child(box)
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(head)
+	var title := _label("Coloring Sounds", 0, _tokens["text"])
+	UITheme.apply_serif_title(title, 20 if _is_phone else 24)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var note := _label("Tap play to listen", 13, _tokens["text_muted"])
+	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(note)
+
+	var card := PanelContainer.new()
+	card.name = "ShopSoundsCard"
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UITheme.make_paper_card(_tokens, 16))
+	box.add_child(card)
+	var pad := _pad(12 if _is_phone else 20, 6 if _is_phone else 8)
+	card.add_child(pad)
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 0)
+	pad.add_child(rows)
+	for i in range(GameState.SOUND_SETS.size()):
+		if i > 0:
+			var line := ColorRect.new()
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			line.color = Color(_tokens["border"], 0.6)
+			line.custom_minimum_size = Vector2(0, 1)
+			rows.add_child(line)
+		rows.add_child(_make_sound_row(GameState.SOUND_SETS[i]))
+	_refresh_sounds()
+
+
+func _make_sound_row(sound: Dictionary) -> Control:
+	var sid := str(sound["id"])
+	var pad := _pad(0, 8)
+	pad.name = "SoundRow_%s" % sid
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	pad.add_child(row)
+
+	var play := Button.new()
+	play.name = "PlaySoundBtn_%s" % sid
+	play.mouse_filter = Control.MOUSE_FILTER_PASS
+	play.custom_minimum_size = Vector2(44, 44)
+	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	play.tooltip_text = "Listen to %s" % sound["title"]
+	UITheme.apply_pill_button(play, _tokens, false, 22)
+	UITheme.attach_button_feedback(play)
+	UITheme.mark_nav_silent(play) # the notes answer
+	var mark := _PlayMark.new()
+	mark.color = _tokens["accent"]
+	play.add_child(mark)
+	play.pressed.connect(func() -> void:
+		if GameState.muted:
+			host.call("_show_shop_toast", "Sound Effects are off in Settings")
+		else:
+			AudioManager.preview_sound(sid)
+	)
+	row.add_child(play)
+
+	var text := VBoxContainer.new()
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text.add_theme_constant_override("separation", 0)
+	row.add_child(text)
+	var title := _label(str(sound["title"]), 0, _tokens["text"])
+	UITheme.apply_serif_title(title, 17 if _is_phone else 20)
+	text.add_child(title)
+	var sub := _label(str(sound["tagline"]), 12 if _is_phone else 13, _tokens["text_muted"])
+	sub.name = "SoundNote"
+	text.add_child(sub)
+
+	var act := Button.new()
+	act.name = "SoundBtn_%s" % sid
+	act.mouse_filter = Control.MOUSE_FILTER_PASS
+	act.custom_minimum_size = Vector2(96 if _is_phone else 130, 44)
+	act.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.attach_button_feedback(act)
+	UITheme.mark_nav_silent(act)
+	act.pressed.connect(func() -> void:
+		if GameState.has_sound(sid):
+			if GameState.set_active_sound(sid):
+				AudioManager.preview_sound(sid)
+		elif GameState.buy_sound(sid):
+			AudioManager.play_coin_spend()
+			IOSBridge.trigger_haptic("success")
+			await get_tree().create_timer(0.35).timeout
+			AudioManager.preview_sound(sid)
+	)
+	row.add_child(act)
+	var tag := _make_owned_tag("In use")
+	tag.name = "SoundInUse"
+	tag.custom_minimum_size = act.custom_minimum_size
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(tag)
+	_sound_rows.append({"id": sid, "act": act, "tag": tag, "sub": sub, "tagline": str(sound["tagline"]), "state": ""})
+	return pad
+
+
+## "In use", "Use", or the price; too few coins spells out how many are missing.
+func _refresh_sounds() -> void:
+	for r in _sound_rows:
+		var act := r["act"] as Button
+		var owned := GameState.has_sound(r["id"])
+		var missing := GameState.SOUND_SET_PRICE - GameState.coins
+		var state := "use" if owned else ("buy" if missing <= 0 else "need")
+		act.visible = GameState.active_sound != r["id"]
+		(r["tag"] as Control).visible = not act.visible
+		(r["sub"] as Label).text = "Need %d more coins" % missing if state == "need" else str(r["tagline"])
+		if r["state"] == state:
+			continue
+		r["state"] = state
+		act.disabled = state == "need"
+		act.text = "Use" if owned else str(GameState.SOUND_SET_PRICE)
+		if act.has_node("HugIcon"):
+			act.get_node("HugIcon").free()
+		act.icon = null if owned else UITheme.coin_texture()
+		UITheme.apply_pill_button(act, _tokens, state == "buy", 20)
+		if not owned:
+			act.add_theme_constant_override("icon_max_width", 18)
+			act.add_theme_constant_override("h_separation", 6)
+			act.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			for c in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+				act.add_theme_color_override(c, Color.WHITE)
+			act.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.6))
+			UITheme.hug_icon(act, 6.0)
+
+
+class _PlayMark extends Control:
+	var color := Color.BLACK
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		var c := size * 0.5 + Vector2(1.5, 0)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -8), c + Vector2(8, 0), c + Vector2(-6, 8)]), color)
 
 
 # ---------------------------------------------------------------- packs

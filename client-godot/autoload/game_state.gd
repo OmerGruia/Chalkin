@@ -41,6 +41,15 @@ const HINT_BUNDLES: Array[Dictionary] = [
 	{"id": "hint_5", "count": 5, "price": 20, "title": "5 Hints", "tagline": "Save 20%"},
 	{"id": "hint_15", "count": 15, "price": 50, "title": "15 Hints", "tagline": "Best value · Save 33%"},
 ]
+## Sounds of a filled shape. Files: assets/audio/fill_<id>/, made by scripts/build_sounds.py.
+const SOUND_SET_PRICE := 500
+const SOUND_SETS: Array[Dictionary] = [
+	{"id": "classic", "title": "Classic", "tagline": "Velvety marimba"},
+	{"id": "kalimba", "title": "Kalimba", "tagline": "Warm metal tines"},
+	{"id": "music_box", "title": "Music Box", "tagline": "Tiny and sparkling"},
+	{"id": "soft_piano", "title": "Soft Piano", "tagline": "Felt on strings"},
+	{"id": "rain_drops", "title": "Rain Drops", "tagline": "Drops in still water"},
+]
 const FREE_AD_PACK_LIMIT := 0
 ## 100% ad-free monetization model: priced packs + $9.99 Lifetime Studio Pass.
 const MONETIZATION_ENABLED := true
@@ -618,6 +627,11 @@ var last_restore_changed: bool = false
 var custom_photos_created_count: int = 0
 var last_review_prompt_count: int = 0
 var active_swatch_tray: String = "conservatory"
+## Bought with coins; Classic is everyone's and is not listed.
+var owned_sounds: Array[String] = []
+var active_sound: String = "classic"
+## Finished packs whose gold frame was already shown for the first time.
+var framed_packs: Dictionary = {}
 var gilded_explorer: bool = false
 var coins: int = 20:
 	set(v):
@@ -1178,6 +1192,39 @@ func buy_hint_bundle(bundle_id: String) -> bool:
 	return true
 
 
+func has_sound(sound_id: String) -> bool:
+	return sound_id == "classic" or owned_sounds.has(sound_id)
+
+
+func _is_sound(sound_id: String) -> bool:
+	return SOUND_SETS.any(func(d: Dictionary) -> bool: return d["id"] == sound_id)
+
+
+## Buys a coloring sound and switches to it.
+func buy_sound(sound_id: String) -> bool:
+	if not _is_sound(sound_id) or has_sound(sound_id) or coins < SOUND_SET_PRICE:
+		return false
+	owned_sounds.append(sound_id)
+	active_sound = sound_id
+	coins -= SOUND_SET_PRICE # saves and tells everyone
+	return true
+
+
+func set_active_sound(sound_id: String) -> bool:
+	if not _is_sound(sound_id) or not has_sound(sound_id):
+		return false
+	if active_sound != sound_id:
+		active_sound = sound_id
+		settings_changed.emit()
+		save_settings()
+	return true
+
+
+func mark_pack_framed(pack_id: String) -> void:
+	framed_packs[pack_id] = true
+	save_settings()
+
+
 func unlock_canvas_with_coins(canvas_id: String, region_count: int) -> bool:
 	if canvas_id.is_empty() or unlocked_canvases.has(canvas_id):
 		return false
@@ -1554,6 +1601,9 @@ func save_settings() -> void:
 		"custom_photos_created_count": custom_photos_created_count,
 		"last_review_prompt_count": last_review_prompt_count,
 		"active_swatch_tray": active_swatch_tray,
+		"owned_sounds": owned_sounds,
+		"active_sound": active_sound,
+		"framed_packs": framed_packs,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
 		"daily_free_hints_date": daily_free_hints_date,
@@ -1652,6 +1702,18 @@ func load_settings() -> void:
 	last_review_prompt_count = maxi(0, int(parsed.get("last_review_prompt_count", 0)))
 	studio_pass_owned = bool(parsed.get("studio_pass_owned", false))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
+	owned_sounds = []
+	var snd: Variant = parsed.get("owned_sounds", [])
+	if typeof(snd) == TYPE_ARRAY:
+		for sid in snd:
+			# Unknown ones may come from a newer version: keep them.
+			if typeof(sid) == TYPE_STRING and not owned_sounds.has(sid):
+				owned_sounds.append(sid)
+	active_sound = str(parsed.get("active_sound", "classic"))
+	if not _is_sound(active_sound) or not has_sound(active_sound):
+		active_sound = "classic"
+	var fp: Variant = parsed.get("framed_packs", {})
+	framed_packs = fp if typeof(fp) == TYPE_DICTIONARY else {}
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))
 	daily_free_hints_date = str(parsed.get("daily_free_hints_date", ""))
