@@ -1,0 +1,18 @@
+{
+  "id": "pack_sweetheart_lane",
+  "title": "Sweetheart Lane",
+  "blurb": "witty 1950s romance paintings",
+  "category": "Romance",
+  "style_tag": "Ink & Gouache",
+  "accent_hex": "#A83A55",
+  "biome_theme": "conservatory",
+  "canvases": [
+    ["rooftop", "The Rooftop Dance", "A tango above the evening city"],
+    ["tandem", "The Tandem", "Both wheels off the bridge"],
+    ["post_office", "The Lost Letters", "Doves & envelopes on the wind"],
+    ["chocolate", "The Chocolatier's Window", "Two hands save the truffle tower"],
+    ["florist", "The Runaway Flowers", "A flower cart races downhill"],
+    ["swans", "The Swan Escape", "A tipping boat & beating wings"]
+  ],
+  "boss": ["Festival Night", "Love stories around the fountain"]
+}

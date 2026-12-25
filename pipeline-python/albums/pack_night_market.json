@@ -1,0 +1,18 @@
+{
+  "id": "pack_night_market",
+  "title": "Lantern Night Market",
+  "blurb": "lantern-lit street food paintings",
+  "category": "Night Market",
+  "style_tag": "Ink & Gouache",
+  "accent_hex": "#C2452D",
+  "biome_theme": "archipelago",
+  "canvases": [
+    ["dumplings", "The Dumpling Rush", "Steam curls around a swaying tower"],
+    ["fruit", "The Fruit Boat", "A pineapple flies up to the bridge"],
+    ["lantern_maker", "The Lantern Workshop", "A giant paper fish gets its scales"],
+    ["noodles", "The Noodle Puller", "Flying dough above a flaming wok"],
+    ["candy", "The Sugar Dragon", "Molten sugar on a stick"],
+    ["tea_cart", "Tea in the Storm", "One perfect pour in the rain"]
+  ],
+  "boss": ["The Dragon Dance", "Drums, lanterns & a mango thief"]
+}

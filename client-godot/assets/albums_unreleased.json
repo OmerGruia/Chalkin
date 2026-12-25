@@ -10,5 +10,41 @@
     "price_usd": "$0.99",
     "expected_count": 7,
     "released_on": ""
+  },
+  {
+    "id": "pack_night_market",
+    "title": "Lantern Night Market",
+    "subtitle": "7 lantern-lit street food paintings",
+    "category": "Night Market",
+    "style_tag": "Ink & Gouache",
+    "accent_hex": "#C2452D",
+    "iap_sku": "com.omergruia.chalkin.pack.night_market",
+    "price_usd": "$0.99",
+    "expected_count": 7,
+    "released_on": ""
+  },
+  {
+    "id": "pack_sweetheart_lane",
+    "title": "Sweetheart Lane",
+    "subtitle": "7 witty 1950s romance paintings",
+    "category": "Romance",
+    "style_tag": "Ink & Gouache",
+    "accent_hex": "#A83A55",
+    "iap_sku": "com.omergruia.chalkin.pack.sweetheart_lane",
+    "price_usd": "$0.99",
+    "expected_count": 7,
+    "released_on": ""
+  },
+  {
+    "id": "pack_dinosaur_valley",
+    "title": "Dinosaur Valley",
+    "subtitle": "7 wild & dramatic dinosaur paintings",
+    "category": "Dinosaurs",
+    "style_tag": "Ink & Gouache",
+    "accent_hex": "#4F7A4A",
+    "iap_sku": "com.omergruia.chalkin.pack.dinosaur_valley",
+    "price_usd": "$0.99",
+    "expected_count": 7,
+    "released_on": ""
   }
 ]

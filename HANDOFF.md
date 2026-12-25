@@ -13,7 +13,7 @@
 
 - **App Store / Release readiness:** Codebase is feature-complete for v1.0.0 and **1012/1012** Godot headless tests pass. Lighting Moods removed completely; Settings `CheckButton` switches use custom Day/Night pill icons.
 - **Blocker for live IAP testing & release:** Apple Developer Program enrollment has **not** been submitted/approved yet, so App Store Connect IAP items are not Ready to Submit and the Paid Applications Agreement is not active. As a result, `Product.products(for:)` returns `[]` from Apple's servers and the app displays `"Product not available in the App Store."` when attempting to buy on device.
-- **Albums after launch:** Pocket Dragons is built but not released: it shows only in Xcode Run installs. How it works: `plans/06-playtest-features.md`, section 6. Art prompts: `plans/07-album-art-prompts.md`.
+- **Albums after launch:** Pocket Dragons, Lantern Night Market, Sweetheart Lane and Dinosaur Valley are built but not released: they show only in Xcode Run installs. How it works: `plans/06-playtest-features.md`, section 6. Art prompts: `plans/07-album-art-prompts.md`.
 - **Pricing & catalog:** **Chalkin Studio Pass** (`com.omergruia.chalkin.studio_pass`) is **`$9.99`** (always displays a clean **`Best Value`** badge — no multiplier number), and all **36 store packs (`pack_*`, 316 paintings)** are **`$0.99` each** (`$35.64` total pack value; **343 total canvases** with `hero_studio` free 27, **343** `meta.json` files in `packs/`, **36** ODR datasets).
   - Updated in:
     - [client-godot/autoload/game_state.gd](client-godot/autoload/game_state.gd) (`STUDIO_PASS_PRICE_USD := "$9.99"`, 36 packs at `"$0.99"`, `get_studio_pass_value_label()` always returns `"Best Value"`)

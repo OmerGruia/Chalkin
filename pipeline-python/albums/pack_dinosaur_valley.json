@@ -1,0 +1,18 @@
+{
+  "id": "pack_dinosaur_valley",
+  "title": "Dinosaur Valley",
+  "blurb": "wild & dramatic dinosaur paintings",
+  "category": "Dinosaurs",
+  "style_tag": "Ink & Gouache",
+  "accent_hex": "#4F7A4A",
+  "biome_theme": "archipelago",
+  "canvases": [
+    ["t_rex", "The Hunter in the Falls", "A roar through the waterfall"],
+    ["triceratops", "The River Crossing", "A mother faces the crocodile"],
+    ["pterosaurs", "The Cliff Divers", "Painted wings above the waves"],
+    ["stegosaurus", "The Clash in the Meadow", "Spiked tail against striped feathers"],
+    ["nest", "The Egg Thief", "A stolen egg under the full moon"],
+    ["long_neck", "The Canopy Giant", "A giant reaches the highest leaves"]
+  ],
+  "boss": ["The Great Stampede", "The volcano wakes the valley"]
+}
