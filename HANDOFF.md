@@ -74,6 +74,9 @@
 # 2b. Rebuild the paid pack downloads (after paid paintings or their labels change)
 python3 scripts/build_odr_packs.py
 
+# 2c. Steps 2, 3 and 4 in one command (Debug or Release, any connected device)
+scripts/ios_deploy.sh Debug "Omer's iPad"
+
 # 3. Rebuild Debug for Omer’s iPad
 # (keeps a link cache: a relink takes about 3 s instead of 37 s; use this, not bare xcodebuild)
 scripts/build_ios.sh Debug -destination 'id=00008122-001270D9226B801C' -allowProvisioningUpdates

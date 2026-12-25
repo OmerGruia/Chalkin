@@ -4,6 +4,8 @@
 soft. All thumbnails ship inside the app; this size adds about 12 MB in total.
 """
 
+import os
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -12,14 +14,18 @@ PACKS = Path(__file__).resolve().parents[1] / "client-godot" / "assets" / "packs
 SIZE = (480, 640)
 
 
+def build_thumb(art: Path) -> int:
+    out = art.with_name("thumb.webp")
+    with Image.open(art) as im:
+        im.convert("RGB").resize(SIZE, Image.Resampling.LANCZOS).save(out, "WEBP", quality=88, method=6)
+    return out.stat().st_size
+
+
 def main() -> None:
-    total = 0
-    for art in sorted(PACKS.glob("*/canvases/*/art_color.webp")):
-        out = art.with_name("thumb.webp")
-        with Image.open(art) as im:
-            im.convert("RGB").resize(SIZE, Image.Resampling.LANCZOS).save(out, "WEBP", quality=88, method=6)
-        total += out.stat().st_size
-    print(f"{total / 1e6:.1f} MB of thumbnails")
+    arts = sorted(PACKS.glob("*/canvases/*/art_color.webp"))
+    with ProcessPoolExecutor(max(1, (os.cpu_count() or 4) - 2)) as pool:
+        total = sum(pool.map(build_thumb, arts, chunksize=4))
+    print(f"{len(arts)} thumbnails, {total / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

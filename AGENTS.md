@@ -6,7 +6,7 @@ Project state and commands: `HANDOFF.md`. Feature rules: `plans/00-shared-rules.
 
 - **Worktrees:** create them with `scripts/new_worktree.sh <branch>`. A bare `git worktree add` makes Godot re-import every texture (about 290 CPU-seconds). Remove a worktree when its branch is merged.
 - **Tests:** while iterating, run `-- --filter=name` (`-- --list` shows the names). Run the full suite once before handing over, and again only if the code changed since. When several agents run it at once, give each its own `HOME`, because tests write to `user://`.
-- **iOS builds:** use `scripts/build_ios.sh`, never bare `xcodebuild` (a relink without its cache takes 37 s on all cores). One build at a time. Only build when the change must be seen on a device.
+- **iOS builds:** use `scripts/ios_deploy.sh` (export, build, install, launch) or `scripts/build_ios.sh` (build only), never bare `xcodebuild` (a relink without its cache takes 37 s on all cores). One build at a time. Only build when the change must be seen on a device.
 - **Heavy jobs** (cold import, iOS link, painting rebuilds): one at a time across all agents. Check with `pgrep -fl 'godot|xcodebuild|build_.*packs'`.
 - **Waiting:** never `sleep` for a fixed time to wait for work. Run it in the background and wait for its completion notice.
 - **Cleanup:** stop every Godot process you start. Delete project copies, captures and traces from your scratchpad when done; copy the project with `cp -cR` (no extra disk), never `cp -R`.
