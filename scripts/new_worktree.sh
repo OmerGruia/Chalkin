@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Create a git worktree that is ready to run Godot in seconds.
+#
+# A bare `git worktree add` has no .godot cache, so the first Godot run re-imports every
+# texture. This clones the main checkout's cache (copy-on-write on APFS: no extra disk)
+# and then lets Godot import only what differs.
+#
+#   scripts/new_worktree.sh <branch> [base]      # base defaults to origin/main
+#
+# Worktrees go to $CHALKIN_WORKTREES (default ~/.t3/worktrees/chalkin).
+
+if [[ $# -lt 1 || $# -gt 2 || "$1" == -* ]]; then
+  echo "Usage: $0 <new-branch> [base]" >&2
+  exit 2
+fi
+
+BRANCH="$1"
+BASE="${2:-origin/main}"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+MAIN="$(git -C "$HERE" worktree list --porcelain | sed -n '1s/^worktree //p')"
+DEST="${CHALKIN_WORKTREES:-$HOME/.t3/worktrees/chalkin}/${BRANCH//\//-}"
+GODOT="${GODOT:-godot}"
+CACHE="client-godot/.godot"
+
+if [[ -e "$DEST" ]]; then
+  echo "$DEST already exists" >&2
+  exit 1
+fi
+
+git -C "$MAIN" worktree add --no-track -b "$BRANCH" "$DEST" "$BASE" >&2
+
+if [[ -d "$MAIN/$CACHE" ]]; then
+  # -c clones on APFS; fall back to a plain copy on another volume.
+  cp -cR "$MAIN/$CACHE" "$DEST/$CACHE" 2>/dev/null || {
+    rm -rf "${DEST:?}/$CACHE"
+    cp -R "$MAIN/$CACHE" "$DEST/$CACHE"
+  }
+fi
+
+"$GODOT" --headless --path "$DEST/client-godot" --import >"$DEST/client-godot/.godot/import.log" 2>&1 || {
+  echo "Godot import failed, see $DEST/client-godot/.godot/import.log" >&2
+  exit 1
+}
+echo "$DEST"
