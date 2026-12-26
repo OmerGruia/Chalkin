@@ -202,4 +202,4 @@ landscape frame and export. They get a wide card across the full row, last in th
 | Buy 1, get 1 free | On from launch day, for 30 days: set `LAUNCH_PROMO_START_UTC` when the day is known |
 | TestFlight | Friends and family, 5 to 15 people, about a week |
 | Screenshots | A Grand Canvas slide second on iPhone and iPad; fix old numbers. Agent proposes three, owner picks |
-| Playtest of the new features | Not started |
+| Playtest of the new features | Done on iPhone and iPad (2026-12-26). Left for TestFlight: real purchase, restore, pack download from Apple |
