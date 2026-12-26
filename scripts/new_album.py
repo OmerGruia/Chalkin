@@ -196,7 +196,7 @@ def release(pid: str, day: str) -> None:
     list_path.write_text(text, encoding="utf-8")
     print(f"{album['title']} is released on {day}. Version {version} ({build_no}).")
     print("Next: scripts/build_downloads.py and scripts/export_ios_data.sh")
-    print(f"Still by hand: create {album['iap_sku']} in App Store Connect, and set version {version} ({build_no}) in Xcode.")
+    print(f"Still by hand: create {album['iap_sku']} in App Store Connect, and run scripts/set_version.py {version} {build_no}.")
 
 
 def hidden(pid: str, albums: list[dict]) -> bool:

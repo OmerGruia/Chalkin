@@ -98,6 +98,8 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 
 ---
 
+**Every App Store update:** follow [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+
 ## 5. Next Steps (Once Apple Developer Enrollment Is Approved)
 
 1. Activate the **Paid Applications Agreement** (tax & banking) in App Store Connect → **Business**.

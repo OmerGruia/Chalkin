@@ -158,3 +158,28 @@ def test_downloads_keep_ids_and_ink_exact(tmp_path, monkeypatch):
     (site / dl.file_name(entry[0])).unlink()
     assert dl.build((canvas, dl.EXACT, site, entry, key)) == (key, entry, True)
     assert not list(site.glob("*.part"))
+
+
+def test_set_version_changes_all_three_places_and_nothing_else(tmp_path):
+    mod = load("set_version")
+    client, xcode = tmp_path / "client-godot", tmp_path / "build-ios"
+    client.mkdir()
+    (xcode / "Chalkin.xcodeproj").mkdir(parents=True)
+    for name in ("export_presets.cfg", "project.godot"):
+        shutil.copy(ROOT / "client-godot" / name, client / name)
+    project = xcode / "Chalkin.xcodeproj/project.pbxproj"
+    project.write_text(2 * "CURRENT_PROJECT_VERSION = 1;\nMARKETING_VERSION = 1.0.0;\nIPHONEOS_DEPLOYMENT_TARGET = 17.0;\n")
+    before = {p: p.read_text().splitlines() for p in (*client.iterdir(), project)}
+
+    mod.main(["7.8.9", "41"], tmp_path, xcode)
+    assert mod.main([], tmp_path, xcode) == 0
+    changed = {p.name: sum(a != b for a, b in zip(old, p.read_text().splitlines(), strict=True)) for p, old in before.items()}
+    assert changed == {"export_presets.cfg": 2, "project.godot": 1, "project.pbxproj": 4}
+
+    # One place out of step is noticed, and the next build number follows the highest one.
+    project.write_text(project.read_text().replace("= 41;", "= 50;", 1))
+    assert mod.main([], tmp_path, xcode) == 1
+    mod.main(["7.8.9"], tmp_path, xcode)
+    assert mod.read(tmp_path, xcode) == {"version": {"7.8.9"}, "build": {"51"}}
+    with pytest.raises(SystemExit):
+        mod.main(["7.8"], tmp_path, xcode)
