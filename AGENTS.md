@@ -11,6 +11,8 @@ Project state and commands: `HANDOFF.md`. Feature rules: `plans/00-shared-rules.
 - **Waiting:** never `sleep` for a fixed time to wait for work. Run it in the background and wait for its completion notice.
 - **Cleanup:** stop every Godot process you start. Delete project copies, captures and traces from your scratchpad when done; copy the project with `cp -cR` (no extra disk), never `cp -R`.
 
+**Releases:** no App Store or TestFlight upload without `docs/RELEASE_CHECKLIST.md`, start to end. `python3 scripts/release_check.py` must say PASSED before archiving, and `... ready` must say READY before Omer submits. Never work around the gate, and never tick a 👤 step that Omer did not confirm.
+
 **Usage limits:** on 24 December 2026, 11 parallel reviewers hit the 5-hour limit and six stopped mid-review.
 
 - Run at most 4 agents at once. Give each a separate area and write findings to a file as they go, so a stopped agent loses nothing.

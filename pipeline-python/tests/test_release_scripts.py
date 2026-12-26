@@ -34,6 +34,10 @@ PBXPROJ = """
 				AAAAAAAAAAAAAAAAAAAAAAA1 /* Chalkin.pck in Resources */,
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			buildPhases = (
+				D0BCFE3018AEBDA2004A7AAE /* Sources */,
+			);
+/* Begin PBXSourcesBuildPhase section */
 """
 
 
@@ -63,6 +67,7 @@ def test_archives_leave_unreleased_albums_out(tmp_path, before):
     assert text.count("/* Unreleased.pck in Resources */,") == 1
     assert "ODR" not in text and "EMBED_PACKS" not in text and "15.0" not in text
     assert text.count("ENABLE_ON_DEMAND_RESOURCES = NO;") == 2
+    assert text.index("/* Release gate */,") < text.index("/* Sources */,") and "release_check.py" in text
     assert not ios.main(path), "a second run changes nothing"
 
 
@@ -183,3 +188,66 @@ def test_set_version_changes_all_three_places_and_nothing_else(tmp_path):
     assert mod.read(tmp_path, xcode) == {"version": {"7.8.9"}, "build": {"51"}}
     with pytest.raises(SystemExit):
         mod.main(["7.8"], tmp_path, xcode)
+
+
+@pytest.fixture
+def gate(tmp_path, monkeypatch):
+    """release_check.py for a small made-up project whose checks have passed."""
+    mod = load("release_check")
+    xcode = tmp_path / "build-ios"
+    xcode.mkdir()
+    (xcode / "Chalkin.pck").write_bytes(b"game")
+    for name, value in {"ROOT": tmp_path, "XCODE": xcode, "PCK": xcode / "Chalkin.pck", "STAMP": xcode / "release_ok.json", "RECORDS": tmp_path / "docs/releases"}.items():
+        monkeypatch.setattr(mod, name, value)
+    monkeypatch.setattr(mod, "version", lambda: ("1.1.0", "2"))
+    monkeypatch.setattr(mod, "git", lambda *args: "tree1")
+    monkeypatch.setattr(mod, "CHECKS", [("Fine", lambda tmp: "yes")])
+    monkeypatch.setenv("ACTION", "install")
+    assert mod.archive_gate() == 1, "no archive before the checks ran"
+    assert mod.check_all(False) == 0
+    return mod
+
+
+def test_archiving_needs_a_passed_check_of_this_game_file(gate, monkeypatch):
+    assert gate.archive_gate() == 0
+    gate.PCK.write_bytes(b"another game")
+    assert gate.archive_gate() == 1
+    monkeypatch.setenv("ACTION", "build")
+    assert gate.archive_gate() == 0, "normal builds are never stopped"
+    monkeypatch.setenv("ACTION", "install")
+    gate.PCK.write_bytes(b"game")
+    monkeypatch.setattr(gate, "version", lambda: ("1.1.0", "3"))
+    assert gate.archive_gate() == 1, "another build number"
+    monkeypatch.setattr(gate, "version", lambda: ("1.1.0", "2"))
+    monkeypatch.setattr(gate, "git", lambda *args: "tree2")
+    assert gate.archive_gate() == 1, "the game changed"
+
+
+def test_a_failed_check_takes_the_permission_away(gate, monkeypatch):
+    def broken(tmp):
+        raise gate.Failed("no")
+
+    monkeypatch.setattr(gate, "CHECKS", [("Fine", lambda tmp: "yes"), ("Broken", broken)])
+    assert gate.check_all(False) == 1
+    assert gate.archive_gate() == 1 and gate.ready() == 1
+
+
+def test_every_step_is_ticked_before_submitting(gate):
+    record = gate.RECORDS / "1.1.0-2.md"
+    text = record.read_text()
+    assert len(gate.open_steps(text)) >= 8 and gate.ready() == 1
+    record.write_text(text.replace("- [ ]", "- [x]"))
+    assert gate.ready() == 0
+    assert gate.check_all(False) == 0 and gate.ready() == 0, "the same game file keeps its ticks"
+    record.write_text(text.replace("- [ ]", "- [x]").replace("- [x]", "- [-]", 1))
+    assert gate.ready() == 1, "leaving a step out needs a reason"
+    record.write_text(re.sub(r"- \[-\] (.*)", r"- [-] \1 Reason: no new pack", record.read_text()))
+    assert gate.ready() == 0
+    gate.PCK.write_bytes(b"new game")
+    assert gate.check_all(False) == 0 and gate.ready() == 1, "a new game file is tested again by people"
+
+
+def test_an_urgent_fix_leaves_out_only_the_friends_and_the_slow_rollout(gate):
+    steps = gate.open_steps(gate.new_record("1.1.0", "2", False, []))
+    urgent = gate.open_steps(gate.new_record("1.1.1", "3", True, []))
+    assert set(urgent) < set(steps) and len(steps) - len(urgent) == 2

@@ -98,7 +98,7 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 
 ---
 
-**Every App Store update:** follow [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+**Every App Store release (mandatory):** follow [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md). Xcode refuses to archive until `python3 scripts/release_check.py` passed.
 
 ## 5. Next Steps (Once Apple Developer Enrollment Is Approved)
 

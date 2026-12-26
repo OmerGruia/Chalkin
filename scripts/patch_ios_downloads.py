@@ -8,6 +8,7 @@
 - Unreleased.pck (albums that are not released yet) goes into the app from Xcode's Run, and
   stays out of an App Store archive.
 - iOS 17 is the oldest version.
+- Archiving stops unless scripts/release_check.py passed for exactly this game file.
 
 Running it again changes nothing. build-ios/ is not in git: run this after a new export too.
 """
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PBXPROJ = Path(os.environ.get("CHALKIN_BUILD_IOS", ROOT / "build-ios")) / "Chalkin.xcodeproj" / "project.pbxproj"
 MIN_IOS = "17.0"
 BUILD_ID, REF_ID = "589384020000000000000005", "589384020000000000000006"
+GATE_ID = "589384020000000000000007"
 
 
 def add_unreleased(text: str) -> str:
@@ -45,11 +47,32 @@ def add_unreleased(text: str) -> str:
     return "\n".join(out)
 
 
+def add_release_gate(text: str) -> str:
+    """The first build phase: it does nothing in a normal build."""
+    if GATE_ID in text:
+        return text
+    script = 'if [ \\"$ACTION\\" = install ] || [ \\"$ACTION\\" = archive ]; then\\n  CHALKIN_BUILD_IOS=\\"$SRCROOT\\" /usr/bin/python3 \\"$SRCROOT/../scripts/release_check.py\\" archive-gate\\nfi\\n'
+    phase = (
+        "/* Begin PBXShellScriptBuildPhase section */\n"
+        f"\t\t{GATE_ID} /* Release gate */ = {{\n\t\t\tisa = PBXShellScriptBuildPhase;\n\t\t\talwaysOutOfDate = 1;\n"
+        "\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t);\n\t\t\tinputPaths = (\n\t\t\t);\n"
+        '\t\t\tname = "Release gate";\n\t\t\toutputPaths = (\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n'
+        f'\t\t\tshellPath = /bin/sh;\n\t\t\tshellScript = "{script}";\n\t\t}};\n'
+        "/* End PBXShellScriptBuildPhase section */\n\n"
+    )
+    text, phases = re.subn(r"(\t\t\tbuildPhases = \(\n)", rf"\g<1>\t\t\t\t{GATE_ID} /* Release gate */,\n", text)
+    section = "/* Begin PBXSourcesBuildPhase section */"
+    if phases != 1 or text.count(section) != 1:
+        sys.exit("The Xcode project looks different: no place for the release gate")
+    return text.replace(section, phase + section)
+
+
 def patch(text: str) -> str:
     # On-Demand Resources: the two catalogs and their settings.
     text = re.sub(r"^.*/\* ODR(Unreleased)?\.xcassets( in Resources)? \*/.*\n", "", text, flags=re.M)
     text = re.sub(r"^\t*(EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE|EMBED_PACKS_\w+|ENABLE_ON_DEMAND_RESOURCES) = .*\n", "", text, flags=re.M)
     text = add_unreleased(text)
+    text = add_release_gate(text)
     # Archiving runs with ACTION "install"; "archive" is covered too, in case that ever changes.
     text = re.sub(r"^\t*(EXCLUDED_SOURCE_FILE_NAMES|UNRELEASED_\w+) = .*\n", "", text, flags=re.M)
     anchor = "\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;\n"

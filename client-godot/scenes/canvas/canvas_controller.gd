@@ -3145,7 +3145,6 @@ func _enter_finished_view() -> void:
 		_hud_dim_tween.kill()
 	_palette_rail.visible = false
 	_undo_btn.visible = false
-	_redo_btn.visible = false
 	_refresh_hud_labels()
 	_sync_selected_palette_shader()
 	_update_zoom_pill_state()
@@ -3173,7 +3172,6 @@ func _leave_finished_view() -> void:
 	_wax_seal.remove()
 	_pending_celebration_reveal = false
 	_undo_btn.visible = true
-	_redo_btn.visible = true
 	_refresh_hud_labels()
 
 

@@ -70,4 +70,5 @@ If B offers a gift, iCloud was slow. Close and reopen the app. The earlier claim
 - [ ] StoreKit Configuration is **None**.
 - [ ] Promo text and review note from `docs/APP_STORE_LISTING.md` are added.
 - [ ] iCloud is still in the entitlements file (part B, step 4).
+- [ ] Every step of `docs/RELEASE_CHECKLIST.md` is done; it is mandatory for the first release too.
 - [ ] A new Release archive passes `scripts/check_archive.sh` and is uploaded.

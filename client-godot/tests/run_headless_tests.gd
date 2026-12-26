@@ -244,6 +244,7 @@ func _test_polish_phase1(gs: Node, ac: Node) -> void:
 	_assert(bool(cv.get("_finished_view")), "Polish C-4: back to Paint-by-Number shows the finished painting again")
 	cv.call("_on_clear_pressed")
 	_assert(not bool(cv.get("_finished_view")) and (cv.get("_hint_btn") as Control).visible, "Polish C-4: Clear leaves the finished view")
+	_assert(not (cv.get("_redo_btn") as Control).visible, "Leaving a finished painting does not bring up the hidden Redo button")
 	cv.queue_free()
 	await process_frame
 	gs.selected_canvas_dir = orig_dir
