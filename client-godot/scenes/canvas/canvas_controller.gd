@@ -242,6 +242,26 @@ var _edge_cue_target_wp: Vector2 = Vector2.ZERO
 var _edge_cue_breath_tween: Tween = null
 var _out_of_hints_modal_layer: CanvasLayer = null
 
+const RESUME_PAUSE_SEC := 0.5
+const RESUME_GLIDE_SEC := 0.6
+enum _ResumePhase { NONE, WAIT_LAYOUT, WAIT_UNCOVER, WAIT_PAUSE, GLIDING }
+var _resume_phase: int = _ResumePhase.NONE
+var _resume_view: Dictionary = {}
+var _resume_loaded_view: Dictionary = {}
+var _kept_view: Dictionary = {}
+var _kept_at: Dictionary = {}
+var _resume_serial: int = 0
+var _resume_pause_timer: float = 0.0
+var _loaded_has_save: bool = false
+var _loaded_updated_at_ms: int = 0
+var _loaded_last_color: int = -1
+var _paint_dirty_since_load: bool = false
+var _baseline_view: Dictionary = {}
+var _baseline_view_ready: bool = false
+var _baseline_color: int = -1
+var _swallow_resume_touch_ids: Dictionary = {}
+var _swallow_resume_mouse: bool = false
+
 
 class _ChalkRingControl extends Control:
 	var ring_color: Color = Color("#C46B50")
@@ -255,9 +275,11 @@ class _ChalkRingControl extends Control:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_forget_swallowed_touches() # the release may never arrive
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not _canvas_id.is_empty() and not party_mode:
-			_save_state(true)
+			_save_state_on_leave()
 			Reminders.plan()
 	elif what == NOTIFICATION_OS_MEMORY_WARNING:
 		# Drop optional CPU copies; GPU textures remain valid and re-decompress lazily if exporting
@@ -299,6 +321,7 @@ func _ready() -> void:
 			_is_painting = false
 			_last_swept_region_id = 0
 			_update_loupe(Vector2.ZERO, false)
+			_forget_swallowed_touches()
 			_camera.reset_touches()
 	)
 	_play_entrance()
@@ -1467,6 +1490,18 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_show_tip_chip("Tap any shaded shape to paint")
 		_rebuild_palette_buttons()
 	_show_active_swatch.call_deferred()
+	_baseline_color = _active_palette_idx
+	_baseline_view = {}
+	_baseline_view_ready = false
+	_resume_view = {}
+	_resume_serial += 1
+	_resume_pause_timer = 0.0
+	_resume_phase = _ResumePhase.NONE
+	if _is_resume_eligible():
+		_resume_view = _resume_loaded_view.duplicate()
+		_resume_phase = _ResumePhase.WAIT_LAYOUT
+	_resume_loaded_view = {}
+	_kept_view = {}
 
 
 
@@ -1517,6 +1552,7 @@ func _process(delta: float) -> void:
 	_tick_bulb_tip(delta)
 	_tick_pencil_tip(delta)
 	_tick_reminder_picture(delta)
+	_tick_resume_view(delta)
 	_idle_time += delta
 	if _idle_time >= LAST_SHAPES_PULSE_SEC and not _timelapse_active and not _completed_this_session and _mode == "paint_by_number":
 		_idle_time = 0.0
@@ -1568,6 +1604,23 @@ func _is_finish_animating() -> bool:
 	return _timelapse_active or (_reveal_tween != null and _reveal_tween.is_valid())
 
 
+func _input(event: InputEvent) -> void:
+	# Always clear released/canceled swallow state even if the finger lifted over a HUD
+	# control that consumed the event before _unhandled_input().
+	if event is InputEventScreenTouch:
+		var te := event as InputEventScreenTouch
+		if not te.pressed or te.canceled:
+			_swallow_resume_touch_ids.erase(te.index)
+			if _swallow_press_until_release:
+				_swallow_press_until_release = false
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device != InputEvent.DEVICE_ID_EMULATION and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_swallow_resume_mouse = false
+			if _swallow_press_until_release:
+				_swallow_press_until_release = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	_idle_time = 0.0
 	if _wax_seal != null and _wax_seal.is_playing() and _is_primary_press(event):
@@ -1600,12 +1653,63 @@ func _unhandled_input(event: InputEvent) -> void:
 			# The tap that closes a popup must not also paint. A touch arrives twice
 			# (touch + emulated mouse), so swallow this whole gesture.
 			_swallow_press_until_release = true
+			if _is_resume_active():
+				_stop_resume()
 	if _swallow_press_until_release:
 		var released := (event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed) \
 			or (event is InputEventMouseButton and not (event as InputEventMouseButton).pressed)
 		if released:
 			_swallow_press_until_release = false
 		return
+
+	# A touch/click during the resume pause or glide stops it for good without painting.
+	# Forward touches to the camera so a two-finger pinch started during the pause/glide works.
+	if _is_resume_active():
+		if event is InputEventScreenTouch:
+			var rte := event as InputEventScreenTouch
+			if rte.pressed and not rte.canceled:
+				_stop_resume()
+				_swallow_resume_touch_ids[rte.index] = true
+				_camera.handle_input_event(event)
+				_camera.cancel_double_tap()
+				return
+		elif event is InputEventMouseButton:
+			var rmb := event as InputEventMouseButton
+			if rmb.device != InputEvent.DEVICE_ID_EMULATION and rmb.button_index == MOUSE_BUTTON_LEFT and rmb.pressed:
+				_stop_resume()
+				_swallow_resume_mouse = true
+				_camera.cancel_double_tap()
+				return
+			elif rmb.pressed and (rmb.button_index == MOUSE_BUTTON_WHEEL_UP or rmb.button_index == MOUSE_BUTTON_WHEEL_DOWN or rmb.button_index == MOUSE_BUTTON_RIGHT or rmb.button_index == MOUSE_BUTTON_MIDDLE):
+				_cancel_resume(true)
+
+	if not _swallow_resume_touch_ids.is_empty():
+		if event is InputEventScreenTouch:
+			var ste := event as InputEventScreenTouch
+			if ste.pressed and not ste.canceled:
+				_swallow_resume_touch_ids[ste.index] = true
+			else:
+				_swallow_resume_touch_ids.erase(ste.index)
+			_camera.handle_input_event(event)
+			return
+		elif event is InputEventScreenDrag:
+			_camera.handle_input_event(event)
+			return
+		elif event is InputEventMouseButton or event is InputEventMouseMotion:
+			return
+
+	if _swallow_resume_mouse:
+		if event is InputEventMouseButton:
+			var smb := event as InputEventMouseButton
+			if smb.device != InputEvent.DEVICE_ID_EMULATION and smb.button_index == MOUSE_BUTTON_LEFT and not smb.pressed:
+				_swallow_resume_mouse = false
+				return
+			if smb.button_index == MOUSE_BUTTON_LEFT:
+				return
+		elif event is InputEventMouseMotion:
+			var smm := event as InputEventMouseMotion
+			if smm.device == InputEvent.DEVICE_ID_EMULATION or (smm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+				return
 
 	if _camera.handle_input_event(event):
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
@@ -1947,6 +2051,9 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	_update_edge_cue()
 	# The completion % rides along with the debounced canvas save: set_canvas_completion
 	# writes the whole settings file, which ran several times per sweep.
+	_kept_view = {}
+	_paint_dirty_since_load = true
+	_loaded_has_save = true
 	_completion_dirty = true
 	_save_state()
 
@@ -2201,7 +2308,7 @@ func _on_next_canvas_pressed() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	_save_state(true)
+	_save_state_on_leave()
 	await _save_colored_thumbnail()
 	if not is_inside_tree():
 		return
@@ -2348,6 +2455,8 @@ func _on_undo_pressed() -> void:
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_update_edge_cue()
+	_paint_dirty_since_load = true
+	_loaded_has_save = true
 	_save_state()
 
 	if _mode == "paint_by_number" and not _regions_list.is_empty():
@@ -2437,6 +2546,8 @@ func _on_redo_pressed() -> void:
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_update_edge_cue()
+	_paint_dirty_since_load = true
+	_loaded_has_save = true
 	_save_state()
 
 	var filled_count := _count_filled_regions()
@@ -2485,6 +2596,8 @@ func _restore_cleared(before: Dictionary) -> void:
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
+	_paint_dirty_since_load = true
+	_loaded_has_save = true
 	_completion_dirty = true
 	_save_state(true)
 	if not GameState.reduced_motion:
@@ -2532,6 +2645,8 @@ func _clear_now() -> void:
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
 	_update_edge_cue()
+	_paint_dirty_since_load = true
+	_loaded_has_save = true
 	_save_state()
 
 
@@ -2558,6 +2673,8 @@ func _on_test_fill_pressed() -> void:
 	_rebuild_palette_buttons()
 	_refresh_hud_labels()
 	_update_edge_cue()
+	_paint_dirty_since_load = true
+	_loaded_has_save = true
 	_save_state(true)
 
 
@@ -2568,7 +2685,8 @@ func _on_mode_pressed() -> void:
 	for i in range(BLOOM_SLOTS):
 		_bloom_region_ids[i] = 0
 	_push_bloom_uniforms()
-	_save_state(true)
+	_save_state_on_leave()
+	_cancel_resume(true)
 	_mode = "free_expression" if _mode == "paint_by_number" else "paint_by_number"
 	if _mode == "paint_by_number":
 		_erase_tool = false
@@ -2598,6 +2716,14 @@ func _on_mode_pressed() -> void:
 		_stop_living_breath()
 	_pick_open_color()
 	_show_active_swatch.call_deferred()
+	_baseline_color = _active_palette_idx
+	_baseline_view = _camera.get_view_state() if _camera != null else {}
+	_baseline_view_ready = _camera != null
+	_resume_view = {}
+	_resume_loaded_view = {}
+	_resume_serial += 1
+	_resume_pause_timer = 0.0
+	_resume_phase = _ResumePhase.NONE
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	if _mixing_dish != null and not _mix_btn.visible:
 		_mixing_dish.visible = false
@@ -2645,6 +2771,7 @@ func _setup_zoom_pill() -> void:
 	UITheme.attach_button_feedback(_zoom_out_btn)
 	_zoom_out_btn.pressed.connect(func() -> void:
 		if _camera != null:
+			_cancel_resume(true)
 			_camera.zoom_by_factor(1.0 / 1.35)
 	)
 	_zoom_out_btn.visible = false
@@ -2660,6 +2787,7 @@ func _setup_zoom_pill() -> void:
 	UITheme.attach_button_feedback(_zoom_fit_btn)
 	_zoom_fit_btn.pressed.connect(func() -> void:
 		if _camera != null:
+			_cancel_resume(true)
 			_camera.reset_zoom()
 	)
 	hbox.add_child(_zoom_fit_btn)
@@ -2674,6 +2802,7 @@ func _setup_zoom_pill() -> void:
 	UITheme.attach_button_feedback(_zoom_in_btn)
 	_zoom_in_btn.pressed.connect(func() -> void:
 		if _camera != null:
+			_cancel_resume(true)
 			_camera.zoom_by_factor(1.35)
 	)
 	hbox.add_child(_zoom_in_btn)
@@ -2861,6 +2990,7 @@ func _on_hint_pressed() -> void:
 		var hint_uv: Array = best_region.get("centroid_uv", [0.5, 0.5])
 		var hint_wp := Vector2(float(hint_uv[0]) * _canvas_size.x, float(hint_uv[1]) * _canvas_size.y)
 		if _camera != null:
+			_cancel_resume(true)
 			_camera.focus_on_world_point(hint_wp, maxf(_camera.zoom.x, _camera.get_focus_zoom()))
 		_mark_hinted_shape(int(best_region["id"]))
 	elif not mix_recipe.is_empty():
@@ -2918,6 +3048,7 @@ func _close_out_of_hints_modal() -> void:
 
 
 func _show_out_of_hints_modal() -> void:
+	_stop_resume()
 	_close_out_of_hints_modal()
 	var tokens := GameState.get_tokens()
 	var vp_w := maxf(320.0, size.x)
@@ -3263,6 +3394,7 @@ func _apply_art_reveal(v: float) -> void:
 func _on_timelapse_pressed() -> void:
 	if _timelapse_active:
 		return
+	_cancel_resume(true)
 	if not _region_state.is_empty():
 		_play_bottom_up_reveal()
 		return
@@ -3329,6 +3461,7 @@ func _finish_timelapse() -> void:
 
 
 func _on_zoom_reset_pressed() -> void:
+	_cancel_resume(true)
 	_camera.reset_zoom()
 
 
@@ -3339,7 +3472,7 @@ func _on_back_pressed() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	_save_state(true)
+	_save_state_on_leave()
 	await _save_colored_thumbnail()
 	if not is_inside_tree():
 		return
@@ -3922,26 +4055,198 @@ func _restore_lut_from_region_state() -> void:
 	_lut_color_tex.update(_lut_color_img)
 
 
-func _build_state_payload() -> Dictionary:
+func _is_resume_eligible() -> bool:
+	if _mode != "paint_by_number" or party_mode or GameState.active_daily_mode:
+		return false
+	if _ftue_active or _finished_view or _completed_this_session or _timelapse_active:
+		return false
+	if _regions_list.is_empty() or _count_filled_regions() <= 0:
+		return false
+	return true
+
+
+func _forget_swallowed_touches() -> void:
+	_swallow_resume_touch_ids.clear()
+	_swallow_resume_mouse = false
+	_swallow_press_until_release = false
+
+
+func _is_resume_active() -> bool:
+	if _resume_phase == _ResumePhase.WAIT_UNCOVER or _resume_phase == _ResumePhase.WAIT_PAUSE or _resume_phase == _ResumePhase.GLIDING:
+		return true
+	return _camera != null and _camera.is_resume_gliding()
+
+
+func _cancel_resume(stop_camera_glide: bool = true) -> void:
+	_resume_serial += 1
+	_resume_phase = _ResumePhase.NONE
+	_resume_pause_timer = 0.0
+	_resume_view = {}
+	_kept_view = {}
+	if stop_camera_glide and _camera != null and _camera.is_resume_gliding():
+		_camera.cancel_glide()
+
+
+## The player stopped the glide. Until they move the picture or paint, the saved spot stays:
+## the same touch may be a swipe back out of the painting.
+func _stop_resume() -> void:
+	var spot := _resume_view.duplicate()
+	_cancel_resume(true)
+	if not spot.is_empty() and _camera != null:
+		_kept_view = spot
+		_kept_at = _camera.get_view_state()
+
+
+func _begin_resume_after_layout() -> void:
+	if _camera == null:
+		return
+	if not _baseline_view_ready:
+		_baseline_view = _resume_view.duplicate() if not _resume_view.is_empty() else _camera.get_view_state()
+		_baseline_view_ready = true
+	if _resume_phase != _ResumePhase.WAIT_LAYOUT:
+		return
+	if not _is_resume_eligible() or _resume_view.is_empty():
+		_resume_phase = _ResumePhase.NONE
+		_resume_view = {}
+		return
+	if _camera.resolve_view_target(_resume_view).is_empty():
+		_resume_phase = _ResumePhase.NONE
+		_resume_view = {}
+		return
+	if GameState.reduced_motion:
+		_camera.glide_to_view_state(_resume_view, RESUME_GLIDE_SEC, true)
+		_resume_phase = _ResumePhase.NONE
+		_resume_view = {}
+		_baseline_view = _camera.get_view_state()
+		return
+	_resume_serial += 1
+	var serial := _resume_serial
+	if TransitionManager.is_busy():
+		_resume_phase = _ResumePhase.WAIT_UNCOVER
+		await TransitionManager.uncovering
+		if not is_inside_tree() or serial != _resume_serial or _resume_phase != _ResumePhase.WAIT_UNCOVER:
+			return
+	_resume_phase = _ResumePhase.WAIT_PAUSE
+	_resume_pause_timer = RESUME_PAUSE_SEC
+
+
+func _start_resume_glide() -> void:
+	if not _is_resume_eligible() or _resume_view.is_empty() or _camera == null:
+		_resume_phase = _ResumePhase.NONE
+		_resume_view = {}
+		return
+	if _camera.glide_to_view_state(_resume_view, RESUME_GLIDE_SEC, GameState.reduced_motion):
+		if _camera.is_resume_gliding():
+			_resume_phase = _ResumePhase.GLIDING
+		else:
+			_resume_phase = _ResumePhase.NONE
+			_resume_view = {}
+			_baseline_view = _camera.get_view_state()
+	else:
+		_resume_phase = _ResumePhase.NONE
+		_resume_view = {}
+
+
+func _tick_resume_view(delta: float) -> void:
+	if _resume_phase == _ResumePhase.WAIT_PAUSE:
+		_resume_pause_timer -= delta
+		if _resume_pause_timer <= 0.0:
+			_start_resume_glide()
+	elif _resume_phase == _ResumePhase.GLIDING and (_camera == null or not _camera.is_resume_gliding()):
+		_resume_phase = _ResumePhase.NONE
+		_resume_view = {}
+		if _camera != null:
+			_baseline_view = _camera.get_view_state()
+
+
+func _should_save_resume_fields() -> bool:
+	return _is_resume_eligible()
+
+
+func _current_save_view() -> Dictionary:
+	if _resume_phase != _ResumePhase.NONE and not _resume_view.is_empty():
+		return _resume_view.duplicate()
+	if not _resume_loaded_view.is_empty(): # a repair while loading saves before the first layout
+		return _resume_loaded_view.duplicate()
+	if _camera == null:
+		return {}
+	var here: Dictionary = _camera.get_view_state()
+	if not _kept_view.is_empty() and _views_equal(here, _kept_at):
+		return _kept_view.duplicate()
+	return here
+
+
+func _views_equal(a: Dictionary, b: Dictionary) -> bool:
+	if a.is_empty() and b.is_empty():
+		return true
+	if a.is_empty() or b.is_empty():
+		return false
+	return absf(float(a.get("zoom", 1.0)) - float(b.get("zoom", 1.0))) < 0.005 \
+		and absf(float(a.get("cx", 0.5)) - float(b.get("cx", 0.5))) < 0.001 \
+		and absf(float(a.get("cy", 0.5)) - float(b.get("cy", 0.5))) < 0.001
+
+
+func _build_state_payload(preserve_updated_at: bool = false) -> Dictionary:
 	var serialized_regions := {}
 	for rid in _region_state.keys():
 		serialized_regions[str(rid)] = _region_state[rid]
 
+	var updated_at := _loaded_updated_at_ms if (preserve_updated_at and _loaded_updated_at_ms > 0) else _now_utc_ms()
 	var payload := {
 		"canvas_id": _canvas_id,
 		"mode": _mode,
-		"updated_at_ms": _now_utc_ms(),
+		"updated_at_ms": updated_at,
 		"pipeline_version": int(_meta.get("pipeline_version", 1)),
 		"region_count": _regions_list.size(),
 		"meta_sig": _meta_sig,
 		"region_state": serialized_regions,
 		"history": _history,
 	}
+	if _should_save_resume_fields():
+		var save_view := _current_save_view()
+		if not save_view.is_empty():
+			payload["view"] = save_view
+		if _active_palette_idx >= 1:
+			payload["last_color"] = _active_palette_idx
 	while JSON.stringify(payload).to_utf8_buffer().size() > (MAX_BOSS_SAVE_BYTES if _is_boss() else MAX_SAVE_BYTES) and not _history.is_empty():
 		var drop_count := maxi(1, _history.size() / 4)
 		_history = _history.slice(drop_count)
 		payload["history"] = _history
 	return payload
+
+
+## What is on disk now: only a different spot or color needs another save.
+func _note_saved(payload: Dictionary) -> void:
+	_paint_dirty_since_load = false
+	_loaded_has_save = true
+	_baseline_color = _active_palette_idx
+	if payload.has("view"):
+		_baseline_view = payload["view"]
+		_baseline_view_ready = true
+
+
+func _save_state_on_leave() -> void:
+	if party_mode or _canvas_id.is_empty():
+		return
+	if _mode != "paint_by_number" or GameState.active_daily_mode:
+		_save_state(true)
+		return
+	if _save_dirty or _paint_dirty_since_load:
+		_save_state(true)
+		return
+	if not _loaded_has_save or _count_filled_regions() <= 0:
+		return
+	if _finished_view or _completed_this_session or _ftue_active:
+		return
+	var cur_view := _current_save_view()
+	var view_changed := _baseline_view_ready and not _views_equal(cur_view, _baseline_view)
+	var color_changed := _baseline_color > 0 and _active_palette_idx != _baseline_color
+	if not view_changed and not color_changed:
+		return
+	var payload := _build_state_payload(true)
+	GameState.save_submission_state(_canvas_id, payload, _mode)
+	_baseline_view = cur_view
+	_baseline_color = _active_palette_idx
 
 
 var _save_dirty: bool = false
@@ -3966,7 +4271,9 @@ func _flush_pending_save() -> void:
 	if party_mode or _canvas_id.is_empty():
 		return
 	var payload := _build_state_payload()
+	_loaded_updated_at_ms = int(payload.get("updated_at_ms", _loaded_updated_at_ms))
 	GameState.save_submission_state(_canvas_id, payload, _mode)
+	_note_saved(payload)
 	_flush_completion()
 
 
@@ -3977,7 +4284,9 @@ func _save_state(immediate: bool = false) -> void:
 		_save_dirty = false
 		_save_debounce_timer = 0.0
 		var payload := _build_state_payload()
+		_loaded_updated_at_ms = int(payload.get("updated_at_ms", _loaded_updated_at_ms))
 		GameState.save_submission_state(_canvas_id, payload, _mode)
+		_note_saved(payload)
 		_flush_completion()
 	else:
 		_save_dirty = true
@@ -4045,6 +4354,23 @@ func _reconcile_loaded_state(saved: Dictionary, target_mode: String) -> void:
 					_history.append(h)
 			if _history.size() > MAX_HISTORY_ENTRIES:
 				_history = _history.slice(_history.size() - MAX_HISTORY_ENTRIES)
+		if target_mode == "paint_by_number" and not party_mode and not GameState.active_daily_mode:
+			_loaded_has_save = true
+			var u_v: Variant = saved.get("updated_at_ms", 0)
+			if (typeof(u_v) == TYPE_INT or typeof(u_v) == TYPE_FLOAT) and is_finite(float(u_v)) and float(u_v) > 0.0:
+				_loaded_updated_at_ms = int(u_v)
+			if _camera != null:
+				_resume_loaded_view = _camera.sanitize_view_state(saved.get("view", null))
+			var lc_v: Variant = saved.get("last_color", null)
+			if typeof(lc_v) == TYPE_INT or typeof(lc_v) == TYPE_FLOAT:
+				var lc_f := float(lc_v)
+				if is_finite(lc_f) and lc_f >= 1.0 and lc_f <= 1000.0 and lc_f == float(int(lc_f)):
+					var lc_i := int(lc_f)
+					for p in _palette:
+						if int(p.get("idx", -1)) == lc_i:
+							_loaded_last_color = lc_i
+							_active_palette_idx = lc_i
+							break
 		if needs_save and target_mode == _mode:
 			_save_state(true)
 		return
@@ -4093,6 +4419,11 @@ func _load_saved_state_for_mode(target_mode: String) -> void:
 	_history.clear()
 	_undo_stack.clear()
 	_redo_stack.clear()
+	_loaded_has_save = false
+	_loaded_updated_at_ms = 0
+	_resume_loaded_view = {}
+	_loaded_last_color = -1
+	_paint_dirty_since_load = false
 	if not party_mode:
 		var saved := GameState.load_submission_state(_canvas_id, target_mode)
 		if not saved.is_empty():
@@ -4243,7 +4574,14 @@ func _get_canvas_home_fit_rect() -> Rect2:
 func _sync_camera_bounds(reset_view: bool) -> void:
 	if _camera == null or _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0:
 		return
-	_camera.configure_bounds(_canvas_size, _get_canvas_home_fit_rect(), reset_view, 0.0, _shows_minimap())
+	var is_gliding_resume := _resume_phase == _ResumePhase.GLIDING and not _resume_view.is_empty()
+	_camera.configure_bounds(_canvas_size, _get_canvas_home_fit_rect(), false if is_gliding_resume else reset_view, 0.0, _shows_minimap())
+	if _resume_phase == _ResumePhase.WAIT_LAYOUT:
+		_begin_resume_after_layout()
+	elif is_gliding_resume:
+		if not _camera.glide_to_view_state(_resume_view, RESUME_GLIDE_SEC, false):
+			_cancel_resume(true)
+			_camera.reset_zoom()
 	_update_minimap()
 
 
@@ -4264,9 +4602,15 @@ func _setup_boss(id_map_tex: Texture2D) -> void:
 		_minimap = BossMinimap.new()
 		_hud_layer.add_child(_minimap)
 		_hud_layer.move_child(_minimap, 0)
-		_minimap.look_requested.connect(_camera.look_at_uv)
+		_minimap.look_requested.connect(_on_minimap_look_requested)
 		_camera.camera_moved.connect(_update_minimap_view)
 	_minimap.setup(id_map_tex, _lut_color_tex)
+
+
+func _on_minimap_look_requested(uv: Vector2) -> void:
+	_cancel_resume(true)
+	if _camera != null:
+		_camera.look_at_uv(uv)
 
 
 ## Places the strip above the colors and marks what is left of the chosen one.
@@ -4437,6 +4781,7 @@ func _on_menu_pressed() -> void:
 ## The menu grows out of its button.
 func _set_studio_menu_open(open: bool) -> void:
 	if open:
+		_stop_resume()
 		_resize_studio_menu()
 		_studio_menu.offset_transform_pivot_ratio = Vector2(0.92, 0.0)
 		Modal.show_panel(null, _studio_menu, 0.0, 0.86, 0.16)
@@ -4451,6 +4796,7 @@ func _on_mix_btn_pressed() -> void:
 		return
 	_mixing_dish.visible = not _mixing_dish.visible
 	if _mixing_dish.visible:
+		_stop_resume()
 		_position_mixing_dish()
 
 
@@ -4845,6 +5191,7 @@ func _on_edge_cue_pressed() -> void:
 	if not _is_edge_cue_free() and not GameState.consume_hint():
 		_hide_edge_cue()
 		return
+	_cancel_resume(true)
 	_camera.focus_on_world_point(_edge_cue_target_wp, maxf(_camera.zoom.x, _camera.get_focus_zoom()))
 	_hide_edge_cue()
 	_update_hint_button_badge()

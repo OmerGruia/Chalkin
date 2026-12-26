@@ -104,6 +104,7 @@ func _run_all() -> void:
 		{"name": "playtest_wax_seal", "fn": func() -> void: await _test_playtest_wax_seal()},
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
+		{"name": "resume_view", "fn": func() -> void: await _test_resume_view(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
@@ -6514,4 +6515,493 @@ func _test_edge_swipe_back_and_studio_tabs(gs: Node) -> void:
 	_assert(is_equal_approx(float(tabs.get("_slide_elapsed")), 0.025) and bool(tabs.call("is_sliding")), "StudioTabs: clamps _process delta to 0.025s")
 	tabs.queue_free()
 	await process_frame
+
+
+## plans/10-feel-and-comfort.md, feature 2: Pick up where you left off.
+func _test_resume_view(gs: Node) -> void:
+	var tm: Node = root.get_node("TransitionManager")
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_reduced: bool = gs.reduced_motion
+	var orig_daily: bool = gs.active_daily_mode
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_last_dir: String = gs.last_canvas_dir
+	var orig_last_title: String = gs.last_canvas_title
+	var orig_busy: bool = bool(tm.get("_busy_active"))
+
+	var canvas_dir := "res://assets/mock_canvases/demo_conservatory_60"
+	var cid := "demo_conservatory_60"
+	var ftue_dir := "res://assets/mock_canvases/ftue_sunlit_fern"
+	var ftue_cid := "ftue_sunlit_fern"
+	var boss_dir := "user://test_boss"
+	var boss_cid := "test_boss"
+	_make_test_boss(boss_dir)
+
+	var meta_text := FileAccess.get_file_as_string(canvas_dir + "/meta.json")
+	var meta: Dictionary = JSON.parse_string(meta_text)
+	var regions: Array = meta["regions"]
+	var palette: Array = meta["palette"]
+	var pal_hex := {}
+	for p in palette:
+		pal_hex[int(p["idx"])] = str(p["hex"])
+	var meta_sig := str(SaveSync.compute_meta_sig(meta))
+
+	var backup_paths: Array[String] = [
+		gs.get_save_path(cid, "paint_by_number"),
+		gs.get_save_path(cid, "paint_by_number") + ".bak",
+		gs.get_save_path(cid, "free_expression"),
+		gs.get_save_path(cid, "free_expression") + ".bak",
+		gs.get_save_path(ftue_cid, "paint_by_number"),
+		gs.get_save_path(ftue_cid, "paint_by_number") + ".bak",
+		gs.get_save_path(boss_cid, "paint_by_number"),
+		gs.get_save_path(boss_cid, "paint_by_number") + ".bak",
+	]
+	var backups := {}
+	for bp in backup_paths:
+		if FileAccess.file_exists(bp):
+			backups[bp] = FileAccess.get_file_as_bytes(bp)
+		else:
+			backups[bp] = null
+
+	var clear_saves := func(target_cid: String, target_mode: String = "paint_by_number") -> void:
+		for p: String in [gs.get_save_path(target_cid, target_mode), gs.get_save_path(target_cid, target_mode) + ".bak"]:
+			if FileAccess.file_exists(p):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+	var write_save := func(target_cid: String, payload: Dictionary, target_mode: String = "paint_by_number") -> void:
+		gs.save_submission_state(target_cid, payload, target_mode)
+
+	var make_pbn_save := func(target_cid: String, target_meta: Dictionary, filled_indices: Array, extra: Dictionary = {}) -> Dictionary:
+		var t_regions: Array = target_meta["regions"]
+		var t_pal_hex := {}
+		for p in target_meta["palette"]:
+			t_pal_hex[int(p["idx"])] = str(p["hex"])
+		var rs := {}
+		for idx_i in filled_indices:
+			var r: Dictionary = t_regions[idx_i]
+			rs[str(int(r["id"]))] = {"hex": str(t_pal_hex[int(r["target_palette_idx"])]), "tex": 0, "ts": 1000}
+		var d := {
+			"canvas_id": target_cid,
+			"mode": "paint_by_number",
+			"updated_at_ms": 123456,
+			"pipeline_version": int(target_meta.get("pipeline_version", 1)),
+			"region_count": t_regions.size(),
+			"meta_sig": SaveSync.compute_meta_sig(target_meta),
+			"region_state": rs,
+			"history": [],
+		}
+		for k in extra.keys():
+			d[k] = extra[k]
+		return d
+
+	var open_cv := func(target_dir: String, vp_size: Vector2i, setup_fn: Callable = Callable()) -> Dictionary:
+		gs.selected_canvas_dir = target_dir
+		var vp := SubViewport.new()
+		vp.size = vp_size
+		root.add_child(vp)
+		var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+		if setup_fn.is_valid():
+			setup_fn.call(cv)
+		vp.add_child(cv)
+		for i in range(6):
+			await process_frame
+		return {"vp": vp, "cv": cv, "cam": cv.get("_camera")}
+
+	var close_cv := func(pair: Dictionary) -> void:
+		var vp: SubViewport = pair["vp"]
+		var cv: Control = pair["cv"]
+		if is_instance_valid(cv):
+			cv.queue_free()
+		if is_instance_valid(vp):
+			vp.queue_free()
+		await process_frame
+
+	# 1. Untouched painting: zoom/pan/change color + leave creates no save and no completion entry.
+	gs.ftue_completed = true
+	gs.reduced_motion = false
+	gs.active_daily_mode = false
+	tm.set("_busy_active", false)
+	clear_saves.call(cid)
+	gs.completed_canvases.erase(cid)
+	var p1: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv1: Control = p1["cv"]
+	var cam1: Camera2D = p1["cam"]
+	cam1.call("zoom_by_factor", 2.5)
+	cam1.call("look_at_uv", Vector2(0.25, 0.7))
+	cv1.set("_active_palette_idx", int(palette[1]["idx"]))
+	cv1.call("_save_state_on_leave")
+	cv1.call("_notification", NOTIFICATION_APPLICATION_PAUSED)
+	_assert(not FileAccess.file_exists(gs.get_save_path(cid, "paint_by_number")), "Resume: untouched painting creates no save on leave or pause")
+	_assert(not gs.completed_canvases.has(cid), "Resume: untouched painting creates no completion entry")
+	await close_cv.call(p1)
+
+	# 2. Save view + last_color on paint, and view/color-only save without touching updated_at_ms or completion.
+	var base_save: Dictionary = make_pbn_save.call(cid, meta, [0])
+	write_save.call(cid, base_save)
+	gs.completed_canvases[cid] = 0.017
+	var p2: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv2: Control = p2["cv"]
+	var cam2: Camera2D = p2["cam"]
+	var home2 := float(cam2.call("get_home_zoom"))
+	_assert(is_equal_approx(cam2.zoom.x, home2) and int(cv2.get("_resume_phase")) == 0, "Resume: old save without view/last_color opens at fitted zoom with no glide")
+	# Leave unchanged: should NOT rewrite updated_at_ms.
+	var before_bytes := FileAccess.get_file_as_bytes(gs.get_save_path(cid, "paint_by_number"))
+	cv2.call("_save_state_on_leave")
+	var after_bytes := FileAccess.get_file_as_bytes(gs.get_save_path(cid, "paint_by_number"))
+	_assert(before_bytes == after_bytes, "Resume: leaving unchanged old save does not rewrite file")
+	# Now zoom, pan, and change color without painting.
+	var pick_color := int(palette[2]["idx"])
+	cam2.zoom = Vector2(home2 * 2.4, home2 * 2.4)
+	cam2.call("look_at_uv", Vector2(0.3, 0.72))
+	cv2.set("_active_palette_idx", pick_color)
+	cv2.call("_save_state_on_leave")
+	var saved_view_only: Dictionary = gs.load_submission_state(cid, "paint_by_number")
+	_assert(saved_view_only.has("view") and int(saved_view_only.get("last_color", -1)) == pick_color, "Resume: view/color-only leave saves view and last_color")
+	_assert(int(saved_view_only.get("updated_at_ms", 0)) == 123456, "Resume: view/color-only leave preserves updated_at_ms")
+	_assert(absf(float(gs.completed_canvases.get(cid, 0.0)) - 0.017) < 0.0001, "Resume: view/color-only leave does not alter completion")
+	await close_cv.call(p2)
+
+	# 3. Load: waits for TransitionManager.uncovering when busy, pauses 0.5 s, then glides in 0.6 s.
+	var saved_spot := {"zoom": 2.6, "cx": 0.28, "cy": 0.74}
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": saved_spot, "last_color": pick_color}))
+	tm.set("_busy_active", true)
+	var p3: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv3: Control = p3["cv"]
+	var cam3: Camera2D = p3["cam"]
+	var home3 := float(cam3.call("get_home_zoom"))
+	_assert(int(cv3.get("_active_palette_idx")) == pick_color, "Resume: restores last_color on load")
+	_assert(int(cv3.get("_resume_phase")) == 2 and is_equal_approx(cam3.zoom.x, home3), "Resume: waits for TransitionManager.uncovering while busy")
+	cv3.call("_tick_resume_view", 0.8)
+	_assert(int(cv3.get("_resume_phase")) == 2 and is_equal_approx(cam3.zoom.x, home3), "Resume: does not start 0.5 s pause before uncovering")
+	tm.set("_busy_active", false)
+	tm.emit_signal("uncovering")
+	await process_frame
+	_assert(int(cv3.get("_resume_phase")) == 3 and is_equal_approx(cam3.zoom.x, home3), "Resume: starts 0.5 s pause on uncovering")
+	# Pressing Back during the 0.5 s pause preserves the saved spot instead of overwriting with fitted zoom.
+	cv3.call("_save_state_on_leave")
+	var saved_mid_pause: Dictionary = gs.load_submission_state(cid, "paint_by_number")
+	_assert(absf(float((saved_mid_pause.get("view", {}) as Dictionary).get("zoom", 1.0)) - 2.6) < 0.01, "Resume: leaving during pause keeps saved view")
+	cv3.call("_tick_resume_view", 0.51)
+	_assert(int(cv3.get("_resume_phase")) == 4 and bool(cam3.call("is_resume_gliding")), "Resume: starts 0.6 s glide after 0.5 s pause")
+	await close_cv.call(p3)
+
+	# 4. Instant switch (TransitionManager not busy): starts 0.5 s pause immediately.
+	tm.set("_busy_active", false)
+	var p4: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv4: Control = p4["cv"]
+	var cam4: Camera2D = p4["cam"]
+	_assert(int(cv4.get("_resume_phase")) == 3, "Resume: starts 0.5 s pause at once when TransitionManager is not busy")
+	# Resize during pause: refits home zoom, keeps single resume sequence, targets final fitted zoom.
+	var old_home := float(cam4.call("get_home_zoom"))
+	(p4["vp"] as SubViewport).size = Vector2i(1024, 1366)
+	cv4.call("_on_viewport_resized")
+	for i in range(3):
+		await process_frame
+	var new_home := float(cam4.call("get_home_zoom"))
+	_assert(new_home > old_home and int(cv4.get("_resume_phase")) == 3, "Resume: resize during pause refits without restarting resume")
+	cv4.call("_tick_resume_view", 0.51)
+	_assert(bool(cam4.call("is_resume_gliding")), "Resume: glide starts after resize with updated bounds")
+	var ipad_target: Dictionary = cam4.call("resolve_view_target", saved_spot)
+	_assert(absf(float(ipad_target.get("zoom", 0.0)) - new_home * 2.6) < 0.02, "Resume: glide targets final fitted zoom after resize")
+	await close_cv.call(p4)
+
+	# 5. iPhone spot opened on iPad uses relative zoom, not raw iPhone zoom.
+	gs.reduced_motion = true
+	var p5: Dictionary = await open_cv.call(canvas_dir, Vector2i(1024, 1366))
+	var cam5: Camera2D = p5["cam"]
+	var cv5: Control = p5["cv"]
+	var ipad_home := float(cam5.call("get_home_zoom"))
+	_assert(int(cv5.get("_resume_phase")) == 0 and not bool(cam5.call("is_resume_gliding")), "Resume: Gentle Motion opens directly with no glide")
+	_assert(absf(cam5.zoom.x - minf(float(cam5.call("get_max_zoom")), ipad_home * 2.6)) < 0.02, "Resume: iPhone spot scales to iPad fitted zoom")
+	var vs5: Dictionary = cam5.call("get_view_state")
+	_assert(absf(float(vs5.get("cx", 0.0)) - 0.28) < 0.03 and absf(float(vs5.get("cy", 0.0)) - 0.74) < 0.03, "Resume: iPhone spot keeps normalized center on iPad")
+	await close_cv.call(p5)
+	gs.reduced_motion = false
+
+	# 6. Finished last_color falls back via _pick_open_color.
+	var fin_pal := int(palette[0]["idx"])
+	var fin_indices: Array[int] = []
+	for i in range(regions.size()):
+		if int(regions[i]["target_palette_idx"]) == fin_pal:
+			fin_indices.append(i)
+	write_save.call(cid, make_pbn_save.call(cid, meta, fin_indices, {"view": saved_spot, "last_color": fin_pal}))
+	var p6: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv6: Control = p6["cv"]
+	_assert(int(cv6.get("_active_palette_idx")) != fin_pal and int(cv6.call("_count_remaining_for_swatch", int(cv6.get("_active_palette_idx")))) > 0, "Resume: finished last_color falls back to open color")
+	await close_cv.call(p6)
+
+	# 7. Fitted zoom does not glide.
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": {"zoom": 1.0, "cx": 0.5, "cy": 0.5}, "last_color": pick_color}))
+	var p7: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	_assert(int((p7["cv"] as Control).get("_resume_phase")) == 0, "Resume: fitted zoom does not pause or glide")
+	await close_cv.call(p7)
+
+	# 8. Bad values never crash or move picture off screen.
+	var bad_views: Array = [
+		null,
+		"not a dict",
+		[1, 2, 3],
+		true,
+		{"zoom": "2.0", "cx": 0.5, "cy": 0.5},
+		{"zoom": NAN, "cx": 0.5, "cy": 0.5},
+		{"zoom": INF, "cx": 0.5, "cy": 0.5},
+		{"zoom": -INF, "cx": 0.5, "cy": 0.5},
+		{"zoom": 2.0, "cx": NAN, "cy": 0.5},
+		{"zoom": 2.0, "cx": 0.5},
+		{"zoom": 999999.0, "cx": -50.0, "cy": 50.0},
+		{"zoom": -5.0, "cx": 0.5, "cy": 0.5},
+	]
+	var cam_script: GDScript = load("res://scenes/canvas/canvas_camera.gd")
+	var san_ok := true
+	for bv in bad_views:
+		var res: Dictionary = cam_script.call("sanitize_view_state", bv)
+		if not res.is_empty():
+			var rz := float(res["zoom"])
+			var rx := float(res["cx"])
+			var ry := float(res["cy"])
+			if not is_finite(rz) or not is_finite(rx) or not is_finite(ry) or rz < 1.0 or rz > 30.0 or rx < 0.0 or rx > 1.0 or ry < 0.0 or ry > 1.0:
+				san_ok = false
+	_assert(san_ok, "Resume: sanitize_view_state rejects or clamps all bad values")
+	for bad_save_extra in [
+		{"view": {"zoom": 999999.0, "cx": -50.0, "cy": 50.0}, "last_color": 99999},
+		{"view": "bad", "last_color": "bad"},
+		{"view": {"zoom": 2.0, "cx": 0.5, "cy": 0.5}, "last_color": 2.5},
+	]:
+		write_save.call(cid, make_pbn_save.call(cid, meta, [0], bad_save_extra))
+		var pb: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+		var camb: Camera2D = pb["cam"]
+		var cvb: Control = pb["cv"]
+		_assert(is_finite(camb.position.x) and is_finite(camb.position.y) and camb.zoom.x >= float(camb.call("get_home_zoom")) - 0.001 and camb.zoom.x <= float(camb.call("get_max_zoom")) + 0.001, "Resume: bad save stays on screen and clamped")
+		_assert(int(cvb.get("_active_palette_idx")) >= 1, "Resume: bad last_color keeps valid color")
+		await close_cv.call(pb)
+
+	# 9. Grand Canvas on iPhone glides horizontally even at fitted zoom; centered does not; iPad does not.
+	var boss_meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(boss_dir + "/meta.json"))
+	write_save.call(boss_cid, make_pbn_save.call(boss_cid, boss_meta, [0], {"view": {"zoom": 1.0, "cx": 0.9, "cy": 0.5}}))
+	var pg1: Dictionary = await open_cv.call(boss_dir, Vector2i(393, 852))
+	var cvg1: Control = pg1["cv"]
+	var camg1: Camera2D = pg1["cam"]
+	_assert(bool(camg1.call("fills_height")) and int(cvg1.get("_resume_phase")) == 3, "Resume: Grand Canvas on iPhone glides horizontally at fitted zoom")
+	await close_cv.call(pg1)
+	write_save.call(boss_cid, make_pbn_save.call(boss_cid, boss_meta, [0], {"view": {"zoom": 1.0, "cx": 0.5, "cy": 0.5}}))
+	var pg2: Dictionary = await open_cv.call(boss_dir, Vector2i(393, 852))
+	_assert(int((pg2["cv"] as Control).get("_resume_phase")) == 0, "Resume: Grand Canvas centered at fitted zoom does not glide")
+	await close_cv.call(pg2)
+	write_save.call(boss_cid, make_pbn_save.call(boss_cid, boss_meta, [0], {"view": {"zoom": 1.0, "cx": 0.9, "cy": 0.5}}))
+	var pg3: Dictionary = await open_cv.call(boss_dir, Vector2i(1024, 1366))
+	_assert(not bool((pg3["cam"] as Camera2D).call("fills_height")) and int((pg3["cv"] as Control).get("_resume_phase")) == 0, "Resume: Grand Canvas on iPad at fitted zoom does not glide")
+	await close_cv.call(pg3)
+
+	# 10. Touch during 0.5 s pause and during glide stops resume for good without painting; next tap paints;
+	#     emulated mouse events ignored; pinch works; release over button does not leave swallow stuck.
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": saved_spot, "last_color": pick_color}))
+	var find_open_screen_pos := func(pair: Dictionary) -> Vector2:
+		var cv_t: Control = pair["cv"]
+		var vp_t: SubViewport = pair["vp"]
+		var active_idx := int(cv_t.get("_active_palette_idx"))
+		var csize: Vector2 = cv_t.get("_canvas_size")
+		for r in cv_t.get("_regions_list"):
+			if int(r["target_palette_idx"]) == active_idx and not bool(cv_t.call("_is_region_filled", int(r["id"]))):
+				var uv := Vector2(float(r["centroid_uv"][0]), float(r["centroid_uv"][1]))
+				var pos: Vector2 = vp_t.canvas_transform * (uv * csize)
+				if int(cv_t.call("_hit_test_region_id", uv)) == int(r["id"]):
+					return pos
+		return Vector2.ZERO
+
+	var send_tap_with_emu := func(cv_t: Control, pos: Vector2, release_via_input_only: bool = false) -> void:
+		var td := InputEventScreenTouch.new()
+		td.index = 0
+		td.pressed = true
+		td.position = pos
+		cv_t.call("_input", td)
+		cv_t.call("_unhandled_input", td)
+		var md := InputEventMouseButton.new()
+		md.device = InputEvent.DEVICE_ID_EMULATION
+		md.button_index = MOUSE_BUTTON_LEFT
+		md.pressed = true
+		md.position = pos
+		cv_t.call("_input", md)
+		cv_t.call("_unhandled_input", md)
+		var tu := InputEventScreenTouch.new()
+		tu.index = 0
+		tu.pressed = false
+		tu.position = pos
+		cv_t.call("_input", tu)
+		if not release_via_input_only:
+			cv_t.call("_unhandled_input", tu)
+		var mu := InputEventMouseButton.new()
+		mu.device = InputEvent.DEVICE_ID_EMULATION
+		mu.button_index = MOUSE_BUTTON_LEFT
+		mu.pressed = false
+		mu.position = pos
+		cv_t.call("_input", mu)
+		if not release_via_input_only:
+			cv_t.call("_unhandled_input", mu)
+
+	# 10a: touch during 0.5 s pause + release over button (_input only)
+	var p10a: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv10a: Control = p10a["cv"]
+	var cam10a: Camera2D = p10a["cam"]
+	var tap_pos_a: Vector2 = find_open_screen_pos.call(p10a)
+	var filled_a := int(cv10a.call("_count_filled_regions"))
+	_assert(tap_pos_a != Vector2.ZERO and int(cv10a.get("_resume_phase")) == 3, "Resume: pause touch test ready")
+	send_tap_with_emu.call(cv10a, tap_pos_a, true)
+	_assert(int(cv10a.get("_resume_phase")) == 0 and int(cv10a.call("_count_filled_regions")) == filled_a, "Resume: touch during pause cancels resume and does not paint")
+	cv10a.call("_tick_resume_view", 1.0)
+	_assert(not bool(cam10a.call("is_resume_gliding")), "Resume: canceled pause never starts glide")
+	_assert((cv10a.get("_swallow_resume_touch_ids") as Dictionary).is_empty(), "Resume: release handled by button (_input only) clears swallow state")
+	send_tap_with_emu.call(cv10a, tap_pos_a, false)
+	_assert(int(cv10a.call("_count_filled_regions")) == filled_a + 1, "Resume: next tap after pause-stop paints")
+	await close_cv.call(p10a)
+
+	# 10b: touch during glide stops it at once without painting; next tap paints
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": saved_spot, "last_color": pick_color}))
+	var p10b: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv10b: Control = p10b["cv"]
+	var cam10b: Camera2D = p10b["cam"]
+	cv10b.call("_tick_resume_view", 0.51)
+	_assert(bool(cam10b.call("is_resume_gliding")), "Resume: glide test active")
+	await process_frame
+	var tap_pos_b: Vector2 = find_open_screen_pos.call(p10b)
+	var filled_b := int(cv10b.call("_count_filled_regions"))
+	send_tap_with_emu.call(cv10b, tap_pos_b, false)
+	var stopped_zoom := cam10b.zoom.x
+	_assert(not bool(cam10b.call("is_resume_gliding")) and int(cv10b.get("_resume_phase")) == 0 and int(cv10b.call("_count_filled_regions")) == filled_b, "Resume: touch during glide stops it and does not paint")
+	await process_frame
+	_assert(is_equal_approx(cam10b.zoom.x, stopped_zoom), "Resume: glide stays stopped where touched")
+	var tap_pos_b2: Vector2 = find_open_screen_pos.call(p10b)
+	send_tap_with_emu.call(cv10b, tap_pos_b2, false)
+	_assert(int(cv10b.call("_count_filled_regions")) == filled_b + 1, "Resume: next tap after glide-stop paints")
+	await close_cv.call(p10b)
+
+	# 10c: pinch during pause stops resume, zooms, and does not paint
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": saved_spot, "last_color": pick_color}))
+	var p10c: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv10c: Control = p10c["cv"]
+	var cam10c: Camera2D = p10c["cam"]
+	var z_before_pinch := cam10c.zoom.x
+	var filled_c := int(cv10c.call("_count_filled_regions"))
+	var t0 := InputEventScreenTouch.new()
+	t0.index = 0; t0.pressed = true; t0.position = Vector2(150, 400)
+	var t1 := InputEventScreenTouch.new()
+	t1.index = 1; t1.pressed = true; t1.position = Vector2(250, 400)
+	var d0 := InputEventScreenDrag.new()
+	d0.index = 0; d0.position = Vector2(110, 400); d0.relative = Vector2(-40, 0)
+	var d1 := InputEventScreenDrag.new()
+	d1.index = 1; d1.position = Vector2(290, 400); d1.relative = Vector2(40, 0)
+	var t0u := InputEventScreenTouch.new()
+	t0u.index = 0; t0u.pressed = false; t0u.position = Vector2(110, 400)
+	var t1u := InputEventScreenTouch.new()
+	t1u.index = 1; t1u.pressed = false; t1u.position = Vector2(290, 400)
+	for ev in [t0, t1, d0, d1, t0u, t1u]:
+		cv10c.call("_input", ev)
+		cv10c.call("_unhandled_input", ev)
+	_assert(int(cv10c.get("_resume_phase")) == 0 and cam10c.zoom.x > z_before_pinch * 1.1 and int(cv10c.call("_count_filled_regions")) == filled_c, "Resume: pinch during pause stops resume, zooms, and does not paint")
+	await close_cv.call(p10c)
+
+	# 11. Exclusions: Free Expression, Daily, Party, Finished, First Painting (FTUE).
+	var p_free: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852), func(cv_t: Control) -> void:
+		cv_t.set("_mode", "free_expression")
+	)
+	var cv_free: Control = p_free["cv"]
+	cv_free.set("_mode", "free_expression")
+	_assert(not bool(cv_free.call("_should_save_resume_fields")) and not bool(cv_free.call("_is_resume_eligible")), "Resume: Free Expression excluded")
+	await close_cv.call(p_free)
+
+	gs.active_daily_mode = true
+	var p_daily: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	_assert(not bool((p_daily["cv"] as Control).call("_is_resume_eligible")) and not bool((p_daily["cv"] as Control).call("_should_save_resume_fields")), "Resume: Daily excluded")
+	await close_cv.call(p_daily)
+	gs.active_daily_mode = false
+
+	var p_party: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852), func(cv_t: Control) -> void:
+		cv_t.set("party_mode", true)
+	)
+	_assert(not bool((p_party["cv"] as Control).call("_is_resume_eligible")) and not bool((p_party["cv"] as Control).call("_should_save_resume_fields")), "Resume: Party excluded")
+	await close_cv.call(p_party)
+
+	var all_indices: Array[int] = []
+	for i in range(regions.size()):
+		all_indices.append(i)
+	write_save.call(cid, make_pbn_save.call(cid, meta, all_indices, {"view": saved_spot, "last_color": pick_color}))
+	var p_done: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	_assert(bool((p_done["cv"] as Control).get("_finished_view")) and int((p_done["cv"] as Control).get("_resume_phase")) == 0, "Resume: finished painting does not resume glide")
+	await close_cv.call(p_done)
+
+	gs.ftue_completed = false
+	var ftue_meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ftue_dir + "/meta.json"))
+	write_save.call(ftue_cid, make_pbn_save.call(ftue_cid, ftue_meta, [0], {"view": saved_spot}))
+	var p_ftue: Dictionary = await open_cv.call(ftue_dir, Vector2i(393, 852))
+	_assert(bool((p_ftue["cv"] as Control).get("_ftue_active")) and int((p_ftue["cv"] as Control).get("_resume_phase")) == 0, "Resume: first painting does not resume glide")
+	_assert(not ((p_ftue["cv"] as Control).call("_build_state_payload") as Dictionary).has("view"), "Resume: first painting does not save view")
+	await close_cv.call(p_ftue)
+
+	# 12. Mode toggle during pause cancels resume and preserves saved PBN view.
+	gs.ftue_completed = true
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": saved_spot, "last_color": pick_color}))
+	var p12: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv12: Control = p12["cv"]
+	_assert(int(cv12.get("_resume_phase")) == 3, "Resume: mode switch test starts paused")
+	cv12.call("_on_mode_pressed")
+	_assert(str(cv12.get("_mode")) == "free_expression" and int(cv12.get("_resume_phase")) == 0, "Resume: switching mode cancels resume")
+	var kept12: Dictionary = (gs.load_submission_state(cid, "paint_by_number") as Dictionary).get("view", {})
+	_assert(absf(float(kept12.get("zoom", 1.0)) - 2.6) < 0.01, "Resume: switching mode keeps the saved spot", str(kept12))
+	await close_cv.call(p12)
+
+	# 13. New painting: after the first fill is saved, moving the picture alone is saved too.
+	clear_saves.call(cid)
+	var p13: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv13: Control = p13["cv"]
+	var first_reg: Dictionary = regions[0]
+	cv13.set("_active_palette_idx", int(first_reg["target_palette_idx"]))
+	cv13.call("_apply_paint_action", int(first_reg["id"]), Vector2(0.5, 0.5), pal_hex[int(first_reg["target_palette_idx"])], 0)
+	(p13["cam"] as Camera2D).call("zoom_by_factor", 2.5)
+	cv13.call("_save_state_on_leave")
+	var zoomed: Dictionary = (gs.load_submission_state(cid, "paint_by_number") as Dictionary).get("view", {})
+	_assert(float(zoomed.get("zoom", 1.0)) > 1.5, "Resume: a new painting saves a move made after the last fill", str(zoomed))
+	await close_cv.call(p13)
+
+	# 14. A touch that stops the glide keeps the saved spot until the player moves or paints.
+	write_save.call(cid, make_pbn_save.call(cid, meta, [0], {"view": saved_spot, "last_color": pick_color}))
+	var p14: Dictionary = await open_cv.call(canvas_dir, Vector2i(393, 852))
+	var cv14: Control = p14["cv"]
+	var cam14: Camera2D = p14["cam"]
+	cv14.call("_tick_resume_view", 0.51)
+	var moves := [0]
+	cam14.connect("camera_moved", func() -> void: moves[0] += 1)
+	var press14 := InputEventScreenTouch.new()
+	press14.position = Vector2(4, 400)
+	press14.pressed = true
+	cv14.call("_unhandled_input", press14)
+	_assert(not bool(cam14.call("is_resume_gliding")) and moves[0] == 1, "Resume: a stopped glide refreshes labels, mini-map and More")
+	_assert((cv14.call("_current_save_view") as Dictionary) == saved_spot, "Resume: a swipe back during the glide keeps the saved spot")
+	# 15. Focus loss with fingers down leaves nothing stuck.
+	cv14.set("_swallow_press_until_release", true)
+	cv14.call("_notification", NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_assert((cv14.get("_swallow_resume_touch_ids") as Dictionary).is_empty() and not bool(cv14.get("_swallow_press_until_release")), "Resume: losing focus forgets the fingers")
+	cam14.call("zoom_by_factor", 1.8)
+	_assert((cv14.call("_current_save_view") as Dictionary) != saved_spot, "Resume: moving the picture replaces the saved spot")
+	await close_cv.call(p14)
+
+	# Restore backups and GameState.
+	for bp in backup_paths:
+		var abs_bp := ProjectSettings.globalize_path(bp)
+		if backups[bp] == null:
+			if FileAccess.file_exists(bp):
+				DirAccess.remove_absolute(abs_bp)
+		else:
+			var wf := FileAccess.open(bp, FileAccess.WRITE)
+			if wf != null:
+				wf.store_buffer(backups[bp] as PackedByteArray)
+				wf.close()
+	tm.set("_busy_active", orig_busy)
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+	gs.reduced_motion = orig_reduced
+	gs.active_daily_mode = orig_daily
+	gs.completed_canvases = orig_completed
+	gs.last_canvas_dir = orig_last_dir
+	gs.last_canvas_title = orig_last_title
+	gs.save_settings()
+
 

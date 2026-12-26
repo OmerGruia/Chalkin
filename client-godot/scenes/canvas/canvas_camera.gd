@@ -43,6 +43,7 @@ var _min_zoom: float = 0.8
 var _max_zoom: float = MAX_ZOOM
 var double_tap_count: int = 0
 var _tween: Tween = null
+var _resume_glide_active: bool = false
 var _last_tap_time_ms: int = 0
 var _last_tap_pos: Vector2 = Vector2.ZERO
 var _pan_velocity: Vector2 = Vector2.ZERO
@@ -148,11 +149,118 @@ func _process(delta: float) -> void:
 # listeners see a camera at rest.
 func _on_glide_done() -> void:
 	_tween = null
+	_resume_glide_active = false
 	camera_moved.emit()
 
 
 func is_gliding() -> bool:
 	return _tween != null and _tween.is_valid()
+
+
+func is_resume_gliding() -> bool:
+	return _resume_glide_active and is_gliding()
+
+
+## Stops where it is. Labels, mini-map and "More" follow camera_moved.
+func cancel_glide() -> void:
+	var was_gliding := is_gliding()
+	_kill_tween()
+	if was_gliding:
+		camera_moved.emit()
+
+
+func get_home_zoom() -> float:
+	return _home_zoom
+
+
+## Validates and clamps a saved view dictionary (relative zoom + normalized center).
+## Returns {} when missing, wrong-typed, or non-finite.
+static func sanitize_view_state(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var d := raw as Dictionary
+	var z_v: Variant = d.get("zoom", null)
+	var cx_v: Variant = d.get("cx", null)
+	var cy_v: Variant = d.get("cy", null)
+	if not (typeof(z_v) == TYPE_INT or typeof(z_v) == TYPE_FLOAT):
+		return {}
+	if not (typeof(cx_v) == TYPE_INT or typeof(cx_v) == TYPE_FLOAT):
+		return {}
+	if not (typeof(cy_v) == TYPE_INT or typeof(cy_v) == TYPE_FLOAT):
+		return {}
+	var z := float(z_v)
+	var cx := float(cx_v)
+	var cy := float(cy_v)
+	if not is_finite(z) or not is_finite(cx) or not is_finite(cy):
+		return {}
+	return {
+		"zoom": clampf(z, 1.0, MAX_ZOOM / MIN_ZOOM_FLOOR),
+		"cx": clampf(cx, 0.0, 1.0),
+		"cy": clampf(cy, 0.0, 1.0),
+	}
+
+
+## Current camera view as a multiple of the fitted zoom and normalized center (0..1).
+func get_view_state() -> Dictionary:
+	if _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0 or _home_zoom <= 0.0:
+		return {}
+	var z := maxf(zoom.x, MIN_ZOOM_FLOOR)
+	var hud_offset := Vector2.ZERO
+	if _visible_rect.has_area():
+		hud_offset = (_visible_rect.get_center() - get_viewport_rect().size * 0.5) / z
+	var mid := position + hud_offset
+	return {
+		"zoom": snappedf(maxf(1.0, z / _home_zoom), 0.001),
+		"cx": snappedf(clampf(mid.x / _canvas_size.x, 0.0, 1.0), 0.0001),
+		"cy": snappedf(clampf(mid.y / _canvas_size.y, 0.0, 1.0), 0.0001),
+	}
+
+
+## Resolves a saved view into camera zoom/position for the current screen bounds.
+## Returns {} when invalid or when no glide is needed (fitted zoom, no wide offset).
+func resolve_view_target(raw_view: Variant) -> Dictionary:
+	var view := sanitize_view_state(raw_view)
+	if view.is_empty() or _canvas_size.x <= 0.0 or _canvas_size.y <= 0.0 or _home_zoom <= 0.0:
+		return {}
+	var target_z := clampf(_home_zoom * float(view["zoom"]), _min_zoom, _max_zoom)
+	var target_wp := Vector2(float(view["cx"]) * _canvas_size.x, float(view["cy"]) * _canvas_size.y)
+	var hud_offset := Vector2.ZERO
+	if _visible_rect.has_area():
+		hud_offset = (_visible_rect.get_center() - get_viewport_rect().size * 0.5) / target_z
+	var target_pos := _clamp_world_point(target_wp - hud_offset, target_z)
+	var zoomed_in := target_z > _home_zoom * 1.06
+	var wide_moved := _fills_height and absf(target_pos.x - position.x) * _home_zoom > 2.0
+	if not zoomed_in and not wide_moved:
+		return {}
+	return {
+		"zoom": target_z,
+		"position": target_pos,
+	}
+
+
+## Glides (or jumps when instant / Gentle Motion) to a saved relative view.
+## Returns true when a view was applied or started gliding.
+func glide_to_view_state(raw_view: Variant, duration: float = 0.6, instant: bool = false) -> bool:
+	var target := resolve_view_target(raw_view)
+	if target.is_empty():
+		return false
+	var target_z: float = target["zoom"]
+	var target_pos: Vector2 = target["position"]
+	_kill_tween()
+	if instant or GameState.reduced_motion:
+		position = target_pos
+		_set_zoom_scalar(target_z)
+		camera_moved.emit()
+		return true
+	_resume_glide_active = true
+	_tween = create_tween()
+	_tween.set_parallel(true)
+	_tween.set_trans(Tween.TRANS_CUBIC)
+	_tween.set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_property(self, "position", target_pos, duration)
+	_tween.tween_method(_set_zoom_scalar, zoom.x, target_z, duration)
+	_tween.chain().tween_callback(_on_glide_done)
+	return true
 
 
 func configure_bounds(canvas_size: Vector2, visible_rect: Rect2 = Rect2(), reset_view: bool = true, fit_padding: float = 24.0, fill_height: bool = false) -> void:
@@ -520,6 +628,7 @@ func _set_zoom_scalar(z: float) -> void:
 
 func _kill_tween() -> void:
 	_pan_velocity = Vector2.ZERO
+	_resume_glide_active = false
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 		_tween = null
