@@ -19,8 +19,7 @@ signal iap_entitlements_info(purchase_dates: Dictionary, initial: bool)
 signal iap_purchase_date(sku: String, purchased_at: int)
 ## A purchase finished after this bridge stopped waiting for it (timeout).
 signal iap_purchase_late(sku: String)
-signal odr_pack_ready(pack_id: String, status: String, error: String)
-signal odr_pack_progress(pack_id: String, fraction: float)
+signal mobile_data_changed
 ## A copy of the grant ledger from the Keychain / iCloud key-value store.
 ## `ledger` is an empty Dictionary when nothing is stored natively yet.
 ## `kvs_pending`: iCloud is signed in but has not delivered a value yet.
@@ -61,11 +60,6 @@ const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
 ## Claimed by rename before reading, so an update native writes between our
 ## read and delete is never lost (same pattern as the grant ledger).
 const IAP_ENTITLEMENTS_CLAIMED_PATH := "user://exports/.iap_entitlements_update.claimed"
-const ODR_REQ_TMP := "user://exports/.odr_request.tmp"
-const ODR_REQ_PATH := "user://exports/.odr_request"
-# Followed by the pack id.
-const ODR_PROGRESS_PATH := "user://exports/.odr_progress."
-const ODR_READY_PATH := "user://exports/.odr_ready."
 const GRANT_READ_REQ_TMP := "user://exports/.grant_ledger_read_request.tmp"
 const GRANT_READ_REQ_PATH := "user://exports/.grant_ledger_read_request"
 const GRANT_WRITE_REQ_TMP := "user://exports/.grant_ledger_write_request.tmp"
@@ -80,7 +74,6 @@ const IPC_TIMEOUT_MS := 30000
 const INTERACTIVE_IAP_TIMEOUT_MS := 180000
 const PHOTO_PICK_TIMEOUT_MS := 600000
 const PHOTO_BUILD_TIMEOUT_MS := 120000
-const ODR_TIMEOUT_MS := 180000
 const IAP_POLL_INTERVAL_SEC := 1.5
 ## Haptics that must never be replaced by a light tick in the one-slot request file.
 const STRONG_HAPTICS := ["success", "canvas_complete", "region_complete", "wax_seal", "error", "medium"]
@@ -98,7 +91,8 @@ var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
 var _waiting_for_iap_restore: bool = false
 ## Pack id -> {started, last (progress), sent}.
-var _odr_waits: Dictionary = {}
+## The internet comes over mobile data or a personal hotspot, which may cost money.
+var on_mobile_data: bool = false
 var _photo_pick_started_ms: int = 0
 var _photo_build_started_ms: int = 0
 var _iap_products_started_ms: int = 0
@@ -149,6 +143,10 @@ func apply_system_state(text: String) -> void:
 		return
 	AudioManager.set_other_audio(lines[0].strip_edges() == "1")
 	GameState.follow_device_motion(lines[1].strip_edges() == "1")
+	var mobile := lines.size() > 2 and lines[2].strip_edges() == "1"
+	if mobile != on_mobile_data:
+		on_mobile_data = mobile
+		mobile_data_changed.emit()
 
 
 func _process(delta: float) -> void:
@@ -249,9 +247,6 @@ func _process(delta: float) -> void:
 		_waiting_for_iap_restore = false
 		last_iap_restore_error = "Restore request timed out."
 		iap_restore_result.emit("error", [])
-
-	for pack_id: String in _odr_waits.keys():
-		_poll_odr(pack_id, now_ms)
 
 	if OS.get_name() == "iOS":
 		_iap_poll_accum += delta
@@ -519,71 +514,6 @@ func restore_iap() -> void:
 		_waiting_for_iap_restore = false
 		last_iap_restore_error = "Failed to dispatch restore request."
 		iap_restore_result.emit("error", [])
-
-
-## Several packs may be asked for at once; asking twice for one just keeps waiting.
-func request_odr_pack(pack_id: String) -> void:
-	if pack_id.is_empty():
-		call_deferred("emit_signal", "odr_pack_ready", "", "error", "Missing pack identifier.")
-		return
-	if OS.get_name() != "iOS":
-		call_deferred("emit_signal", "odr_pack_ready", pack_id, "ok", "")
-		return
-	if _odr_waits.has(pack_id):
-		return
-	_remove_odr_answers(pack_id)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR))
-	_odr_waits[pack_id] = {"started": Time.get_ticks_msec(), "last": -1.0, "sent": false}
-	_poll_odr(pack_id, Time.get_ticks_msec())
-
-
-func is_odr_in_flight(pack_id: String) -> bool:
-	return _odr_waits.has(pack_id)
-
-
-func _remove_odr_answers(pack_id: String) -> void:
-	for path in [ODR_READY_PATH + pack_id, ODR_PROGRESS_PATH + pack_id]:
-		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-
-
-func _finish_odr(pack_id: String, status: String, error: String) -> void:
-	_odr_waits.erase(pack_id)
-	_remove_odr_answers(pack_id)
-	odr_pack_ready.emit(pack_id, status, error)
-
-
-func _poll_odr(pack_id: String, now_ms: int) -> void:
-	if not _odr_waits.has(pack_id):
-		return
-	var wait: Dictionary = _odr_waits[pack_id]
-	if not wait["sent"]:
-		# Native takes one request at a time; the next goes out once it took the last one.
-		if not FileAccess.file_exists(ODR_REQ_PATH):
-			var dest_dir := ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR)
-			if not _write_ipc_request(ODR_REQ_TMP, ODR_REQ_PATH, "%s\n%s\n" % [pack_id, dest_dir]):
-				_finish_odr.call_deferred(pack_id, "error", "Failed to dispatch pack download request.")
-				return
-			wait["sent"] = true
-	var progress_path := ODR_PROGRESS_PATH + pack_id
-	if FileAccess.file_exists(progress_path):
-		var raw_p := FileAccess.get_file_as_string(progress_path).strip_edges()
-		if raw_p.is_valid_float():
-			var frac := clampf(float(raw_p), 0.0, 1.0)
-			if absf(frac - float(wait["last"])) > 0.002:
-				wait["last"] = frac
-				# A download that keeps moving is never timed out.
-				wait["started"] = now_ms
-				odr_pack_progress.emit(pack_id, frac)
-	if FileAccess.file_exists(ODR_READY_PATH + pack_id):
-		var lines := FileAccess.get_file_as_string(ODR_READY_PATH + pack_id).split("\n")
-		if lines[0].strip_edges().to_upper() == "OK":
-			_finish_odr(pack_id, "ok", "")
-		else:
-			var err_msg := lines[2].strip_edges() if lines.size() > 2 else ""
-			_finish_odr(pack_id, "error", err_msg if not err_msg.is_empty() else "Could not download pack.")
-	elif now_ms - int(wait["started"]) > ODR_TIMEOUT_MS:
-		_finish_odr(pack_id, "error", "Pack download timed out.")
 
 
 ## iPhones do not work with Apple Pencil.

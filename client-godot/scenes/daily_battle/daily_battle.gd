@@ -155,12 +155,12 @@ func _prepare_canvas_textures(canvas_dir: String) -> void:
 			_pipeline_version = int(parsed.get("pipeline_version", 1))
 			regions = parsed.get("regions", [])
 
-	var lineart_img := _load_png_image(canvas_dir + "/lineart.png")
+	var lineart_img := AssetCache.load_rgba(AssetCache.art_file(canvas_dir, "lineart"))
 	if lineart_img != null:
 		lineart_img.generate_mipmaps()
 		_lineart_tex = ImageTexture.create_from_image(lineart_img)
 
-	var id_img := _load_png_image(canvas_dir + "/id_map.png")
+	var id_img := AssetCache.load_rgba(AssetCache.art_file(canvas_dir, "id_map"))
 	if id_img != null:
 		_id_map_tex = ImageTexture.create_from_image(id_img)
 
@@ -441,24 +441,3 @@ func _apply_theme() -> void:
 	UITheme.apply_pill_button(_results_tab_btn, tokens, _results_panel.visible, 18)
 	UITheme.apply_pill_button(_pick_left_btn, tokens, true, 22)
 	UITheme.apply_pill_button(_pick_right_btn, tokens, true, 22)
-
-
-func _load_png_image(res_path: String) -> Image:
-	if AssetCache.is_imported(res_path):
-		var res := ResourceLoader.load(res_path)
-		if res is Texture2D:
-			var tex_img := (res as Texture2D).get_image()
-			if tex_img != null and not tex_img.is_empty():
-				if tex_img.is_compressed():
-					tex_img.decompress()
-				if tex_img.get_format() != Image.FORMAT_RGBA8:
-					tex_img.convert(Image.FORMAT_RGBA8)
-				return tex_img
-	var bytes := FileAccess.get_file_as_bytes(res_path)
-	if bytes.is_empty():
-		return null
-	var img := Image.new()
-	if img.load_png_from_buffer(bytes) != OK or img.is_empty():
-		return null
-	return img
-

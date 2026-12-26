@@ -8,7 +8,7 @@ set -euo pipefail
 #
 # <device> is a UDID or part of a device name. Builds go through build_ios.sh, which keeps
 # the link cache. Never runs a full Godot iOS export: that overwrites hand-made Xcode settings.
-# Changed paid paintings also need scripts/build_odr_packs.py first.
+# Changed paid paintings also need scripts/build_downloads.py first.
 
 if [[ $# -lt 2 || $# -gt 3 || ( "$1" != "Debug" && "$1" != "Release" ) || ( $# -eq 3 && "$3" != "--build-only" ) ]]; then
   echo "Usage: $0 Debug|Release <device name or UDID> [--build-only]" >&2

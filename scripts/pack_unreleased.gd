@@ -29,6 +29,7 @@ func _initialize() -> void:
 	for a in albums:
 		var dir := "res://assets/packs/%s" % a["id"]
 		bad |= packer.add_file(dir + "/pack_manifest.json", dir + "/pack_manifest.json")
+		bad |= packer.add_file(dir + "/downloads.json", dir + "/downloads.json")
 		var canvases := DirAccess.get_directories_at(dir + "/canvases")
 		if canvases.size() != int(a["expected_count"]):
 			printerr("%s has %d paintings, not %d" % [a["id"], canvases.size(), int(a["expected_count"])])

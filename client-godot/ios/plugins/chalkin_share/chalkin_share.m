@@ -11,6 +11,8 @@
 // Autolink ImageIO (memory-light photo previews) so an already exported Xcode
 // project links it without a re-export; Swift objects autolink the same way.
 __asm__(".linker_option \"-framework\", \"ImageIO\"");
+#import <Network/Network.h>
+__asm__(".linker_option \"-framework\", \"Network\"");
 #import <objc/runtime.h>
 #import "chalkin_photo_seg.h"
 #import "chalkin_video.h"
@@ -386,14 +388,39 @@ static void chalkin_apply_display_rate(void) {
 }
 
 static NSMutableArray *s_system_observers = nil;
+static nw_path_monitor_t s_network_monitor = nil;
+static BOOL s_mobile_data = NO;
 
-/// What the player set in iOS, and whether another app is playing. Runs on the main queue.
+/// What the player set in iOS, whether another app is playing, and whether the internet comes
+/// over mobile data or a personal hotspot. Runs on the main queue.
 static void chalkin_write_system_state(void) {
     if (s_exports_dir == nil) return;
     BOOL otherAudio = [AVAudioSession sharedInstance].secondaryAudioShouldBeSilencedHint;
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
     chalkin_atomic_write_string([s_exports_dir stringByAppendingPathComponent:@".system_state"],
-                                [NSString stringWithFormat:@"%d\n%d\n", otherAudio ? 1 : 0, reduceMotion ? 1 : 0]);
+                                [NSString stringWithFormat:@"%d\n%d\n%d\n", otherAudio ? 1 : 0, reduceMotion ? 1 : 0, s_mobile_data ? 1 : 0]);
+}
+
+static void chalkin_watch_network(void) {
+    if (s_network_monitor != nil) return;
+    s_network_monitor = nw_path_monitor_create();
+    nw_path_monitor_set_queue(s_network_monitor, dispatch_get_main_queue());
+    nw_path_monitor_set_update_handler(s_network_monitor, ^(nw_path_t _Nonnull path) {
+        BOOL mobile = nw_path_get_status(path) == nw_path_status_satisfied && nw_path_is_expensive(path);
+        if (mobile != s_mobile_data) {
+            s_mobile_data = mobile;
+            chalkin_write_system_state();
+        }
+    });
+    nw_path_monitor_start(s_network_monitor);
+}
+
+/// Downloaded paintings can be downloaded again: keep them out of the player's iCloud backup.
+/// The mark is on the folder, which the game never deletes.
+static void chalkin_keep_packs_out_of_backup(NSString *documents) {
+    NSURL *packs = [NSURL fileURLWithPath:[documents stringByAppendingPathComponent:@"packs"] isDirectory:YES];
+    [[NSFileManager defaultManager] createDirectoryAtURL:packs withIntermediateDirectories:YES attributes:nil error:nil];
+    [packs setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
 }
 
 static void chalkin_watch_system_state(void) {
@@ -656,213 +683,6 @@ static BOOL chalkin_export_and_share_video(NSString *framesDir, NSString *outMp4
     return YES;
 }
 
-static unsigned long long chalkin_parse_tar_octal(const char *buf, size_t len) {
-    unsigned long long val = 0;
-    for (size_t i = 0; i < len; i++) {
-        char c = buf[i];
-        if (c == '\0' || c == ' ') {
-            if (val > 0) break;
-            continue;
-        }
-        if (c >= '0' && c <= '7') {
-            val = (val << 3) | (unsigned long long)(c - '0');
-        }
-    }
-    return val;
-}
-
-static BOOL chalkin_is_safe_tar_path(NSString *relPath) {
-    if (relPath.length == 0 || [relPath hasPrefix:@"/"]) {
-        return NO;
-    }
-    NSArray<NSString *> *parts = [relPath pathComponents];
-    for (NSString *part in parts) {
-        if ([part isEqualToString:@".."] || [part isEqualToString:@"."]) {
-            return NO;
-        }
-    }
-    return YES;
-}
-
-static BOOL chalkin_write_tar_entry(const uint8_t *bytes, NSUInteger offset, NSUInteger size, NSString *fullPath, NSString **outError) {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *parentDir = [fullPath stringByDeletingLastPathComponent];
-    if (![fm createDirectoryAtPath:parentDir withIntermediateDirectories:YES attributes:nil error:nil]) {
-        if (outError) *outError = @"Could not create pack subdirectory.";
-        return NO;
-    }
-    NSData *fileData = [NSData dataWithBytesNoCopy:(void *)(bytes + offset) length:size freeWhenDone:NO];
-    NSError *writeErr = nil;
-    if (![fileData writeToFile:fullPath options:NSDataWritingAtomic error:&writeErr]) {
-        if (outError) *outError = writeErr.localizedDescription ?: @"Could not write pack file.";
-        return NO;
-    }
-    return YES;
-}
-
-/// Extracts a ustar archive. Godot treats a canvas as installed once its
-/// meta.json exists, so every meta.json is written only after all other files
-/// succeeded: a download cut short (disk full, app killed) never leaves a
-/// canvas that looks installed but has no line art or id map.
-static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSString **outError) {
-    const uint8_t *bytes = (const uint8_t *)tarData.bytes;
-    NSUInteger totalLen = tarData.length;
-    NSUInteger offset = 0;
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSMutableArray<NSArray *> *deferredMeta = [NSMutableArray array];
-
-    if (![fm createDirectoryAtPath:destDir withIntermediateDirectories:YES attributes:nil error:nil]) {
-        if (outError) *outError = @"Could not create destination packs directory.";
-        return NO;
-    }
-
-    while (offset + 512 <= totalLen) {
-        const uint8_t *hdr = bytes + offset;
-        BOOL allZero = YES;
-        for (int i = 0; i < 512; i++) {
-            if (hdr[i] != 0) {
-                allZero = NO;
-                break;
-            }
-        }
-        if (allZero) {
-            break;
-        }
-
-        char nameBuf[101];
-        memcpy(nameBuf, hdr, 100);
-        nameBuf[100] = '\0';
-
-        char prefixBuf[156];
-        memcpy(prefixBuf, hdr + 345, 155);
-        prefixBuf[155] = '\0';
-
-        unsigned long long fileSize = chalkin_parse_tar_octal((const char *)(hdr + 124), 12);
-        char typeflag = (char)hdr[156];
-        offset += 512;
-
-        if (offset + fileSize > totalLen) {
-            if (outError) *outError = @"Corrupted pack archive (truncated entry).";
-            return NO;
-        }
-
-        NSString *name = [NSString stringWithUTF8String:nameBuf] ?: @"";
-        NSString *prefix = [NSString stringWithUTF8String:prefixBuf] ?: @"";
-        NSString *relPath = (prefix.length > 0) ? [NSString stringWithFormat:@"%@/%@", prefix, name] : name;
-
-        if (typeflag == '0' || typeflag == '\0') {
-            if (!chalkin_is_safe_tar_path(relPath)) {
-                if (outError) *outError = @"Unsafe path in pack archive.";
-                return NO;
-            }
-            NSString *fullPath = [destDir stringByAppendingPathComponent:relPath];
-            if ([relPath.lastPathComponent isEqualToString:@"meta.json"]) {
-                [deferredMeta addObject:@[fullPath, @(offset), @((NSUInteger)fileSize)]];
-            } else if (!chalkin_write_tar_entry(bytes, offset, (NSUInteger)fileSize, fullPath, outError)) {
-                return NO;
-            }
-        } else if (typeflag == '5') {
-            if (chalkin_is_safe_tar_path(relPath)) {
-                NSString *fullDir = [destDir stringByAppendingPathComponent:relPath];
-                [fm createDirectoryAtPath:fullDir withIntermediateDirectories:YES attributes:nil error:nil];
-            }
-        }
-
-        NSUInteger padded = (NSUInteger)(((fileSize + 511ULL) / 512ULL) * 512ULL);
-        offset += padded;
-    }
-
-    for (NSArray *entry in deferredMeta) {
-        if (!chalkin_write_tar_entry(bytes, [entry[1] unsignedIntegerValue], [entry[2] unsignedIntegerValue], entry[0], outError)) {
-            return NO;
-        }
-    }
-    return YES;
-}
-
-/// Packs being fetched now. Two packs may load side by side (one in the background, one
-/// the player just opened), so each has its own answer files; the same pack never loads twice.
-static NSMutableSet<NSString *> *chalkin_odr_active(void) {
-    static NSMutableSet<NSString *> *active = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ active = [NSMutableSet set]; });
-    return active;
-}
-
-static void chalkin_odr_answer(NSString *readyPath, NSString *packId, NSString *answer) {
-    NSMutableSet<NSString *> *active = chalkin_odr_active();
-    @synchronized (active) {
-        [active removeObject:packId];
-        chalkin_atomic_write_string(readyPath, answer);
-    }
-}
-
-static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString *exportsDir) {
-    if (!chalkin_is_safe_tar_path(packId)) {
-        return;
-    }
-    NSMutableSet<NSString *> *active = chalkin_odr_active();
-    @synchronized (active) {
-        if ([active containsObject:packId]) {
-            return; // the one already running answers
-        }
-        [active addObject:packId];
-    }
-    NSString *readyPath = [exportsDir stringByAppendingPathComponent:[@".odr_ready." stringByAppendingString:packId]];
-    NSString *progressPath = [exportsDir stringByAppendingPathComponent:[@".odr_progress." stringByAppendingString:packId]];
-    NSSet<NSString *> *tags = [NSSet setWithObject:packId];
-    NSBundleResourceRequest *req = [[NSBundleResourceRequest alloc] initWithTags:tags];
-    req.loadingPriority = NSBundleResourceRequestLoadingPriorityUrgent;
-
-    dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
-    dispatch_source_t progTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
-    if (progTimer != nil) {
-        dispatch_source_set_timer(progTimer, dispatch_time(DISPATCH_TIME_NOW, 0), (uint64_t)(0.12 * NSEC_PER_SEC), (uint64_t)(0.05 * NSEC_PER_SEC));
-        dispatch_source_set_event_handler(progTimer, ^{
-            double frac = req.progress.fractionCompleted;
-            if (frac < 0.0) frac = 0.0;
-            if (frac > 1.0) frac = 1.0;
-            double scaled = frac * 0.88;
-            chalkin_atomic_write_string(progressPath, [NSString stringWithFormat:@"%.3f\n", scaled]);
-        });
-        dispatch_resume(progTimer);
-    }
-
-    [req beginAccessingResourcesWithCompletionHandler:^(NSError * _Nullable error) {
-        if (progTimer != nil) {
-            dispatch_source_cancel(progTimer);
-        }
-        if (error != nil) {
-            NSString *msg = error.localizedDescription ?: @"Could not download pack.";
-            chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, msg]);
-            return;
-        }
-        dispatch_async(q, ^{
-            @autoreleasepool {
-                chalkin_atomic_write_string(progressPath, @"0.920\n");
-                NSDataAsset *asset = [[NSDataAsset alloc] initWithName:packId bundle:req.bundle];
-                if (asset == nil || asset.data == nil || asset.data.length == 0) {
-                    [req endAccessingResources];
-                    chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"ERR\n%@\nPack asset not found in bundle.\n", packId]);
-                    return;
-                }
-                NSString *extractErr = nil;
-                BOOL ok = chalkin_extract_ustar_data(asset.data, destDir, &extractErr);
-                [req endAccessingResources];
-                if (ok) {
-                    // Re-downloadable content: keep it out of the user's iCloud backup.
-                    NSURL *packURL = [NSURL fileURLWithPath:[destDir stringByAppendingPathComponent:packId] isDirectory:YES];
-                    [packURL setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
-                    chalkin_atomic_write_string(progressPath, @"1.000\n");
-                    chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"OK\n%@\n", packId]);
-                } else {
-                    chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, extractErr ?: @"Extraction failed."]);
-                }
-            }
-        });
-    }];
-}
-
 static void chalkin_check_share_request(NSString *exportsDir) {
     NSFileManager *fm = [NSFileManager defaultManager];
 
@@ -1030,32 +850,14 @@ static void chalkin_check_share_request(NSString *exportsDir) {
         chalkin_sk_restore(exportsDir.UTF8String);
     }
 
-    // 11. Check On-Demand Resource (ODR) pack download request ("<pack_id>\n<dest_dir>")
-    NSString *odrReqPath = [exportsDir stringByAppendingPathComponent:@".odr_request"];
-    if ([fm fileExistsAtPath:odrReqPath]) {
-        NSString *content = [[NSString stringWithContentsOfFile:odrReqPath
-                                                      encoding:NSUTF8StringEncoding
-                                                         error:nil]
-                             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        [fm removeItemAtPath:odrReqPath error:nil];
-        NSArray<NSString *> *lines = [content componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
-        if (lines.count >= 2) {
-            NSString *packId = [lines[0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-            NSString *destDir = [lines[1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-            if (packId.length > 0 && destDir.length > 0) {
-                chalkin_fetch_odr_pack(packId, destDir, exportsDir);
-            }
-        }
-    }
-
-    // 12. Grant ledger: read the Keychain + iCloud copies (sent once at launch)
+    // 11. Grant ledger: read the Keychain + iCloud copies (sent once at launch)
     NSString *grantReadReqPath = [exportsDir stringByAppendingPathComponent:@".grant_ledger_read_request"];
     if ([fm fileExistsAtPath:grantReadReqPath]) {
         [fm removeItemAtPath:grantReadReqPath error:nil];
         chalkin_grants_read(exportsDir.UTF8String);
     }
 
-    // 13. Grant ledger: merge Godot's ledger JSON into the Keychain + iCloud copies
+    // 12. Grant ledger: merge Godot's ledger JSON into the Keychain + iCloud copies
     NSString *grantWriteReqPath = [exportsDir stringByAppendingPathComponent:@".grant_ledger_write_request"];
     if ([fm fileExistsAtPath:grantWriteReqPath]) {
         NSString *ledgerJson = [[NSString stringWithContentsOfFile:grantWriteReqPath
@@ -1068,7 +870,7 @@ static void chalkin_check_share_request(NSString *exportsDir) {
         }
     }
 
-    // 14. Painting reminders
+    // 13. Painting reminders
     chalkin_notify_check_request(exportsDir);
 }
 
@@ -1142,11 +944,13 @@ void chalkin_share_init(void) {
                               withIntermediateDirectories:YES
                                                attributes:nil
                                                     error:nil];
+    chalkin_keep_packs_out_of_backup(docs.firstObject);
     chalkin_sk_start(exportsDir.UTF8String);
     s_exports_dir = [exportsDir copy];
     chalkin_notify_start(exportsDir);
     dispatch_async(dispatch_get_main_queue(), ^{
         chalkin_watch_system_state();
+        chalkin_watch_network();
     });
     s_watch_queue = dispatch_queue_create("com.omergruia.chalkin.exports_watch", DISPATCH_QUEUE_SERIAL);
     dispatch_async(s_watch_queue, ^{
@@ -1169,6 +973,10 @@ void chalkin_share_deinit(void) {
         [nc removeObserver:observer];
     }
     s_system_observers = nil;
+    if (s_network_monitor != nil) {
+        nw_path_monitor_cancel(s_network_monitor);
+        s_network_monitor = nil;
+    }
     if (s_haptic_bg_observer != nil) {
         [nc removeObserver:s_haptic_bg_observer];
         s_haptic_bg_observer = nil;

@@ -1,12 +1,17 @@
 """The scripts that decide which albums reach the App Store."""
 
 import importlib.util
+import io
 import json
 import re
 import shutil
+import struct
+import zlib
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,27 +37,38 @@ PBXPROJ = """
 """
 
 
-def test_archives_leave_unreleased_albums_out(tmp_path):
-    odr = load("build_odr_packs")
+OLD_ODR = """
+		589384020000000000000001 /* ODR.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 589384020000000000000002 /* ODR.xcassets */; };
+		589384020000000000000004 /* ODRUnreleased.xcassets */ = {isa = PBXFileReference; path = ODRUnreleased.xcassets; };
+				EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE = "$(EMBED_PACKS_$(ACTION))";
+				EMBED_PACKS_install = NO;
+				UNRELEASED_install = "ODRUnreleased.xcassets Unreleased.pck";
+				ENABLE_ON_DEMAND_RESOURCES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+"""
+
+
+@pytest.mark.parametrize("before", [PBXPROJ, PBXPROJ + OLD_ODR])
+def test_archives_leave_unreleased_albums_out(tmp_path, before):
+    ios = load("patch_ios_downloads")
     path = tmp_path / "project.pbxproj"
-    path.write_text(PBXPROJ)
-    assert odr.patch_pbxproj(path)
+    path.write_text(before)
+    assert ios.main(path)
     text = path.read_text()
-    # Debug and Release both exclude the two files whenever Xcode archives.
+    # Debug and Release both exclude the file whenever Xcode archives.
     assert text.count('EXCLUDED_SOURCE_FILE_NAMES = "$(inherited) $(UNRELEASED_$(ACTION))";') == 2
     for action in ("install", "archive"):
-        assert text.count(f'UNRELEASED_{action} = "ODRUnreleased.xcassets Unreleased.pck";') == 2
-        assert text.count(f"EMBED_PACKS_{action} = NO;") == 2
+        assert text.count(f"UNRELEASED_{action} = Unreleased.pck;") == 2
     assert "UNRELEASED_build" not in text
-    for name in ("ODRUnreleased.xcassets", "Unreleased.pck"):
-        assert text.count(f"/* {name} in Resources */,") == 1
-    assert not odr.patch_pbxproj(path), "a second run changes nothing"
-    assert path.read_text() == text
+    assert text.count("/* Unreleased.pck in Resources */,") == 1
+    assert "ODR" not in text and "EMBED_PACKS" not in text and "15.0" not in text
+    assert text.count("ENABLE_ON_DEMAND_RESOURCES = NO;") == 2
+    assert not ios.main(path), "a second run changes nothing"
 
 
 def test_a_missing_xcode_project_is_an_error(tmp_path):
     with pytest.raises(SystemExit):
-        load("build_odr_packs").patch_pbxproj(tmp_path / "nope.pbxproj")
+        load("patch_ios_downloads").main(tmp_path / "nope.pbxproj")
 
 
 def test_releasing_an_album(tmp_path, monkeypatch):
@@ -92,31 +108,53 @@ def test_releasing_an_album(tmp_path, monkeypatch):
         new_album.release(album["id"], "2027-01-16")
 
 
-def test_packs_are_built_outside_the_catalog_and_gone_ones_removed(tmp_path, monkeypatch):
-    odr = load("build_odr_packs")
-    packs = tmp_path / "packs"
-    canvas = packs / "pack_a" / "canvases" / "one"
+def unpack(data: bytes) -> dict[str, bytes]:
+    size = struct.unpack("<I", data[:4])[0]
+    at, out = 4 + size, {}
+    for name, stored, unpacked in json.loads(data[4:at]):
+        part = data[at : at + stored]
+        out[name] = zlib.decompress(part) if unpacked else part
+        at += stored
+    assert at == len(data)
+    return out
+
+
+def test_downloads_keep_ids_and_ink_exact(tmp_path, monkeypatch):
+    dl = load("build_downloads")
+    canvas = tmp_path / "packs" / "pack_a" / "canvases" / "one"
     canvas.mkdir(parents=True)
-    (canvas / "meta.json").write_text("{}")
-    catalog = tmp_path / "ios" / "ODR.xcassets"
-    monkeypatch.setattr(odr, "PACKS_DIR", packs)
-    monkeypatch.setattr(odr, "BUILD_IOS_DIR", tmp_path / "ios")
-    monkeypatch.setattr(odr, "ODR_XCASSETS_DIR", catalog)
-    monkeypatch.setattr(odr, "UNRELEASED_XCASSETS_DIR", tmp_path / "ios" / "ODRUnreleased.xcassets")
-    tar = catalog / "pack_a.dataset" / "pack_a.tar"
-    assert odr.build_pack_tar("pack_a", tar)[2]
-    touched = tar.parent.stat().st_mtime_ns
-    assert not odr.build_pack_tar("pack_a", tar)[2]
-    assert tar.parent.stat().st_mtime_ns == touched, "an unchanged pack is left alone"
+    rng = np.random.default_rng(1)
+    ids = np.zeros((64, 48, 4), np.uint8)
+    ids[..., :2] = rng.integers(0, 4, (64, 48, 2))
+    ids[..., 3] = 255
+    ink = np.zeros((64, 48, 4), np.uint8)
+    ink[..., 3] = rng.integers(0, 256, (64, 48))
+    ink[ink[..., 3] > 0, :3] = (43, 37, 33)
+    Image.fromarray(ids).save(canvas / "id_map.png")
+    Image.fromarray(ink).save(canvas / "lineart.png")
+    Image.fromarray(rng.integers(0, 256, (64, 48, 3), np.uint8)).save(canvas / "art_color.webp", quality=95)
+    (canvas / "meta.json").write_text('{"title": "One"}')
 
-    def broken(*_):
-        raise OSError("disk full")
+    def pixels(data: bytes) -> np.ndarray:
+        return np.asarray(Image.open(io.BytesIO(data)).convert("RGBA"))
 
-    monkeypatch.setattr(odr, "replace_if_changed", broken)
-    with pytest.raises(OSError):
-        odr.build_pack_tar("pack_a", tar)
-    assert not list(tmp_path.rglob("*.tmp")), "nothing half-written stays behind"
+    exact, small = (unpack(dl.encode(canvas, s)) for s in (dl.EXACT, dl.SMALL))
+    for files in (exact, small):
+        assert np.array_equal(pixels(files["id_map.webp"]), ids)
+        assert (pixels(files["lineart.webp"])[..., :3] == (43, 37, 33)).all()
+        assert files["meta.json"] == b'{"title": "One"}'
+    assert np.array_equal(pixels(exact["lineart.webp"])[..., 3], ink[..., 3])
+    assert exact["art_color.webp"] == (canvas / "art_color.webp").read_bytes()
+    levels = pixels(small["lineart.webp"])[..., 3]
+    assert len(np.unique(levels)) == 16 and np.abs(levels.astype(int) - ink[..., 3]).max() <= 9
 
-    (catalog / "pack_gone.dataset").mkdir()
-    odr.remove_gone_packs(["pack_a"])
-    assert [d.name for d in catalog.iterdir()] == ["pack_a.dataset"]
+    # Unchanged paintings are not encoded again; a lost file is.
+    site = tmp_path / "site"
+    site.mkdir()
+    key, entry, new = dl.build((canvas, dl.EXACT, site, None, None))
+    assert new and (site / dl.file_name(entry[0])).stat().st_size == entry[1]
+    assert dl.build((canvas, dl.EXACT, site, entry, key)) == (key, entry, False)
+    assert dl.build((canvas, dl.SMALL, site, entry, key))[2]
+    (site / dl.file_name(entry[0])).unlink()
+    assert dl.build((canvas, dl.EXACT, site, entry, key)) == (key, entry, True)
+    assert not list(site.glob("*.part"))

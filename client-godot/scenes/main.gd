@@ -426,10 +426,7 @@ func _exit_tree() -> void:
 		IOSBridge.iap_purchase_result.disconnect(_on_ios_iap_purchase_result)
 	if IOSBridge.iap_restore_result.is_connected(_on_ios_iap_restore_result):
 		IOSBridge.iap_restore_result.disconnect(_on_ios_iap_restore_result)
-	if IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
-		IOSBridge.odr_pack_progress.disconnect(_on_odr_pack_progress)
-	if IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
-		IOSBridge.odr_pack_ready.disconnect(_on_odr_pack_ready)
+	_stop_waiting_for_painting()
 	_close_store_pack_preview()
 
 
@@ -3994,9 +3991,8 @@ func _load_texture(res_path: String) -> Texture2D:
 	return tex
 
 
-var _odr_download_in_flight: bool = false
-var _odr_pending_pack_id: String = ""
-var _odr_pending_canvas_id: String = ""
+## The painting that opens as soon as it is on the device, as [pack, painting].
+var _awaited_painting: Array[String] = []
 
 
 func _open_canvas(canvas_dir: String) -> void:
@@ -4013,7 +4009,7 @@ func _open_canvas(canvas_dir: String) -> void:
 				if FileAccess.file_exists(here + "/meta.json"):
 					_open_canvas(here)
 					return
-				_download_and_open_odr_pack(pack_id, canvas_id)
+				_download_and_open(pack_id, canvas_id)
 				return
 	GameState.active_daily_mode = false
 	if _view_mode != "daily":
@@ -4092,45 +4088,39 @@ func _resolve_pack_display_title(pack_id: String) -> String:
 	return "Painting Pack"
 
 
-func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
-	if _odr_download_in_flight:
+func _download_and_open(pack_id: String, canvas_id: String) -> void:
+	if not _awaited_painting.is_empty():
 		return
-	_odr_download_in_flight = true
-	_odr_pending_pack_id = pack_id
-	_odr_pending_canvas_id = canvas_id
+	_awaited_painting = [pack_id, canvas_id]
 	IOSBridge.trigger_haptic("selection")
 	FramePacer.hold(1.0)
-	TransitionManager.show_download_overlay(_resolve_pack_display_title(pack_id), "Starting...", "Getting your paintings",
-		_on_odr_pack_ready.bind(pack_id, "error", "cancelled")) # it still arrives, in the background
-	if not IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
-		IOSBridge.odr_pack_progress.connect(_on_odr_pack_progress)
-	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
-		IOSBridge.odr_pack_ready.connect(_on_odr_pack_ready)
-	IOSBridge.request_odr_pack(pack_id)
+	TransitionManager.show_download_overlay(_resolve_pack_display_title(pack_id), "Starting...", "Getting your painting",
+		_on_painting_finished.bind(pack_id, canvas_id, "cancelled")) # it still arrives, in the background
+	PaintingFetch.progress.connect(_on_painting_progress)
+	PaintingFetch.finished.connect(_on_painting_finished)
+	PackDownloads.open_painting(pack_id, canvas_id)
 
 
-func _on_odr_pack_progress(prog_pack_id: String, fraction: float) -> void:
-	if prog_pack_id != _odr_pending_pack_id:
+func _stop_waiting_for_painting() -> void:
+	_awaited_painting = []
+	if PaintingFetch.progress.is_connected(_on_painting_progress):
+		PaintingFetch.progress.disconnect(_on_painting_progress)
+	if PaintingFetch.finished.is_connected(_on_painting_finished):
+		PaintingFetch.finished.disconnect(_on_painting_finished)
+
+
+func _on_painting_progress(pack_id: String, canvas_id: String, fraction: float) -> void:
+	if _awaited_painting != [pack_id, canvas_id]:
 		return
 	FramePacer.hold(0.5)
-	var pct := clampi(int(round(fraction * 100.0)), 6, 99)
-	TransitionManager.set_download_progress(maxf(0.06, fraction), "Unwrapping..." if fraction >= 0.90 else "%d%%" % pct)
+	TransitionManager.set_download_progress(maxf(0.06, fraction), "%d%%" % clampi(roundi(fraction * 100.0), 6, 99))
 
 
-func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> void:
-	if ready_pack_id != _odr_pending_pack_id:
+func _on_painting_finished(pack_id: String, canvas_id: String, err: String) -> void:
+	if _awaited_painting != [pack_id, canvas_id]:
 		return
-	if IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
-		IOSBridge.odr_pack_progress.disconnect(_on_odr_pack_progress)
-	if IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
-		IOSBridge.odr_pack_ready.disconnect(_on_odr_pack_ready)
-	var pack_id := _odr_pending_pack_id
-	var canvas_id := _odr_pending_canvas_id
-	_odr_download_in_flight = false
-	_odr_pending_pack_id = ""
-	_odr_pending_canvas_id = ""
-	if status == "ok":
-		AssetCache.invalidate_pack_cache(pack_id)
+	_stop_waiting_for_painting()
+	if err.is_empty():
 		var resolved_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
 		if FileAccess.file_exists(resolved_dir + "/meta.json"):
 			TransitionManager.set_download_progress(1.0, "")
@@ -4141,7 +4131,7 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 		TransitionManager.hide_download_overlay()
 	else:
 		TransitionManager.show_download_error(PackDownloads.friendly_error(err),
-			func() -> void: _download_and_open_odr_pack(pack_id, canvas_id),
+			_download_and_open.bind(pack_id, canvas_id),
 			func() -> void: TransitionManager.hide_download_overlay())
 
 

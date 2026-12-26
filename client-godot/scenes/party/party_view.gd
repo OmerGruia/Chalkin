@@ -557,8 +557,8 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 			_pipeline_version = int(parsed.get("pipeline_version", 1))
 			regions = parsed.get("regions", [])
 
-	var id_img := _load_png(canvas_dir + "/id_map.png")
-	var line_img := _load_png(canvas_dir + "/lineart.png")
+	var id_img := AssetCache.load_rgba(AssetCache.art_file(canvas_dir, "id_map"))
+	var line_img := AssetCache.load_rgba(AssetCache.art_file(canvas_dir, "lineart"))
 	if id_img == null or line_img == null:
 		return
 	line_img.generate_mipmaps()
@@ -576,26 +576,6 @@ func _ensure_canvas_textures_loaded(pack_id: String, canvas_id: String) -> void:
 		lut_meta_img.set_pixel(rid & 0xFF, rid >> 8, Color.from_rgba8(target_idx, luma_byte, 0, 255))
 	_lut_meta_tex = ImageTexture.create_from_image(lut_meta_img)
 	_loaded_canvas_id = canvas_id
-
-
-func _load_png(path: String) -> Image:
-	if AssetCache.is_imported(path):
-		var res := ResourceLoader.load(path)
-		if res is Texture2D:
-			var tex_img := (res as Texture2D).get_image()
-			if tex_img != null and not tex_img.is_empty():
-				if tex_img.is_compressed():
-					tex_img.decompress()
-				if tex_img.get_format() != Image.FORMAT_RGBA8:
-					tex_img.convert(Image.FORMAT_RGBA8)
-				return tex_img
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.is_empty():
-		return null
-	var img := Image.new()
-	if img.load_png_from_buffer(bytes) != OK or img.is_empty():
-		return null
-	return img
 
 
 func _fit_sprite_to_viewport(viewport: SubViewport, sprite: Sprite2D) -> void:
@@ -649,7 +629,6 @@ func _render_submission_to_sprite(viewport: SubViewport, sprite: Sprite2D, state
 	sprite.centered = false
 	sprite.material = mat
 	_fit_sprite_to_viewport(viewport, sprite)
-
 
 
 func _show_only_panel(target: Control) -> void:

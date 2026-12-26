@@ -1,0 +1,7 @@
+{
+  // Static files only: no Worker script, so requests are free and unlimited.
+  "name": "chalkin-packs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "../build-downloads/site", "not_found_handling": "none" }
+}

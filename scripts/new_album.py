@@ -130,7 +130,7 @@ def build(spec: dict, force: bool) -> None:
     save_catalog([album] + [a for a in catalog() if a["id"] != pid])
     for c in read(manifest_path)["canvases"]:
         print(f"  {c['title']}: {c['region_count']} shapes, {c['difficulty']}")
-    print(f"{spec['title']}: {count} paintings, not released. Next: scripts/build_odr_packs.py and scripts/export_ios_data.sh")
+    print(f"{spec['title']}: {count} paintings, not released. Next: scripts/build_downloads.py and scripts/export_ios_data.sh")
 
 
 def release(pid: str, day: str) -> None:
@@ -195,7 +195,7 @@ def release(pid: str, day: str) -> None:
     kit_path.write_text(kit_text, encoding="utf-8")
     list_path.write_text(text, encoding="utf-8")
     print(f"{album['title']} is released on {day}. Version {version} ({build_no}).")
-    print("Next: scripts/build_odr_packs.py and scripts/export_ios_data.sh")
+    print("Next: scripts/build_downloads.py and scripts/export_ios_data.sh")
     print(f"Still by hand: create {album['iap_sku']} in App Store Connect, and set version {version} ({build_no}) in Xcode.")
 
 

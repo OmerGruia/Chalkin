@@ -146,7 +146,7 @@ landscape frame and export. They get a wide card across the full row, last in th
 - Add 1 to `expected_count` and to the painting count in every paid pack's subtitle, StoreKit text, store listing and
   tests. Total becomes 343 paintings: 316 paid and 27 free.
 - `get_canvas_completion_reward` returns 150 for bosses.
-- Rebuild the downloads with `scripts/build_odr_packs.py` and record the size change.
+- Rebuild the downloads with `scripts/build_downloads.py` and record the size change.
 
 **Gate, on the owner's iPhone 14 Pro and iPad:**
 1. A new player understands how to move around without being told.
@@ -163,7 +163,7 @@ landscape frame and export. They get a wide card across the full row, last in th
 - Unreleased albums are only in installs made with Xcode's Run, and there Unlock is free. They live in
   `build-ios/Unreleased.pck` and `ODRUnreleased.xcassets`, which an archive (App Store, TestFlight) leaves out.
 - `scripts/new_album.py <id>` builds paintings and Grand Canvas from `pipeline-python/albums/<id>.json` and the raw art.
-  Then run `scripts/build_odr_packs.py` and `scripts/export_ios_data.sh` (also after a release).
+  Then run `scripts/build_downloads.py` and `scripts/export_ios_data.sh` (also after a release).
 - `scripts/new_album.py <id> --release YYYY-MM-DD` sets the date, adds the StoreKit product and listing row, updates the
   counts and raises the version. It stops without writing anything if something is missing.
 - Test group `new_albums`; the StoreKit test checks that every released album has its product.

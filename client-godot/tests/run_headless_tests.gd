@@ -105,6 +105,7 @@ func _run_all() -> void:
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
+		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
 		{"name": "reminders", "fn": func() -> void: await _test_reminders(game_state, asset_cache)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
@@ -1974,6 +1975,8 @@ func _shop_host_script() -> GDScript:
 func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	var pd := root.get_node("PackDownloads")
 	var bridge := root.get_node("IOSBridge")
+	var orig_mobile: bool = bridge.on_mobile_data
+	bridge.on_mobile_data = false
 	var orig := [gs.owned_packs.duplicate(), gs.studio_pass_owned, gs.offline_all, gs.offline_all_asked]
 	gs.owned_packs.clear()
 	gs.studio_pass_owned = false
@@ -1982,8 +1985,8 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	var all: Array[String] = []
 	for p in gs.STORE_PAINTING_PACKS:
 		all.append(str(p["id"]))
-	_assert(all.all(func(pid: String) -> bool: return pd.size_text([pid] as Array[String]).ends_with(" MB")), "Offline: every pack in the Shop has a known size")
 	pd.available_override = 1
+	_assert(all.all(func(pid: String) -> bool: return pd.size_text([pid] as Array[String]).ends_with(" MB")), "Offline: every pack in the Shop has a known size")
 
 	gs.owned_packs.append(all[0])
 	gs.settings_changed.emit()
@@ -1993,14 +1996,14 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	gs.settings_changed.emit()
 	pd._process(1.0)
 	_assert(pd.asked.size() == 1 and pd.is_loading(all[1]), "Offline: one at a time, the next one waits")
-	bridge.odr_pack_ready.emit(all[0], "error", "The Internet connection appears to be offline.")
+	pd._on_answer(all[0], "error", "The Internet connection appears to be offline.")
 	pd._process(1.0)
 	_assert(pd.asked.size() == 1 and pd.problem(all[0]).contains("offline") and not pd.is_loading(all[0]), "Offline: without internet it waits instead of trying nonstop")
 	pd.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	pd._process(1.0)
 	_assert(pd.asked == [all[0], all[0]], "Offline: coming back to the app tries again", str(pd.asked))
 	pd.here[all[0]] = true
-	bridge.odr_pack_ready.emit(all[0], "ok", "")
+	pd._on_answer(all[0], "ok", "")
 	pd._process(1.0)
 	_assert(pd.is_ready(all[0]) and pd.asked[-1] == all[1], "Offline: then the next pack follows")
 
@@ -2016,14 +2019,14 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	var row := main.find_child("PackOfflineRow", true, false) as Control
 	var note := row.find_child("PackOfflineNote", true, false) as Label
 	var btn := row.find_child("PackDownloadButton", true, false) as Button
-	bridge.odr_pack_progress.emit(all[1], 0.42)
+	pd._on_progress(all[1], 0.42)
 	_assert(note.text.contains("42%") and not btn.visible, "Offline: the pack's page shows how far it is", note.text)
-	bridge.odr_pack_ready.emit(all[1], "error", "NSCocoaErrorDomain")
+	pd._on_answer(all[1], "error", "The server answered 500.")
 	_assert(btn.visible and btn.text == "Try Again" and btn.size.y >= 44.0, "Offline: a failed download has a button")
 	btn.pressed.emit()
 	_assert(pd.asked[-1] == all[1] and not btn.visible, "Offline: the button downloads")
 	pd.here[all[1]] = true
-	bridge.odr_pack_ready.emit(all[1], "ok", "")
+	pd._on_answer(all[1], "ok", "")
 	_assert(note.text == "Ready offline" and not btn.visible, "Offline: and then it says so", note.text)
 
 	# All packs at once, in the Shop and in Settings.
@@ -2044,7 +2047,7 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	every_btn.pressed.emit()
 	_assert(pd.asked[-1] == all[2] and not gs.offline_all and every_note.text.contains("1 left") and not every_btn.visible, "Offline: one tap downloads what is missing", every_note.text)
 	pd.here[all[2]] = true
-	bridge.odr_pack_ready.emit(all[2], "ok", "")
+	pd._on_answer(all[2], "ok", "")
 	_assert(every_note.text == "All your packs are ready offline", "Offline: and it says when everything is there", every_note.text)
 	main.set("_view_mode", "gallery")
 
@@ -2076,6 +2079,48 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	_assert(gs.offline_all and pd._wanted().has(all[5]), "Offline: a yes downloads every pack")
 	main.call("_sync_profile_drawer")
 	_assert((main.find_child("OfflineAllButton", true, false) as Button).text.contains("Left"), "Offline: Settings shows how many are left")
+
+	# Mobile data: only what the player tapped comes down.
+	gs.studio_pass_owned = false
+	gs.offline_all = false
+	gs.owned_packs.assign([all[3], all[4]])
+	for key in ["_failed", "_progress"]:
+		pd.get(key).clear()
+	pd._tapped.clear()
+	pd._current = ""
+	pd.asked.clear()
+	bridge.apply_system_state("0\n0\n1\n")
+	pd._next_in = 0.0
+	pd._process(1.0)
+	_assert(bridge.on_mobile_data and pd.asked.is_empty() and pd.is_waiting_for_wifi(all[3]) and not pd.is_loading(all[3]), "Mobile data: packs wait for Wi-Fi", str(pd.asked))
+	main.set("_active_pack_id", all[3])
+	main.set("_view_mode", "gallery")
+	main.call("_build_current_view")
+	await process_frame
+	row = main.find_child("PackOfflineRow", true, false) as Control
+	note = row.find_child("PackOfflineNote", true, false) as Label
+	btn = row.find_child("PackDownloadButton", true, false) as Button
+	_assert(note.text.begins_with("Waiting for Wi-Fi") and btn.visible, "Mobile data: the pack's page says so and has a button", note.text)
+	btn.pressed.emit()
+	_assert(pd.asked == [all[3]] and pd.is_waiting_for_wifi(all[4]), "Mobile data: a tapped pack comes anyway, the other still waits", str(pd.asked))
+	pd.here[all[3]] = true
+	pd._on_answer(all[3], "ok", "")
+	pd._process(1.0)
+	_assert(pd.asked.size() == 1, "Mobile data: and it stops after that one")
+	main.set("_view_mode", "shop")
+	main.call("_build_current_view")
+	await process_frame
+	every = main.find_child("AllPacksOfflineRow", true, false) as Control
+	every_btn = every.find_child("PackDownloadButton", true, false) as Button
+	_assert(every_btn.visible and every_btn.text == "Use Mobile Data", "Mobile data: the Shop offers it for all packs", every_btn.text)
+	every_btn.pressed.emit()
+	_assert(pd.asked[-1] == all[4] and not every_btn.visible, "Mobile data: and then uses it")
+	pd._current = ""
+	bridge.apply_system_state("0\n0\n0\n")
+	_assert(not pd._mobile_ok and not pd.is_waiting_for_wifi(all[4]), "Mobile data: on Wi-Fi everything goes on, and the yes is forgotten")
+	bridge.on_mobile_data = orig_mobile
+	pd._tapped.clear()
+	pd._progress.clear()
 	main.queue_free()
 	await process_frame
 	pd.available_override = -1
@@ -2088,6 +2133,143 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	gs.offline_all = orig[2]
 	gs.offline_all_asked = orig[3]
 	gs.save_settings()
+
+
+## A painting as scripts/build_downloads.py writes it.
+func _make_download(files: Array) -> PackedByteArray:
+	var header := []
+	var body := PackedByteArray()
+	for f: Array in files:
+		var raw: PackedByteArray = f[1]
+		var packed := raw.compress(FileAccess.COMPRESSION_DEFLATE) if f[0] == "meta.json" else raw
+		header.append([f[0], packed.size(), raw.size() if f[0] == "meta.json" else 0])
+		body.append_array(packed)
+	var head := JSON.stringify(header).to_utf8_buffer()
+	var out := PackedByteArray()
+	out.resize(4)
+	out.encode_u32(0, head.size())
+	return out + head + body
+
+
+## Paintings come one by one from the web host: a small server here plays that part.
+func _test_painting_fetch(ac: Node) -> void:
+	var pf := root.get_node("PaintingFetch")
+	var pd := root.get_node("PackDownloads")
+	var pack := "zz_fetch_test"
+	var ids := Image.create_empty(4, 4, false, Image.FORMAT_RGB8)
+	ids.fill(Color8(7, 1, 0))
+	var ink := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	ink.fill(Color8(43, 37, 33, 0))
+	ink.set_pixel(1, 1, Color8(43, 37, 33, 136))
+	var data := _make_download([["lineart.webp", ink.save_webp_to_buffer(false)], ["id_map.webp", ids.save_webp_to_buffer(false)], ["art_color.webp", ids.save_webp_to_buffer(true, 0.8)], ["meta.json", "{\"title\":\"One\"}".to_utf8_buffer()]])
+	var sha: String = pf._sha256(data)
+	var other := "f".repeat(64)
+	pf._lists[pack] = {"one": [sha, data.size()], "two": [sha, data.size()], "bad": [other, data.size()], "gone": ["0".repeat(64), 10]}
+	for c in ["one", "two"]:
+		pf._remove(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack + "/canvases/" + c)) # from a run that was stopped
+	var manifest_path := ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack + "/pack_manifest.json")
+	DirAccess.make_dir_recursive_absolute(manifest_path.get_base_dir())
+	var mf := FileAccess.open(manifest_path, FileAccess.WRITE)
+	mf.store_string(JSON.stringify({"canvases": [{"canvas_id": "one"}, {"canvas_id": "two"}]}))
+	mf.close()
+	var server := TCPServer.new()
+	server.listen(0, "127.0.0.1")
+	pf.base_url = "http://127.0.0.1:%d" % server.get_local_port()
+	var asked: Array[String] = []
+	var open: Array[StreamPeerTCP] = []
+	var got: Dictionary = {}
+	var on_done := func(p: String, c: String, err: String) -> void:
+		got[p + "/" + c] = err
+	pf.finished.connect(on_done)
+	var serve := func(want: Array) -> void:
+		var until := Time.get_ticks_msec() + 5000
+		while Time.get_ticks_msec() < until and not want.all(func(k: String) -> bool: return got.has(pack + "/" + k)):
+			while server.is_connection_available():
+				open.append(server.take_connection())
+			for peer: StreamPeerTCP in open:
+				peer.poll()
+				if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED and peer.get_available_bytes() > 0:
+					var path := peer.get_utf8_string(peer.get_available_bytes()).get_slice(" ", 1)
+					asked.append(path)
+					var body := data if not path.contains("0000") else PackedByteArray()
+					peer.put_data(("HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % ["200 OK" if not body.is_empty() else "404 Not Found", body.size()]).to_utf8_buffer() + body)
+			await process_frame
+
+	pf.fetch(pack, "one")
+	pf.fetch(pack, "one")
+	await serve.call(["one"])
+	var dir: String = ac.USER_PACKS_DIR + pack + "/canvases/one"
+	_assert(got.get(pack + "/one") == "" and asked == ["/%s.bin" % sha.left(32)], "Fetch: a painting is asked for once and arrives", "%s %s" % [got, asked])
+	_assert(ac.is_canvas_available(pack, "one") and not ac.is_canvas_available(pack, "two") and ac.get_canvas_dir(pack, "one") == dir, "Fetch: it can be opened while the rest of the pack is not there yet")
+	_assert(FileAccess.get_file_as_string(dir + "/meta.json") == "{\"title\":\"One\"}", "Fetch: packed files come out the same")
+	var id_back: Image = ac.load_rgba(ac.art_file(dir, "id_map"))
+	var ink_back: Image = ac.load_rgba(ac.art_file(dir, "lineart"))
+	_assert(id_back.get_format() == Image.FORMAT_RGBA8 and id_back.get_pixel(2, 2) == Color8(7, 1, 0) and ink_back.get_pixel(1, 1) == Color8(43, 37, 33, 136) and ink_back.get_pixel(0, 0) == Color8(43, 37, 33, 0), "Fetch: region ids and ink are exact")
+
+	pf.fetch(pack, "bad")
+	pf.fetch(pack, "gone")
+	await serve.call(["bad", "gone"])
+	_assert(str(got.get(pack + "/bad")).contains("damaged") and not ac.is_canvas_available(pack, "bad"), "Fetch: a damaged file is not installed", str(got))
+	_assert(str(got.get(pack + "/gone")).contains("404") and asked.size() == 5, "Fetch: a failure is tried once more, then reported", "%s %d" % [got, asked.size()])
+	_assert(pf.install(pack, "cut", data.slice(0, data.size() - 20)) != "" and not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack + "/canvases/.cut.part")), "Fetch: a file cut short leaves nothing behind")
+
+	# The painting the player tapped first, then the others of its pack.
+	pf._remove(ProjectSettings.globalize_path(dir))
+	got.clear()
+	asked.clear()
+	pd.available_override = 0
+	pd._current = "pack_other"
+	pd.open_painting(pack, "two")
+	_assert(pf.is_running(pack, "two") and not pf.is_running(pack, "one") and pd._current == pack, "Fetch: the tapped painting starts alone and its pack goes ahead of the others")
+	await serve.call(["two", "one"])
+	_assert(got.keys() == [pack + "/two", pack + "/one"] and pd._current == "" and pd.problem(pack) == "", "Fetch: the rest of the pack follows", str(got))
+	pd.available_override = -1
+
+	# No answer at all: it gives up after a while instead of waiting forever.
+	got.clear()
+	pf._remove(ProjectSettings.globalize_path(dir))
+	pf.fetch(pack, "one")
+	for i in range(2):
+		await process_frame
+		for t in range(int(pf.STALL_SEC) + 1):
+			pf._process(1.0)
+		await process_frame
+	_assert(str(got.get(pack + "/one")).contains("timed out") and not pf.is_running(pack, "one"), "Fetch: silence for too long is an error", str(got))
+
+	pf.finished.disconnect(on_done)
+	server.stop()
+	pf.base_url = pf.BASE_URL
+	pf._lists.erase(pack)
+	DirAccess.remove_absolute(manifest_path)
+	pd._tapped.clear()
+	pd._failed.clear()
+	pd._progress.clear()
+	for c in ["one", "two"]:
+		pf._remove(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack + "/canvases/" + c))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack + "/canvases"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ac.USER_PACKS_DIR + pack))
+
+	# Godot imports a new thumbnail without loss, five times the size, unless told otherwise.
+	var heavy: Array[String] = []
+	for dir_name in DirAccess.get_directories_at("res://assets/packs"):
+		for c in DirAccess.get_directories_at("res://assets/packs/%s/canvases" % dir_name):
+			var cfg := ConfigFile.new()
+			cfg.load("res://assets/packs/%s/canvases/%s/thumb.webp.import" % [dir_name, c])
+			if int(cfg.get_value("params", "compress/mode", 0)) != 1:
+				heavy.append(c)
+	_assert(heavy.is_empty(), "Size: no thumbnail is stored without loss (scripts/build_thumbs.py --import-only)", ", ".join(heavy.slice(0, 3)))
+
+	# Every paid painting has an address, and nothing else does.
+	var wrong: Array[String] = []
+	for dir_name in DirAccess.get_directories_at("res://assets/packs"):
+		if dir_name.begins_with("pack_"):
+			var listed: Array = pf.list_of(dir_name).keys()
+			var there := Array(DirAccess.get_directories_at("res://assets/packs/%s/canvases" % dir_name))
+			listed.sort()
+			there.sort()
+			if listed != there:
+				wrong.append(dir_name)
+	_assert(wrong.is_empty(), "Fetch: every painting is in its pack's download list", ", ".join(wrong))
 
 
 ## plans/08-reminders.md
@@ -5518,34 +5700,6 @@ func _test_ios_fixes(ac: Node) -> void:
 	var strong_again: bool = bridge.should_send_haptic("error", t0 + 40)
 	var light_later: bool = bridge.should_send_haptic("light", t0 + 40 + bridge.STRONG_HAPTIC_GUARD_MS)
 	_assert(strong_ok and light_blocked and strong_again and light_later, "Haptics: success/error always sent; a light tick right after them is held back", "%s %s %s %s" % [strong_ok, light_blocked, strong_again, light_later])
-
-	# IOS-12: progress keeps a slow download alive, cancel reports and cleans up.
-	var ready_events: Array = []
-	var on_ready := func(pid: String, status: String, err: String) -> void:
-		ready_events.append([pid, status, err])
-	bridge.odr_pack_ready.connect(on_ready)
-	var put := func(path: String, text: String) -> void:
-		var pf := FileAccess.open(path, FileAccess.WRITE)
-		pf.store_string(text)
-		pf.close()
-	var prog_path: String = bridge.ODR_PROGRESS_PATH + "pack_test_odr"
-	for pid in ["pack_test_odr", "pack_test_other"]:
-		bridge._odr_waits[pid] = {"started": Time.get_ticks_msec() - bridge.ODR_TIMEOUT_MS + 500, "last": -1.0, "sent": true}
-	put.call(prog_path, "0.500\n")
-	bridge._process(0.0)
-	_assert(ready_events.is_empty() and Time.get_ticks_msec() - int(bridge._odr_waits["pack_test_odr"]["started"]) < 400, "IOS-12: a download that reports progress restarts its timeout", "events=%s" % str(ready_events))
-	# Two packs at once: each gets its own answer.
-	put.call(bridge.ODR_READY_PATH + "pack_test_other", "ERR\npack_test_other\nThe Internet connection appears to be offline.\n")
-	bridge._process(0.0)
-	_assert(ready_events == [["pack_test_other", "error", "The Internet connection appears to be offline."]] and bridge.is_odr_in_flight("pack_test_odr"), "IOS-12: one pack failing does not end the other", str(ready_events))
-	put.call(bridge.ODR_READY_PATH + "pack_test_odr", "OK\npack_test_odr\n")
-	bridge._process(0.0)
-	_assert(ready_events.size() == 2 and ready_events[1] == ["pack_test_odr", "ok", ""] and not bridge.is_odr_in_flight("pack_test_odr") and not FileAccess.file_exists(prog_path), "IOS-12: a finished download clears the wait and its files", str(ready_events))
-	ready_events.clear()
-	bridge._odr_waits["pack_test_odr"] = {"started": Time.get_ticks_msec() - bridge.ODR_TIMEOUT_MS - 5, "last": -1.0, "sent": true}
-	bridge._process(0.0)
-	_assert(ready_events == [["pack_test_odr", "error", "Pack download timed out."]], "IOS-12: silence for too long is an error", str(ready_events))
-	bridge.odr_pack_ready.disconnect(on_ready)
 
 	# IOS-2: a downloaded canvas with only meta.json (extraction cut short) is not installed.
 	var pack_id := "zz_ios_fix_test_pack"

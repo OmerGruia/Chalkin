@@ -1232,39 +1232,10 @@ func _on_theme_changed(_is_night: bool) -> void:
 	_apply_theme()
 
 
-func _load_png_image(res_or_user_path: String) -> Image:
-	return _load_image_any(res_or_user_path)
-
-
 func _load_image_any(res_or_user_path: String) -> Image:
-	if AssetCache.is_imported(res_or_user_path):
-		var res := ResourceLoader.load(res_or_user_path)
-		if res is Texture2D:
-			var tex_img := (res as Texture2D).get_image()
-			if tex_img != null and not tex_img.is_empty():
-				if tex_img.is_compressed():
-					tex_img.decompress()
-				if tex_img.get_format() != Image.FORMAT_RGBA8:
-					tex_img.convert(Image.FORMAT_RGBA8)
-				return tex_img
-	var bytes := FileAccess.get_file_as_bytes(res_or_user_path)
-	if bytes.is_empty():
-		push_error("Failed to read image bytes from: " + res_or_user_path)
-		return null
-	var img := Image.new()
-	var lower_path := res_or_user_path.to_lower()
-	var err := OK
-	if lower_path.ends_with(".webp"):
-		err = img.load_webp_from_buffer(bytes)
-	elif lower_path.ends_with(".jpg") or lower_path.ends_with(".jpeg"):
-		err = img.load_jpg_from_buffer(bytes)
-	else:
-		err = img.load_png_from_buffer(bytes)
-	if err != OK or img.is_empty():
-		push_error("Failed to decode image from: " + res_or_user_path)
-		return null
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img.convert(Image.FORMAT_RGBA8)
+	var img := AssetCache.load_rgba(res_or_user_path)
+	if img == null:
+		push_error("Failed to load image: " + res_or_user_path)
 	return img
 
 
@@ -1332,13 +1303,13 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		_regions_list.append(r)
 	_meta_sig = SaveSync.compute_meta_sig(_meta)
 
-	# Load lineart.png directly as imported Texture2D when bundled (avoids CPU RGBA8 duplicate);
+	# Load the line art directly as imported Texture2D when bundled (avoids CPU RGBA8 duplicate);
 	# fall back to raw buffer + mipmaps for custom user photos.
 	_lineart_img = null
 	_lineart_tex = _load_texture_direct(canvas_dir + "/lineart.png")
 	var lineart_tex: Texture2D = _lineart_tex
 	if lineart_tex == null:
-		_lineart_img = _load_png_image(canvas_dir + "/lineart.png")
+		_lineart_img = _load_image_any(AssetCache.art_file(canvas_dir, "lineart"))
 		if _lineart_img == null:
 			_canvas_id = ""
 			_meta_sig = ""
@@ -1351,8 +1322,8 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 		lineart_tex = ImageTexture.create_from_image(lineart_mip)
 		_lineart_tex = lineart_tex
 
-	# Load id_map.png (no mipmaps, kept in RAM for O(1) hit-testing)
-	_id_map_img = _load_png_image(canvas_dir + "/id_map.png")
+	# Load the id map (no mipmaps, kept in RAM for O(1) hit-testing)
+	_id_map_img = _load_image_any(AssetCache.art_file(canvas_dir, "id_map"))
 	if _id_map_img == null:
 		_canvas_id = ""
 		_meta_sig = ""

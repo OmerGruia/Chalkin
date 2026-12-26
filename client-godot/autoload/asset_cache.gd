@@ -125,7 +125,38 @@ func _is_canvas_dir_complete(dir_path: String) -> bool:
 		return false
 	if not dir_path.begins_with("user://"):
 		return true
-	return FileAccess.file_exists(dir_path + "/lineart.png") and FileAccess.file_exists(dir_path + "/id_map.png")
+	return FileAccess.file_exists(art_file(dir_path, "lineart")) and FileAccess.file_exists(art_file(dir_path, "id_map"))
+
+
+## Line art and id maps are .webp in a downloaded painting, .png everywhere else.
+static func art_file(dir_path: String, base: String) -> String:
+	var webp := "%s/%s.webp" % [dir_path, base]
+	return webp if FileAccess.file_exists(webp) else "%s/%s.png" % [dir_path, base]
+
+
+## The picture as RGBA8, or null.
+static func load_rgba(path: String) -> Image:
+	var img: Image = null
+	if is_imported(path):
+		var tex := ResourceLoader.load(path) as Texture2D
+		img = tex.get_image() if tex != null else null
+		if img != null and img.is_compressed():
+			img.decompress()
+	if img == null or img.is_empty():
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.is_empty():
+			return null
+		img = Image.new()
+		var err := OK
+		match path.get_extension().to_lower():
+			"webp": err = img.load_webp_from_buffer(bytes)
+			"jpg", "jpeg": err = img.load_jpg_from_buffer(bytes)
+			_: err = img.load_png_from_buffer(bytes)
+		if err != OK or img.is_empty():
+			return null
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	return img
 
 
 func is_pack_downloaded(pack_id: String) -> bool:

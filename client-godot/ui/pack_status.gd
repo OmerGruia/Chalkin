@@ -46,7 +46,7 @@ func _exit_tree() -> void:
 
 func _on_changed(pack_id: String) -> void:
 	# A pack that failed or finished lets the next one start, so other rows may change too.
-	if _pack_id.is_empty() or pack_id == _pack_id or not PackDownloads.is_ready(_pack_id):
+	if _pack_id.is_empty() or pack_id.is_empty() or pack_id == _pack_id or not PackDownloads.is_ready(_pack_id):
 		_refresh()
 
 
@@ -126,14 +126,17 @@ func _refresh_all() -> void:
 	visible = PackDownloads.is_available() and _shown
 	var loading := PackDownloads.is_loading_all(left)
 	var problem := PackDownloads.problem_with(left)
+	var waiting := not loading and left.any(PackDownloads.is_waiting_for_wifi)
 	_bar.visible = loading
 	_bar.value = PackDownloads.current_progress() * 100.0
 	_button.visible = not left.is_empty() and not loading
-	_button.text = "Download All" if problem.is_empty() else "Try Again"
+	_button.text = "Use Mobile Data" if waiting else ("Download All" if problem.is_empty() else "Try Again")
 	if left.is_empty():
 		_note.text = "All your packs are ready offline"
 	elif loading:
 		_note.text = "Downloading your packs... %d left" % left.size()
+	elif waiting:
+		_note.text = "Waiting for Wi-Fi · " + PackDownloads.size_text(left)
 	elif not problem.is_empty():
 		_note.text = problem
 	else:
@@ -148,9 +151,10 @@ func _refresh() -> void:
 	var here := PackDownloads.is_ready(_pack_id)
 	var loading := not here and PackDownloads.is_loading(_pack_id)
 	var part := PackDownloads.progress(_pack_id)
+	var waiting := not here and not loading and PackDownloads.is_waiting_for_wifi(_pack_id)
 	if _button == null:
 		_note.visible = PackDownloads.is_available()
-		_note.text = "Ready offline" if here else ("Downloading..." if loading else "Not downloaded yet")
+		_note.text = "Ready offline" if here else ("Downloading..." if loading else ("Waiting for Wi-Fi" if waiting else "Not downloaded yet"))
 		return
 	_bar.visible = loading
 	_bar.value = part * 100.0
@@ -163,6 +167,8 @@ func _refresh() -> void:
 		_note.text = "Downloading... %d%%" % roundi(part * 100.0) if part > 0.0 else "Waiting to download..."
 	elif not problem.is_empty():
 		_note.text = problem
+	elif waiting:
+		_note.text = "Waiting for Wi-Fi · " + PackDownloads.size_text([_pack_id] as Array[String])
 	else:
 		var size := PackDownloads.size_text([_pack_id] as Array[String])
 		_note.text = "Paint offline" + ("" if size.is_empty() else " · " + size)
@@ -266,6 +272,8 @@ static func sync_settings_button(after: Control) -> void:
 		btn.text = "All Your Packs Are Ready Offline"
 	elif loading:
 		btn.text = "Downloading Packs · %d Left" % left.size()
+	elif left.any(PackDownloads.is_waiting_for_wifi):
+		btn.text = "Waiting for Wi-Fi · Use Mobile Data"
 	else:
 		var size := PackDownloads.size_text(left)
 		btn.text = "Download All Packs" + ("" if size.is_empty() else " · " + size)
