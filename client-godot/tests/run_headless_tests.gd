@@ -105,6 +105,7 @@ func _run_all() -> void:
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "resume_view", "fn": func() -> void: await _test_resume_view(game_state)},
+		{"name": "shapes_left", "fn": func() -> void: await _test_shapes_left(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
@@ -7002,6 +7003,222 @@ func _test_resume_view(gs: Node) -> void:
 	gs.completed_canvases = orig_completed
 	gs.last_canvas_dir = orig_last_dir
 	gs.last_canvas_title = orig_last_title
+	gs.save_settings()
+
+
+## plans/10-feel-and-comfort.md, feature 3: Shapes left badge on the selected swatch.
+func _test_shapes_left(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_reduced: bool = gs.reduced_motion
+	var orig_daily: bool = gs.active_daily_mode
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_night: bool = gs.night_mode
+	var canvas_dir := "res://assets/mock_canvases/demo_conservatory_60"
+	var cid := "demo_conservatory_60"
+	var save_pbn: String = gs.get_save_path(cid, "paint_by_number")
+	var save_free: String = gs.get_save_path(cid, "free_expression")
+	var backups := {}
+	for bp in [save_pbn, save_pbn + ".bak", save_free, save_free + ".bak"]:
+		backups[bp] = FileAccess.get_file_as_bytes(bp) if FileAccess.file_exists(bp) else null
+		if FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(bp))
+
+	gs.ftue_completed = true
+	gs.active_daily_mode = false
+	gs.reduced_motion = true
+	gs.selected_canvas_dir = canvas_dir
+
+	var vp := SubViewport.new()
+	vp.size = Vector2i(375, 667)
+	root.add_child(vp)
+	var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	vp.add_child(cv)
+	for i in range(6):
+		await process_frame
+
+	var get_entry := func(target_idx: int) -> Dictionary:
+		for e in cv.get("_palette_buttons"):
+			if int(e["idx"]) == target_idx:
+				return e
+		return {}
+
+	var regions_for := func(target_idx: int) -> Array:
+		var out: Array = []
+		for r in cv.get("_regions_list"):
+			if int(r["target_palette_idx"]) == target_idx:
+				out.append(r)
+		return out
+
+	# Pick two swatches with >= 2 shapes each.
+	var picked: Array[int] = []
+	for p in cv.get("_palette"):
+		var idx := int(p["idx"])
+		if not bool(cv.call("_is_palette_locked", idx)) and (regions_for.call(idx) as Array).size() >= 2:
+			picked.append(idx)
+			if picked.size() >= 2:
+				break
+	_assert(picked.size() == 2, "Shapes left: found two paintable swatches with >= 2 shapes")
+	var idx_a := picked[0]
+	var idx_b := picked[1]
+	var regs_a: Array = regions_for.call(idx_a)
+	var regs_b: Array = regions_for.call(idx_b)
+	var total_a := regs_a.size()
+	var total_b := regs_b.size()
+	var hex_a := str(cv.call("_get_palette_hex", idx_a))
+	var hex_b := str(cv.call("_get_palette_hex", idx_b))
+
+	# 1. Changing color moves the badge to the selected swatch only.
+	var btn_a: Button = get_entry.call(idx_a)["btn"]
+	var btn_b: Button = get_entry.call(idx_b)["btn"]
+	btn_a.emit_signal("pressed")
+	await process_frame
+	_assert(int(cv.get("_active_palette_idx")) == idx_a, "Shapes left: tapping swatch A selects it")
+	_assert(str(btn_a.call("badge_text")) == str(total_a) and int(btn_a.get("remaining_count")) == int(cv.call("_count_remaining_for_swatch", idx_a)), "Shapes left: selected swatch shows exact remaining count", str(btn_a.call("badge_text")))
+	_assert(str(btn_b.call("badge_text")) == "", "Shapes left: unselected swatch has no badge")
+	_assert(is_equal_approx(float(btn_a.get("_pick")), 1.0) and str(btn_a.call("_visible_badge_text")) == str(total_a), "Shapes left: Gentle Motion shows badge immediately")
+
+	btn_b.emit_signal("pressed")
+	await process_frame
+	_assert(str(btn_a.call("badge_text")) == "" and str(btn_b.call("badge_text")) == str(total_b), "Shapes left: changing color moves badge to swatch B")
+	_assert(is_equal_approx(float(btn_a.get("_pick")), 0.0) and str(btn_a.call("_visible_badge_text")) == "", "Shapes left: Gentle Motion hides old badge immediately")
+
+	# Switch back to A and verify fill countdown.
+	btn_a.emit_signal("pressed")
+	await process_frame
+	var r0 := int(regs_a[0]["id"])
+	cv.call("_apply_paint_action", r0, Vector2(0.5, 0.5), hex_a, 0)
+	_assert(str(btn_a.call("badge_text")) == str(total_a - 1), "Shapes left: fill counts down by 1", str(btn_a.call("badge_text")))
+
+	# 2. Undo and Redo (Redo button stays hidden; call _on_redo_pressed directly).
+	cv.call("_on_undo_pressed")
+	_assert(str(btn_a.call("badge_text")) == str(total_a), "Shapes left: undo restores count", str(btn_a.call("badge_text")))
+	_assert(not (cv.get("_redo_btn") as Control).visible, "Shapes left: Redo button stays hidden")
+	cv.call("_on_redo_pressed")
+	_assert(str(btn_a.call("badge_text")) == str(total_a - 1), "Shapes left: redo counts down again", str(btn_a.call("badge_text")))
+
+	# 3. Complete swatch A: badge clears immediately; undo brings it back.
+	for i in range(1, total_a):
+		cv.call("_apply_paint_action", int(regs_a[i]["id"]), Vector2(0.5, 0.5), hex_a, 0)
+	_assert(bool(btn_a.get("is_complete")) and str(btn_a.call("badge_text")) == "" and str(btn_a.call("_visible_badge_text")) == "", "Shapes left: completing a color clears the badge")
+	cv.call("_on_undo_pressed")
+	_assert(not bool(btn_a.get("is_complete")) and int(cv.get("_active_palette_idx")) == idx_a and str(btn_a.call("badge_text")) == "1", "Shapes left: undo on a completed color brings back badge '1'", str(btn_a.call("badge_text")))
+
+	# 4. Clear restores the full count for the selected swatch.
+	cv.call("_clear_now")
+	_assert(str(btn_a.call("badge_text")) == str(total_a), "Shapes left: clear restores full count", str(btn_a.call("badge_text")))
+
+	# 5. Free Expression: no badge.
+	cv.call("_on_mode_pressed")
+	await process_frame
+	for e in cv.get("_palette_buttons"):
+		var b: Button = e["btn"]
+		_assert(str(b.call("badge_text")) == "" and int(b.get("remaining_count")) == 0, "Shapes left: no badge in Free Expression")
+	cv.call("_on_mode_pressed")
+	await process_frame
+	btn_a = get_entry.call(idx_a)["btn"]
+
+
+	# 6. Locked mix color: no badge.
+	var locked_checked := false
+	for e in cv.get("_palette_buttons"):
+		if bool(cv.call("_is_palette_locked", int(e["idx"]))):
+			var lb: Button = e["btn"]
+			_assert(str(lb.call("badge_text")) == "" and int(lb.get("remaining_count")) == 0, "Shapes left: no badge on locked mix color")
+			locked_checked = true
+			break
+	if not locked_checked:
+		# Synthetically check swatch button guard when is_locked is true.
+		btn_a.set("is_locked", true)
+		btn_a.set("remaining_count", 5)
+		btn_a.set("is_selected", true)
+		btn_a.call("sync")
+		_assert(str(btn_a.call("badge_text")) == "" and str(btn_a.call("_visible_badge_text")) == "", "Shapes left: locked swatch never shows badge")
+		cv.call("_update_palette_buttons_in_place")
+
+	# 7. Finished painting: no badge on any swatch, and undo of last shape brings '1' back.
+	var all_regs: Array = cv.get("_regions_list")
+	var last_r: Dictionary = all_regs[all_regs.size() - 1]
+	var last_idx := int(last_r["target_palette_idx"])
+	var rstate: Dictionary = cv.get("_region_state")
+	for i in range(all_regs.size() - 1):
+		var r: Dictionary = all_regs[i]
+		rstate[int(r["id"])] = {"hex": str(cv.call("_get_palette_hex", int(r["target_palette_idx"]))), "tex": 0, "ts": 1}
+	cv.set("_active_palette_idx", last_idx)
+	cv.call("_apply_paint_action", int(last_r["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", last_idx)), 0)
+	for e in cv.get("_palette_buttons"):
+		var fb: Button = e["btn"]
+		_assert(str(fb.call("badge_text")) == "" and int(fb.get("remaining_count")) == 0, "Shapes left: no badge on a finished painting")
+	cv.call("_on_undo_pressed")
+	var last_btn: Button = get_entry.call(last_idx)["btn"]
+	_assert(str(last_btn.call("badge_text")) == "1", "Shapes left: undoing the final shape of a finished painting restores badge '1'", str(last_btn.call("badge_text")))
+
+	# 8. 3 digits & clip bounds on smallest iPhone (375x667), first & last swatches.
+	var pal_scroll: ScrollContainer = cv.get("_palette_scroll")
+	var scroll_rect := Rect2(Vector2.ZERO, pal_scroll.size)
+	var pal_buttons: Array = cv.get("_palette_buttons")
+	var first_btn: Button = pal_buttons[0]["btn"]
+	var last_btn_edge: Button = pal_buttons[pal_buttons.size() - 1]["btn"]
+	var synth_regs: Array[Dictionary] = []
+	for k in range(128):
+		synth_regs.append({"id": 9000 + k, "target_palette_idx": int(pal_buttons[0]["idx"])})
+	var orig_regs: Array = cv.get("_regions_list").duplicate()
+	var target_list: Array = cv.get("_regions_list")
+	target_list.clear()
+	for r in synth_regs:
+		target_list.append(r)
+	cv.set("_region_state", {})
+	cv.set("_active_palette_idx", int(pal_buttons[0]["idx"]))
+	cv.call("_update_palette_buttons_in_place")
+	pal_scroll.scroll_horizontal = 0
+	await process_frame
+	_assert(str(first_btn.call("badge_text")) == "128", "Shapes left: 3-digit badge text fits 128", str(first_btn.call("badge_text")))
+	var f_local: Rect2 = first_btn.call("get_badge_rect")
+	var f_in_scroll := Rect2(first_btn.position + f_local.position - Vector2(pal_scroll.scroll_horizontal, 0), f_local.size)
+	_assert(Rect2(Vector2.ZERO, first_btn.size).encloses(f_local), "Shapes left: 3-digit badge fits inside first swatch bounds", str(f_local))
+	_assert(scroll_rect.encloses(f_in_scroll), "Shapes left: 3-digit badge is not clipped on first swatch", "%s vs %s" % [f_in_scroll, scroll_rect])
+	_assert(first_btn.get_child_count() == 0, "Shapes left: badge is drawn inside SwatchButton so taps still select it")
+
+	# Check last swatch with 3 digits scrolled to the end.
+	var last_idx_edge := int(pal_buttons[pal_buttons.size() - 1]["idx"])
+	target_list.clear()
+	for k in range(345):
+		target_list.append({"id": 9500 + k, "target_palette_idx": last_idx_edge})
+	cv.set("_active_palette_idx", last_idx_edge)
+	cv.call("_update_palette_buttons_in_place")
+	var max_sx := int(round(maxf(0.0, (cv.get("_palette_list") as Control).size.x - pal_scroll.size.x)))
+	pal_scroll.scroll_horizontal = max_sx
+	await process_frame
+	_assert(str(last_btn_edge.call("badge_text")) == "345", "Shapes left: 3-digit badge on last swatch shows 345", str(last_btn_edge.call("badge_text")))
+	var l_local: Rect2 = last_btn_edge.call("get_badge_rect")
+	var l_in_scroll := Rect2(last_btn_edge.position + l_local.position - Vector2(pal_scroll.scroll_horizontal, 0), l_local.size)
+	_assert(Rect2(Vector2.ZERO, last_btn_edge.size).encloses(l_local), "Shapes left: 3-digit badge fits inside last swatch bounds", str(l_local))
+	_assert(scroll_rect.encloses(l_in_scroll), "Shapes left: 3-digit badge is not clipped on last swatch", "%s vs %s" % [l_in_scroll, scroll_rect])
+
+	# Restore synthetic regions and clean up.
+	target_list.clear()
+	for r in orig_regs:
+		target_list.append(r)
+	cv.queue_free()
+	vp.queue_free()
+	await process_frame
+
+	for bp in backups.keys():
+		var abs_bp := ProjectSettings.globalize_path(str(bp))
+		if backups[bp] == null:
+			if FileAccess.file_exists(str(bp)):
+				DirAccess.remove_absolute(abs_bp)
+		else:
+			var wf := FileAccess.open(str(bp), FileAccess.WRITE)
+			if wf != null:
+				wf.store_buffer(backups[bp] as PackedByteArray)
+				wf.close()
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+	gs.reduced_motion = orig_reduced
+	gs.active_daily_mode = orig_daily
+	gs.completed_canvases = orig_completed
+	gs.night_mode = orig_night
 	gs.save_settings()
 
 

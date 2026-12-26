@@ -4001,6 +4001,17 @@ func _update_palette_buttons_in_place() -> void:
 	var tokens := GameState.get_tokens()
 	var accent_col: Color = tokens.get("accent", Color("#3D5A80"))
 	var track_col: Color = Color(0.95, 0.92, 0.88, 0.22) if GameState.night_mode else Color(0.15, 0.13, 0.11, 0.14)
+	var badge_bg: Color = tokens.get("text", Color("#241F1A"))
+	var badge_fg: Color = tokens.get("surface", Color("#FAF7F2"))
+
+	var totals := {}
+	var remains := {}
+	if _mode == "paint_by_number":
+		for r in _regions_list:
+			var tidx := int(r["target_palette_idx"])
+			totals[tidx] = int(totals.get(tidx, 0)) + 1
+			if not _is_region_filled(int(r["id"])):
+				remains[tidx] = int(remains.get(tidx, 0)) + 1
 
 	for entry in _palette_buttons:
 		var btn: SwatchButton = entry["btn"] as SwatchButton
@@ -4009,18 +4020,16 @@ func _update_palette_buttons_in_place() -> void:
 		var idx: int = int(entry["idx"])
 		var hex: String = str(entry["hex"])
 		var locked := _is_palette_locked(idx)
-		var complete := (_mode == "paint_by_number" and _is_swatch_complete(idx))
+		var total_cnt := int(totals.get(idx, 0))
+		var rem_cnt := int(remains.get(idx, 0))
+		var complete := (_mode == "paint_by_number" and total_cnt > 0 and rem_cnt == 0)
 		var is_selected := (idx == _active_palette_idx and not _erase_tool and not locked)
-		var prog := 0.0
-		if _mode == "paint_by_number":
-			var total_cnt := _count_total_for_swatch(idx)
-			if total_cnt > 0:
-				var rem_cnt := _count_remaining_for_swatch(idx)
-				prog = float(total_cnt - rem_cnt) / float(total_cnt)
+		var prog := float(total_cnt - rem_cnt) / float(total_cnt) if (_mode == "paint_by_number" and total_cnt > 0) else 0.0
 
 		btn.swatch_idx = idx
 		btn.swatch_color = Color(hex)
 		btn.progress = prog
+		btn.remaining_count = rem_cnt if (_mode == "paint_by_number" and not locked) else 0
 		btn.is_selected = is_selected
 		btn.is_complete = complete
 		btn.is_locked = locked
@@ -4028,6 +4037,9 @@ func _update_palette_buttons_in_place() -> void:
 		btn.symbol_glyph = SYMBOL_GLYPHS[(idx - 1) % 8]
 		btn.ring_track_color = track_col
 		btn.ring_fill_color = accent_col
+		btn.badge_bg_color = badge_bg
+		btn.badge_text_color = badge_fg
+		btn.badge_border_color = badge_fg
 		btn.sync()
 
 
