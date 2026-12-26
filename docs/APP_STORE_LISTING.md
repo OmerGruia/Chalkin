@@ -49,7 +49,7 @@ No flashing banners, no timers, no interruptions. Just warm cotton paper texture
 The free paintings are always there, and a pack works offline once it is downloaded. Color on a plane, in bed, or curled up on the couch. No account required, no tracking, and zero ads ever.
 
 • AUTHENTIC WATERCOLOR REVEALS
-Every painting begins as a handcrafted watercolor or gouache illustration. Tap numbered shapes to fill them with soft washes. When the last one is done, watch your painting replay from the first brush stroke, see the finished artwork appear, and press your own wax seal onto it.
+Every painting is a richly detailed illustration in a watercolor or gouache style. Tap numbered shapes to fill them with soft washes. When the last one is done, watch your painting replay from the first brush stroke, see the finished artwork appear, and press your own wax seal onto it.
 
 • TURN YOUR PHOTOS INTO PAINTINGS (100% PRIVATE)
 Choose any photo from your library or snap one with your camera and turn it into a custom paint-by-number canvas in seconds. All image processing happens strictly on your device — your photos are never uploaded anywhere.
@@ -174,6 +174,7 @@ Chalkin is a 100% ad-free, offline watercolor paint-by-number app with no accoun
 ### iPhone (portrait) — `marketing/raw_screenshots_iphone/`
 `01_reveal`, `grand_canvas` (slide 2), `02_coloring`, `03_library`, `04_studio_pass`, `05_create_photo`, `06_night`, `07_packs`, `08_my_studio` (`.png`, 1178x2556).
 Frame with `marketing/build_appstore_screenshots_iphone.py`.
+No prices in framed screenshots (App Review guideline 2.3.7): in `04_studio_pass` and `07_packs` the price was taken off the buttons.
 
 ### iPad (landscape) — `marketing/raw_screenshots/`
 `01_reveal2`, `grand_canvas` (slide 2), `02_reveal`, `03_coloring`, `04_create_photo`, `05_library`, `06_night`, `08_my_studio`, plus `07_shop` (Studio Pass) and `07_shop_packs` (packs) for IAP review (not framed). All 2360x1640 `.png`.

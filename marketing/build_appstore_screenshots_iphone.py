@@ -57,7 +57,7 @@ SLIDES: list[SlideSpec] = [
     SlideSpec(
         "03_library.png",
         "OVER 300 PAINTINGS",
-        "Handcrafted Worlds",
+        "A Gallery of Cozy Art",
         "Botanical, cozy rooms, wildlife & more",
         "#5B8A78",
     ),
