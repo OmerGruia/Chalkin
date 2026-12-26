@@ -139,5 +139,22 @@ static func full_texture(item: Dictionary) -> Texture2D:
 			p = str(item.get("thumb_path", ""))
 	if AssetCache.is_imported(p):
 		return ResourceLoader.load(p) as Texture2D
-	var img := Image.load_from_file(p) if FileAccess.file_exists(p) else null
-	return ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+	var img := _decode(p)
+	return ImageTexture.create_from_image(img) if img != null else null
+
+
+## From bytes, because Image.load_from_file cannot read a res:// file inside the app.
+static func _decode(path: String) -> Image:
+	var bytes := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	if bytes.is_empty():
+		return null
+	var img := Image.new()
+	var err := OK
+	match path.get_extension().to_lower():
+		"webp":
+			err = img.load_webp_from_buffer(bytes)
+		"jpg", "jpeg":
+			err = img.load_jpg_from_buffer(bytes)
+		_:
+			err = img.load_png_from_buffer(bytes)
+	return img if err == OK and not img.is_empty() else null

@@ -63,30 +63,35 @@ def build_pack_tar(pack_id: str, out_tar: Path) -> tuple[int, int, bool]:
     file_count = 0
 
     out_tar.parent.mkdir(parents=True, exist_ok=True)
-    tmp_tar = out_tar.with_suffix(".tar.tmp")
-    with tarfile.open(tmp_tar, mode="w", format=tarfile.USTAR_FORMAT) as tf:
-        for canvas_dir in sorted(canvases_dir.iterdir()):
-            if not canvas_dir.is_dir():
-                continue
-            canvas_id = canvas_dir.name
-            for fname in CANVAS_FILES:
-                src = canvas_dir / fname
-                if not src.is_file():
+    # Built outside the asset catalogs: Xcode never sees a half-written pack, and a pack that
+    # did not change is not touched at all.
+    tmp_tar = BUILD_IOS_DIR / f".{pack_id}.tar.tmp"
+    try:
+        with tarfile.open(tmp_tar, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+            for canvas_dir in sorted(canvases_dir.iterdir()):
+                if not canvas_dir.is_dir():
                     continue
-                arcname = f"{pack_id}/canvases/{canvas_id}/{fname}"
-                data = src.read_bytes()
-                ti = tarfile.TarInfo(name=arcname)
-                ti.size = len(data)
-                ti.mode = 0o644
-                ti.mtime = 0
-                ti.uid = 0
-                ti.gid = 0
-                ti.uname = ""
-                ti.gname = ""
-                tf.addfile(ti, io.BytesIO(data))
-                file_count += 1
+                canvas_id = canvas_dir.name
+                for fname in CANVAS_FILES:
+                    src = canvas_dir / fname
+                    if not src.is_file():
+                        continue
+                    arcname = f"{pack_id}/canvases/{canvas_id}/{fname}"
+                    data = src.read_bytes()
+                    ti = tarfile.TarInfo(name=arcname)
+                    ti.size = len(data)
+                    ti.mode = 0o644
+                    ti.mtime = 0
+                    ti.uid = 0
+                    ti.gid = 0
+                    ti.uname = ""
+                    ti.gname = ""
+                    tf.addfile(ti, io.BytesIO(data))
+                    file_count += 1
 
-    changed = replace_if_changed(tmp_tar, out_tar)
+        changed = replace_if_changed(tmp_tar, out_tar)
+    finally:
+        tmp_tar.unlink(missing_ok=True)
     return file_count, out_tar.stat().st_size, changed
 
 
@@ -209,6 +214,15 @@ def patch_pbxproj(pbxproj_path: Path) -> bool:
     return False
 
 
+def remove_gone_packs(packs: list[str]) -> None:
+    """A pack deleted from the game must not stay in the app as a download."""
+    for catalog in (ODR_XCASSETS_DIR, UNRELEASED_XCASSETS_DIR):
+        for dataset in catalog.glob("pack_*.dataset"):
+            if dataset.stem not in packs:
+                print(f"  {dataset.stem}: no longer in the game, removed")
+                shutil.rmtree(dataset)
+
+
 def main() -> None:
     paid_packs = get_paid_packs()
     if not paid_packs:
@@ -219,6 +233,7 @@ def main() -> None:
         catalog.mkdir(parents=True, exist_ok=True)
         write_json(catalog / "Contents.json", {"info": {"author": "xcode", "version": 1}})
 
+    remove_gone_packs(paid_packs)
     total_bytes = 0
     changed_packs = 0
     for pack_id in paid_packs:

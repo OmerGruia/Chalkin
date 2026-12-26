@@ -258,6 +258,7 @@ func _ready() -> void:
 		_restore_home_scroll(return_scroll)
 	TransitionManager.set_launch_progress(0.70, "Preparing canvases...")
 
+	var first_visit := false
 	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and not GameState.ftue_seen and GameState.last_home_pack_id.is_empty():
 		var has_hero_progress := false
 		for h_item in AssetCache.list_hero_canvases():
@@ -266,8 +267,10 @@ func _ready() -> void:
 				has_hero_progress = true
 				break
 		if not has_hero_progress:
+			first_visit = true
 			call_deferred("_launch_first_time_welcome")
-	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+	# A first visit goes straight to a painting: warming the Shop would only slow it down.
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion or first_visit:
 		TransitionManager.set_launch_progress(1.0, "Ready")
 	else:
 		_run_staged_startup_warmup()
@@ -341,6 +344,11 @@ func can_ask_for_review() -> bool:
 		and not TransitionManager.is_busy() and not Modal.any_open(self)
 
 
+## Kept until the Shop has been built once: with many packs, Home's own covers push these
+## out of the texture cache, and a texture still in use loads again for free.
+var _warm_covers: Array[Texture2D] = []
+
+
 func _run_staged_startup_warmup() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
@@ -349,7 +357,9 @@ func _run_staged_startup_warmup() -> void:
 	var total := paths.size()
 	var batch_size := 6
 	for i in range(total):
-		_load_texture(paths[i])
+		var tex := _load_texture(paths[i])
+		if tex != null:
+			_warm_covers.append(tex)
 		if (i + 1) % batch_size == 0 or i == total - 1:
 			var ratio := float(i + 1) / float(maxi(1, total))
 			TransitionManager.set_launch_progress(lerpf(0.70, 0.96, ratio), "Preparing studio...")
@@ -387,6 +397,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_OS_MEMORY_WARNING:
 		_tex_cache.clear()
 		_tex_cache_order.clear()
+		_warm_covers.clear()
 
 
 func _exit_tree() -> void:
@@ -2254,6 +2265,7 @@ func _build_shop() -> void:
 	var shop := ShopView.new()
 	_cards_grid.add_child(shop)
 	shop.build(self)
+	_warm_covers.clear()
 	_animate_cards_stagger()
 	if _welcome_gift != null:
 		_welcome_gift.on_shop_shown()

@@ -90,3 +90,33 @@ def test_releasing_an_album(tmp_path, monkeypatch):
     assert f"| `{album['iap_sku']}` |" in listing and f"{len(products) - 1} THEMED PACKS" in listing
     with pytest.raises(SystemExit):
         new_album.release(album["id"], "2027-01-16")
+
+
+def test_packs_are_built_outside_the_catalog_and_gone_ones_removed(tmp_path, monkeypatch):
+    odr = load("build_odr_packs")
+    packs = tmp_path / "packs"
+    canvas = packs / "pack_a" / "canvases" / "one"
+    canvas.mkdir(parents=True)
+    (canvas / "meta.json").write_text("{}")
+    catalog = tmp_path / "ios" / "ODR.xcassets"
+    monkeypatch.setattr(odr, "PACKS_DIR", packs)
+    monkeypatch.setattr(odr, "BUILD_IOS_DIR", tmp_path / "ios")
+    monkeypatch.setattr(odr, "ODR_XCASSETS_DIR", catalog)
+    monkeypatch.setattr(odr, "UNRELEASED_XCASSETS_DIR", tmp_path / "ios" / "ODRUnreleased.xcassets")
+    tar = catalog / "pack_a.dataset" / "pack_a.tar"
+    assert odr.build_pack_tar("pack_a", tar)[2]
+    touched = tar.parent.stat().st_mtime_ns
+    assert not odr.build_pack_tar("pack_a", tar)[2]
+    assert tar.parent.stat().st_mtime_ns == touched, "an unchanged pack is left alone"
+
+    def broken(*_):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(odr, "replace_if_changed", broken)
+    with pytest.raises(OSError):
+        odr.build_pack_tar("pack_a", tar)
+    assert not list(tmp_path.rglob("*.tmp")), "nothing half-written stays behind"
+
+    (catalog / "pack_gone.dataset").mkdir()
+    odr.remove_gone_packs(["pack_a"])
+    assert [d.name for d in catalog.iterdir()] == ["pack_a.dataset"]

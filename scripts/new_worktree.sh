@@ -30,8 +30,8 @@ if [[ -e "$DEST" ]]; then
 fi
 
 # A cache copied while Godot is writing it may be half finished.
-if pgrep -fl "godot.*--import" >&2; then
-  echo "A Godot import is running; try again when it is done" >&2
+if pgrep -ifl '^[^ ]*godot .*(--import|--export[a-z-]*|--editor|-e)( |$)' >&2; then
+  echo "Godot is importing, exporting or open as an editor; try again when it is done" >&2
   exit 1
 fi
 
@@ -48,12 +48,14 @@ git -C "$MAIN" worktree add --no-track -b "$BRANCH" "$DEST" "$BASE" >&2
 trap cleanup EXIT
 
 if [[ -d "$MAIN/$CACHE" ]]; then
-  # -c clones on APFS; fall back to a plain copy on another volume.
-  cp -cR "$MAIN/$CACHE" "$DEST/$CACHE" 2>/dev/null || {
-    rm -rf "${DEST:?}/$CACHE"
+  # -c clones without using disk, but only on the same volume. There, a failure is a real one.
+  if [[ "$(stat -f %d "$MAIN")" == "$(stat -f %d "$DEST")" ]]; then
+    cp -cR "$MAIN/$CACHE" "$DEST/$CACHE"
+  else
     cp -R "$MAIN/$CACHE" "$DEST/$CACHE"
-  }
+  fi
 fi
+mkdir -p "$DEST/$CACHE" # for the log, when the main checkout has no cache yet
 
 "$GODOT" --headless --path "$DEST/client-godot" --import >"$DEST/client-godot/.godot/import.log" 2>&1 || {
   echo "Godot import failed" >&2

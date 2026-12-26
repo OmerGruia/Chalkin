@@ -26,7 +26,6 @@ func _run_all() -> void:
 	await process_frame
 
 	var filters: Array[String] = []
-	var filter_given: bool = false
 	var list_only: bool = false
 	var show_timing: bool = false
 	var fail_fast: bool = false
@@ -39,11 +38,9 @@ func _run_all() -> void:
 		elif arg == "--fail-fast":
 			fail_fast = true
 		elif arg.begins_with("--filter="):
-			filter_given = true
-			for part in arg.substr(9).split(",", false):
-				var pat := part.strip_edges().to_lower()
-				if not pat.is_empty():
-					filters.append(pat)
+			# Every part must name a test, also an empty one: contains("") would match all.
+			for part in arg.substr(9).split(","):
+				filters.append(part.strip_edges().to_lower())
 		else:
 			print("[FAIL] Unknown argument %s (use --list, --timing, --fail-fast, --filter=name)" % arg)
 			quit(1)
@@ -111,22 +108,20 @@ func _run_all() -> void:
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
-	if list_only:
-		for entry in suite:
-			print(entry["name"])
-		quit(0)
-		return
-
 	# A typo must fail the run, not quietly test less than asked (or everything).
-	if filter_given and filters.is_empty():
-		print("[FAIL] --filter needs at least one test name")
-		quit(1)
-		return
 	for pat in filters:
-		if not suite.any(func(entry: Dictionary) -> bool: return str(entry["name"]).to_lower().contains(pat)):
+		if pat.is_empty() or not suite.any(func(entry: Dictionary) -> bool: return str(entry["name"]).to_lower().contains(pat)):
 			print("[FAIL] No test matches --filter=%s" % pat)
 			quit(1)
 			return
+
+	if list_only:
+		for entry in suite:
+			var listed := str(entry["name"])
+			if filters.is_empty() or filters.any(func(pat: String) -> bool: return listed.to_lower().contains(pat)):
+				print(listed)
+		quit(0)
+		return
 
 	var script_errors := ScriptErrorCounter.new()
 	OS.add_logger(script_errors)
