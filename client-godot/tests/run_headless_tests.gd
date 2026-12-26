@@ -2026,6 +2026,28 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	bridge.odr_pack_ready.emit(all[1], "ok", "")
 	_assert(note.text == "Ready offline" and not btn.visible, "Offline: and then it says so", note.text)
 
+	# All packs at once, in the Shop and in Settings.
+	_assert(not pd.is_loading_all([] as Array[String]), "Offline: nothing left is not a download")
+	gs.owned_packs.append(all[2])
+	pd._failed[all[2]] = "You seem to be offline."
+	pd._current = ""
+	main.set("_view_mode", "shop")
+	main.call("_build_current_view")
+	await process_frame
+	var every := main.find_child("AllPacksOfflineRow", true, false) as Control
+	var every_btn := every.find_child("PackDownloadButton", true, false) as Button
+	var every_note := every.find_child("PackOfflineNote", true, false) as Label
+	_assert(every.visible and every_btn.visible and every_btn.text == "Try Again", "Offline: the Shop has one button for all packs")
+	main.call("_sync_profile_drawer")
+	var all_btn := main.find_child("OfflineAllButton", true, false) as Button
+	_assert(all_btn != null and all_btn.visible and not all_btn.disabled, "Offline: so has Settings, also without the Studio Pass")
+	every_btn.pressed.emit()
+	_assert(pd.asked[-1] == all[2] and not gs.offline_all and every_note.text.contains("1 left") and not every_btn.visible, "Offline: one tap downloads what is missing", every_note.text)
+	pd.here[all[2]] = true
+	bridge.odr_pack_ready.emit(all[2], "ok", "")
+	_assert(every_note.text == "All your packs are ready offline", "Offline: and it says when everything is there", every_note.text)
+	main.set("_view_mode", "gallery")
+
 	# The empty spot in the last row of an odd pack.
 	gs.owned_packs.append("pack_hollow_creek")
 	for size in [Vector2(393, 852), Vector2(1194, 834)]:

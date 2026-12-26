@@ -1,9 +1,10 @@
 class_name PackStatus extends PanelContainer
 ## Is this pack on the device? On a pack's page this is a row above the paintings with a
-## Download button. In an odd pack it is also a card in the empty spot of the last row,
+## Download button; the Shop has the same row for all packs at once. In an odd pack it is also a card in the empty spot of the last row,
 ## which counts the finished paintings.
 
-var _pack_id := ""
+var _pack_id := "" # "" = every pack the player has
+var _shown := false
 var _title: Label
 var _note: Label
 var _bar: ProgressBar
@@ -16,6 +17,13 @@ static func row(pack_id: String, tokens: Dictionary) -> PackStatus:
 	s._pack_id = pack_id
 	s._build_row(tokens)
 	s._refresh()
+	return s
+
+
+## For the Shop: hidden while there is nothing to download.
+static func row_for_all(tokens: Dictionary) -> PackStatus:
+	var s := row("", tokens)
+	s.name = "AllPacksOfflineRow"
 	return s
 
 
@@ -38,7 +46,7 @@ func _exit_tree() -> void:
 
 func _on_changed(pack_id: String) -> void:
 	# A pack that failed or finished lets the next one start, so other rows may change too.
-	if pack_id == _pack_id or not PackDownloads.is_ready(_pack_id):
+	if _pack_id.is_empty() or pack_id == _pack_id or not PackDownloads.is_ready(_pack_id):
 		_refresh()
 
 
@@ -68,7 +76,12 @@ func _build_row(tokens: Dictionary) -> void:
 	_button.mouse_filter = Control.MOUSE_FILTER_PASS
 	UITheme.apply_pill_button(_button, tokens, true, 22)
 	UITheme.attach_button_feedback(_button)
-	_button.pressed.connect(func() -> void: PackDownloads.start(_pack_id))
+	_button.pressed.connect(func() -> void:
+		if _pack_id.is_empty():
+			PackDownloads.start_all()
+		else:
+			PackDownloads.start(_pack_id)
+	)
 	line.add_child(_button)
 
 
@@ -106,7 +119,32 @@ func _build_card(done: int, total: int, tokens: Dictionary, is_phone: bool) -> v
 	col.add_child(_note)
 
 
+func _refresh_all() -> void:
+	var left := PackDownloads.missing()
+	# Once shown it stays for this visit, so the last pack ends with "ready", not a jump.
+	_shown = _shown or not left.is_empty()
+	visible = PackDownloads.is_available() and _shown
+	var loading := PackDownloads.is_loading_all(left)
+	var problem := PackDownloads.problem_with(left)
+	_bar.visible = loading
+	_bar.value = PackDownloads.current_progress() * 100.0
+	_button.visible = not left.is_empty() and not loading
+	_button.text = "Download All" if problem.is_empty() else "Try Again"
+	if left.is_empty():
+		_note.text = "All your packs are ready offline"
+	elif loading:
+		_note.text = "Downloading your packs... %d left" % left.size()
+	elif not problem.is_empty():
+		_note.text = problem
+	else:
+		var size := PackDownloads.size_text(left)
+		_note.text = "All packs offline" + ("" if size.is_empty() else " · " + size)
+
+
 func _refresh() -> void:
+	if _pack_id.is_empty():
+		_refresh_all()
+		return
 	var here := PackDownloads.is_ready(_pack_id)
 	var loading := not here and PackDownloads.is_loading(_pack_id)
 	var part := PackDownloads.progress(_pack_id)
@@ -175,7 +213,7 @@ static func offer_all(host: Control) -> CanvasLayer:
 	var body: Control = win["body"]
 	var size := PackDownloads.size_text(PackDownloads.missing())
 	Modal.add_title(body, "Download All Paintings?", tokens)
-	Modal.add_text(body, "Then you can paint any of them without internet.%s You can also do this later in Settings, or pack by pack." % ("" if size.is_empty() else " They take about %s." % size), tokens)
+	Modal.add_text(body, "Then you can paint any of them without internet.%s You can also do this later in the Shop or in Settings." % ("" if size.is_empty() else " They take about %s." % size), tokens)
 	var yes := Button.new()
 	yes.name = "DownloadAllButton"
 	yes.text = "Download All"
@@ -197,11 +235,11 @@ static func offer_all(host: Control) -> CanvasLayer:
 	return layer
 
 
-## The same button in Settings, after `after`, for Studio Pass owners.
+## The same button in Settings, after `after`, for anyone who has packs.
 static func sync_settings_button(after: Control) -> void:
 	var box := after.get_parent()
 	var btn := box.get_node_or_null("OfflineAllButton") as Button
-	var wanted := PackDownloads.is_available() and GameState.has_studio_pass()
+	var wanted := PackDownloads.is_available() and GameState.get_store_painting_packs().any(func(p: Dictionary) -> bool: return GameState.has_store_pack(str(p["id"])))
 	if btn == null:
 		if not wanted:
 			return
@@ -222,12 +260,13 @@ static func sync_settings_button(after: Control) -> void:
 	if not wanted:
 		return
 	var left := PackDownloads.missing()
-	btn.disabled = left.is_empty() or GameState.offline_all
+	var loading := PackDownloads.is_loading_all(left)
+	btn.disabled = left.is_empty() or loading
 	if left.is_empty():
-		btn.text = "All Paintings Are Ready Offline"
-	elif GameState.offline_all:
-		btn.text = "Downloading Paintings · %d %s Left" % [left.size(), "Pack" if left.size() == 1 else "Packs"]
+		btn.text = "All Your Packs Are Ready Offline"
+	elif loading:
+		btn.text = "Downloading Packs · %d Left" % left.size()
 	else:
 		var size := PackDownloads.size_text(left)
-		btn.text = "Download All Paintings" + ("" if size.is_empty() else " · " + size)
+		btn.text = "Download All Packs" + ("" if size.is_empty() else " · " + size)
 	UITheme.apply_pill_button(btn, GameState.get_tokens(), false, 22)

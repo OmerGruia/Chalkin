@@ -95,6 +95,26 @@ func missing() -> Array[String]:
 	return out
 
 
+## Every pack in `left` is on its way, without the player doing anything more.
+func is_loading_all(left: Array[String]) -> bool:
+	if left.is_empty() or (_current.is_empty() and not problem_with(left).is_empty()):
+		return false
+	var wanted := _wanted()
+	return left.all(func(pid: String) -> bool: return wanted.has(pid))
+
+
+func problem_with(packs: Array[String]) -> String:
+	for pid in packs:
+		if _failed.has(pid):
+			return str(_failed[pid])
+	return ""
+
+
+## How far the pack coming down now is, 0 to 1.
+func current_progress() -> float:
+	return progress(_current)
+
+
 ## "12 MB", or "" when it is not known.
 func size_text(packs: Array[String]) -> String:
 	var bytes := 0.0
@@ -120,13 +140,17 @@ func should_offer_all() -> bool:
 		and not GameState.offline_all and not missing().is_empty()
 
 
+## Every pack the player has. Without the Studio Pass those come by themselves, so this
+## only tries again now.
 func start_all() -> void:
-	GameState.offline_all = true
-	GameState.offline_all_asked = true
-	GameState.save_settings()
+	if GameState.has_studio_pass():
+		GameState.offline_all = true
+		GameState.offline_all_asked = true
+		GameState.save_settings()
 	_failed.clear()
 	if _current.is_empty():
 		_start_next()
+	changed.emit(_current)
 
 
 func _wanted() -> Array[String]:

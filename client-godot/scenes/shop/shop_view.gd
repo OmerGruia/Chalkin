@@ -56,6 +56,7 @@ func build(for_host: Control) -> void:
 	if offer != null and offer.should_show_pick_card():
 		add_child(offer.make_pick_card(_tokens, _is_phone))
 	add_child(_make_pass_card())
+	add_child(PackStatus.row_for_all(_tokens))
 	_build_hints()
 	_build_sounds()
 	_build_packs(offer)
