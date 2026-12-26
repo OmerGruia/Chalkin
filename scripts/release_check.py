@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The gate every App Store release has to pass. docs/RELEASE_CHECKLIST.md explains the steps.
 
-    python3 scripts/release_check.py                 # every automatic check, about 2 minutes
+    python3 scripts/release_check.py                 # every automatic check, under a minute
     python3 scripts/release_check.py --urgent        # same checks, shorter list for people
     python3 scripts/release_check.py device "iPad"   # install the checked build, see it stay open
     python3 scripts/release_check.py ready           # may this be submitted? every box ticked?
@@ -198,15 +198,27 @@ def check_all(urgent: bool) -> int:
     STAMP.unlink(missing_ok=True)
     bad, notes = 0, []
     tmp = Path(tempfile.mkdtemp(prefix="chalkin-release-"))
-    for name, fn in CHECKS:
-        t0 = time.time()
-        try:
-            note = fn(tmp)
-            print(f"  ok    {name}: {note} ({time.time() - t0:.0f} s)", flush=True)
+
+    def lane(checks: list) -> list[tuple[str, str, str]]:
+        done = []
+        for name, fn in checks:
+            t0 = time.time()
+            try:
+                note = fn(tmp)
+                print(f"  ok    {name}: {note} ({time.time() - t0:.0f} s)", flush=True)
+                done.append((name, note, ""))
+            except Exception as e:
+                print(f"  FAIL  {name}: {str(e) or repr(e)}", flush=True)
+                done.append((name, "", str(e) or repr(e)))
+        return done
+
+    # Side by side: the web, the tests, and the game file with what plays it.
+    apart = [[c for c in CHECKS if c[1] is check_host], [c for c in CHECKS if c[1] in (check_pytest, check_suite)]]
+    lanes = [[c for c in CHECKS if not any(c in a for a in apart)], *apart]
+    with ThreadPoolExecutor(3) as pool:
+        for name, note, error in [x for done in pool.map(lane, lanes) for x in done]:
+            bad += bool(error)
             notes.append(f"- {name}: {note}")
-        except Exception as e:
-            bad += 1
-            print(f"  FAIL  {name}: {str(e) or repr(e)}", flush=True)
     if bad:
         print(f"\nNOT READY: {bad} of {len(CHECKS)} checks failed. Logs: {tmp}")
         return 1
