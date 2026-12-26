@@ -44,7 +44,7 @@
 
 ---
 
-## 3. StoreKit 2 & ODR Architecture / Known Caveats
+## 3. StoreKit 2 & Downloads / Known Caveats
 
 - **Native plugin:** `client-godot/ios/plugins/chalkin_share/` (`chalkin_storekit.swift`, `chalkin_share.m`, `chalkin_photo_seg.mm`, compiled into `libchalkin_share.a`). Copy at `build-ios/Chalkin/ios/plugins/chalkin_share/libchalkin_share.a` matches SHA-256 of the source archive.
 - **IPC:** File-based under `user://exports/` (`Documents/exports/`), watched by `DISPATCH_VNODE_WRITE` in `chalkin_share.m` and polled in `client-godot/autoload/ios_bridge.gd`.
@@ -55,8 +55,8 @@
   1. **`Chalkin.xcscheme` has no `.storekit` file attached.** `devicectl` installs always hit real Apple Sandbox servers. For offline/local StoreKit UI testing without App Store Connect, attach `client-godot/ios/Chalkin.storekit` to `Run → Options → StoreKit Configuration` and launch via Xcode (do not leave it attached for Archive/TestFlight).
   2. **Restore early-return (`0a64612`):** `chalkin_storekit.swift:restore()` checks `Transaction.currentEntitlements` first and returns immediately without calling `AppStore.sync()` if any local entitlement exists. This avoids repeated password prompts, but if a user already owns Pack A locally and buys Pack B on another device, tapping Restore won't force a sync until `Transaction.updates` delivers it.
   3. **Product fetch errors:** `ios_bridge.gd` silently ignores the `error` field from `.iap_products_ready` and falls back to hardcoded USD strings; products are only fetched once at launch (`GameState._ready()`).
-  4. **ODR in `devicectl` builds:** `AssetPackManifestTemplate.plist` points to `http://127.0.0.1/Users/omergruia/.../OnDemandResources/...`, which iOS can only reach when launched from Xcode or hosted via TestFlight/App Store.
-  5. **Offline packs (`autoload/pack_downloads.gd`):** a pack owned on its own downloads by itself, one at a time, right after it is unlocked; Studio Pass owners are asked once (`offline_all`). "Download All" is in the Shop and in Settings for anyone with packs. `ui/pack_status.gd` shows the state on the pack's page. Sizes come from `assets/pack_sizes.json`, written by `scripts/build_odr_packs.py`.
+  4. **Paid paintings come from the web** ([plans/09-smaller-downloads.md](plans/09-smaller-downloads.md)), one file each, also in builds from Xcode. Apple's On-Demand Resources are gone.
+  5. **Offline packs (`autoload/pack_downloads.gd`):** a pack owned on its own downloads by itself, one painting at a time, right after it is unlocked; Studio Pass owners are asked once (`offline_all`). A tapped painting comes first. On mobile data only tapped packs come down. "Download All" is in the Shop and in Settings for anyone with packs. `ui/pack_status.gd` shows the state on the pack's page. Sizes come from each pack's `downloads.json`, written by `scripts/build_downloads.py`.
   6. **`Release-iphoneos/Chalkin.app`:** Passed `-validate-for-store` on `4c3c57a`; re-archive fresh after any new commit before TestFlight upload.
 
 ---
@@ -70,11 +70,11 @@
 /opt/homebrew/bin/godot --headless --path client-godot --script res://tests/run_headless_tests.gd -- --filter=tap_guard,smooth_scroll
 #     (--list shows the names; --timing and --fail-fast also work)
 
-# 2. Re-export ONLY Chalkin.pck (preserves custom Xcode ODR/orientation patches!)
+# 2. Re-export ONLY Chalkin.pck (preserves custom Xcode patches!)
 scripts/export_ios_data.sh
 
 # 2b. Rebuild the paid pack downloads (after paid paintings or their labels change)
-python3 scripts/build_odr_packs.py
+pipeline-python/.venv/bin/python scripts/build_downloads.py && scripts/upload_downloads.sh
 
 # 2d. Before every upload: no unreleased album in the App Store archive (default: the newest one)
 scripts/check_archive.sh
@@ -92,9 +92,9 @@ xcrun devicectl device install app --device 00008122-001270D9226B801C \
 xcrun devicectl device process launch --device 00008122-001270D9226B801C com.omergruia.chalkin
 ```
 
-> **Full export (checked 25 December 2026):** export from a throwaway copy of `client-godot` into another folder and compare; never over `build-ios/`. Godot refuses to export while `import_etc2_astc=false`, so set it to `true` in that copy only. A fresh export lacks the ODR packs, portrait iPhone, the A12 minimum and the small engine library, and has empty permission texts.
+> **Full export (checked 25 December 2026):** export from a throwaway copy of `client-godot` into another folder and compare; never over `build-ios/`. Godot refuses to export while `import_etc2_astc=false`, so set it to `true` in that copy only. A fresh export lacks `Unreleased.pck`, portrait iPhone, the A12 minimum and the small engine library, and has empty permission texts.
 
-> **Warning:** Avoid running `--export-debug "iOS"` blindly — it can overwrite custom edits in `build-ios/Chalkin.xcodeproj` (such as `ODR.xcassets`, `Chalkin.storekit` ref, and orientation patches). Use `--export-pack` for GDScript/asset updates; only re-run full project export when plugin/plist config changes, then re-apply `scripts/patch_ios_orientations.py` and verify `project.pbxproj`.
+> **Warning:** Avoid running `--export-debug "iOS"` blindly — it can overwrite custom edits in `build-ios/Chalkin.xcodeproj` (such as `Unreleased.pck`, `Chalkin.storekit` ref, and orientation patches). Use `--export-pack` for GDScript/asset updates; only re-run full project export when plugin/plist config changes, then re-apply `scripts/patch_ios_orientations.py` and `scripts/patch_ios_downloads.py` and verify `project.pbxproj`.
 
 ---
 
@@ -103,7 +103,7 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 1. Activate the **Paid Applications Agreement** (tax & banking) in App Store Connect → **Business**.
 2. Create all **37 Non-Consumable IAPs** under `com.omergruia.chalkin` using the exact IDs and prices in [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md) (`studio_pass` = **`$9.99`**, 36 packs = **`$0.99` each**, Family Sharing ON for Studio Pass), complete localization + review screenshots so all reach **Ready to Submit**.
 3. Do a clean **Release** Archive (`xcodebuild` / Xcode Organizer) and upload to **TestFlight**.
-4. Test **1 purchase + 1 restore + 1 ODR pack download** end-to-end on TestFlight (with a Sandbox account if needed).
+4. Test **1 purchase + 1 restore + 1 pack download** end-to-end on TestFlight (with a Sandbox account if needed).
 5. Upload the retaken App Store screenshots (iPhone and iPad sets in `marketing/`).
 6. Submit app + all 12 IAPs together for App Review.
 
@@ -143,16 +143,16 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 
 ### Native archive
 
-`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state`; on 2026-12-26 for painting reminders, `chalkin_notify.h` and for pack downloads side by side (`.odr_ready.<pack>`, `.odr_progress.<pack>`) (SHA-256 `8c010cab30fb9100b8da8bfdffe37564c3314afe15dd432beb01703c01061401`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state`; on 2026-12-26 for painting reminders, `chalkin_notify.h` and for pack downloads side by side (`.odr_ready.<pack>`, `.odr_progress.<pack>`) ; later that day without the On-Demand Resources code, with mobile data in `.system_state`, for iOS 17 (SHA-256 `fada77aa4babf670cdc7b721c6aff2d06722f32a3c34d23ecf753558b921722d`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
 
 Step-by-step setup and test guide: [AFTER_ENROLLMENT.md](AFTER_ENROLLMENT.md). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
 
 ```bash
 SDK=$(xcrun --sdk iphoneos --show-sdk-path); P=client-godot/ios/plugins/chalkin_share
-xcrun --sdk iphoneos clang -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=15.0 -isysroot $SDK -O2 -c $P/chalkin_share.m -o chalkin_share.o
-xcrun --sdk iphoneos clang++ -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=15.0 -isysroot $SDK -O2 -std=c++17 -c $P/chalkin_photo_seg.mm -o chalkin_photo_seg.o
-xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -sdk $SDK -parse-as-library -module-name chalkin_storekit -O -emit-object $P/chalkin_storekit.swift -o chalkin_storekit.o
-xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -sdk $SDK -parse-as-library -module-name chalkin_grants -O -emit-object $P/chalkin_grants.swift -o chalkin_grants.o
+xcrun --sdk iphoneos clang -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=17.0 -isysroot $SDK -O2 -c $P/chalkin_share.m -o chalkin_share.o
+xcrun --sdk iphoneos clang++ -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=17.0 -isysroot $SDK -O2 -std=c++17 -c $P/chalkin_photo_seg.mm -o chalkin_photo_seg.o
+xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk $SDK -parse-as-library -module-name chalkin_storekit -O -emit-object $P/chalkin_storekit.swift -o chalkin_storekit.o
+xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk $SDK -parse-as-library -module-name chalkin_grants -O -emit-object $P/chalkin_grants.swift -o chalkin_grants.o
 xcrun ar rcs libchalkin_share.a chalkin_share.o chalkin_photo_seg.o chalkin_storekit.o chalkin_grants.o && xcrun ranlib libchalkin_share.a
 ```
 
