@@ -9,7 +9,6 @@ Owner decisions, 2026-12-26.
 - A painting made from the player's own photo is called "Your painting" and has no picture: a lock screen is not private.
 - Chalkin asks once, on Home, after the player leaves a painting halfway and has finished at least one. iOS asks only after a yes. Later: Settings > Painting Reminders.
 - Local notifications, no server. Code: `autoload/reminders.gd`, `ui/reminder_card.gd`, `ios/plugins/chalkin_share/chalkin_notify.h`.
-- In an install from Xcode's Run the first reminder comes about two minutes after leaving the app.
 
 ## New album news (after launch, not built)
 - Real push through CloudKit, with the first album update, once the developer account is approved.

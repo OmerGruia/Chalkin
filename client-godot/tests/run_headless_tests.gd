@@ -2134,8 +2134,6 @@ func _test_reminders(gs: Node, ac: Node) -> void:
 	_assert(days == ["2027-01-01", "2027-01-06", "2027-01-20"], "Reminders: after 2, 7 and 21 days, then silence", str(days))
 	_assert(items.all(func(i: Dictionary) -> bool: return i["hour"] == 19 and i["minute"] == 30), "Reminders: always at 19:30")
 	_assert(items[0]["title"] == "%s is 72%% painted" % half["title"] and items[0]["open"] == half["dir"], "Reminders: names the painting and how far it is", items[0]["title"])
-	rem.make_first_soon(items, {"year": 2026, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 10})
-	_assert(items[0]["date"] == "2027-01-01" and items[0]["hour"] == 0 and items[0]["minute"] == 1 and items[1]["hour"] == 19, "Reminders: an Xcode install gets the first one two minutes later")
 	gs.completed_canvases[str(half["id"])] = 0.9985
 	_assert(str(rem.make_items(today)[0]["title"]).contains("99%"), "Reminders: an unfinished painting is never 100%")
 	gs.completed_canvases[str(half["id"])] = 0.5

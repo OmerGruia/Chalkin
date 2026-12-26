@@ -189,23 +189,10 @@ func make_items(today: int) -> Array:
 	return out
 
 
-## Installed by Xcode's Run, never from the App Store or TestFlight: the first reminder comes
-## within two minutes, so it can be tried without waiting for days.
-static func make_first_soon(items: Array, now: Dictionary) -> void:
-	if items.is_empty():
-		return
-	var soon := Time.get_datetime_dict_from_unix_time(int(Time.get_unix_time_from_datetime_dict(now)) + 120)
-	items[0]["date"] = "%04d-%02d-%02d" % [soon["year"], soon["month"], soon["day"]]
-	items[0]["hour"] = soon["hour"]
-	items[0]["minute"] = soon["minute"]
-
-
 func plan() -> void:
 	if not is_available() or not GameState.reminders_enabled:
 		return
 	var items := make_items(int(Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system())))
-	if OS.get_name() == "iOS" and AlbumCatalog.is_preview_install():
-		make_first_soon(items, Time.get_datetime_dict_from_system())
 	var text := JSON.stringify(items)
 	if not items.is_empty() and not str(items[0]["image"]).is_empty():
 		text += str(FileAccess.get_modified_time(items[0]["image"]))
