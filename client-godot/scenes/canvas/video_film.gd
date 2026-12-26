@@ -119,6 +119,7 @@ static func _apply_fill(lut: Image, fill: Dictionary) -> void:
 
 ## Paper, the logo and "Painted in Chalkin".
 static func make_end_card(full: Vector2) -> Control:
+	var unit := minf(full.x, full.y) # so the words fit a wide video too
 	var card := Control.new()
 	card.size = full
 	var paper := ColorRect.new()
@@ -127,19 +128,19 @@ static func make_end_card(full: Vector2) -> Control:
 	card.add_child(paper)
 	var line := Label.new()
 	line.text = "Painted in"
-	line.add_theme_font_size_override("font_size", int(full.x * 0.042))
+	line.add_theme_font_size_override("font_size", int(unit * 0.042))
 	line.add_theme_color_override("font_color", Color("#7A6A58"))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line.size = Vector2(full.x, full.x * 0.07)
-	line.position = Vector2(0.0, full.y * 0.5 - full.x * 0.13)
+	line.size = Vector2(full.x, unit * 0.07)
+	line.position = Vector2(0.0, full.y * 0.5 - unit * 0.13)
 	card.add_child(line)
 	var name_l := Label.new()
 	name_l.text = "Chalkin"
-	UITheme.apply_serif_title(name_l, int(full.x * 0.13))
+	UITheme.apply_serif_title(name_l, int(unit * 0.13))
 	name_l.add_theme_color_override("font_color", Color("#2E2620"))
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.size = Vector2(full.x, full.x * 0.18)
-	name_l.position = Vector2(0.0, full.y * 0.5 - full.x * 0.07)
+	name_l.size = Vector2(full.x, unit * 0.18)
+	name_l.position = Vector2(0.0, full.y * 0.5 - unit * 0.07)
 	card.add_child(name_l)
 	return card
 

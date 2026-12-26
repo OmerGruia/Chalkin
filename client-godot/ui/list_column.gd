@@ -70,16 +70,23 @@ func _gap() -> float:
 	return 12.0
 
 
+func _grid_height() -> float:
+	var h := 0.0
+	for child in get_children():
+		var c := child as Control
+		if c != null and c != top_card and c != _wide and not c.top_level and c.visible:
+			h = maxf(h, c.get_combined_minimum_size().y)
+	return h
+
+
 func _get_minimum_size() -> Vector2:
-	var need := Vector2.ZERO
+	var need := Vector2(0.0, _grid_height())
 	for child in get_children():
 		var c := child as Control
 		if c == null or c.top_level or not c.visible:
 			continue
 		var m := c.get_combined_minimum_size()
 		need.x = maxf(need.x, m.x)
-		if c != top_card and c != _wide:
-			need.y = maxf(need.y, m.y)
 	# The list reaches the screen edges, so the page's own margins already hold the sides.
 	return need + Vector2(0.0, _m("margin_top") + _m("margin_bottom") + _top_height() + _wide_height())
 
@@ -94,11 +101,15 @@ func _notification(what: int) -> void:
 		if top_card != null and top_card.visible:
 			fit_child_in_rect(top_card, Rect2(x, _m("margin_top"), w, top_card.get_combined_minimum_size().y))
 		var y := grid_top()
+		# On a short page the wide rows follow the grid instead of sinking to the bottom.
+		var grid_h := size.y - y - _m("margin_bottom") - (0.0 if _wide_first else _wide_height())
+		if _wide_height() > 0.0 and not _wide_first:
+			grid_h = minf(grid_h, _grid_height())
 		for child in get_children():
 			var c := child as Control
 			if c != null and c != top_card and c != _wide and not c.top_level:
-				fit_child_in_rect(c, Rect2(x, y, w, size.y - y - _m("margin_bottom") - (0.0 if _wide_first else _wide_height())))
+				fit_child_in_rect(c, Rect2(x, y, w, grid_h))
 		if _wide != null and _wide.visible:
 			var tall := _wide_height()
-			var at := _m("margin_top") + _top_height() if _wide_first else size.y - _m("margin_bottom") - tall + _gap()
+			var at := _m("margin_top") + _top_height() if _wide_first else y + grid_h + _gap()
 			fit_child_in_rect(_wide, Rect2(x, at, w, tall - _gap()))

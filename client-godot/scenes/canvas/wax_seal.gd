@@ -46,6 +46,13 @@ func _init() -> void:
 	add_child(_stage)
 
 
+## Another color of wax, for the pool and the stream that pours it.
+func set_wax(color: Vector3) -> void:
+	(material as ShaderMaterial).set_shader_parameter("wax", color)
+	_stage.wax = Color(color.x, color.y, color.z)
+	_stage.wax_shine = Color(_stage.wax.lerp(Color(1.0, 0.95, 0.85), 0.65), 0.55)
+
+
 ## Lower right corner of the picture, `pt` points wide at the fitted zoom.
 func place(canvas_size: Vector2, home_zoom: float, pt: float) -> void:
 	var d := minf(pt / maxf(home_zoom, 0.05), minf(canvas_size.x, canvas_size.y) * 0.30)
@@ -146,12 +153,13 @@ func _show_at(t: float) -> void:
 ## Everything that is there only while stamping: the stream of wax, the brass stamp, the
 ## ring and the dust. In hundredths of the seal's radius.
 class _Stage extends Node2D:
-	const WAX := Color(0.66, 0.20, 0.155)
 	const GOLD := Color("#E2B354")
 	const GOLD_LIGHT := Color("#FBE7AE")
 	const DUST := 26
 
 	var t := 0.0
+	var wax := Color(0.66, 0.20, 0.155)
+	var wax_shine := Color(1.0, 0.72, 0.62, 0.55)
 
 	func _draw() -> void:
 		_draw_stream()
@@ -174,9 +182,9 @@ class _Stage extends Node2D:
 			right.append(Vector2(w, y))
 		right.reverse()
 		left.append_array(right)
-		draw_colored_polygon(left, WAX)
-		draw_polyline(left, WAX, 1.8, true)
-		draw_line(Vector2(-2.5, lerpf(top, bottom, 0.12)), Vector2(-2.5, lerpf(top, bottom, 0.9)), Color(1.0, 0.72, 0.62, 0.55), 2.5, true)
+		draw_colored_polygon(left, wax)
+		draw_polyline(left, wax, 1.8, true)
+		draw_line(Vector2(-2.5, lerpf(top, bottom, 0.12)), Vector2(-2.5, lerpf(top, bottom, 0.9)), wax_shine, 2.5, true)
 
 	func _draw_burst() -> void:
 		var k := (t - RELEASE) / (TOTAL_SEC - RELEASE)

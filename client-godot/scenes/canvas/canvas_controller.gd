@@ -33,7 +33,7 @@ const SYMBOL_GLYPHS := ["●", "○", "▲", "□", "◆", "+", "×", "—"]
 
 const TOUCH_GRACE_SEC := 0.055
 const TOUCH_DRAG_COMMIT_PX := 6.0
-const DRAG_PAINT_REACH_PX := 22.0
+const PAINT_REACH_PX := 14.0
 
 @onready var _bg_rect: ColorRect = $BackgroundLayer/Background
 @onready var _camera: Camera2D = $WorldViewport/CanvasCamera
@@ -185,6 +185,7 @@ var _reminder_picture_in: float = 0.0
 var _bulb_tip_active: bool = false
 var _completed_this_session: bool = false
 var _wax_seal: WaxSeal = null
+var _stamp_frame := -1
 var _coin_chip: CoinChip = null
 var _finish_icons_row: HBoxContainer = null
 var _pending_finish_music: bool = false
@@ -494,13 +495,16 @@ func _on_wax_seal_cue(cue: String) -> void:
 		"drip":
 			IOSBridge.trigger_haptic("light")
 		"contact":
+			_stamp_frame = Engine.get_process_frames()
 			AudioManager.play_wax_stamp()
 			IOSBridge.trigger_haptic("wax_seal")
 			UITheme.trigger_haptic(22, 0.65)
 			_dip_picture()
 		"release":
-			AudioManager.play_wax_reveal()
-			IOSBridge.trigger_haptic("success")
+			# Skipping gives both cues at once; the stamp is then the only sound.
+			if _stamp_frame != Engine.get_process_frames():
+				AudioManager.play_wax_reveal()
+				IOSBridge.trigger_haptic("success")
 			_show_stamped_controls()
 			_fit_celebration_banner_size()
 
@@ -1657,7 +1661,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _drag_paints_from(screen_pos: Vector2) -> bool:
 	if _mode != "paint_by_number" or not _camera.fills_height() or _camera.is_zoomed_in() or _is_palette_locked(_active_palette_idx):
 		return false
-	return int(_find_nearest_matching_region(screen_pos, DRAG_PAINT_REACH_PX).get("rid", 0)) > 0
+	return int(_find_nearest_matching_region(screen_pos).get("rid", 0)) > 0
 
 
 func _commit_pending_touch(is_drag_sweep: bool = false) -> void:
@@ -1732,7 +1736,7 @@ func _update_hover_at_screen_pos(screen_pos: Vector2) -> void:
 			_shader_mat.set_shader_parameter("hovered_region_id", _hovered_region_id)
 
 
-func _find_nearest_matching_region(screen_pos: Vector2, radius_px: float = 14.0) -> Dictionary:
+func _find_nearest_matching_region(screen_pos: Vector2, radius_px: float = PAINT_REACH_PX) -> Dictionary:
 	var inv_xform := get_viewport().get_canvas_transform().affine_inverse()
 	var inv_canvas_w := 1.0 / maxf(_canvas_size.x, 1.0)
 	var inv_canvas_h := 1.0 / maxf(_canvas_size.y, 1.0)
@@ -1767,7 +1771,7 @@ func _try_paint_at_screen_pos(screen_pos: Vector2, is_drag_sweep: bool = false) 
 				AudioManager.play_error_tap()
 				IOSBridge.trigger_haptic("selection")
 			return
-		var match_hit := _find_nearest_matching_region(screen_pos, 14.0)
+		var match_hit := _find_nearest_matching_region(screen_pos)
 		var match_rid := int(match_hit.get("rid", 0))
 		if match_rid > 0:
 			if match_rid == _last_swept_region_id:
@@ -2254,6 +2258,7 @@ func _on_undo_pressed() -> void:
 				_leave_finished_view()
 				_set_celebration_hud_dimmed(false)
 				_sync_selected_palette_shader()
+				_refit_boss()
 
 
 ## The undone colour lifts off instead of vanishing in one frame.
@@ -3002,6 +3007,7 @@ func _play_bottom_up_reveal(hold_sec: float = 0.0) -> void:
 	if _wax_seal.visible:
 		_wax_seal.fade_to(0.0)
 	_timelapse_active = true
+	_update_minimap()
 	FramePacer.hold(9.0)
 	_finish_anim_elapsed = 0.0
 	_update_zoom_pill_state()
@@ -3129,6 +3135,7 @@ func _on_timelapse_pressed() -> void:
 	if _history.is_empty():
 		return
 	_timelapse_active = true
+	_update_minimap()
 	FramePacer.hold(9.0)
 	_finish_anim_elapsed = 0.0
 	_update_zoom_pill_state()
@@ -3156,6 +3163,7 @@ func _on_timelapse_pressed() -> void:
 
 func _finish_timelapse() -> void:
 	_timelapse_active = false
+	_update_minimap()
 	_shader_mat.set_shader_parameter("bloom_duration", BLOOM_DURATION_DEFAULT)
 	_shader_mat.set_shader_parameter("wet_edge", 1.0)
 	_shader_mat.set_shader_parameter("lineart_opacity", 1.0 if _has_art_color else (0.14 if _soften_lines else 1.0))
@@ -4115,7 +4123,7 @@ func _shows_minimap() -> bool:
 func _setup_boss(id_map_tex: Texture2D) -> void:
 	if not _is_boss():
 		return
-	(_wax_seal.material as ShaderMaterial).set_shader_parameter("wax", BOSS_WAX)
+	_wax_seal.set_wax(BOSS_WAX)
 	if _minimap == null:
 		_minimap = BossMinimap.new()
 		_hud_layer.add_child(_minimap)
@@ -4476,6 +4484,9 @@ func _apply_theme() -> void:
 
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("paper_base_rgb", GameState.get_paper_base_rgb())
+	if _minimap != null:
+		_minimap.apply_theme()
+		_update_minimap()
 	if _mixing_dish != null:
 		_mixing_dish.apply_theme(tokens)
 	_update_palette_buttons_in_place()

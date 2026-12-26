@@ -296,9 +296,11 @@ func _sync_sound() -> void:
 
 
 ## Five rising notes of a sound the player may not own. A new preview ends the last one.
-func preview_sound(sound_id: String) -> void:
+func preview_sound(sound_id: String, wait_sec: float = 0.0) -> void:
 	_preview_serial += 1
 	var serial := _preview_serial
+	if wait_sec > 0.0:
+		await get_tree().create_timer(wait_sec).timeout
 	var paths := sound_paths(sound_id)
 	for i in range(5):
 		if GameState.muted or serial != _preview_serial or not is_inside_tree() or _note_player == null:

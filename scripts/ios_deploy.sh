@@ -29,13 +29,18 @@ fi
 
 # Physical devices that can be reached now. Apple's names use a curly apostrophe.
 DEVICES="$(xcrun devicectl list devices 2>/dev/null | grep physical | grep -v unavailable | sed "s/’/'/g" || true)"
-MATCH="$(grep -iF -- "${WANTED//’/\'}" <<<"$DEVICES" || true)"
+MATCH="$(grep -iF -- "$(sed "s/’/'/g" <<<"$WANTED")" <<<"$DEVICES" || true)"
 if [[ -z "$MATCH" || "$(wc -l <<<"$MATCH")" -ne 1 ]]; then
   echo "\"$WANTED\" must match exactly one available device. Available:" >&2
   echo "${DEVICES:-none}" >&2
   exit 1
 fi
-UDID="$(grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' <<<"$MATCH" | head -1)"
+# Older devices have a UDID of 40 digits.
+UDID="$(grep -oE '[0-9A-F]{8}-[0-9A-F]{16}|[0-9a-fA-F]{40}' <<<"$MATCH" | head -1 || true)"
+if [[ -z "$UDID" ]]; then
+  echo "No UDID found in: $MATCH" >&2
+  exit 1
+fi
 
 LOG="$CHALKIN_BUILD_IOS/DerivedData/deploy.log"
 mkdir -p "$(dirname "$LOG")"

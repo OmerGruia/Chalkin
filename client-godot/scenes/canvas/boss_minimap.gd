@@ -69,6 +69,13 @@ func setup(id_map: Texture2D, lut: Texture2D) -> void:
 	_picture.material = mat
 	_picture.size = size
 	_marks.size = size
+	apply_theme()
+
+
+## Unpainted paper gets the same Night Mode tint as the painting itself.
+func apply_theme() -> void:
+	(_picture.material as ShaderMaterial).set_shader_parameter("paper", GameState.get_paper_base_rgb())
+	queue_redraw()
 
 
 func show_view(uv: Rect2) -> void:

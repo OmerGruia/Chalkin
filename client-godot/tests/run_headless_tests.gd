@@ -1747,6 +1747,14 @@ func _test_boss_canvas(gs: Node) -> void:
 		empty.x += 8.0
 	swipe.call([empty, empty + Vector2(40, 0), empty + Vector2(100, 0)] as Array[Vector2])
 	_assert(cam.position.x < before - 10.0 and int(cv.call("_count_filled_regions")) == filled, "Boss: a drag from anywhere else moves the picture and paints nothing")
+	# Every place where a drag paints instead of panning must have a shape to paint.
+	var stuck := 0
+	for y in range(200, 600, 7):
+		for x in range(40, 350, 7):
+			var spot := Vector2(x, y)
+			if bool(cv.call("_drag_paints_from", spot)) and int(cv.call("_find_nearest_matching_region", spot).get("rid", 0)) <= 0:
+				stuck += 1
+	_assert(stuck == 0, "Boss: a drag either paints or moves the picture, never nothing", str(stuck))
 	# Two open shapes of the chosen color on screen: a drag from one to the other paints both.
 	cam.set("_pan_velocity", Vector2.ZERO)
 	var open: Array[Vector2] = []
@@ -1789,6 +1797,24 @@ func _test_boss_canvas(gs: Node) -> void:
 		await process_frame
 	var whole: Rect2 = cam.call("view_uv")
 	_assert(whole.size.x > 0.99 and whole.size.y > 0.99 and not map.visible, "Boss: finished, an iPhone shows the whole picture", str(whole))
+	(cv.get("_undo_stack") as Array).append({"region_id": int(cv.get("_regions_list")[0]["id"]), "prev_hex": null, "prev_tex": 0, "new_hex": hist[0]["hex"], "new_tex": 0})
+	cv.set("_timelapse_active", false)
+	cv.call("_on_undo_pressed")
+	for i in range(4):
+		await process_frame
+	_assert(bool(cam.call("fills_height")) and map.visible, "Boss: undoing the last shape goes back to the tall view")
+	cv.call("_on_timelapse_pressed")
+	_assert(bool(cv.get("_timelapse_active")) and not map.visible, "Boss: the mini-map hides during a replay")
+	cv.call("_finish_timelapse")
+	_assert(map.visible, "Boss: and comes back after it")
+	var paper := func() -> Vector3: return ((map.get("_picture") as ColorRect).material as ShaderMaterial).get_shader_parameter("paper")
+	var orig_night: bool = gs.night_mode
+	gs.night_mode = not orig_night
+	cv.call("_apply_theme")
+	_assert(paper.call() == gs.get_paper_base_rgb(), "Boss: the mini-map paper follows Night Mode")
+	gs.night_mode = orig_night
+	cv.call("_apply_theme")
+	_assert(paper.call() == gs.get_paper_base_rgb(), "Boss: and goes back with it")
 	cv.call("_on_clear_pressed")
 	for i in range(4):
 		await process_frame
@@ -1822,6 +1848,16 @@ func _test_boss_canvas(gs: Node) -> void:
 	for i in range(3):
 		await process_frame
 	_assert(wide.global_position.y >= 200.0 and is_equal_approx(wide.size.x, 400.0), "Boss: its card takes a whole row under the others", str(wide.get_global_rect()))
+	column.size.y += 500.0
+	for i in range(3):
+		await process_frame
+	_assert(wide.global_position.y < 240.0, "Boss: on a short page its card stays right under the others", str(wide.get_global_rect()))
+	var wide_card: Control = film.call("make_end_card", Vector2(1920, 1080))
+	var tall_card: Control = film.call("make_end_card", Vector2(1080, 1440))
+	var name_px := func(c: Control) -> int: return (c.find_children("*", "Label", true, false)[1] as Label).get_theme_font_size("font_size")
+	_assert(name_px.call(wide_card) == name_px.call(tall_card), "Boss: the end card's words are the same size in a wide video")
+	wide_card.free()
+	tall_card.free()
 	column.queue_free()
 
 
@@ -2072,6 +2108,20 @@ func _test_new_albums(gs: Node, ac: Node) -> void:
 	_assert(not gs.get_all_iap_skus().has(draft_sku) and not gs.unlock_store_pack_with_iap(draft_id) and not AlbumCatalog.is_upcoming(draft_sku), "Albums: an unreleased one cannot be bought in the App Store")
 	AlbumCatalog.preview_override = 1
 	_assert(gs.get_store_painting_packs()[0]["id"] == draft_id and AlbumCatalog.is_upcoming(draft_sku) and not AlbumCatalog.is_upcoming("test.old"), "Albums: an Xcode install shows it first")
+	var store_result: Array = []
+	var on_result := func(status: String, detail: String) -> void: store_result.append([status, detail])
+	var bridge := root.get_node("IOSBridge")
+	bridge.connect("iap_purchase_result", on_result)
+	bridge.call("purchase_iap", draft_sku)
+	bridge.disconnect("iap_purchase_result", on_result)
+	_assert(store_result == [["ok", draft_sku]], "Albums: a test install unlocks an unreleased one without the App Store", str(store_result))
+	AlbumCatalog.preview_override = 0
+	gs.apply_storekit_entitlements([draft_sku])
+	_assert(not gs.owned_packs.has(draft_id), "Albums: in the App Store an unreleased one is not granted")
+	AlbumCatalog.preview_override = 1
+	gs.apply_storekit_entitlements([draft_sku])
+	_assert(gs.owned_packs.has(draft_id), "Albums: a test install does grant it")
+	gs.owned_packs.erase(draft_id)
 	var offered: Array = gs.get_unowned_store_packs().map(func(p: Dictionary) -> String: return p["id"])
 	_assert(not offered.has(draft_id), "Albums: an unreleased one is never a free gift")
 	AlbumCatalog._albums.assign([draft])

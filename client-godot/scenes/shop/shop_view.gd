@@ -495,8 +495,7 @@ func _make_sound_row(sound: Dictionary) -> Control:
 		elif GameState.buy_sound(sid):
 			AudioManager.play_coin_spend()
 			IOSBridge.trigger_haptic("success")
-			await get_tree().create_timer(0.35).timeout
-			AudioManager.preview_sound(sid)
+			AudioManager.preview_sound(sid, 0.35)
 	)
 	row.add_child(act)
 	var tag := _make_owned_tag("In use")
