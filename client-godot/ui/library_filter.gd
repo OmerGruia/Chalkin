@@ -1,10 +1,10 @@
 class_name LibraryFilter extends Button
-## One control for which paintings the Library lists: All, Unfinished or Framed.
+## One control for which paintings the Library lists: All, Unfinished, Framed or Favorites.
 ## The button names the current choice; tapping it opens a small list with counts.
 
 signal chosen(mode: String)
 
-const MODES := [["all", "All"], ["unfinished", "Unfinished"], ["framed", "Framed"]]
+const MODES := [["all", "All"], ["unfinished", "Unfinished"], ["framed", "Framed"], ["favorites", "Favorites"]]
 const ROW_H := 48.0
 const MENU_W := 208.0
 
@@ -86,7 +86,7 @@ func open_menu() -> void:
 	for row: Array in MODES:
 		rows.add_child(_make_row(row[0], row[1], tokens))
 	var at := get_global_rect()
-	var sz := Vector2(MENU_W, ROW_H * 3.0 + 16.0)
+	var sz := Vector2(MENU_W, ROW_H * float(MODES.size()) + 2.0 * float(maxi(0, MODES.size() - 1)) + 12.0)
 	card.size = sz
 	card.position = Vector2(clampf(at.end.x - sz.x, 8.0, get_viewport_rect().size.x - sz.x - 8.0), at.end.y + 6.0)
 	if DisplayServer.get_name() == "headless":

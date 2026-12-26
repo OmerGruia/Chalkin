@@ -657,6 +657,8 @@ var owned_sounds: Array[String] = []
 var active_sound: String = "classic"
 ## Finished packs whose gold frame was already shown for the first time.
 var framed_packs: Dictionary = {}
+## Painting ids the player hearted. Unknown ids are kept for newer versions.
+var favorites: Array[String] = []
 var gilded_explorer: bool = false
 var coins: int = 20:
 	set(v):
@@ -1254,6 +1256,36 @@ func mark_pack_framed(pack_id: String) -> void:
 	save_settings()
 
 
+func is_favorite(canvas_id: String) -> bool:
+	return not canvas_id.is_empty() and favorites.has(canvas_id)
+
+
+func set_favorite(canvas_id: String, on: bool) -> bool:
+	if canvas_id.is_empty():
+		return false
+	var changed := false
+	if on:
+		if not favorites.has(canvas_id):
+			favorites.append(canvas_id)
+			changed = true
+	else:
+		var idx := favorites.find(canvas_id)
+		if idx >= 0:
+			favorites.remove_at(idx)
+			changed = true
+	if changed:
+		if not _is_loading_settings:
+			settings_changed.emit()
+		save_settings()
+	return changed
+
+
+func toggle_favorite(canvas_id: String) -> bool:
+	var next := not is_favorite(canvas_id)
+	set_favorite(canvas_id, next)
+	return next
+
+
 func unlock_canvas_with_coins(canvas_id: String, region_count: int) -> bool:
 	if canvas_id.is_empty() or unlocked_canvases.has(canvas_id):
 		return false
@@ -1641,6 +1673,7 @@ func save_settings() -> void:
 		"owned_sounds": owned_sounds,
 		"active_sound": active_sound,
 		"framed_packs": framed_packs,
+		"favorites": favorites,
 		"gilded_explorer": gilded_explorer,
 		"coins": coins,
 		"daily_free_hints_date": daily_free_hints_date,
@@ -1664,6 +1697,8 @@ func _drop_mistyped_settings(parsed: Dictionary) -> void:
 	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints", "pencil_tips_shown"]:
 		if parsed.has(key) and (not typeof(parsed[key]) in [TYPE_INT, TYPE_FLOAT] or absf(float(parsed[key])) > 1.0e9):
 			parsed.erase(key)
+	if parsed.has("favorites") and typeof(parsed["favorites"]) != TYPE_ARRAY:
+		parsed.erase("favorites")
 	var done: Variant = parsed.get("completed_canvases")
 	if typeof(done) == TYPE_DICTIONARY:
 		for cid in (done as Dictionary).keys():
@@ -1757,6 +1792,13 @@ func load_settings() -> void:
 		active_sound = "classic"
 	var fp: Variant = parsed.get("framed_packs", {})
 	framed_packs = fp if typeof(fp) == TYPE_DICTIONARY else {}
+	favorites = []
+	var favs: Variant = parsed.get("favorites", [])
+	if typeof(favs) == TYPE_ARRAY:
+		for fid in favs:
+			# Unknown ones may come from a newer version or unowned pack: keep them.
+			if typeof(fid) == TYPE_STRING and not (fid as String).is_empty() and not favorites.has(fid):
+				favorites.append(fid)
 	gilded_explorer = bool(parsed.get("gilded_explorer", false))
 	coins = int(parsed.get("coins", 20))
 	daily_free_hints_date = str(parsed.get("daily_free_hints_date", ""))

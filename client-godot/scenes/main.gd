@@ -72,6 +72,7 @@ var _unlock_in_flight: bool = false
 var _active_category: String = "All"
 var _home_browse_mode: String = "packages"
 var _showing_framed_only: bool = false
+var _showing_favorites_only: bool = false
 var _newly_framed_pack: PackFrame = null
 var _world_books_empty: bool = false
 ## My Studio shows a single empty-state card (centred, one column on iPad).
@@ -262,7 +263,7 @@ func _ready() -> void:
 	if open_at_hints and _shop_view() != null:
 		_shop_view().show_hints(_cards_scroll)
 	_show_category_chip(_active_category, false)
-	if not scroll_pack.is_empty() and _view_mode == "worlds" and _home_browse_mode == "packages" and not _showing_framed_only and pending_open.is_empty():
+	if not scroll_pack.is_empty() and _view_mode == "worlds" and _home_browse_mode == "packages" and not _showing_filter_view() and pending_open.is_empty():
 		_scroll_to_pack_card(scroll_pack, _view_build_gen)
 	elif return_scroll > 0:
 		_restore_home_scroll(return_scroll)
@@ -788,9 +789,15 @@ func _refresh_category_bar() -> void:
 	_update_category_bar_theme()
 
 
+func _showing_filter_view() -> bool:
+	return _showing_framed_only or _showing_favorites_only
+
+
 func _library_filter() -> String:
 	if _showing_framed_only:
 		return "framed"
+	if _showing_favorites_only:
+		return "favorites"
 	return "unfinished" if GameState.hide_completed_canvases else "all"
 
 
@@ -798,11 +805,14 @@ func _library_filter() -> String:
 func _update_library_filter() -> void:
 	if _filter_btn == null:
 		return
-	var counts := {"all": 0, "unfinished": 0, "framed": 0}
+	var counts := {"all": 0, "unfinished": 0, "framed": 0, "favorites": 0}
 	for h in AssetCache.list_all_library_canvases():
-		var done := GameState.get_canvas_completion(str(h.get("id", ""))) >= 0.999
+		var cid := str(h.get("id", ""))
+		var done := GameState.get_canvas_completion(cid) >= 0.999
 		if done:
 			counts["framed"] += 1
+		if GameState.is_favorite(cid):
+			counts["favorites"] += 1
 		if _active_category == "All" or str(h.get("category", "")) == _active_category:
 			counts["all"] += 1
 			if not done:
@@ -813,7 +823,8 @@ func _update_library_filter() -> void:
 
 func _on_library_filter_chosen(mode: String) -> void:
 	_showing_framed_only = mode == "framed"
-	if mode != "framed" and GameState.hide_completed_canvases != (mode == "unfinished"):
+	_showing_favorites_only = mode == "favorites"
+	if mode in ["all", "unfinished"] and GameState.hide_completed_canvases != (mode == "unfinished"):
 		GameState.hide_completed_canvases = mode == "unfinished" # rebuilds the list
 		return
 	_update_category_bar_theme()
@@ -823,11 +834,12 @@ func _on_library_filter_chosen(mode: String) -> void:
 
 
 func _on_home_browse_mode_selected(mode: String) -> void:
-	if _home_browse_mode == mode and not _showing_framed_only:
+	if _home_browse_mode == mode and not _showing_filter_view():
 		return
 	var bar_was := _category_bar != null and _category_bar.is_visible_in_tree()
 	_home_browse_mode = mode
 	_showing_framed_only = false
+	_showing_favorites_only = false
 	_update_category_bar_theme()
 	_build_world_books()
 	_update_grid_columns()
@@ -883,10 +895,11 @@ func _show_category_chip(cat: String, animate: bool = true) -> void:
 
 
 func _on_category_selected(cat: String) -> void:
-	if _home_browse_mode == "all" and _active_category == cat and not _showing_framed_only:
+	if _home_browse_mode == "all" and _active_category == cat and not _showing_filter_view():
 		return
 	_home_browse_mode = "all"
 	_showing_framed_only = false
+	_showing_favorites_only = false
 	_active_category = cat
 	_update_category_bar_theme()
 	_build_world_books()
@@ -1047,8 +1060,8 @@ func _update_category_bar_theme() -> void:
 					sb.content_margin_right = pad_x
 					sb.content_margin_top = pad_y
 					sb.content_margin_bottom = pad_y
-	apply_row_pill.call(_home_mode_packages_btn, is_packages_mode and not _showing_framed_only)
-	apply_row_pill.call(_home_mode_all_btn, (not is_packages_mode) and not _showing_framed_only)
+	apply_row_pill.call(_home_mode_packages_btn, is_packages_mode and not _showing_filter_view())
+	apply_row_pill.call(_home_mode_all_btn, (not is_packages_mode) and not _showing_filter_view())
 	if _category_bar != null:
 		_category_bar.visible = (not is_packages_mode) and (_category_bar_row == null or _category_bar_row.visible)
 	if _home_mode_spacer != null:
@@ -1056,10 +1069,10 @@ func _update_category_bar_theme() -> void:
 	for cat in _category_buttons.keys():
 		var btn: Button = _category_buttons[cat] as Button
 		if btn != null:
-			UITheme.apply_pill_button(btn, tokens, (not _showing_framed_only) and (cat == _active_category), 22)
+			UITheme.apply_pill_button(btn, tokens, (not _showing_filter_view()) and (cat == _active_category), 22)
 	# The Packs list ignores the filter, so it is only offered where it acts.
 	if _filter_btn != null:
-		_filter_btn.visible = not is_packages_mode or _showing_framed_only
+		_filter_btn.visible = not is_packages_mode or _showing_filter_view()
 	_update_library_filter()
 
 
@@ -1092,7 +1105,7 @@ func _build_todays_picture_card() -> void:
 	for child in _todays_picture_card.get_children():
 		child.queue_free()
 
-	if _active_category != "All" or _showing_framed_only:
+	if _active_category != "All" or _showing_filter_view():
 		_todays_picture_card.visible = false
 		return
 
@@ -1320,7 +1333,7 @@ func _build_continue_painting_card() -> void:
 		_continue_painting_card.remove_child(child)
 		child.queue_free()
 
-	if _view_mode != "worlds" or _showing_framed_only:
+	if _view_mode != "worlds" or _showing_filter_view():
 		_continue_painting_card.visible = false
 		return
 
@@ -1674,11 +1687,11 @@ func _build_world_books() -> void:
 
 	_world_books_empty = false
 	_build_continue_painting_card()
-	if _todays_picture_card != null and is_instance_valid(_todays_picture_card) and (_active_category != "All" or _showing_framed_only or _home_browse_mode == "packages"):
+	if _todays_picture_card != null and is_instance_valid(_todays_picture_card) and (_active_category != "All" or _showing_filter_view() or _home_browse_mode == "packages"):
 		_todays_picture_card.visible = false
 
 	var tokens := GameState.get_tokens()
-	if _home_browse_mode == "packages" and not _showing_framed_only:
+	if _home_browse_mode == "packages" and not _showing_filter_view():
 		var empty_covers: Array[String] = []
 		var hero_canvases := AssetCache.list_hero_canvases()
 		var owned_packs := _library_packs_in_order()
@@ -1736,6 +1749,9 @@ func _build_world_books() -> void:
 		if _showing_framed_only:
 			if not is_completed:
 				continue
+		elif _showing_favorites_only:
+			if not GameState.is_favorite(cid):
+				continue
 		else:
 			if _active_category != "All" and str(item.get("category", "")) != _active_category:
 				continue
@@ -1765,6 +1781,8 @@ func _build_world_books() -> void:
 		_cards_grid.columns = 1
 		if _showing_framed_only:
 			_cards_grid.add_child(_make_framed_empty_card(tokens))
+		elif _showing_favorites_only:
+			_cards_grid.add_child(_make_favorites_empty_card(tokens))
 		elif GameState.hide_completed_canvases:
 			_cards_grid.add_child(_make_all_completed_empty_card(tokens))
 		else:
@@ -1883,7 +1901,7 @@ func _fill_painting_cards() -> void:
 
 func _missing_painting_cards() -> Array[int]:
 	var missing: Array[int] = []
-	if _view_mode != "worlds" or (_home_browse_mode == "packages" and not _showing_framed_only):
+	if _view_mode != "worlds" or (_home_browse_mode == "packages" and not _showing_filter_view()):
 		return missing
 	if _painting_items_built >= _painting_items.size() or _cards_grid.get_child_count() == 0:
 		return missing
@@ -1911,7 +1929,7 @@ func _scroll_place_label() -> String:
 	if _view_mode != "worlds" or _world_books_empty or _scroll_handle == null:
 		return ""
 	var at := _scroll_handle.progress()
-	if _home_browse_mode != "packages" or _showing_framed_only:
+	if _home_browse_mode != "packages" or _showing_filter_view():
 		var total := _painting_items.size()
 		return "%d / %d" % [1 + roundi(at * float(total - 1)), total]
 	var look_y := _cards_scroll.global_position.y + _cards_scroll.size.y * at
@@ -2042,6 +2060,20 @@ func _make_framed_empty_card(tokens: Dictionary) -> PanelContainer:
 		{"text": "Browse Library", "primary": true, "call": func() -> void:
 			AudioManager.play_button_tap()
 			_showing_framed_only = false
+			_showing_favorites_only = false
+			_active_category = "All"
+			_update_category_bar_theme()
+			_build_world_books()
+			_update_grid_columns()},
+	], tokens, UITheme.is_phone_portrait(self))
+
+
+func _make_favorites_empty_card(tokens: Dictionary) -> PanelContainer:
+	return EmptyNote.make("FavoritesEmptyState", _empty_picture(0), "Tap the heart on a painting to save it here.", [
+		{"text": "Browse Library", "primary": true, "call": func() -> void:
+			AudioManager.play_button_tap()
+			_showing_framed_only = false
+			_showing_favorites_only = false
 			_active_category = "All"
 			_update_category_bar_theme()
 			_build_world_books()
@@ -2058,6 +2090,7 @@ func _make_all_completed_empty_card(tokens: Dictionary) -> PanelContainer:
 		{"text": "View Framed", "primary": true, "call": func() -> void:
 			AudioManager.play_button_tap()
 			_showing_framed_only = true
+			_showing_favorites_only = false
 			_update_category_bar_theme()
 			_build_world_books()
 			_update_grid_columns()},
@@ -3013,6 +3046,7 @@ func _show_celebration(key: String, config: Dictionary, on_closed: Callable) -> 
 func _open_library_packages() -> void:
 	_home_browse_mode = "packages"
 	_showing_framed_only = false
+	_showing_favorites_only = false
 	_active_category = "All"
 	if _view_mode == "worlds":
 		_update_category_bar_theme()
@@ -3523,14 +3557,17 @@ func _open_my_art_lightbox(item: Dictionary, tex: Texture2D, from: Rect2 = Rect2
 		actions.push_front({"name": "DeleteButton", "text": "", "icon": "clear", "danger": true, "hint": "Delete", "call": func(_b: Button) -> void:
 			_confirm_delete_custom_photo(cid, str(item.get("title", cid)), 110)
 		})
-	ArtViewer.open(self, "MyArtLightbox", {
+	var viewer_cfg := {
 		"item": item,
 		"title": str(item.get("title", cid)),
 		"texture": tex,
 		"tier": DifficultyTier.tier_of(item),
 		"from": from,
 		"actions": actions,
-	})
+	}
+	if not bool(item.get("is_custom_photo", false)) and not cid.is_empty():
+		viewer_cfg["favorite_id"] = cid
+	ArtViewer.open(self, "MyArtLightbox", viewer_cfg)
 
 
 func _close_my_art_lightbox() -> void:
@@ -3825,7 +3862,7 @@ func _update_grid_columns() -> void:
 		if _world_books_empty:
 			_cards_grid.columns = 1
 			return
-		if _home_browse_mode == "packages" and not _showing_framed_only:
+		if _home_browse_mode == "packages" and not _showing_filter_view():
 			_cards_grid.columns = 2 if w >= 720.0 or _packs_two_up else 1
 			return
 		if w < 720.0:
@@ -4052,6 +4089,7 @@ func _capture_home_return_state() -> void:
 		"browse_mode": _home_browse_mode,
 		"category": _active_category,
 		"framed_only": _showing_framed_only,
+		"favorites_only": _showing_favorites_only,
 		"my_studio_filter": _my_studio_filter,
 		"scroll": _cards_scroll.scroll_vertical if _cards_scroll != null else 0,
 		"pack_return": _pack_return,
@@ -4083,6 +4121,7 @@ func _apply_home_return_state() -> int:
 	_home_browse_mode = browse if browse in ["packages", "all"] else "packages"
 	_active_category = str(st.get("category", "All"))
 	_showing_framed_only = bool(st.get("framed_only", false))
+	_showing_favorites_only = bool(st.get("favorites_only", false)) and not _showing_framed_only
 	_my_studio_filter = str(st.get("my_studio_filter", ""))
 	_pending_scroll_pack_id = str(st.get("scroll_pack_id", ""))
 	return maxi(0, int(st.get("scroll", 0)))

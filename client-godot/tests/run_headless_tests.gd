@@ -107,6 +107,7 @@ func _run_all() -> void:
 		{"name": "resume_view", "fn": func() -> void: await _test_resume_view(game_state)},
 		{"name": "shapes_left", "fn": func() -> void: await _test_shapes_left(game_state)},
 		{"name": "fading_buttons", "fn": func() -> void: await _test_fading_buttons(game_state)},
+		{"name": "favorites", "fn": func() -> void: await _test_favorites(game_state, asset_cache)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
@@ -4349,7 +4350,7 @@ func _test_hide_completed_and_framed_filter(gs: Node, ac: Node) -> void:
 	filter_btn.emit_signal("pressed")
 	await process_frame
 	var rows := (filter_btn.get("_menu") as Control).find_children("Filter_*", "Button", true, false)
-	_assert(rows.size() == 3, "The filter list offers All, Unfinished and Framed", str(rows.size()))
+	_assert(rows.size() == 4, "The filter list offers All, Unfinished, Framed and Favorites", str(rows.size()))
 	filter_btn.call("close_menu")
 	var choose := func(id: String) -> void:
 		filter_btn.call("open_menu")
@@ -7568,6 +7569,301 @@ func _test_fading_buttons(gs: Node) -> void:
 	gs.daily_free_hints_used = orig_free_used
 	gs.daily_free_hints_date = orig_free_date
 	gs.save_settings()
+
+
+func _test_favorites(gs: Node, ac: Node) -> void:
+	var orig_favs: Array = gs.favorites.duplicate()
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_hide: bool = bool(gs.hide_completed_canvases)
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_reduced: bool = gs.reduced_motion
+	var orig_daily: bool = gs.active_daily_mode
+	var orig_night: bool = gs.night_mode
+	var orig_larger: bool = gs.larger_text
+	var orig_return: Dictionary = gs.home_return_state.duplicate(true)
+	var orig_coins: int = int(gs.coins)
+	var orig_stamps: int = int(gs.palette_stamps)
+	var orig_sounds: Array = gs.owned_sounds.duplicate()
+	var orig_active_sound: String = str(gs.active_sound)
+	var orig_framed_packs: Dictionary = gs.framed_packs.duplicate(true)
+
+	# 1. Defaults, add, remove, toggle.
+	var fresh_gs: Node = gs.get_script().new()
+	_assert(fresh_gs.get("favorites") is Array and (fresh_gs.get("favorites") as Array).is_empty(), "Favorites: default is empty")
+	fresh_gs.free()
+
+	gs.favorites.clear()
+	_assert(not gs.is_favorite("fav_probe_a"), "Favorites: unset id is not favorite")
+	_assert(gs.set_favorite("fav_probe_a", true) and gs.is_favorite("fav_probe_a"), "Favorites: set_favorite adds id")
+	_assert(not gs.set_favorite("fav_probe_a", true) and gs.favorites.size() == 1, "Favorites: adding duplicate is a no-op")
+	_assert(gs.toggle_favorite("fav_probe_a") == false and not gs.is_favorite("fav_probe_a"), "Favorites: toggle_favorite removes id")
+	_assert(gs.toggle_favorite("fav_probe_a") == true and gs.is_favorite("fav_probe_a"), "Favorites: toggle_favorite re-adds id")
+	_assert(not gs.set_favorite("", true), "Favorites: empty id ignored")
+
+	# 2. Save/load round trip keeps unknown ids; skips bad array entries.
+	gs.set_favorite("future_unknown_id_99", true)
+	gs.save_settings()
+	gs._is_loading_settings = true
+	gs.favorites.clear()
+	gs._is_loading_settings = false
+	gs.load_settings()
+	_assert(gs.is_favorite("fav_probe_a") and gs.is_favorite("future_unknown_id_99"), "Favorites: save/load round trip keeps known and unknown ids", str(gs.favorites))
+
+	# 3. Mistyped value dropped without aborting load_settings().
+	for bad_val in ["oops", 123, {"a": 1}, null]:
+		var bad_dict := {"favorites": bad_val}
+		gs.call("_drop_mistyped_settings", bad_dict)
+		_assert(not bad_dict.has("favorites"), "Favorites: mistyped value dropped (%s)" % str(typeof(bad_val)))
+	var old_settings_bytes := FileAccess.get_file_as_bytes(gs.SETTINGS_PATH) if FileAccess.file_exists(gs.SETTINGS_PATH) else PackedByteArray()
+	var wf_bad := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+	wf_bad.store_string(JSON.stringify({"favorites": "not_an_array", "night_mode": true}))
+	wf_bad.close()
+	gs.load_settings()
+	_assert(gs.favorites.is_empty() and gs.night_mode == true, "Favorites: load_settings survives mistyped favorites")
+	var wf_mixed := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+	wf_mixed.store_string(JSON.stringify({"favorites": [123, "", null, "future_kept_1", "future_kept_1"]}))
+	wf_mixed.close()
+	gs.load_settings()
+	_assert(gs.favorites.size() == 1 and gs.favorites[0] == "future_kept_1", "Favorites: load_settings keeps valid unknown strings and deduplicates", str(gs.favorites))
+	if not old_settings_bytes.is_empty():
+		var rf := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+		rf.store_buffer(old_settings_bytes)
+		rf.close()
+
+	# 4. Library filter, counts ignoring unknown/photo ids, empty state, live update, Back return state.
+	var lib: Array = ac.list_all_library_canvases()
+	_assert(lib.size() >= 2, "Favorites: library has at least 2 paintings")
+	var c1: Dictionary = lib[0]
+	var c2: Dictionary = lib[1]
+	var cid1 := str(c1.get("id", ""))
+	var cid2 := str(c2.get("id", ""))
+
+	gs._is_loading_settings = true
+	gs.favorites.clear()
+	gs.favorites.append("unknown_future_id_77")
+	gs.favorites.append("custom_photo_not_in_library")
+	gs.hide_completed_canvases = false
+	gs.completed_canvases.clear()
+	gs.completed_canvases[cid1] = 1.0
+	gs.night_mode = false
+	gs.larger_text = false
+	gs._is_loading_settings = false
+	gs.save_settings()
+
+	var main_vp := SubViewport.new()
+	main_vp.size = Vector2i(375, 667)
+	root.add_child(main_vp)
+	var main_inst: Control = load("res://scenes/main.tscn").instantiate()
+	main_vp.add_child(main_inst)
+	await process_frame
+	main_inst.set("_view_mode", "worlds")
+	main_inst.set("_home_browse_mode", "all")
+	main_inst.call("_build_current_view")
+	await process_frame
+
+	var filter_btn := main_inst.find_child("LibraryFilterButton", true, false) as Button
+	_assert(filter_btn != null, "Favorites: LibraryFilterButton exists")
+	filter_btn.call("open_menu")
+	await process_frame
+	var fav_row := (filter_btn.get("_menu") as Control).find_child("Filter_favorites", true, false) as Button
+	_assert(fav_row != null, "Favorites: Favorites row exists in LibraryFilter menu")
+	_assert(int((filter_btn.get("_counts") as Dictionary).get("favorites", -1)) == 0, "Favorites: count ignores unknown and non-library ids")
+	if fav_row != null:
+		fav_row.pressed.emit()
+	await process_frame
+
+	var grid: GridContainer = main_inst.get_node("Margin/VBox/CardsScroll/CardsMargin/CardsGrid") as GridContainer
+	var empty_card := main_inst.find_child("FavoritesEmptyState", true, false) as PanelContainer
+	_assert(empty_card != null and grid.columns == 1, "Favorites: empty page shown when 0 library favorites")
+	if empty_card != null:
+		var empty_text := ""
+		for lbl in empty_card.find_children("*", "Label", true, false):
+			empty_text += (lbl as Label).text + " "
+		_assert(empty_text.to_lower().contains("heart"), "Favorites: empty page explains the heart", empty_text)
+		var browse_btn := empty_card.find_children("*", "Button", true, false)[0] as Button
+		browse_btn.pressed.emit()
+		await process_frame
+		_assert(not bool(main_inst.get("_showing_favorites_only")), "Favorites: Browse Library leaves Favorites filter")
+
+	# Add two favorites, check count, cards have NO heart, filter updates live when removed.
+	gs.set_favorite(cid1, true)
+	gs.set_favorite(cid2, true)
+	main_inst.call("_on_library_filter_chosen", "favorites")
+	await process_frame
+	_assert(filter_btn.text == "Favorites", "Favorites: filter button label reads Favorites", filter_btn.text)
+	_assert(int((filter_btn.get("_counts") as Dictionary).get("favorites", -1)) == 2, "Favorites: count matches 2 library favorites")
+	_assert(grid.get_child_count() == 2, "Favorites: grid shows 2 favorited paintings", str(grid.get_child_count()))
+	_assert(grid.find_child("FavoriteHeart", true, false) == null, "Favorites: Library cards have no heart")
+
+	# Back from a painting preserves the Favorites filter.
+	main_inst.call("_capture_home_return_state")
+	main_inst.set("_showing_favorites_only", false)
+	main_inst.call("_apply_home_return_state")
+	_assert(bool(main_inst.get("_showing_favorites_only")), "Favorites: filter survives _capture/_apply_home_return_state")
+
+	# Removing a favorite while Favorites filter is on updates list and count live.
+	gs.set_favorite(cid2, false)
+	await process_frame
+	_assert(grid.get_child_count() == 1, "Favorites: removing favorite updates list while filter is on", str(grid.get_child_count()))
+	_assert(int((filter_btn.get("_counts") as Dictionary).get("favorites", -1)) == 1, "Favorites: count drops to 1 on remove")
+
+	# 5. ArtViewer: Shop preview has NO heart; photo has NO heart; finished painting has heart & stays in step; reusable target switching works.
+	main_inst.call("_open_my_art_lightbox", c1, null, Rect2())
+	await process_frame
+	var viewer: Node = main_inst.get_node_or_null("MyArtLightbox")
+	_assert(viewer != null, "Favorites: MyArtLightbox opens")
+	var viewer_heart := viewer.find_child("FavoriteHeart", true, false) as Button
+	_assert(viewer_heart != null and viewer_heart.visible, "Favorites: finished painting large view shows heart")
+	if viewer_heart != null:
+		_assert(viewer_heart.custom_minimum_size.x >= 44.0 and viewer_heart.custom_minimum_size.y >= 44.0, "Favorites: large view heart >= 44pt")
+		_assert(bool(viewer_heart.call("is_favorited")) == true, "Favorites: large view heart starts filled")
+		viewer_heart.pressed.emit()
+		await process_frame
+		_assert(not gs.is_favorite(cid1), "Favorites: tapping large view heart removes favorite")
+		_assert(grid.find_child("FavoritesEmptyState", true, false) != null, "Favorites: removing last favorite from large view shows empty page behind it")
+		viewer_heart.pressed.emit()
+		await process_frame
+		_assert(gs.is_favorite(cid1), "Favorites: tapping large view heart again re-adds favorite")
+		# Reusable target switching for Section 9 Surprise Me.
+		viewer.call("set_favorite_target", cid2)
+		_assert(bool(viewer_heart.call("is_favorited")) == false, "Favorites: set_favorite_target updates heart to new painting")
+		viewer.call("set_favorite_target", "")
+		_assert(not viewer_heart.visible, "Favorites: set_favorite_target('') hides heart")
+	viewer.call("close")
+	await process_frame
+
+	# Shop preview ArtViewer without favorite_id has NO heart.
+	var art_viewer_script: Script = load("res://scenes/studio/art_viewer.gd")
+	var preview_viewer: Node = art_viewer_script.call("open", main_inst, "PreviewViewerTest", {"item": c1, "title": "Preview"})
+	await process_frame
+	_assert(preview_viewer.find_child("FavoriteHeart", true, false) == null, "Favorites: Shop preview ArtViewer has no heart")
+	preview_viewer.call("close")
+	await process_frame
+
+	# Photo ArtViewer has NO heart even if favorite_id is passed.
+	var photo_item := {"id": "custom_photo_1", "title": "My Photo", "is_custom_photo": true}
+	var photo_viewer: Node = art_viewer_script.call("open", main_inst, "PhotoViewerTest", {"item": photo_item, "title": "My Photo", "favorite_id": "custom_photo_1"})
+	await process_frame
+	_assert(photo_viewer.find_child("FavoriteHeart", true, false) == null, "Favorites: photo ArtViewer has no heart")
+	photo_viewer.call("close")
+	await process_frame
+
+	# 6. Paint Again keeps favorites.
+	main_inst.call("_confirm_paint_again", c1)
+	var confirm_layer: Node = main_inst.get_node_or_null("PaintAgainConfirm")
+	if confirm_layer != null:
+		for btn in confirm_layer.find_children("*", "Button", true, false):
+			if (btn as Button).text == "Paint Again":
+				(btn as Button).pressed.emit()
+				break
+	await process_frame
+	_assert(gs.is_favorite(cid1), "Favorites: Paint Again keeps favorite")
+
+	main_inst.queue_free()
+	main_vp.queue_free()
+	await process_frame
+
+	# 7. Canvas view: menu row + finish card heart stay in step, >= 44pt, Gentle Motion skips pop, photo hides both.
+	var canvas_dir := "res://assets/mock_canvases/demo_conservatory_60"
+	var demo_cid := "demo_conservatory_60"
+	var save_pbn: String = gs.get_save_path(demo_cid, "paint_by_number")
+	var save_free: String = gs.get_save_path(demo_cid, "free_expression")
+	var backups := {}
+	for bp in [save_pbn, save_pbn + ".bak", save_free, save_free + ".bak"]:
+		backups[bp] = FileAccess.get_file_as_bytes(bp) if FileAccess.file_exists(bp) else null
+		if FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(bp))
+
+	gs.ftue_completed = true
+	gs.active_daily_mode = false
+	gs.reduced_motion = true
+	gs.set_favorite(demo_cid, false)
+	gs.selected_canvas_dir = canvas_dir
+
+	var vp := SubViewport.new()
+	vp.size = Vector2i(375, 667)
+	root.add_child(vp)
+	var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	vp.add_child(cv)
+	for i in range(4):
+		await process_frame
+
+	var menu_fav_btn := cv.find_child("FavoriteButton", true, false) as Button
+	var finish_heart_btn := cv.find_child("FavoriteHeart", true, false) as Button
+	_assert(menu_fav_btn != null and menu_fav_btn.visible, "Favorites: painting menu has FavoriteButton")
+	_assert(finish_heart_btn != null and finish_heart_btn.visible, "Favorites: finish card has FavoriteHeart")
+	_assert(menu_fav_btn.custom_minimum_size.y >= 44.0 and finish_heart_btn.custom_minimum_size.x >= 44.0 and finish_heart_btn.custom_minimum_size.y >= 44.0, "Favorites: menu row and finish heart >= 44pt")
+
+	# Toggle from menu -> finish card updates & no pop under reduced_motion.
+	menu_fav_btn.pressed.emit()
+	await process_frame
+	_assert(gs.is_favorite(demo_cid) and menu_fav_btn.text == "Favorited" and bool(finish_heart_btn.call("is_favorited")), "Favorites: menu toggle updates GameState and finish card")
+	var menu_glyph := menu_fav_btn.get_node_or_null("HeartGlyph") as Control
+	_assert(menu_glyph == null or menu_glyph.scale.is_equal_approx(Vector2.ONE), "Favorites: Gentle Motion skips heart pop on menu")
+
+	# Toggle from finish card -> menu updates & no pop under reduced_motion.
+	finish_heart_btn.pressed.emit()
+	await process_frame
+	_assert(not gs.is_favorite(demo_cid) and menu_fav_btn.text == "Favorite" and not bool(finish_heart_btn.call("is_favorited")), "Favorites: finish card toggle updates GameState and menu")
+	_assert(finish_heart_btn.scale.is_equal_approx(Vector2.ONE), "Favorites: Gentle Motion skips heart pop on finish card")
+
+	# External toggle (e.g. from ArtViewer) updates both.
+	gs.set_favorite(demo_cid, true)
+	await process_frame
+	_assert(menu_fav_btn.text == "Favorited" and bool(finish_heart_btn.call("is_favorited")), "Favorites: external toggle keeps menu and finish card in step")
+
+	# Photo painting hides both controls.
+	var prev_meta: Dictionary = cv.get("_meta")
+	cv.set("_meta", {"canvas_id": demo_cid, "pack_id": "custom_photos", "is_custom_photo": true, "title": "My Photo"})
+	cv.call("_refresh_favorite_controls")
+	_assert(not menu_fav_btn.visible and not finish_heart_btn.visible, "Favorites: photo painting hides menu row and finish card heart")
+	cv.set("_meta", prev_meta)
+	cv.call("_refresh_favorite_controls")
+
+	cv.queue_free()
+	vp.queue_free()
+	await process_frame
+
+	# 8. Reset All Progress clears favorites.
+	gs.set_favorite("unknown_reset_test_id", true)
+	gs.reset_all_progress()
+	_assert(gs.favorites.is_empty(), "Favorites: Reset All Progress clears favorites")
+
+	# Restore saves and GameState cleanly.
+	for bp in backups.keys():
+		var abs_bp := ProjectSettings.globalize_path(str(bp))
+		if backups[bp] == null:
+			if FileAccess.file_exists(str(bp)):
+				DirAccess.remove_absolute(abs_bp)
+		else:
+			var wf := FileAccess.open(str(bp), FileAccess.WRITE)
+			if wf != null:
+				wf.store_buffer(backups[bp] as PackedByteArray)
+				wf.close()
+	gs._is_loading_settings = true
+	gs.favorites.clear()
+	for fid in orig_favs:
+		gs.favorites.append(str(fid))
+	gs.completed_canvases = orig_completed
+	gs.hide_completed_canvases = orig_hide
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+	gs.reduced_motion = orig_reduced
+	gs.active_daily_mode = orig_daily
+	gs.night_mode = orig_night
+	gs.larger_text = orig_larger
+	gs.home_return_state = orig_return
+	gs.coins = orig_coins
+	gs.palette_stamps = orig_stamps
+	gs.owned_sounds.clear()
+	for s in orig_sounds:
+		gs.owned_sounds.append(str(s))
+	gs.active_sound = orig_active_sound
+	gs.framed_packs = orig_framed_packs
+	gs._is_loading_settings = false
+	gs.save_settings()
+
 
 
 

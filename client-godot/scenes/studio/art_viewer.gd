@@ -2,6 +2,8 @@ class_name ArtViewer extends CanvasLayer
 ## One painting, large. It grows out of the card that was tapped. Pinch or double-tap to
 ## look closer (up to 3x), drag to move around, swipe down or tap outside to close.
 
+const HeartBtn := preload("res://ui/heart_button.gd")
+
 signal closed
 
 const LAYER := 106
@@ -17,6 +19,7 @@ var _dim: ColorRect
 var _stage: Control # catches every touch
 var _pic: Control # FramedArt or a rounded picture
 var _chrome: Control # title, buttons, close
+var _heart: Button = null
 var _row: Container = null
 var _rest := Rect2()
 var _from := Rect2()
@@ -34,6 +37,7 @@ var _closing := false
 
 
 ## config: {item, title, subtitle, texture, tier (-1: no frame), from: Rect2,
+##   favorite_id: String (optional; omitted on Shop preview and photo paintings),
 ##   actions: [{name, text, icon, primary, danger, call: Callable(button)}]}
 static func open(host: Control, node_name: String, config: Dictionary) -> ArtViewer:
 	var v := ArtViewer.new()
@@ -128,6 +132,11 @@ func _build_chrome(config: Dictionary, tokens: Dictionary) -> void:
 	x.offset_top = float(insets["top"]) + 8.0
 	x.offset_bottom = x.offset_top + 44.0
 
+	var item: Dictionary = config.get("item", {})
+	var fav_id := str(config.get("favorite_id", ""))
+	if not fav_id.is_empty() and not bool(item.get("is_custom_photo", false)):
+		set_favorite_target(fav_id)
+
 	var foot := VBoxContainer.new()
 	foot.name = "Foot"
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -196,6 +205,29 @@ func _build_chrome(config: Dictionary, tokens: Dictionary) -> void:
 				cb.call(b)
 		)
 		_row.add_child(b)
+
+
+## Shows or updates the reusable favorite heart next to Close (empty id hides it).
+func set_favorite_target(canvas_id: String) -> void:
+	if canvas_id.is_empty():
+		if _heart != null:
+			_heart.set_canvas_id("")
+			_heart.visible = false
+		return
+	var tokens := GameState.get_tokens()
+	if _heart == null:
+		_heart = HeartBtn.new(canvas_id, true)
+		_chrome.add_child(_heart)
+		var insets := UITheme.get_safe_insets(_host)
+		_heart.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_heart.offset_left = -44.0 - 10.0 - 44.0 - 14.0 - float(insets["right"])
+		_heart.offset_right = _heart.offset_left + 44.0
+		_heart.offset_top = float(insets["top"]) + 8.0
+		_heart.offset_bottom = _heart.offset_top + 44.0
+	else:
+		_heart.set_canvas_id(canvas_id)
+	_heart.restyle(tokens, true)
+	_heart.visible = true
 
 
 func _layout() -> void:

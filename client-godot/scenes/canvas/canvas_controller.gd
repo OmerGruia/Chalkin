@@ -14,6 +14,7 @@ const EdgeCue := preload("res://scenes/canvas/edge_cue.gd")
 const ShapeRings := preload("res://scenes/canvas/shape_rings.gd")
 const BossMinimap := preload("res://scenes/canvas/boss_minimap.gd")
 const HudFade := preload("res://scenes/canvas/hud_fade.gd")
+const HeartBtn := preload("res://ui/heart_button.gd")
 
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.34
@@ -202,6 +203,10 @@ var _test_fill_btn: Button = null
 var _coin_chip: CoinChip = null
 var _pack_progress_label: Label = null
 var _finish_icons_row: HBoxContainer = null
+var _finish_heart_btn: Button = null
+var _finish_heart_spacer: Control = null
+var _favorite_btn: Button = null
+var _favorite_glyph: Control = null
 var _pending_finish_music: bool = false
 var _pending_confetti: bool = false
 var _seal_dip_tween: Tween = null
@@ -296,6 +301,7 @@ func _ready() -> void:
 	_init_bloom_arrays()
 	_setup_mixing_dish()
 	_setup_wax_seal_ritual()
+	_setup_favorite_menu_row()
 	_setup_zoom_pill()
 	_setup_edge_cue()
 	_setup_calm_toast()
@@ -374,13 +380,33 @@ func _setup_wax_seal_ritual() -> void:
 	_wax_seal.cue.connect(_on_wax_seal_cue)
 	_canvas_sprite.get_parent().add_child(_wax_seal)
 
+	var title_idx := _completion_subtitle_label.get_index()
+	var title_row := HBoxContainer.new()
+	title_row.name = "FinishTitleRow"
+	title_row.add_theme_constant_override("separation", 4)
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(title_row)
+	vbox.move_child(title_row, title_idx)
+	_finish_heart_spacer = Control.new()
+	_finish_heart_spacer.name = "FinishTitleSpacer"
+	_finish_heart_spacer.custom_minimum_size = Vector2(44, 0)
+	_finish_heart_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(_finish_heart_spacer)
+	vbox.remove_child(_completion_subtitle_label)
+	_completion_subtitle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_completion_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_row.add_child(_completion_subtitle_label)
+	_finish_heart_btn = HeartBtn.new("", false)
+	_finish_heart_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_row.add_child(_finish_heart_btn)
+
 	_pack_progress_label = Label.new()
 	_pack_progress_label.name = "PackProgressLabel"
 	_pack_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pack_progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pack_progress_label.visible = false
 	vbox.add_child(_pack_progress_label)
-	vbox.move_child(_pack_progress_label, _completion_subtitle_label.get_index() + 1)
+	vbox.move_child(_pack_progress_label, title_row.get_index() + 1)
 
 	_coin_chip = CoinChip.new()
 	_coin_chip.visible = false
@@ -1128,6 +1154,72 @@ func _on_game_state_settings_changed() -> void:
 		_reset_hud_fade()
 	_update_hint_button_badge()
 	_update_edge_cue()
+	_refresh_favorite_controls()
+
+
+func _is_favorite_allowed() -> bool:
+	if _canvas_id.is_empty() or _canvas_id == "unknown":
+		return false
+	if bool(_meta.get("is_custom_photo", false)) or str(_meta.get("pack_id", "")) == "custom_photos":
+		return false
+	if GameState.selected_canvas_dir.begins_with(AssetCache.CUSTOM_CANVASES_DIR):
+		return false
+	return true
+
+
+func _setup_favorite_menu_row() -> void:
+	var menu_vbox := _studio_menu.get_node_or_null("MenuMargin/MenuVBox")
+	if menu_vbox == null:
+		return
+	_favorite_btn = Button.new()
+	_favorite_btn.name = "FavoriteButton"
+	_favorite_btn.custom_minimum_size = Vector2(236, 44)
+	_favorite_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_favorite_btn.focus_mode = Control.FOCUS_NONE
+	_favorite_btn.text = "Favorite"
+	var blank_img := Image.create_empty(18, 18, false, Image.FORMAT_RGBA8)
+	blank_img.fill(Color(0, 0, 0, 0))
+	_favorite_btn.icon = ImageTexture.create_from_image(blank_img)
+	_favorite_btn.expand_icon = false
+	_favorite_btn.add_theme_constant_override("icon_max_width", 18)
+	_favorite_btn.add_theme_constant_override("h_separation", 10)
+	menu_vbox.add_child(_favorite_btn)
+	menu_vbox.move_child(_favorite_btn, _mute_btn.get_index() + 1)
+	_favorite_glyph = HeartBtn.make_glyph(18.0)
+	_favorite_btn.add_child(_favorite_glyph)
+	var place_glyph := func() -> void:
+		if not is_instance_valid(_favorite_btn) or not is_instance_valid(_favorite_glyph):
+			return
+		var sb := _favorite_btn.get_theme_stylebox("normal")
+		var left := sb.get_margin(SIDE_LEFT) if sb != null else 12.0
+		_favorite_glyph.position = Vector2(left, (_favorite_btn.size.y - _favorite_glyph.size.y) * 0.5).round()
+	_favorite_btn.resized.connect(place_glyph)
+	place_glyph.call_deferred()
+	_favorite_btn.pressed.connect(func() -> void:
+		if not _is_favorite_allowed():
+			return
+		GameState.toggle_favorite(_canvas_id)
+		IOSBridge.trigger_haptic("selection")
+		HeartBtn.pop_glyph(_favorite_glyph)
+		_refresh_favorite_controls()
+	)
+
+
+func _refresh_favorite_controls() -> void:
+	var allowed := _is_favorite_allowed()
+	var is_fav := allowed and GameState.is_favorite(_canvas_id)
+	var tokens := GameState.get_tokens()
+	if _favorite_btn != null:
+		_favorite_btn.visible = allowed
+		_favorite_btn.text = "Favorited" if is_fav else "Favorite"
+		if _favorite_glyph != null:
+			HeartBtn.update_glyph(_favorite_glyph, is_fav, tokens)
+	if _finish_heart_btn != null:
+		_finish_heart_btn.visible = allowed
+		_finish_heart_btn.set_canvas_id(_canvas_id if allowed else "")
+		_finish_heart_btn.restyle(tokens, false)
+	if _finish_heart_spacer != null:
+		_finish_heart_spacer.visible = allowed
 
 
 func _is_free_ftue_hints() -> bool:
@@ -1508,6 +1600,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_resume_serial += 1
 	_resume_pause_timer = 0.0
 	_resume_phase = _ResumePhase.NONE
+	_refresh_favorite_controls()
 	if _is_resume_eligible():
 		_resume_view = _resume_loaded_view.duplicate()
 		_resume_phase = _ResumePhase.WAIT_LAYOUT
@@ -2283,6 +2376,7 @@ func _set_packs_return_state() -> void:
 		"browse_mode": "packages",
 		"category": "All",
 		"framed_only": false,
+		"favorites_only": false,
 		"my_studio_filter": "",
 		"scroll": 0,
 		"scroll_pack_id": pack_id,
@@ -2751,6 +2845,7 @@ func _on_mode_pressed() -> void:
 	_resume_serial += 1
 	_resume_pause_timer = 0.0
 	_resume_phase = _ResumePhase.NONE
+	_refresh_favorite_controls()
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	if _mixing_dish != null and not _mix_btn.visible:
 		_mixing_dish.visible = false
@@ -5014,6 +5109,15 @@ func _apply_theme() -> void:
 	if _test_fill_btn != null:
 		UITheme.apply_pill_button(_test_fill_btn, tokens, false, 12)
 		_test_fill_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if _favorite_btn != null:
+		UITheme.apply_pill_button(_favorite_btn, tokens, false, 12)
+		_favorite_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_favorite_btn.add_theme_constant_override("h_separation", 10)
+		var sb := _favorite_btn.get_theme_stylebox("normal")
+		if _favorite_glyph != null:
+			var left := sb.get_margin(SIDE_LEFT) if sb != null else 12.0
+			_favorite_glyph.position = Vector2(left, (_favorite_btn.size.y - _favorite_glyph.size.y) * 0.5).round()
+	_refresh_favorite_controls()
 	UITheme.apply_danger_button(_clear_btn, tokens, 12, "clear")
 	_clear_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_clear_btn.add_theme_constant_override("h_separation", 10)
