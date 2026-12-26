@@ -1784,6 +1784,22 @@ func _test_boss_canvas(gs: Node) -> void:
 	cv.call("_on_undo_pressed")
 	_assert(int(cv.call("_count_filled_regions")) == filled, "Boss: undo takes the painted shapes back")
 	_assert((map.get("_dots") as PackedVector2Array).size() == 32, "Boss: the mini-map marks every open shape of the chosen color", str((map.get("_dots") as PackedVector2Array).size()))
+	# The shortcut for trying the finish exists only in builds from Xcode.
+	_assert(cv.get("_test_fill_btn") == null, "Boss: the test shortcut is not in the App Store")
+	AlbumCatalog.preview_override = 1
+	var quick: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	vp.add_child(quick)
+	for i in range(6):
+		await process_frame
+	(quick.get("_test_fill_btn") as Button).pressed.emit()
+	AlbumCatalog.preview_override = -1
+	var left_open: Array = quick.call("_last_shapes")
+	_assert(left_open.size() == 3 and left_open.all(func(id: int) -> bool: return int(quick.get("_regions_by_id")[id]["target_palette_idx"]) == int(quick.get("_active_palette_idx"))), "Boss: it leaves three shapes of the chosen color", str(left_open))
+	for id: int in left_open:
+		quick.call("_apply_paint_action", id, quick.call("_get_region_centroid_uv", id), quick.call("_get_palette_hex", int(quick.get("_active_palette_idx"))), 0)
+	_assert(bool(quick.get("_completed_this_session")), "Boss: painting those finishes it the normal way")
+	quick.queue_free()
+	await process_frame
 	# Everything painted: the save keeps every stroke, then the whole picture shows.
 	var hist: Array[Dictionary] = []
 	for r in cv.get("_regions_list"):

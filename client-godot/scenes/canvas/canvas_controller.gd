@@ -7,6 +7,7 @@ const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
 const PaintParticles := preload("res://scenes/canvas/paint_particles.gd")
 
 const WaxSeal := preload("res://scenes/canvas/wax_seal.gd")
+const TestFill := preload("res://scenes/canvas/test_fill.gd")
 const CoinChip := preload("res://scenes/canvas/coin_chip.gd")
 const SwatchButton := preload("res://scenes/canvas/swatch_button.gd")
 const EdgeCue := preload("res://scenes/canvas/edge_cue.gd")
@@ -186,6 +187,7 @@ var _bulb_tip_active: bool = false
 var _completed_this_session: bool = false
 var _wax_seal: WaxSeal = null
 var _stamp_frame := -1
+var _test_fill_btn: Button = null
 var _coin_chip: CoinChip = null
 var _finish_icons_row: HBoxContainer = null
 var _pending_finish_music: bool = false
@@ -1041,6 +1043,7 @@ func _connect_ui() -> void:
 		AudioManager.play_switch(not GameState.muted)
 		_refresh_hud_labels()
 	)
+	_test_fill_btn = TestFill.add_button(_clear_btn, _on_test_fill_pressed)
 	_clear_btn.pressed.connect(_on_clear_requested)
 	_cancel_clear_btn.pressed.connect(_close_clear_confirm)
 	_confirm_clear_btn.pressed.connect(func():
@@ -2424,6 +2427,32 @@ func _clear_now() -> void:
 	_refresh_hud_labels()
 	_update_edge_cue()
 	_save_state()
+
+
+func _on_test_fill_pressed() -> void:
+	_set_studio_menu_open(false)
+	if _mode != "paint_by_number" or party_mode or _timelapse_active or _completed_this_session or _finished_view:
+		return
+	var todo := TestFill.plan(_regions_list, _is_region_filled, _is_palette_locked)
+	var ts := _now_utc_ms()
+	for r: Dictionary in todo["fill"]:
+		var rid := int(r["id"])
+		var hex := _get_palette_hex(int(r["target_palette_idx"]))
+		_region_state[rid] = {"hex": hex, "tex": 0, "ts": ts}
+		_history.append({"r": rid, "hex": hex, "tex": 0, "t": ts})
+	_undo_stack.clear()
+	_redo_stack.clear()
+	if int(todo["color"]) > 0:
+		_active_palette_idx = int(todo["color"])
+	_restore_lut_from_region_state()
+	if not GameState.active_daily_mode:
+		GameState.set_canvas_completion(_canvas_id, float(_count_filled_regions()) / maxf(1.0, _regions_list.size()))
+	_sync_selected_palette_shader()
+	_sync_label_overlay()
+	_rebuild_palette_buttons()
+	_refresh_hud_labels()
+	_update_edge_cue()
+	_save_state(true)
 
 
 func _on_mode_pressed() -> void:
@@ -4422,6 +4451,9 @@ func _apply_theme() -> void:
 			UITheme.set_button_icon(b, str(menu_btn_icons[mbtn]), tokens, false, false)
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.add_theme_constant_override("h_separation", 10)
+	if _test_fill_btn != null:
+		UITheme.apply_pill_button(_test_fill_btn, tokens, false, 12)
+		_test_fill_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	UITheme.apply_danger_button(_clear_btn, tokens, 12, "clear")
 	_clear_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_clear_btn.add_theme_constant_override("h_separation", 10)
