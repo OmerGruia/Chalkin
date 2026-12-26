@@ -100,6 +100,7 @@ func _run_all() -> void:
 		{"name": "edge_swipe_back_and_studio_tabs", "fn": func() -> void: await _test_edge_swipe_back_and_studio_tabs(game_state)},
 		{"name": "playtest_color", "fn": func() -> void: await _test_playtest_color(game_state)},
 		{"name": "playtest_pack_frame", "fn": func() -> void: await _test_playtest_pack_frame(game_state, asset_cache)},
+		{"name": "smarter_next", "fn": func() -> void: await _test_smarter_next(game_state, asset_cache)},
 		{"name": "playtest_wax_seal", "fn": func() -> void: await _test_playtest_wax_seal()},
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
@@ -1644,6 +1645,291 @@ func _test_playtest_pack_frame(gs: Node, ac: Node) -> void:
 	gs.completed_canvases = orig_done
 	gs.framed_packs = orig_framed
 	gs.reduced_motion = orig_mode
+
+
+func _test_smarter_next(gs: Node, ac: Node) -> void:
+	var orig_done: Dictionary = gs.completed_canvases.duplicate()
+	var orig_framed: Dictionary = gs.framed_packs.duplicate()
+	var orig_home: Dictionary = gs.home_return_state.duplicate()
+	var orig_pending: Dictionary = gs.pending_open_canvas.duplicate()
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_daily: bool = gs.active_daily_mode
+	var orig_larger: bool = gs.larger_text
+	var orig_night: bool = gs.night_mode
+	var orig_owned: Array[String] = gs.owned_packs.duplicate()
+	var orig_last_pack: String = gs.last_home_pack_id
+	var tm: Node = root.get_node("TransitionManager")
+	var pf: Node = root.get_node("PaintingFetch")
+	var pd: Node = root.get_node("PackDownloads")
+
+	gs.ftue_completed = true
+	gs.active_daily_mode = false
+	gs.framed_packs = {}
+	gs.home_return_state = {}
+	gs.pending_open_canvas = {}
+	gs.last_home_pack_id = ""
+	var hero: Array = ac.call("list_hero_canvases")
+	var total := hero.size()
+	_assert(total >= 4, "Smarter Next: hero_studio has at least 4 paintings", str(total))
+	var id_at := func(idx: int) -> String: return str((hero[idx] as Dictionary)["id"])
+	var dir_at := func(idx: int) -> String: return str((hero[idx] as Dictionary)["dir"])
+
+	# 1. Middle of a pack: finished 0..2, sitting on 2 -> picks 3, shows "3 of N in this pack".
+	gs.completed_canvases = {}
+	for i in range(3):
+		gs.completed_canvases[id_at.call(i)] = 1.0
+	var cv: Node = await _feel_open_canvas(gs, dir_at.call(2))
+	var next_entry: Dictionary = cv.call("_find_next_canvas_entry")
+	_assert(str(next_entry.get("id", "")) == id_at.call(3), "Smarter Next: middle of pack picks next unfinished", str(next_entry.get("id", "")))
+	cv.call("_show_stamped_controls")
+	var progress_lbl: Label = cv.get("_pack_progress_label")
+	_assert(progress_lbl != null and progress_lbl.visible and progress_lbl.text == "3 of %d in this pack" % total, "Smarter Next: finish card shows pack count", progress_lbl.text if progress_lbl != null else "null")
+	_assert((cv.get("_next_canvas_btn") as Control).visible and not (cv.get("_return_atlas_btn") as Control).visible, "Smarter Next: middle shows Next Painting button")
+
+	# 2. Gap before the current painting: all done except index 1, sitting on last -> wraps to 1.
+	gs.completed_canvases = {}
+	for i in range(total):
+		if i != 1:
+			gs.completed_canvases[id_at.call(i)] = 1.0
+	cv.set("_canvas_id", id_at.call(total - 1))
+	next_entry = cv.call("_find_next_canvas_entry")
+	_assert(str(next_entry.get("id", "")) == id_at.call(1), "Smarter Next: wraps around to gap before current painting", str(next_entry.get("id", "")))
+	cv.call("_show_stamped_controls")
+	_assert(progress_lbl.text == "%d of %d in this pack" % [total - 1, total], "Smarter Next: count includes current and last painting", progress_lbl.text)
+
+	# 3. Every other one finished: evens done, odds open.
+	gs.completed_canvases = {}
+	var done_evens := 0
+	for i in range(total):
+		if i % 2 == 0:
+			gs.completed_canvases[id_at.call(i)] = 1.0
+			done_evens += 1
+	cv.set("_canvas_id", id_at.call(0))
+	next_entry = cv.call("_find_next_canvas_entry")
+	_assert(str(next_entry.get("id", "")) == id_at.call(1), "Smarter Next: every other finished skips done index 0->1")
+	cv.set("_canvas_id", id_at.call(2))
+	next_entry = cv.call("_find_next_canvas_entry")
+	_assert(str(next_entry.get("id", "")) == id_at.call(3), "Smarter Next: every other finished skips done index 2->3")
+	cv.call("_show_stamped_controls")
+	_assert(progress_lbl.text == "%d of %d in this pack" % [done_evens, total], "Smarter Next: count accurate when every other finished", progress_lbl.text)
+
+	# 4. Last one (all finished) + entry from My Studio: shows Back to Library and redirects to packs list.
+	gs.completed_canvases = {}
+	for i in range(total):
+		gs.completed_canvases[id_at.call(i)] = 1.0
+	cv.set("_canvas_id", id_at.call(total - 1))
+	cv.set("_finished_view", false)
+	next_entry = cv.call("_find_next_canvas_entry")
+	_assert(next_entry.is_empty(), "Smarter Next: last painting with all finished has no next entry")
+	cv.call("_show_stamped_controls")
+	var ret_btn: Button = cv.get("_return_atlas_btn")
+	_assert(not (cv.get("_next_canvas_btn") as Control).visible and ret_btn.visible and ret_btn.text == "Back to Library", "Smarter Next: all finished shows Back to Library", ret_btn.text)
+	_assert(progress_lbl.visible and progress_lbl.text == "%d of %d in this pack" % [total, total], "Smarter Next: all finished shows full pack count", progress_lbl.text)
+
+	# Entry from My Studio while pack is NOT finished preserves my_art on Back.
+	gs.completed_canvases[id_at.call(1)] = 0.0
+	gs.home_return_state = {"view_mode": "my_art", "my_studio_filter": "started", "scroll": 120}
+	await cv.call("_on_back_pressed")
+	_assert(str(gs.home_return_state.get("view_mode", "")) == "my_art", "Smarter Next: unfinished pack keeps My Studio return state", str(gs.home_return_state))
+
+	# Entry from My Studio when pack IS finished overrides return state to Library packs list scrolled to this pack.
+	gs.completed_canvases[id_at.call(1)] = 1.0
+	gs.home_return_state = {"view_mode": "my_art", "my_studio_filter": "started", "scroll": 120}
+	cv.set("_leaving", false)
+	await cv.call("_on_return_atlas_pressed")
+	_assert(
+		str(gs.home_return_state.get("view_mode", "")) == "worlds"
+		and str(gs.home_return_state.get("browse_mode", "")) == "packages"
+		and not bool(gs.home_return_state.get("framed_only", true))
+		and str(gs.home_return_state.get("scroll_pack_id", "")) == "hero_studio",
+		"Smarter Next: finished pack from My Studio sets home_return_state to packs list for hero_studio",
+		str(gs.home_return_state)
+	)
+
+	# Confirm main.gd consumes home_return_state, opens packs list, and frames hero_studio.
+	await process_frame
+	await process_frame
+	var main_done: Control = current_scene as Control
+	if main_done == null or main_done.scene_file_path != "res://scenes/main.tscn":
+		main_done = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main_done)
+		await process_frame
+		await process_frame
+	_assert(
+		str(main_done.get("_view_mode")) == "worlds"
+		and str(main_done.get("_home_browse_mode")) == "packages"
+		and not bool(main_done.get("_showing_framed_only"))
+		and gs.home_return_state.is_empty(),
+		"Smarter Next: main.gd restores packs list and clears home_return_state"
+	)
+	var hero_card: Control = (main_done.get("_cards_grid") as Node).get_node_or_null("LibraryPackCard_hero_studio") as Control
+	_assert(hero_card != null and hero_card.find_child("PackFrame", true, false) != null, "Smarter Next: hero_studio card has gold PackFrame on return")
+	# With two unframed finished packs, _pending_scroll_pack_id selects the second one to play.
+	main_done.set("_newly_framed_pack", null)
+	main_done.set("_pending_scroll_pack_id", "pack_second")
+	var covers: Array[String] = []
+	var card_a: PanelContainer = main_done.call("_make_library_package_card", "pack_first", "First", Color.RED, hero, covers, "", gs.get_tokens(), func() -> void: pass)
+	var card_b: PanelContainer = main_done.call("_make_library_package_card", "pack_second", "Second", Color.BLUE, hero, covers, "", gs.get_tokens(), func() -> void: pass)
+	_assert(main_done.get("_newly_framed_pack") == card_b.find_child("PackFrame", true, false), "Smarter Next: prefers scroll_pack_id for gold frame when two packs are unframed")
+	card_a.free()
+	card_b.free()
+	if main_done != current_scene:
+		main_done.queue_free()
+	else:
+		unload_current_scene()
+	await process_frame
+
+	# Back from a pack that already has its frame returns where the player came from,
+	# also after leaving the finished view (Free Expression).
+	gs.framed_packs["hero_studio"] = true
+	gs.home_return_state = {"view_mode": "my_art", "my_studio_filter": "done", "scroll": 40}
+	cv.set("_finished_view", false)
+	cv.set("_leaving", false)
+	await cv.call("_on_back_pressed")
+	_assert(str(gs.home_return_state.get("view_mode", "")) == "my_art", "Smarter Next: Back from a framed pack keeps the previous view", str(gs.home_return_state))
+	await process_frame
+	await process_frame
+	if current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn":
+		unload_current_scene()
+	await process_frame
+
+	# Night theme on the pack progress label.
+	gs.larger_text = true
+	gs.night_mode = true
+	cv.call("_apply_theme")
+	_assert(progress_lbl.get_theme_color("font_color").is_equal_approx(gs.get_tokens()["text_muted"]), "Smarter Next: pack count follows the night theme")
+	gs.larger_text = orig_larger
+	gs.night_mode = orig_night
+
+	# 5. Photo paintings: next unfinished photo, otherwise keeps return state, no pack count.
+	var p1_id := "__test_sn_photo_1__"
+	var p2_id := "__test_sn_photo_2__"
+	for pid in [p1_id, p2_id]:
+		var pdir: String = str(ac.CUSTOM_CANVASES_DIR) + pid
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(pdir))
+		var mf := FileAccess.open(pdir + "/meta.json", FileAccess.WRITE)
+		if mf != null:
+			mf.store_string(JSON.stringify({"canvas_id": pid, "title": pid, "region_count": 10, "pack_id": "custom_photos"}))
+			mf.close()
+		ac.call("register_custom_canvas", {"id": pid, "dir": pdir, "title": pid, "difficulty": "Relaxing", "region_count": 10})
+	gs.completed_canvases[p1_id] = 1.0
+	gs.completed_canvases[p2_id] = 0.0
+	cv.set("_meta", {"pack_id": "custom_photos", "title": "Photo 1"})
+	cv.set("_canvas_id", p1_id)
+	next_entry = cv.call("_find_next_canvas_entry")
+	_assert(str(next_entry.get("id", "")) == p2_id, "Smarter Next: photo painting picks next unfinished photo", str(next_entry.get("id", "")))
+	cv.call("_show_stamped_controls")
+	_assert(not progress_lbl.visible and progress_lbl.text.is_empty(), "Smarter Next: photo painting shows no pack count")
+	gs.completed_canvases[p2_id] = 1.0
+	next_entry = cv.call("_find_next_canvas_entry")
+	_assert(next_entry.is_empty(), "Smarter Next: last finished photo has no next entry")
+	cv.call("_show_stamped_controls")
+	_assert(ret_btn.visible and ret_btn.text == "Back", "Smarter Next: finished photos show Back button", ret_btn.text)
+	gs.home_return_state = {"view_mode": "my_art", "my_studio_filter": "photos", "scroll": 40}
+	cv.set("_leaving", false)
+	await cv.call("_on_return_atlas_pressed")
+	_assert(str(gs.home_return_state.get("view_mode", "")) == "my_art", "Smarter Next: finished photos return to previous view", str(gs.home_return_state))
+	await process_frame
+	if current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn":
+		unload_current_scene()
+	ac.call("delete_custom_canvas", p1_id)
+	ac.call("delete_custom_canvas", p2_id)
+
+	# 6. Next painting not downloaded: goes through main.gd via pending_open_canvas.
+	var synth_pack := "__test_sn_pack__"
+	var synth_p1 := "__test_sn_p1__"
+	var synth_p2 := "__test_sn_p2__"
+	var synth_dir_2 := "res://assets/packs/%s/canvases/%s" % [synth_pack, synth_p2]
+	var atlas_cache: Dictionary = ac.get("_atlas_cache")
+	var synth_entries: Array[Dictionary] = [
+		{"id": synth_p1, "pack_id": synth_pack, "dir": dir_at.call(0), "title": "P1"},
+		{"id": synth_p2, "pack_id": synth_pack, "dir": synth_dir_2, "title": "P2"},
+	]
+	atlas_cache[synth_pack] = synth_entries
+	if not gs.owned_packs.has(synth_pack):
+		gs.owned_packs.append(synth_pack)
+	gs.completed_canvases[synth_p1] = 1.0
+	gs.completed_canvases[synth_p2] = 0.0
+	gs.pending_open_canvas = {}
+	var pf_lists: Dictionary = pf.get("_lists")
+	pf_lists[synth_pack] = {}
+	var dl_events: Array = []
+	var on_dl_fin := func(p: String, c: String, e: String) -> void: dl_events.append([p, c, e])
+	pf.connect("finished", on_dl_fin)
+	cv.set("_meta", {"pack_id": synth_pack, "title": "P1"})
+	cv.set("_canvas_id", synth_p1)
+	cv.set("_leaving", false)
+	await cv.call("_on_next_canvas_pressed")
+	_assert(
+		str(gs.pending_open_canvas.get("pack_id", "")) == synth_pack
+		and str(gs.pending_open_canvas.get("canvas_id", "")) == synth_p2,
+		"Smarter Next: undownloaded next painting sets pending_open_canvas",
+		str(gs.pending_open_canvas)
+	)
+	await process_frame
+	await process_frame
+	var main_dl: Control = current_scene as Control
+	if main_dl == null or main_dl.scene_file_path != "res://scenes/main.tscn":
+		main_dl = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main_dl)
+		await process_frame
+		await process_frame
+	var saw_dl := false
+	for ev in dl_events:
+		if str((ev as Array)[0]) == synth_pack and str((ev as Array)[1]) == synth_p2:
+			saw_dl = true
+			break
+	_assert(
+		gs.pending_open_canvas.is_empty() and saw_dl and bool(tm.get("_download_active")),
+		"Smarter Next: main.gd clears pending_open_canvas and runs _download_and_open",
+		"pending=%s events=%s dl=%s" % [str(gs.pending_open_canvas), str(dl_events), str(tm.get("_download_active"))]
+	)
+	if pf.is_connected("finished", on_dl_fin):
+		pf.disconnect("finished", on_dl_fin)
+	# The gift popup shows once: Home on its way to a painting must not use it up.
+	var gift: Node = main_dl.get("_welcome_gift") as Node
+	main_dl.call("_stop_waiting_for_painting")
+	var orig_gift_shown: bool = gs.welcome_gift_popup_shown
+	var orig_ledger: Dictionary = gs.grant_ledger.duplicate(true)
+	var orig_ledger_ready: bool = gs.get("_grant_ledger_ready")
+	gs.welcome_gift_popup_shown = false
+	gs.grant_ledger = {"v": 1, "bonus": {}}
+	gs.set("_grant_ledger_ready", true)
+	gift.set("auto_popup_enabled", true)
+	_assert(bool(gift.get("passing_through")) and bool(gs.call("should_auto_show_welcome_gift")), "Smarter Next: Home knows it is passing through")
+	gift.call("on_shop_shown")
+	_assert(not bool(gift.call("is_popup_open")) and not gs.welcome_gift_popup_shown, "Smarter Next: the gift popup is not used up on the way to a painting")
+	gift.set("auto_popup_enabled", false)
+	main_dl.call("_go_to_tab", "create")
+	_assert(not bool(gift.get("passing_through")), "Smarter Next: the gift popup may show again once the player changes tab")
+	gs.welcome_gift_popup_shown = orig_gift_shown
+	gs.grant_ledger = orig_ledger
+	gs.set("_grant_ledger_ready", orig_ledger_ready)
+	tm.call("hide_download_overlay")
+	pd.set("_current", "")
+	pd.set("_opening", [] as Array[String])
+	(pd.get("_tapped") as Array).clear()
+	pf_lists.erase(synth_pack)
+	atlas_cache.erase(synth_pack)
+	if main_dl != current_scene:
+		main_dl.queue_free()
+	else:
+		unload_current_scene()
+	cv.queue_free()
+	await process_frame
+
+	gs.completed_canvases = orig_done
+	gs.framed_packs = orig_framed
+	gs.home_return_state = orig_home
+	gs.pending_open_canvas = orig_pending
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+	gs.active_daily_mode = orig_daily
+	gs.larger_text = orig_larger
+	gs.night_mode = orig_night
+	gs.owned_packs = orig_owned
+	gs.last_home_pack_id = orig_last_pack
 
 
 func _test_playtest_wax_seal() -> void:

@@ -662,6 +662,8 @@ var daily_free_hints_date: String = ""
 var daily_free_hints_used: int = 0
 var extra_hints: int = 0
 var pending_open_shop: bool = false
+## Session only (never saved): set by Next Painting when the next painting must be downloaded first.
+var pending_open_canvas: Dictionary = {}
 var _debug_date_override: String = ""
 var unlocked_canvases: Dictionary = {}
 var coin_reward_claimed: Dictionary = {}

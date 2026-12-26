@@ -95,6 +95,7 @@ var _shop_toast: Toast = null
 const TOAST_LAYER := 120
 # Where Back leads from an open pack: {"view_mode", "scroll"}.
 var _pack_return: Dictionary = {}
+var _pending_scroll_pack_id: String = ""
 var _shop_toast_label: Label = null
 var _iap_modal_layer: CanvasLayer = null
 var _pack_preview_modal_layer: CanvasLayer = null
@@ -243,23 +244,31 @@ func _ready() -> void:
 		IOSBridge.iap_restore_result.connect(_on_ios_iap_restore_result)
 	_on_viewport_resized()
 	_sync_profile_drawer()
-	var open_at_hints := GameState.pending_open_shop
-	if GameState.pending_open_shop:
+	var pending_open: Dictionary = GameState.pending_open_canvas
+	if not pending_open.is_empty():
+		GameState.pending_open_canvas = {}
+	var open_at_hints := GameState.pending_open_shop and pending_open.is_empty()
+	if GameState.pending_open_shop and pending_open.is_empty():
 		GameState.pending_open_shop = false
 		_view_mode = "shop"
 		return_scroll = -1
+	var scroll_pack := _pending_scroll_pack_id
+	_welcome_gift.passing_through = not pending_open.is_empty()
 	TransitionManager.set_launch_progress(0.45, "Loading library...")
 	_build_current_view()
 	_apply_theme()
 	if open_at_hints and _shop_view() != null:
 		_shop_view().show_hints(_cards_scroll)
 	_show_category_chip(_active_category, false)
-	if return_scroll > 0:
+	if not scroll_pack.is_empty() and _view_mode == "worlds" and _home_browse_mode == "packages" and not _showing_framed_only and pending_open.is_empty():
+		_scroll_to_pack_card(scroll_pack, _view_build_gen)
+	elif return_scroll > 0:
 		_restore_home_scroll(return_scroll)
+	_pending_scroll_pack_id = ""
 	TransitionManager.set_launch_progress(0.70, "Preparing canvases...")
 
 	var first_visit := false
-	if DisplayServer.get_name() != "headless" and not GameState.ftue_completed and not GameState.ftue_seen and GameState.last_home_pack_id.is_empty():
+	if pending_open.is_empty() and DisplayServer.get_name() != "headless" and not GameState.ftue_completed and not GameState.ftue_seen and GameState.last_home_pack_id.is_empty():
 		var has_hero_progress := false
 		for h_item in AssetCache.list_hero_canvases():
 			var hid := str((h_item as Dictionary).get("id", ""))
@@ -270,11 +279,14 @@ func _ready() -> void:
 			first_visit = true
 			call_deferred("_launch_first_time_welcome")
 	# A first visit goes straight to a painting: warming the Shop would only slow it down.
-	if DisplayServer.get_name() == "headless" or GameState.reduced_motion or first_visit:
+	if DisplayServer.get_name() == "headless" or GameState.reduced_motion or first_visit or not pending_open.is_empty():
 		TransitionManager.set_launch_progress(1.0, "Ready")
 	else:
 		_run_staged_startup_warmup()
-	if GameState.should_prompt_review():
+	if not pending_open.is_empty():
+		Reminders.just_left = ""
+		_open_pending_canvas(pending_open)
+	elif GameState.should_prompt_review():
 		_ask_for_review_when_settled()
 	elif Reminders.should_offer():
 		_offer_reminders_when_settled()
@@ -284,7 +296,7 @@ func _ready() -> void:
 	Reminders.changed.connect(_sync_reminder_switch)
 	Reminders.blocked.connect(_on_reminders_blocked)
 	Reminders.painting_tapped.connect(_open_reminded_painting)
-	if not Reminders.pending_tap.is_empty():
+	if pending_open.is_empty() and not Reminders.pending_tap.is_empty():
 		_open_reminded_painting(Reminders.pending_tap)
 
 
@@ -934,6 +946,7 @@ func _on_studio_tab_pressed(target_mode: String) -> void:
 
 
 func _go_to_tab(target_mode: String) -> void:
+	_welcome_gift.passing_through = false
 	_set_profile_drawer_open(false)
 	if _shop_toast != null:
 		_shop_toast.dismiss()
@@ -1584,7 +1597,10 @@ func _make_library_package_card(
 	if PackFrame.is_finished(canvases):
 		var frame := PackFrame.attach(card)
 		# One at a time: a second new frame is simply there, and plays on the next visit.
-		if not GameState.framed_packs.has(pack_id) and not is_instance_valid(_newly_framed_pack):
+		var prefer_this := not _pending_scroll_pack_id.is_empty() and pack_id == _pending_scroll_pack_id
+		if not GameState.framed_packs.has(pack_id) and (not is_instance_valid(_newly_framed_pack) or prefer_this):
+			if is_instance_valid(_newly_framed_pack):
+				_newly_framed_pack.modulate.a = 1.0
 			_newly_framed_pack = frame
 			if DisplayServer.get_name() != "headless" and not GameState.reduced_motion:
 				frame.hide_for_moment()
@@ -2197,6 +2213,7 @@ func _open_world_book(pack_id: String) -> void:
 
 
 func _on_back_to_books_pressed() -> void:
+	_welcome_gift.passing_through = false
 	if _transitioning_view:
 		return
 	# Out of a pack, go back to where the player came from (Home, Shop...) at the same spot.
@@ -4065,7 +4082,45 @@ func _apply_home_return_state() -> int:
 	_active_category = str(st.get("category", "All"))
 	_showing_framed_only = bool(st.get("framed_only", false))
 	_my_studio_filter = str(st.get("my_studio_filter", ""))
+	_pending_scroll_pack_id = str(st.get("scroll_pack_id", ""))
 	return maxi(0, int(st.get("scroll", 0)))
+
+
+func _scroll_to_pack_card(pack_id: String, build_gen: int) -> void:
+	if pack_id.is_empty() or _cards_grid == null or _cards_scroll == null:
+		return
+	var card := _cards_grid.get_node_or_null("LibraryPackCard_" + pack_id) as Control
+	if card == null:
+		return
+	for i in range(4):
+		await get_tree().process_frame
+		if not is_inside_tree() or build_gen != _view_build_gen or not is_instance_valid(card) or _cards_scroll == null:
+			return
+	var view := _cards_scroll.get_global_rect()
+	view.size.y -= float(_margin.get_theme_constant("margin_bottom"))
+	var rect := card.get_global_rect()
+	if rect.position.y < view.position.y or rect.end.y > view.end.y:
+		var target := maxi(0, roundi(_cards_scroll.get_v_scroll_bar().value + rect.get_center().y - view.get_center().y))
+		if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
+			_cards_scroll.scroll_vertical = target
+		else:
+			SmoothScroll.attach(_cards_scroll).scroll_to(target)
+
+
+func _open_pending_canvas(pending: Dictionary) -> void:
+	var pack_id := str(pending.get("pack_id", ""))
+	var canvas_id := str(pending.get("canvas_id", ""))
+	if pack_id.is_empty() or canvas_id.is_empty():
+		return
+	var here := AssetCache.get_canvas_dir(pack_id, canvas_id)
+	if FileAccess.file_exists(here + "/meta.json"):
+		while is_inside_tree() and TransitionManager._is_transitioning:
+			await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		_open_canvas(here)
+		return
+	_download_and_open(pack_id, canvas_id)
 
 
 ## The grid gets its final height over a few frames (cards resize deferred).
@@ -4123,6 +4178,10 @@ func _on_painting_finished(pack_id: String, canvas_id: String, err: String) -> v
 	if err.is_empty():
 		var resolved_dir := AssetCache.get_canvas_dir(pack_id, canvas_id)
 		if FileAccess.file_exists(resolved_dir + "/meta.json"):
+			while is_inside_tree() and TransitionManager._is_transitioning:
+				await get_tree().process_frame
+			if not is_inside_tree():
+				return
 			TransitionManager.set_download_progress(1.0, "")
 			_open_canvas(resolved_dir)
 			return

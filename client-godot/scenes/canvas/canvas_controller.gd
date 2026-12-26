@@ -199,6 +199,7 @@ var _wax_seal: WaxSeal = null
 var _stamp_frame := -1
 var _test_fill_btn: Button = null
 var _coin_chip: CoinChip = null
+var _pack_progress_label: Label = null
 var _finish_icons_row: HBoxContainer = null
 var _pending_finish_music: bool = false
 var _pending_confetti: bool = false
@@ -346,6 +347,14 @@ func _setup_wax_seal_ritual() -> void:
 	_wax_seal = WaxSeal.new()
 	_wax_seal.cue.connect(_on_wax_seal_cue)
 	_canvas_sprite.get_parent().add_child(_wax_seal)
+
+	_pack_progress_label = Label.new()
+	_pack_progress_label.name = "PackProgressLabel"
+	_pack_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pack_progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pack_progress_label.visible = false
+	vbox.add_child(_pack_progress_label)
+	vbox.move_child(_pack_progress_label, _completion_subtitle_label.get_index() + 1)
 
 	_coin_chip = CoinChip.new()
 	_coin_chip.visible = false
@@ -546,7 +555,9 @@ func _show_stamped_controls() -> void:
 	for b: Button in [_save_picture_btn, _share_video_btn, _soften_lines_btn, _replay_timelapse_btn]:
 		b.visible = true
 	var has_next := not _find_next_canvas_entry().is_empty()
+	_refresh_pack_progress_label()
 	_next_canvas_btn.visible = has_next
+	_return_atlas_btn.text = "Back" if str(_meta.get("pack_id", "")) == "custom_photos" else "Back to Library"
 	_return_atlas_btn.visible = not has_next
 
 
@@ -1012,7 +1023,7 @@ func _connect_ui() -> void:
 	for own: Button in [_undo_btn, _redo_btn, _hint_btn, _confirm_clear_btn, _night_btn, _symbols_btn, _mute_btn]:
 		UITheme.mark_nav_silent(own)
 	_back_btn.pressed.connect(_on_back_pressed)
-	_return_atlas_btn.pressed.connect(_on_back_pressed)
+	_return_atlas_btn.pressed.connect(_on_return_atlas_pressed)
 	_replay_timelapse_btn.pressed.connect(_on_timelapse_pressed)
 	_next_canvas_btn.pressed.connect(_on_next_canvas_pressed)
 	_tip_dismiss_btn.pressed.connect(_dismiss_pencil_tip)
@@ -2081,6 +2092,7 @@ func _handle_canvas_completed() -> void:
 	_completion_subtitle_label.visible = true
 	_completion_title_label.text = "Beautifully Finished!"
 	_completion_subtitle_label.text = canvas_title
+	_refresh_pack_progress_label()
 	_coin_chip.setup(earned_coins, GameState.get_tokens())
 	_wax_seal_stamped = false
 	_wax_seal.remove()
@@ -2102,6 +2114,62 @@ func _handle_canvas_completed() -> void:
 	call_deferred("_fit_celebration_banner_size")
 
 
+func _get_pack_progress() -> Vector2i:
+	var pack_id := str(_meta.get("pack_id", "starter_conservatory"))
+	if pack_id.is_empty() or pack_id == "custom_photos" or party_mode or GameState.active_daily_mode:
+		return Vector2i.ZERO
+	var canvases: Array[Dictionary] = AssetCache.list_atlas_canvases(pack_id)
+	if canvases.is_empty():
+		return Vector2i.ZERO
+	var done := 0
+	for item in canvases:
+		if GameState.get_canvas_completion(str(item.get("id", ""))) >= 0.999:
+			done += 1
+	return Vector2i(done, canvases.size())
+
+
+func _refresh_pack_progress_label() -> void:
+	if _pack_progress_label == null:
+		return
+	var progress := _get_pack_progress()
+	if progress.y <= 0:
+		_pack_progress_label.text = ""
+		_pack_progress_label.visible = false
+		return
+	_pack_progress_label.text = "%d of %d in this pack" % [progress.x, progress.y]
+	_pack_progress_label.visible = true
+
+
+func _is_current_pack_finished() -> bool:
+	var progress := _get_pack_progress()
+	return progress.y > 0 and progress.x >= progress.y
+
+
+func _set_packs_return_state() -> void:
+	var pack_id := str(_meta.get("pack_id", ""))
+	if pack_id.is_empty() or pack_id == "custom_photos":
+		return
+	GameState.home_return_state = {
+		"view_mode": "worlds",
+		"pack_id": pack_id,
+		"browse_mode": "packages",
+		"category": "All",
+		"framed_only": false,
+		"my_studio_filter": "",
+		"scroll": 0,
+		"scroll_pack_id": pack_id,
+		"pack_return": {},
+	}
+
+
+func _on_return_atlas_pressed() -> void:
+	if _leaving:
+		return
+	if _is_current_pack_finished():
+		_set_packs_return_state()
+	await _on_back_pressed()
+
+
 func _find_next_canvas_entry() -> Dictionary:
 	var pack_id := str(_meta.get("pack_id", "starter_conservatory"))
 	var canvases: Array[Dictionary] = []
@@ -2118,7 +2186,7 @@ func _find_next_canvas_entry() -> Dictionary:
 				var cand_idx := (i + step) % canvases.size()
 				var next_item: Dictionary = canvases[cand_idx]
 				var next_id := str(next_item.get("id", ""))
-				if next_id != _canvas_id and (pack_always_unlocked or not GameState.is_canvas_locked(next_id, cand_idx)):
+				if next_id != _canvas_id and GameState.get_canvas_completion(next_id) < 0.999 and (pack_always_unlocked or not GameState.is_canvas_locked(next_id, cand_idx)):
 					return next_item
 			return {}
 	return {}
@@ -2128,7 +2196,7 @@ func _on_next_canvas_pressed() -> void:
 	var next_entry := _find_next_canvas_entry()
 	var next_dir := str(next_entry.get("dir", ""))
 	if next_dir.is_empty():
-		_on_back_pressed()
+		_on_return_atlas_pressed()
 		return
 	if _leaving:
 		return
@@ -2138,6 +2206,16 @@ func _on_next_canvas_pressed() -> void:
 	if not is_inside_tree():
 		return
 	GameState.active_daily_mode = false
+	var next_pack_id := str(next_entry.get("pack_id", _meta.get("pack_id", "")))
+	var next_canvas_id := str(next_entry.get("id", ""))
+	if next_pack_id != "custom_photos" and not FileAccess.file_exists(next_dir + "/meta.json"):
+		GameState.pending_open_canvas = {
+			"pack_id": next_pack_id,
+			"canvas_id": next_canvas_id,
+		}
+		TransitionManager.transition_to_scene("res://scenes/main.tscn")
+		_leaving = false
+		return
 	GameState.selected_canvas_dir = next_dir
 	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", str(next_entry.get("title", "")))
 	_leaving = false
@@ -3135,6 +3213,7 @@ func _enter_finished_view() -> void:
 	_completion_title_label.visible = false
 	_completion_subtitle_label.visible = true
 	_completion_subtitle_label.text = str(_meta.get("title", _canvas_id))
+	_refresh_pack_progress_label()
 	_coin_chip.setup(0, GameState.get_tokens())
 	_wax_seal.remove()
 	_show_stamped_controls()
@@ -3269,6 +3348,8 @@ func _on_back_pressed() -> void:
 	if GameState.active_daily_mode:
 		TransitionManager.transition_to_scene("res://scenes/daily_battle/daily_battle.tscn")
 	else:
+		if _is_current_pack_finished() and not GameState.framed_packs.has(str(_meta.get("pack_id", ""))):
+			_set_packs_return_state()
 		TransitionManager.transition_to_scene("res://scenes/main.tscn")
 	_leaving = false
 
@@ -4445,6 +4526,9 @@ func _apply_theme() -> void:
 	_confirm_body.add_theme_color_override("font_color", tokens["text_muted"])
 	UITheme.apply_serif_title(_completion_title_label, 28)
 	_completion_title_label.add_theme_color_override("font_color", tokens["text"])
+	if _pack_progress_label != null:
+		_pack_progress_label.add_theme_color_override("font_color", tokens["text_muted"])
+		_pack_progress_label.add_theme_font_size_override("font_size", 12)
 
 	_left_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))
 	_center_pill.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 24))

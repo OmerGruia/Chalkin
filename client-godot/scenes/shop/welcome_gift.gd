@@ -19,6 +19,9 @@ var host: Control = null
 ## The popup is shown automatically only with a real display, so headless
 ## tests opt in explicitly.
 var auto_popup_enabled: bool = DisplayServer.get_name() != "headless"
+## Home is only passing through to a painting that opens next: the popup, which shows once,
+## would be used up unseen. main.gd clears it when the player changes tab.
+var passing_through: bool = false
 
 var _popup_layer: CanvasLayer = null
 var _picker: PackPicker = null
@@ -94,7 +97,7 @@ func _host_in_shop() -> bool:
 
 ## Called by main.gd after every shop build.
 func on_shop_shown() -> void:
-	if not auto_popup_enabled or _popup_scheduled or not GameState.should_auto_show_welcome_gift():
+	if not auto_popup_enabled or passing_through or _popup_scheduled or not GameState.should_auto_show_welcome_gift():
 		return
 	_popup_scheduled = true
 	if DisplayServer.get_name() == "headless" or not is_inside_tree():
