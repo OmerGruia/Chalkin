@@ -13,7 +13,7 @@ Apple stops accepting On-Demand Resources from new apps in "early 2027" ([Apple]
 | Oldest iOS | 17 |
 | Protection | file names cannot be guessed; no list on the web |
 | Art | "small": colour art WebP quality 80, line art 16 shades. Approved by Omer on the iPad; every pack has it |
-| Tapped painting | it comes first (about 0.7 MB), then the rest of its pack |
+| Tapped painting | it comes first (about 0.7 MB), then the rest of its pack, four paintings side by side (a pack of 8: 1.6 s instead of 5.9 s on the Mac) |
 | Mobile data | a tapped pack always; background packs and Download All wait for Wi-Fi, with a "Use Mobile Data" button |
 | Thumbnails | "slightly lower" was not needed: 64 were stored without loss by mistake. Fixing those saved 14 MB, the other 307 are unchanged. Grand Canvas cards were blurry on the iPad: their thumbnails are 1600x900 now, not 800x450 (+7 MB) |
 

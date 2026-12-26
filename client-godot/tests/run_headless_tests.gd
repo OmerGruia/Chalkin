@@ -2033,6 +2033,7 @@ func _test_pack_downloads(gs: Node, ac: Node) -> void:
 	_assert(not pd.is_loading_all([] as Array[String]), "Offline: nothing left is not a download")
 	gs.owned_packs.append(all[2])
 	pd._failed[all[2]] = "You seem to be offline."
+	pd._next_in = pd.RETRY_SEC # as after a real failure
 	pd._current = ""
 	main.set("_view_mode", "shop")
 	main.call("_build_current_view")

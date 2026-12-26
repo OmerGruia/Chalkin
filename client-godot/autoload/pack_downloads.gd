@@ -1,7 +1,7 @@
 extends Node
 ## Keeps the player's packs on the device, so they can be painted without internet. A pack
 ## the player got on its own downloads by itself; with the Studio Pass (every pack) only
-## after a yes. One painting at a time, quietly, and tried again later when it did not work.
+## after a yes. One pack at a time, quietly, and tried again later when it did not work.
 ## On mobile data only a pack the player tapped comes down; the others wait for Wi-Fi.
 
 ## This pack started, moved on, finished or failed.
@@ -10,6 +10,8 @@ signal changed(pack_id: String)
 const RETRY_SEC := 60.0
 const START_SEC := 4.0 # after launch, so it never slows the first screen down
 const SOON_SEC := 0.5
+## Most of the time for a painting goes into connecting, so a few come side by side.
+const SIDE_BY_SIDE := 4
 
 ## Tests set this; -1 = real. With 1, `here` says which packs are on the device and
 ## `asked` lists the downloads that were started.
@@ -216,11 +218,11 @@ func _request(pack_id: String) -> void:
 	if available_override == 1:
 		asked.append(pack_id)
 	else:
-		_next_painting()
+		_next_paintings()
 
 
-## The current pack's next missing painting; the pack is done when there is none.
-func _next_painting() -> void:
+## The current pack's next missing paintings; the pack is done when there are none.
+func _next_paintings() -> void:
 	if _current.is_empty() or not _opening.is_empty():
 		return
 	if not _may_use_network(_current):
@@ -230,12 +232,16 @@ func _next_painting() -> void:
 		_next_in = SOON_SEC
 		changed.emit(waiting)
 		return
+	var coming := 0
 	for c: Dictionary in AssetCache.get_pack_manifest(_current).get("canvases", []):
 		var cid := str(c.get("canvas_id", ""))
 		if not AssetCache.is_canvas_available(_current, cid):
 			PaintingFetch.fetch(_current, cid)
-			return
-	_on_answer(_current, "ok", "")
+			coming += 1
+			if coming == SIDE_BY_SIDE:
+				return
+	if coming == 0:
+		_on_answer(_current, "ok", "")
 
 
 func _on_painting_progress(pack_id: String, _canvas_id: String, _fraction: float) -> void:
@@ -256,7 +262,7 @@ func _on_painting_finished(pack_id: String, canvas_id: String, error: String) ->
 	elif pack_id != _current:
 		_progress.erase(pack_id)
 		changed.emit(pack_id)
-	_next_painting()
+	_next_paintings()
 
 
 func _on_network() -> void:
@@ -283,7 +289,7 @@ func _on_answer(pack_id: String, status: String, error: String) -> void:
 	if pack_id == _current:
 		_current = ""
 		# After a failure the next try waits: usually there is no internet at all.
-		_next_in = SOON_SEC if status == "ok" else RETRY_SEC
+		_next_in = 0.0 if status == "ok" else RETRY_SEC
 	changed.emit(pack_id)
 
 
