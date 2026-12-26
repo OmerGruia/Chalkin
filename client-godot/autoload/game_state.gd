@@ -631,6 +631,9 @@ var last_review_prompt_count: int = 0
 var reminders_enabled: bool = false
 ## Chalkin has asked once; after that only the switch in Settings turns reminders on.
 var reminders_asked: bool = false
+## Studio Pass: keep every pack on the device, and whether that was asked.
+var offline_all: bool = false
+var offline_all_asked: bool = false
 var active_swatch_tray: String = "conservatory"
 ## Bought with coins; Classic is everyone's and is not listed.
 var owned_sounds: Array[String] = []
@@ -695,7 +698,7 @@ var _storekit_current_skus: Dictionary = {}
 ## SKUs whose unlock was celebrated this session (never celebrate twice).
 var celebrated_unlock_skus: Dictionary = {}
 ## Purchases are not progress: Reset Progress keeps them, like the grant ledger.
-const _RESET_KEEP_VARS := ["owned_packs", "studio_pass_owned", "_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus", "store_prices"]
+const _RESET_KEEP_VARS := ["owned_packs", "studio_pass_owned", "_is_loading_settings", "_paper_grain_texture", "grant_ledger", "_granted_set", "_grant_ledger_ready", "welcome_gift_popup_shown", "grant_clock_override", "icloud_initial_sync_done", "_grant_native_replied", "_grant_push_count", "promo_purchase_dates", "promo_window_override", "promo_clock_override", "_storekit_snapshot_seen", "_next_snapshot_initial", "_storekit_current_skus", "celebrated_unlock_skus", "store_prices", "offline_all", "offline_all_asked"]
 
 
 func choose_night_mode(on: bool) -> void:
@@ -1611,6 +1614,8 @@ func save_settings() -> void:
 		"last_review_prompt_count": last_review_prompt_count,
 		"reminders_enabled": reminders_enabled,
 		"reminders_asked": reminders_asked,
+		"offline_all": offline_all,
+		"offline_all_asked": offline_all_asked,
 		"active_swatch_tray": active_swatch_tray,
 		"owned_sounds": owned_sounds,
 		"active_sound": active_sound,
@@ -1713,6 +1718,8 @@ func load_settings() -> void:
 	last_review_prompt_count = maxi(0, int(parsed.get("last_review_prompt_count", 0)))
 	reminders_enabled = bool(parsed.get("reminders_enabled", false))
 	reminders_asked = bool(parsed.get("reminders_asked", false))
+	offline_all = bool(parsed.get("offline_all", false))
+	offline_all_asked = bool(parsed.get("offline_all_asked", false))
 	studio_pass_owned = bool(parsed.get("studio_pass_owned", false))
 	active_swatch_tray = str(parsed.get("active_swatch_tray", "conservatory"))
 	owned_sounds = []

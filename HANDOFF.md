@@ -56,7 +56,8 @@
   2. **Restore early-return (`0a64612`):** `chalkin_storekit.swift:restore()` checks `Transaction.currentEntitlements` first and returns immediately without calling `AppStore.sync()` if any local entitlement exists. This avoids repeated password prompts, but if a user already owns Pack A locally and buys Pack B on another device, tapping Restore won't force a sync until `Transaction.updates` delivers it.
   3. **Product fetch errors:** `ios_bridge.gd` silently ignores the `error` field from `.iap_products_ready` and falls back to hardcoded USD strings; products are only fetched once at launch (`GameState._ready()`).
   4. **ODR in `devicectl` builds:** `AssetPackManifestTemplate.plist` points to `http://127.0.0.1/Users/omergruia/.../OnDemandResources/...`, which iOS can only reach when launched from Xcode or hosted via TestFlight/App Store.
-  5. **`Release-iphoneos/Chalkin.app`:** Passed `-validate-for-store` on `4c3c57a`; re-archive fresh after any new commit before TestFlight upload.
+  5. **Offline packs (`autoload/pack_downloads.gd`):** a pack owned on its own downloads by itself, one at a time, right after it is unlocked; Studio Pass owners are asked once (`offline_all`), and can start it later in Settings. `ui/pack_status.gd` shows the state on the pack's page. Sizes come from `assets/pack_sizes.json`, written by `scripts/build_odr_packs.py`.
+  6. **`Release-iphoneos/Chalkin.app`:** Passed `-validate-for-store` on `4c3c57a`; re-archive fresh after any new commit before TestFlight upload.
 
 ---
 
@@ -142,7 +143,7 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 
 ### Native archive
 
-`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state`; on 2026-12-26 for painting reminders, `chalkin_notify.h` (SHA-256 `38ee378f2cb161b45ce5a5271ade9623ae2f60e04addfe4722441050dfed19df`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state`; on 2026-12-26 for painting reminders, `chalkin_notify.h` and for pack downloads side by side (`.odr_ready.<pack>`, `.odr_progress.<pack>`) (SHA-256 `8c010cab30fb9100b8da8bfdffe37564c3314afe15dd432beb01703c01061401`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
 
 Step-by-step setup and test guide: [AFTER_ENROLLMENT.md](AFTER_ENROLLMENT.md). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
 

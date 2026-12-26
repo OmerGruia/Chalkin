@@ -104,6 +104,7 @@ func _run_all() -> void:
 		{"name": "playtest_sounds", "fn": func() -> void: await _test_playtest_sounds(game_state)},
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
+		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "reminders", "fn": func() -> void: await _test_reminders(game_state, asset_cache)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
@@ -185,8 +186,8 @@ func _test_polish_phase1(gs: Node, ac: Node) -> void:
 	tm.call("transition_to_scene", "res://scenes/canvas/canvas_view.tscn")
 	_assert(str(tm.get("_scene_after_splash")).ends_with("canvas_view.tscn"), "Polish A-1: a request during the launch splash is kept")
 	# A-12: a failed download says why in plain words and can be tried again.
-	var main_gd: GDScript = load("res://scenes/main.gd")
-	_assert(str(main_gd.call("friendly_download_error", "The Internet connection appears to be offline.")).contains("offline") and not str(main_gd.call("friendly_download_error", "NSCocoaErrorDomain 4994")).contains("4994"), "A-12: download errors are plain words")
+	var downloads := root.get_node("PackDownloads")
+	_assert(str(downloads.call("friendly_error", "The Internet connection appears to be offline.")).contains("offline") and not str(downloads.call("friendly_error", "NSCocoaErrorDomain 4994")).contains("4994"), "A-12: download errors are plain words")
 	tm.call("show_download_overlay", "Test Pack", "", "Getting your paintings", Callable())
 	var tried := [0]
 	tm.call("show_download_error", "Offline", func() -> void: tried[0] += 1, func() -> void: tm.call("hide_download_overlay"))
@@ -1951,6 +1952,104 @@ func _shop_host_script() -> GDScript:
 	s.source_code = "extends Control\nfunc _show_shop_toast(_m: String) -> void:\n\tpass\n"
 	s.reload()
 	return s
+
+
+## A pack the player got is on the device before it is opened, so it works offline.
+func _test_pack_downloads(gs: Node, ac: Node) -> void:
+	var pd := root.get_node("PackDownloads")
+	var bridge := root.get_node("IOSBridge")
+	var orig := [gs.owned_packs.duplicate(), gs.studio_pass_owned, gs.offline_all, gs.offline_all_asked]
+	gs.owned_packs.clear()
+	gs.studio_pass_owned = false
+	gs.offline_all = false
+	gs.offline_all_asked = false
+	var all: Array[String] = []
+	for p in gs.STORE_PAINTING_PACKS:
+		all.append(str(p["id"]))
+	_assert(all.all(func(pid: String) -> bool: return pd.size_text([pid] as Array[String]).ends_with(" MB")), "Offline: every pack in the Shop has a known size")
+	pd.available_override = 1
+
+	gs.owned_packs.append(all[0])
+	gs.settings_changed.emit()
+	pd._process(1.0)
+	_assert(pd.asked == [all[0]] and pd.is_loading(all[0]), "Offline: a new pack downloads by itself", str(pd.asked))
+	gs.owned_packs.append(all[1])
+	gs.settings_changed.emit()
+	pd._process(1.0)
+	_assert(pd.asked.size() == 1 and pd.is_loading(all[1]), "Offline: one at a time, the next one waits")
+	bridge.odr_pack_ready.emit(all[0], "error", "The Internet connection appears to be offline.")
+	pd._process(1.0)
+	_assert(pd.asked.size() == 1 and pd.problem(all[0]).contains("offline") and not pd.is_loading(all[0]), "Offline: without internet it waits instead of trying nonstop")
+	pd.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	pd._process(1.0)
+	_assert(pd.asked == [all[0], all[0]], "Offline: coming back to the app tries again", str(pd.asked))
+	pd.here[all[0]] = true
+	bridge.odr_pack_ready.emit(all[0], "ok", "")
+	pd._process(1.0)
+	_assert(pd.is_ready(all[0]) and pd.asked[-1] == all[1], "Offline: then the next pack follows")
+
+	gs.selected_canvas_dir = ""
+	var main: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set("_active_pack_id", all[1])
+	main.set("_view_mode", "gallery")
+	main.call("_build_current_view")
+	for i in range(4):
+		await process_frame
+	var row := main.find_child("PackOfflineRow", true, false) as Control
+	var note := row.find_child("PackOfflineNote", true, false) as Label
+	var btn := row.find_child("PackDownloadButton", true, false) as Button
+	bridge.odr_pack_progress.emit(all[1], 0.42)
+	_assert(note.text.contains("42%") and not btn.visible, "Offline: the pack's page shows how far it is", note.text)
+	bridge.odr_pack_ready.emit(all[1], "error", "NSCocoaErrorDomain")
+	_assert(btn.visible and btn.text == "Try Again" and btn.size.y >= 44.0, "Offline: a failed download has a button")
+	btn.pressed.emit()
+	_assert(pd.asked[-1] == all[1] and not btn.visible, "Offline: the button downloads")
+	pd.here[all[1]] = true
+	bridge.odr_pack_ready.emit(all[1], "ok", "")
+	_assert(note.text == "Ready offline" and not btn.visible, "Offline: and then it says so", note.text)
+
+	# The empty spot in the last row of an odd pack.
+	gs.owned_packs.append("pack_hollow_creek")
+	for size in [Vector2(393, 852), Vector2(1194, 834)]:
+		main.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		main.size = size
+		main.set("_active_pack_id", "pack_hollow_creek")
+		main.call("_build_current_view")
+		main.call("_update_grid_columns")
+		for i in range(6):
+			await process_frame
+		var spot := main.find_child("PackProgressCard", true, false) as Control
+		var grid := main.get("_cards_grid") as GridContainer
+		var last := grid.get_child(-1) as Control
+		_assert(spot.visible and is_equal_approx(spot.global_position.y, last.global_position.y) and is_equal_approx(spot.size.y, last.size.y) and spot.global_position.x > last.get_global_rect().end.x and absf(spot.get_global_rect().end.x - grid.get_global_rect().end.x) < 1.0, "Offline: the progress card fills the empty spot", "%s %s" % [spot.get_global_rect(), last.get_global_rect()])
+		_assert((spot.find_child("PackFinishedCount", true, false) as Label).text == "0 of 8 finished", "Offline: and counts the finished paintings")
+	main.set("_view_mode", "shop")
+	main.call("_build_current_view")
+	await process_frame
+	_assert(main.find_child("PackProgressCard", true, false) == null and main.find_child("PackOfflineRow", true, false) == null, "Offline: other pages do not have them")
+
+	gs.studio_pass_owned = true
+	_assert(pd.should_offer_all() and not pd._wanted().has(all[5]), "Offline: the Studio Pass asks before downloading everything")
+	var card: CanvasLayer = (load("res://ui/pack_status.gd") as GDScript).call("offer_all", main)
+	_assert(not pd.should_offer_all(), "Offline: and asks only once")
+	(card.find_child("DownloadAllButton", true, false) as Button).pressed.emit()
+	_assert(gs.offline_all and pd._wanted().has(all[5]), "Offline: a yes downloads every pack")
+	main.call("_sync_profile_drawer")
+	_assert((main.find_child("OfflineAllButton", true, false) as Button).text.contains("Left"), "Offline: Settings shows how many are left")
+	main.queue_free()
+	await process_frame
+	pd.available_override = -1
+	pd.here.clear()
+	pd.asked.clear()
+	pd._failed.clear()
+	pd._current = ""
+	gs.owned_packs.assign(orig[0])
+	gs.studio_pass_owned = orig[1]
+	gs.offline_all = orig[2]
+	gs.offline_all_asked = orig[3]
+	gs.save_settings()
 
 
 ## plans/08-reminders.md
@@ -5354,20 +5453,28 @@ func _test_ios_fixes(ac: Node) -> void:
 	var on_ready := func(pid: String, status: String, err: String) -> void:
 		ready_events.append([pid, status, err])
 	bridge.odr_pack_ready.connect(on_ready)
-	var prog_abs := ProjectSettings.globalize_path(bridge.ODR_PROGRESS_PATH)
-	bridge._waiting_for_odr = true
-	bridge._odr_pack_id = "pack_test_odr"
-	bridge._last_odr_progress = -1.0
-	bridge._odr_started_ms = Time.get_ticks_msec() - bridge.ODR_TIMEOUT_MS + 5
-	var pf := FileAccess.open(prog_abs, FileAccess.WRITE)
-	pf.store_string("0.500\n")
-	pf.close()
+	var put := func(path: String, text: String) -> void:
+		var pf := FileAccess.open(path, FileAccess.WRITE)
+		pf.store_string(text)
+		pf.close()
+	var prog_path: String = bridge.ODR_PROGRESS_PATH + "pack_test_odr"
+	for pid in ["pack_test_odr", "pack_test_other"]:
+		bridge._odr_waits[pid] = {"started": Time.get_ticks_msec() - bridge.ODR_TIMEOUT_MS + 500, "last": -1.0, "sent": true}
+	put.call(prog_path, "0.500\n")
 	bridge._process(0.0)
-	var started_after: int = bridge._odr_started_ms
-	_assert(ready_events.is_empty() and Time.get_ticks_msec() - started_after < 1000, "IOS-12: a download that reports progress restarts its timeout", "events=%s" % str(ready_events))
-	bridge.cancel_odr()
+	_assert(ready_events.is_empty() and Time.get_ticks_msec() - int(bridge._odr_waits["pack_test_odr"]["started"]) < 400, "IOS-12: a download that reports progress restarts its timeout", "events=%s" % str(ready_events))
+	# Two packs at once: each gets its own answer.
+	put.call(bridge.ODR_READY_PATH + "pack_test_other", "ERR\npack_test_other\nThe Internet connection appears to be offline.\n")
+	bridge._process(0.0)
+	_assert(ready_events == [["pack_test_other", "error", "The Internet connection appears to be offline."]] and bridge.is_odr_in_flight("pack_test_odr"), "IOS-12: one pack failing does not end the other", str(ready_events))
+	put.call(bridge.ODR_READY_PATH + "pack_test_odr", "OK\npack_test_odr\n")
+	bridge._process(0.0)
+	_assert(ready_events.size() == 2 and ready_events[1] == ["pack_test_odr", "ok", ""] and not bridge.is_odr_in_flight("pack_test_odr") and not FileAccess.file_exists(prog_path), "IOS-12: a finished download clears the wait and its files", str(ready_events))
+	ready_events.clear()
+	bridge._odr_waits["pack_test_odr"] = {"started": Time.get_ticks_msec() - bridge.ODR_TIMEOUT_MS - 5, "last": -1.0, "sent": true}
+	bridge._process(0.0)
+	_assert(ready_events == [["pack_test_odr", "error", "Pack download timed out."]], "IOS-12: silence for too long is an error", str(ready_events))
 	bridge.odr_pack_ready.disconnect(on_ready)
-	_assert(ready_events.size() == 1 and ready_events[0] == ["pack_test_odr", "error", "cancelled"] and not bridge.is_odr_in_flight() and not FileAccess.file_exists(prog_abs), "IOS-12: cancel_odr reports 'cancelled', clears the wait and the stale progress file", str(ready_events))
 
 	# IOS-2: a downloaded canvas with only meta.json (extraction cut short) is not installed.
 	var pack_id := "zz_ios_fix_test_pack"

@@ -780,9 +780,36 @@ static BOOL chalkin_extract_ustar_data(NSData *tarData, NSString *destDir, NSStr
     return YES;
 }
 
+/// Packs being fetched now. Two packs may load side by side (one in the background, one
+/// the player just opened), so each has its own answer files; the same pack never loads twice.
+static NSMutableSet<NSString *> *chalkin_odr_active(void) {
+    static NSMutableSet<NSString *> *active = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ active = [NSMutableSet set]; });
+    return active;
+}
+
+static void chalkin_odr_answer(NSString *readyPath, NSString *packId, NSString *answer) {
+    NSMutableSet<NSString *> *active = chalkin_odr_active();
+    @synchronized (active) {
+        [active removeObject:packId];
+        chalkin_atomic_write_string(readyPath, answer);
+    }
+}
+
 static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString *exportsDir) {
-    NSString *readyPath = [exportsDir stringByAppendingPathComponent:@".odr_ready"];
-    NSString *progressPath = [exportsDir stringByAppendingPathComponent:@".odr_progress"];
+    if (!chalkin_is_safe_tar_path(packId)) {
+        return;
+    }
+    NSMutableSet<NSString *> *active = chalkin_odr_active();
+    @synchronized (active) {
+        if ([active containsObject:packId]) {
+            return; // the one already running answers
+        }
+        [active addObject:packId];
+    }
+    NSString *readyPath = [exportsDir stringByAppendingPathComponent:[@".odr_ready." stringByAppendingString:packId]];
+    NSString *progressPath = [exportsDir stringByAppendingPathComponent:[@".odr_progress." stringByAppendingString:packId]];
     NSSet<NSString *> *tags = [NSSet setWithObject:packId];
     NSBundleResourceRequest *req = [[NSBundleResourceRequest alloc] initWithTags:tags];
     req.loadingPriority = NSBundleResourceRequestLoadingPriorityUrgent;
@@ -807,7 +834,7 @@ static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString
         }
         if (error != nil) {
             NSString *msg = error.localizedDescription ?: @"Could not download pack.";
-            chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, msg]);
+            chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, msg]);
             return;
         }
         dispatch_async(q, ^{
@@ -816,7 +843,7 @@ static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString
                 NSDataAsset *asset = [[NSDataAsset alloc] initWithName:packId bundle:req.bundle];
                 if (asset == nil || asset.data == nil || asset.data.length == 0) {
                     [req endAccessingResources];
-                    chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\nPack asset not found in bundle.\n", packId]);
+                    chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"ERR\n%@\nPack asset not found in bundle.\n", packId]);
                     return;
                 }
                 NSString *extractErr = nil;
@@ -827,9 +854,9 @@ static void chalkin_fetch_odr_pack(NSString *packId, NSString *destDir, NSString
                     NSURL *packURL = [NSURL fileURLWithPath:[destDir stringByAppendingPathComponent:packId] isDirectory:YES];
                     [packURL setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
                     chalkin_atomic_write_string(progressPath, @"1.000\n");
-                    chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"OK\n%@\n", packId]);
+                    chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"OK\n%@\n", packId]);
                 } else {
-                    chalkin_atomic_write_string(readyPath, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, extractErr ?: @"Extraction failed."]);
+                    chalkin_odr_answer(readyPath, packId, [NSString stringWithFormat:@"ERR\n%@\n%@\n", packId, extractErr ?: @"Extraction failed."]);
                 }
             }
         });

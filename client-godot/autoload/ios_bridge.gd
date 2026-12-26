@@ -63,8 +63,9 @@ const IAP_ENTITLEMENTS_UPDATE_PATH := "user://exports/.iap_entitlements_update"
 const IAP_ENTITLEMENTS_CLAIMED_PATH := "user://exports/.iap_entitlements_update.claimed"
 const ODR_REQ_TMP := "user://exports/.odr_request.tmp"
 const ODR_REQ_PATH := "user://exports/.odr_request"
-const ODR_PROGRESS_PATH := "user://exports/.odr_progress"
-const ODR_READY_PATH := "user://exports/.odr_ready"
+# Followed by the pack id.
+const ODR_PROGRESS_PATH := "user://exports/.odr_progress."
+const ODR_READY_PATH := "user://exports/.odr_ready."
 const GRANT_READ_REQ_TMP := "user://exports/.grant_ledger_read_request.tmp"
 const GRANT_READ_REQ_PATH := "user://exports/.grant_ledger_read_request"
 const GRANT_WRITE_REQ_TMP := "user://exports/.grant_ledger_write_request.tmp"
@@ -96,15 +97,13 @@ var _video_started_ms: int = 0
 var _waiting_for_iap_products: bool = false
 var _waiting_for_iap_purchase: bool = false
 var _waiting_for_iap_restore: bool = false
-var _waiting_for_odr: bool = false
-var _odr_pack_id: String = ""
-var _last_odr_progress: float = -1.0
+## Pack id -> {started, last (progress), sent}.
+var _odr_waits: Dictionary = {}
 var _photo_pick_started_ms: int = 0
 var _photo_build_started_ms: int = 0
 var _iap_products_started_ms: int = 0
 var _iap_purchase_started_ms: int = 0
 var _iap_restore_started_ms: int = 0
-var _odr_started_ms: int = 0
 var _iap_poll_accum: float = 0.0
 var _exports_dir_ready: bool = false
 var mock_photo_preview_path: String = ""
@@ -251,39 +250,8 @@ func _process(delta: float) -> void:
 		last_iap_restore_error = "Restore request timed out."
 		iap_restore_result.emit("error", [])
 
-	if _waiting_for_odr and FileAccess.file_exists(ODR_PROGRESS_PATH):
-		var ptext: String = FileAccess.get_file_as_string(ODR_PROGRESS_PATH).strip_edges()
-		if not ptext.is_empty():
-			var plines := ptext.split("\n")
-			var raw_p := plines[0].strip_edges()
-			if raw_p.is_valid_float():
-				var frac := clampf(float(raw_p), 0.0, 1.0)
-				if absf(frac - _last_odr_progress) > 0.002:
-					_last_odr_progress = frac
-					# A download that keeps moving is never timed out.
-					_odr_started_ms = now_ms
-					odr_pack_progress.emit(_odr_pack_id, frac)
-
-	if _waiting_for_odr and FileAccess.file_exists(ODR_READY_PATH):
-		var text: String = FileAccess.get_file_as_string(ODR_READY_PATH)
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_READY_PATH))
-		if FileAccess.file_exists(ODR_PROGRESS_PATH):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
-		_waiting_for_odr = false
-		_last_odr_progress = -1.0
-		var lines := text.split("\n")
-		var code := lines[0].strip_edges().to_upper() if lines.size() > 0 else "ERR"
-		var pid := lines[1].strip_edges() if lines.size() > 1 else _odr_pack_id
-		var err_msg := lines[2].strip_edges() if lines.size() > 2 else ""
-		_odr_pack_id = ""
-		if code == "OK":
-			odr_pack_ready.emit(pid, "ok", "")
-		else:
-			odr_pack_ready.emit(pid, "error", err_msg if not err_msg.is_empty() else "Could not download pack.")
-	elif _waiting_for_odr and (now_ms - _odr_started_ms) > ODR_TIMEOUT_MS:
-		var timed_out_pack := _odr_pack_id
-		_clear_odr_wait()
-		odr_pack_ready.emit(timed_out_pack, "error", "Pack download timed out.")
+	for pack_id: String in _odr_waits.keys():
+		_poll_odr(pack_id, now_ms)
 
 	if OS.get_name() == "iOS":
 		_iap_poll_accum += delta
@@ -553,6 +521,7 @@ func restore_iap() -> void:
 		iap_restore_result.emit("error", [])
 
 
+## Several packs may be asked for at once; asking twice for one just keeps waiting.
 func request_odr_pack(pack_id: String) -> void:
 	if pack_id.is_empty():
 		call_deferred("emit_signal", "odr_pack_ready", "", "error", "Missing pack identifier.")
@@ -560,45 +529,61 @@ func request_odr_pack(pack_id: String) -> void:
 	if OS.get_name() != "iOS":
 		call_deferred("emit_signal", "odr_pack_ready", pack_id, "ok", "")
 		return
-	if _waiting_for_odr:
+	if _odr_waits.has(pack_id):
 		return
-	if FileAccess.file_exists(ODR_READY_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_READY_PATH))
-	if FileAccess.file_exists(ODR_PROGRESS_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
-	var dest_dir := ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR)
-	DirAccess.make_dir_recursive_absolute(dest_dir)
-	_waiting_for_odr = true
-	_last_odr_progress = -1.0
-	_odr_pack_id = pack_id
-	_odr_started_ms = Time.get_ticks_msec()
-	var payload := "%s\n%s\n" % [pack_id, dest_dir]
-	if not _write_ipc_request(ODR_REQ_TMP, ODR_REQ_PATH, payload):
-		_waiting_for_odr = false
-		_odr_pack_id = ""
-		call_deferred("emit_signal", "odr_pack_ready", pack_id, "error", "Failed to dispatch pack download request.")
+	_remove_odr_answers(pack_id)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR))
+	_odr_waits[pack_id] = {"started": Time.get_ticks_msec(), "last": -1.0, "sent": false}
+	_poll_odr(pack_id, Time.get_ticks_msec())
 
 
-## Stops waiting for the current pack download and reports it as cancelled.
-## Native keeps going; if it finishes, the pack simply shows up as downloaded.
-func cancel_odr() -> void:
-	if not _waiting_for_odr:
+func is_odr_in_flight(pack_id: String) -> bool:
+	return _odr_waits.has(pack_id)
+
+
+func _remove_odr_answers(pack_id: String) -> void:
+	for path in [ODR_READY_PATH + pack_id, ODR_PROGRESS_PATH + pack_id]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _finish_odr(pack_id: String, status: String, error: String) -> void:
+	_odr_waits.erase(pack_id)
+	_remove_odr_answers(pack_id)
+	odr_pack_ready.emit(pack_id, status, error)
+
+
+func _poll_odr(pack_id: String, now_ms: int) -> void:
+	if not _odr_waits.has(pack_id):
 		return
-	var pid := _odr_pack_id
-	_clear_odr_wait()
-	odr_pack_ready.emit(pid, "error", "cancelled")
-
-
-func is_odr_in_flight() -> bool:
-	return _waiting_for_odr
-
-
-func _clear_odr_wait() -> void:
-	_waiting_for_odr = false
-	_last_odr_progress = -1.0
-	_odr_pack_id = ""
-	if FileAccess.file_exists(ODR_PROGRESS_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(ODR_PROGRESS_PATH))
+	var wait: Dictionary = _odr_waits[pack_id]
+	if not wait["sent"]:
+		# Native takes one request at a time; the next goes out once it took the last one.
+		if not FileAccess.file_exists(ODR_REQ_PATH):
+			var dest_dir := ProjectSettings.globalize_path(AssetCache.USER_PACKS_DIR)
+			if not _write_ipc_request(ODR_REQ_TMP, ODR_REQ_PATH, "%s\n%s\n" % [pack_id, dest_dir]):
+				_finish_odr.call_deferred(pack_id, "error", "Failed to dispatch pack download request.")
+				return
+			wait["sent"] = true
+	var progress_path := ODR_PROGRESS_PATH + pack_id
+	if FileAccess.file_exists(progress_path):
+		var raw_p := FileAccess.get_file_as_string(progress_path).strip_edges()
+		if raw_p.is_valid_float():
+			var frac := clampf(float(raw_p), 0.0, 1.0)
+			if absf(frac - float(wait["last"])) > 0.002:
+				wait["last"] = frac
+				# A download that keeps moving is never timed out.
+				wait["started"] = now_ms
+				odr_pack_progress.emit(pack_id, frac)
+	if FileAccess.file_exists(ODR_READY_PATH + pack_id):
+		var lines := FileAccess.get_file_as_string(ODR_READY_PATH + pack_id).split("\n")
+		if lines[0].strip_edges().to_upper() == "OK":
+			_finish_odr(pack_id, "ok", "")
+		else:
+			var err_msg := lines[2].strip_edges() if lines.size() > 2 else ""
+			_finish_odr(pack_id, "error", err_msg if not err_msg.is_empty() else "Could not download pack.")
+	elif now_ms - int(wait["started"]) > ODR_TIMEOUT_MS:
+		_finish_odr(pack_id, "error", "Pack download timed out.")
 
 
 func is_pencil_active() -> bool:

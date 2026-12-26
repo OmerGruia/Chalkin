@@ -18,6 +18,8 @@ BUILD_IOS_DIR = Path(os.environ.get("CHALKIN_BUILD_IOS", REPO_ROOT / "build-ios"
 ODR_XCASSETS_DIR = BUILD_IOS_DIR / "Chalkin" / "ODR.xcassets"
 # Albums that are not released: in Xcode's Run, left out of an App Store archive.
 UNRELEASED_XCASSETS_DIR = BUILD_IOS_DIR / "Chalkin" / "ODRUnreleased.xcassets"
+# What the app tells players a download takes. Unreleased albums are left out.
+PACK_SIZES = REPO_ROOT / "client-godot" / "assets" / "pack_sizes.json"
 UNRELEASED_LIST = REPO_ROOT / "client-godot" / "assets" / "albums_unreleased.json"
 PBXPROJ_PATH = BUILD_IOS_DIR / "Chalkin.xcodeproj" / "project.pbxproj"
 
@@ -235,6 +237,7 @@ def main() -> None:
 
     remove_gone_packs(paid_packs)
     total_bytes = 0
+    sizes: dict[str, int] = {}
     changed_packs = 0
     for pack_id in paid_packs:
         hidden = pack_id in unreleased
@@ -244,6 +247,8 @@ def main() -> None:
         tar_path = dataset_dir / f"{pack_id}.tar"
         count, size, changed = build_pack_tar(pack_id, tar_path)
         total_bytes += size
+        if not hidden:
+            sizes[pack_id] = size
         changed_packs += changed
         write_json(
             dataset_dir / "Contents.json",
@@ -266,6 +271,7 @@ def main() -> None:
         note = ("" if changed else " (unchanged)") + (" NOT RELEASED" if hidden else "")
         print(f"  {pack_id}: {count} files -> {size / (1024 * 1024):.2f} MB{note}")
 
+    write_json(PACK_SIZES, sizes)
     patched = patch_pbxproj(PBXPROJ_PATH)
     print(f"Built {len(paid_packs)} ODR datasets, {changed_packs} changed ({total_bytes / (1024 * 1024):.2f} MB total) in {ODR_XCASSETS_DIR}")
     print(f"project.pbxproj patched: {patched}")

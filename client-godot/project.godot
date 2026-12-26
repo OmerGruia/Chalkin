@@ -36,6 +36,7 @@ AssetCache="*res://autoload/asset_cache.gd"
 TransitionManager="*res://autoload/transition_manager.gd"
 AdManager="*res://autoload/ad_manager.gd"
 Reminders="*res://autoload/reminders.gd"
+PackDownloads="*res://autoload/pack_downloads.gd"
 
 [display]
 

@@ -280,6 +280,7 @@ func _ready() -> void:
 		_offer_reminders_when_settled()
 	else:
 		Reminders.just_left = ""
+		_offer_offline_when_settled()
 	Reminders.changed.connect(_sync_reminder_switch)
 	Reminders.blocked.connect(_on_reminders_blocked)
 	Reminders.painting_tapped.connect(_open_reminded_painting)
@@ -302,6 +303,17 @@ func _offer_reminders_when_settled() -> void:
 	Reminders.just_left = ""
 
 
+## Studio Pass owners are asked once whether to keep every painting on the device.
+func _offer_offline_when_settled() -> void:
+	while is_inside_tree() and TransitionManager.is_busy():
+		await get_tree().process_frame
+	if not is_inside_tree() or not PackDownloads.should_offer_all():
+		return
+	await get_tree().create_timer(REMINDER_SETTLE_SEC).timeout
+	if is_inside_tree() and PackDownloads.should_offer_all() and not _profile_drawer.visible and not TransitionManager.is_busy() and not Modal.any_open(self):
+		PackStatus.offer_all(self)
+
+
 ## A tapped reminder opens its painting, once the loading screen is out of the way.
 func _open_reminded_painting(canvas_dir: String) -> void:
 	Reminders.pending_tap = ""
@@ -316,6 +328,7 @@ func _open_reminded_painting(canvas_dir: String) -> void:
 
 
 func _sync_reminder_switch() -> void:
+	PackStatus.sync_settings_button(_haptics_check)
 	if not Reminders.is_available():
 		return
 	var was := _syncing_drawer
@@ -2951,6 +2964,7 @@ func _celebrate_studio_pass_unlock(_source: String = "purchase", options: Dictio
 			_open_library_packages()
 		if user_cb.is_valid():
 			user_cb.call(action)
+		_offer_offline_when_settled()
 	)
 
 
@@ -3610,6 +3624,17 @@ func _animate_view_switch(slide_dir: float, scroll_to: int = 0) -> void:
 	_transitioning_view = false
 
 
+## A pack with an empty spot in its last row shows its progress there.
+func _add_pack_status(canvases: Array, tokens: Dictionary) -> void:
+	var column := _cards_grid.get_parent() as ListColumn
+	var in_grid := canvases.filter(func(c: Dictionary) -> bool: return not bool(c.get("is_boss", false))).size()
+	var has_spot := in_grid % _gallery_columns() != 0
+	var done := canvases.filter(func(c: Dictionary) -> bool: return GameState.get_canvas_completion(str(c["id"])) >= 0.999).size()
+	column.set_filler(PackStatus.card(_active_pack_id, done, canvases.size(), tokens, UITheme.is_phone_portrait(self)))
+	if PackDownloads.is_available() and not (has_spot and PackDownloads.is_ready(_active_pack_id)):
+		column.set_row(PackStatus.row(_active_pack_id, tokens))
+
+
 func _build_cards() -> void:
 	(_cards_grid.get_parent() as ListColumn).clear_wide()
 	for child in _cards_grid.get_children():
@@ -3634,6 +3659,8 @@ func _build_cards() -> void:
 		_cards_grid.add_child(empty_card)
 		return
 
+	if is_store_pack:
+		_add_pack_status(canvases, tokens)
 	for idx in range(canvases.size()):
 		var item: Dictionary = canvases[idx]
 		var cid := str(item["id"])
@@ -3981,6 +4008,11 @@ func _open_canvas(canvas_dir: String) -> void:
 			var pack_id := parts[0]
 			var canvas_id := parts[2]
 			if pack_id != "hero_studio":
+				# It may have arrived after this card was made.
+				var here := AssetCache.get_canvas_dir(pack_id, canvas_id)
+				if FileAccess.file_exists(here + "/meta.json"):
+					_open_canvas(here)
+					return
 				_download_and_open_odr_pack(pack_id, canvas_id)
 				return
 	GameState.active_daily_mode = false
@@ -4068,7 +4100,8 @@ func _download_and_open_odr_pack(pack_id: String, canvas_id: String) -> void:
 	_odr_pending_canvas_id = canvas_id
 	IOSBridge.trigger_haptic("selection")
 	FramePacer.hold(1.0)
-	TransitionManager.show_download_overlay(_resolve_pack_display_title(pack_id), "Starting...", "Getting your paintings", IOSBridge.cancel_odr)
+	TransitionManager.show_download_overlay(_resolve_pack_display_title(pack_id), "Starting...", "Getting your paintings",
+		_on_odr_pack_ready.bind(pack_id, "error", "cancelled")) # it still arrives, in the background
 	if not IOSBridge.odr_pack_progress.is_connected(_on_odr_pack_progress):
 		IOSBridge.odr_pack_progress.connect(_on_odr_pack_progress)
 	if not IOSBridge.odr_pack_ready.is_connected(_on_odr_pack_ready):
@@ -4082,17 +4115,6 @@ func _on_odr_pack_progress(prog_pack_id: String, fraction: float) -> void:
 	FramePacer.hold(0.5)
 	var pct := clampi(int(round(fraction * 100.0)), 6, 99)
 	TransitionManager.set_download_progress(maxf(0.06, fraction), "Unwrapping..." if fraction >= 0.90 else "%d%%" % pct)
-
-
-## What went wrong, in words a player can act on.
-static func friendly_download_error(err: String) -> String:
-	var e := err.to_lower()
-	if e.contains("space") or e.contains("storage"):
-		return "There isn't enough free space on this device for these paintings."
-	for hint in ["internet", "offline", "network", "connection", "timed out", "nsurlerrordomain"]:
-		if e.contains(hint):
-			return "You seem to be offline. A pack needs one download, then it works anywhere."
-	return "The paintings couldn't be downloaded this time."
 
 
 func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> void:
@@ -4118,7 +4140,7 @@ func _on_odr_pack_ready(ready_pack_id: String, status: String, err: String) -> v
 	if err == "cancelled":
 		TransitionManager.hide_download_overlay()
 	else:
-		TransitionManager.show_download_error(friendly_download_error(err),
+		TransitionManager.show_download_error(PackDownloads.friendly_error(err),
 			func() -> void: _download_and_open_odr_pack(pack_id, canvas_id),
 			func() -> void: TransitionManager.hide_download_overlay())
 
