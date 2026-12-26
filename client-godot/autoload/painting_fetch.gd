@@ -7,7 +7,7 @@ signal progress(pack_id: String, canvas_id: String, fraction: float)
 ## error is "" when the painting is on the device.
 signal finished(pack_id: String, canvas_id: String, error: String)
 
-const BASE_URL := "https://chalkin-packs.omergruia.workers.dev"
+const BASE_URL := "https://chalkin-packs.downloads-host.workers.dev"
 const STALL_SEC := 25.0
 const TRIES := 2
 const FILES: Array[String] = ["lineart.webp", "id_map.webp", "art_color.webp", "meta.json"]

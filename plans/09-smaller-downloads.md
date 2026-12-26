@@ -12,10 +12,10 @@ Apple stops accepting On-Demand Resources from new apps in "early 2027" ([Apple]
 | Address | the free `workers.dev` one. Changing hosts later needs an app update |
 | Oldest iOS | 17 |
 | Protection | file names cannot be guessed; no list on the web |
-| Art | "small": colour art WebP quality 80, line art 16 shades. **Omer judges Neon & Noir on the iPad first** |
+| Art | "small": colour art WebP quality 80, line art 16 shades. Approved by Omer on the iPad; every pack has it |
 | Tapped painting | it comes first (about 0.7 MB), then the rest of its pack |
 | Mobile data | a tapped pack always; background packs and Download All wait for Wi-Fi, with a "Use Mobile Data" button |
-| Thumbnails | "slightly lower" was not needed: 64 were stored without loss by mistake. Fixing those saved 14 MB, the other 307 are unchanged |
+| Thumbnails | "slightly lower" was not needed: 64 were stored without loss by mistake. Fixing those saved 14 MB, the other 307 are unchanged. Grand Canvas cards were blurry on the iPad: their thumbnails are 1600x900 now, not 800x450 (+7 MB) |
 
 ## How it works
 - `scripts/build_downloads.py` makes one file per painting from the untouched masters in `assets/packs`, named after its contents, and writes `assets/packs/<pack>/downloads.json` for the app.
@@ -24,7 +24,7 @@ Apple stops accepting On-Demand Resources from new apps in "early 2027" ([Apple]
 - `scripts/patch_ios_downloads.py` sets up `build-ios/` (no On-Demand Resources, iOS 17). `scripts/check_archive.sh` checks the archive and that every painting is on the host.
 
 ## Left to do
-1. Omer: sign in once, `cd downloads-host && npx wrangler@4.177.0 login`. Then put the real address in `BASE_URL` (`painting_fetch.gd`), upload, and try a download on the iPhone (Wi-Fi and mobile data).
-2. Omer: is Neon & Noir good enough on the iPad? Yes: `ALL_SMALL = True` in `build_downloads.py`, rebuild, export, upload. No: raise `SMALL` (quality 85, 32 shades is the careful version).
+1. Try a download on the iPhone on mobile data.
+2. After the App Store submission: `scripts/upload_downloads.sh --release`, and commit `downloads-host/released.txt`.
 3. After merging: run `scripts/patch_ios_downloads.py` on the main `build-ios/` and copy `libchalkin_share.a` there.
 4. Not done: a smaller engine (36 MB). Risky, gain not measured.

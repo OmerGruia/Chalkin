@@ -15,7 +15,7 @@ from PIL import Image
 
 PACKS = Path(__file__).resolve().parents[1] / "client-godot" / "assets" / "packs"
 SIZE = (480, 640)
-WIDE_SIZE = (800, 450)  # a Grand Canvas fills a whole row
+WIDE_SIZE = (1600, 900)  # a Grand Canvas fills a whole row: 2200 px on an iPad
 
 
 def build_thumb(art: Path) -> int:

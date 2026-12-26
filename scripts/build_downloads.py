@@ -38,8 +38,8 @@ OUT = Path(os.environ.get("CHALKIN_DOWNLOADS", ROOT / "build-downloads"))
 # "exact": art as it is, line art without loss. "small": about half the size.
 SMALL = {"art_quality": 80, "line_levels": 16}
 EXACT = {"art_quality": 0, "line_levels": 256}
-# Packs with the small art. ALL_SMALL once Omer has approved it on the iPad.
-ALL_SMALL = False
+# Every pack has the small art: Omer approved it on the iPad on 26 December 2026.
+ALL_SMALL = True
 SMALL_PACKS = {"pack_neon_noir"}
 
 FORMAT = 1  # raise it when the encoding below changes
