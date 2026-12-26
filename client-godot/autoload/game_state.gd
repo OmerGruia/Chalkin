@@ -592,6 +592,15 @@ var bulb_tip_done: bool = false:
 			bulb_tip_done = v
 			save_settings()
 
+## How often the Apple Pencil tip was shown (iPad only). At the limit it stays away; a
+## player who paints with a Pencil goes straight there.
+const PENCIL_TIP_TIMES := 3
+var pencil_tips_shown: int = 0:
+	set(v):
+		if pencil_tips_shown != v:
+			pencil_tips_shown = v
+			save_settings()
+
 var unlock_early: bool = false:
 	set(v):
 		if unlock_early != v:
@@ -1601,6 +1610,7 @@ func save_settings() -> void:
 		"ftue_completed": ftue_completed,
 		"ftue_seen": ftue_seen,
 		"bulb_tip_done": bulb_tip_done,
+		"pencil_tips_shown": pencil_tips_shown,
 		"unlock_early": unlock_early,
 		"display_name": display_name,
 		"palette_stamps": palette_stamps,
@@ -1640,7 +1650,7 @@ func _drop_mistyped_settings(parsed: Dictionary) -> void:
 	for key in ["night_mode", "reduced_motion", "night_mode_from_ios", "reduced_motion_from_ios", "larger_text", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "bulb_tip_done", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
 		if parsed.has(key) and not typeof(parsed[key]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
 			parsed.erase(key)
-	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints"]:
+	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints", "pencil_tips_shown"]:
 		if parsed.has(key) and (not typeof(parsed[key]) in [TYPE_INT, TYPE_FLOAT] or absf(float(parsed[key])) > 1.0e9):
 			parsed.erase(key)
 	var done: Variant = parsed.get("completed_canvases")
@@ -1675,6 +1685,7 @@ func load_settings() -> void:
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	ftue_seen = bool(parsed.get("ftue_seen", false))
 	bulb_tip_done = bool(parsed.get("bulb_tip_done", false))
+	pencil_tips_shown = int(parsed.get("pencil_tips_shown", 0))
 	unlock_early = bool(parsed.get("unlock_early", false))
 	display_name = str(parsed.get("display_name", "Botanist"))
 	palette_stamps = maxi(0, int(parsed.get("palette_stamps", 0)))

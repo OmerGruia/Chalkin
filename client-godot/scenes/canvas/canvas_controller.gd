@@ -58,7 +58,9 @@ const PAINT_REACH_PX := 14.0
 @onready var _rail_vbox: BoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox
 @onready var _status_label: Label = $HUDLayer/HUDMargin/HUD/TopRow/LeftPill/LeftMargin/LeftHBox/StatusLabel
 @onready var _ftue_sweep_chip: PanelContainer = $HUDLayer/FTUESweepChip
-@onready var _ftue_chip_label: Label = $HUDLayer/FTUESweepChip/ChipMargin/ChipLabel
+@onready var _ftue_chip_label: Label = $HUDLayer/FTUESweepChip/ChipMargin/ChipRow/ChipLabel
+@onready var _tip_chip_row: BoxContainer = $HUDLayer/FTUESweepChip/ChipMargin/ChipRow
+@onready var _tip_dismiss_btn: Button = $HUDLayer/FTUESweepChip/ChipMargin/ChipRow/ChipDismissBtn
 @onready var _celebration_banner: PanelContainer = $HUDLayer/CelebrationBanner
 @onready var _completion_title_label: Label = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/CompletionTitleLabel
 @onready var _completion_subtitle_label: Label = $HUDLayer/CelebrationBanner/BannerMargin/BannerVBox/CompletionSubtitleLabel
@@ -184,6 +186,14 @@ var _unpainted_sec: float = 0.0
 const REMINDER_PICTURE_SEC := 3.0
 var _reminder_picture_in: float = 0.0
 var _bulb_tip_active: bool = false
+## Apple Pencil tip: on an iPad, a moment after a painting opens, in three paintings. Not in
+## the first painting, which has its own tips.
+const PENCIL_TIP_AFTER_SEC := 1.5
+const PENCIL_TIP_SEC := 10.0
+var _pencil_tip_wanted: bool = false
+var _pencil_tip_wait: float = 0.0
+var _pencil_tip_active: bool = false
+var _pencil_tip_shown_here: bool = false
 var _completed_this_session: bool = false
 var _wax_seal: WaxSeal = null
 var _stamp_frame := -1
@@ -1005,6 +1015,7 @@ func _connect_ui() -> void:
 	_return_atlas_btn.pressed.connect(_on_back_pressed)
 	_replay_timelapse_btn.pressed.connect(_on_timelapse_pressed)
 	_next_canvas_btn.pressed.connect(_on_next_canvas_pressed)
+	_tip_dismiss_btn.pressed.connect(_dismiss_pencil_tip)
 	_undo_btn.pressed.connect(_on_undo_pressed)
 	_redo_btn.pressed.connect(_on_redo_pressed)
 	_hint_btn.pressed.connect(_on_hint_pressed)
@@ -1116,8 +1127,9 @@ func _hide_ftue_zoom_tip() -> void:
 	_ftue_sweep_chip.visible = false
 
 
-func _show_tip_chip(text: String) -> void:
+func _show_tip_chip(text: String, can_dismiss: bool = false) -> void:
 	_ftue_chip_label.text = text
+	_tip_dismiss_btn.visible = can_dismiss
 	_ftue_sweep_chip.visible = true
 	_place_tip_chip()
 
@@ -1125,13 +1137,16 @@ func _show_tip_chip(text: String) -> void:
 ## Under the top row on a phone. An iPad has room above the paints, clear of the picture's
 ## upper shapes the tips talk about.
 func _place_tip_chip() -> void:
+	# In a narrow window the button goes under the words.
+	_tip_chip_row.vertical = UITheme.is_phone_portrait(self)
+	var height := maxf(40.0, _ftue_sweep_chip.get_combined_minimum_size().y)
 	var top := 64.0 + float(UITheme.get_safe_insets(self).get("top", 0.0))
 	if not UITheme.is_phone_portrait(self):
 		var rail := _palette_rail.get_global_rect()
 		if rail.position.y > 200.0:
-			top = rail.position.y - 52.0
+			top = rail.position.y - 12.0 - height
 	_ftue_sweep_chip.offset_top = top
-	_ftue_sweep_chip.offset_bottom = top + 40.0
+	_ftue_sweep_chip.offset_bottom = top + height
 
 
 ## A reminder shows the painting as it was left, also when the app is closed from here:
@@ -1165,6 +1180,42 @@ func _tick_bulb_tip(delta: float) -> void:
 func _hide_bulb_tip() -> void:
 	if _bulb_tip_active and is_inside_tree():
 		_bulb_tip_active = false
+		_ftue_sweep_chip.visible = false
+
+
+## Keeps watching for a Pencil after the tip is gone, so its owner does not get it again.
+func _tick_pencil_tip(delta: float) -> void:
+	if not _pencil_tip_wanted:
+		return
+	if _camera.is_stylus_active() or IOSBridge.is_pencil_active():
+		_pencil_tip_wanted = false
+		GameState.pencil_tips_shown = GameState.PENCIL_TIP_TIMES
+		_hide_pencil_tip()
+		return
+	if _pencil_tip_shown_here or TransitionManager.is_busy() or _ftue_sweep_chip.visible:
+		return
+	if _timelapse_active or _completed_this_session or _finished_view or party_mode or GameState.active_daily_mode:
+		return
+	_pencil_tip_wait += delta
+	if _pencil_tip_wait < PENCIL_TIP_AFTER_SEC:
+		return
+	_pencil_tip_active = true
+	_pencil_tip_shown_here = true
+	GameState.pencil_tips_shown += 1
+	# The last time there is nothing left to stop.
+	_show_tip_chip("Tip: Painting feels best with Apple Pencil", GameState.pencil_tips_shown < GameState.PENCIL_TIP_TIMES)
+	get_tree().create_timer(PENCIL_TIP_SEC).timeout.connect(_hide_pencil_tip)
+
+
+func _dismiss_pencil_tip() -> void:
+	GameState.pencil_tips_shown = GameState.PENCIL_TIP_TIMES
+	_pencil_tip_wanted = false
+	_hide_pencil_tip()
+
+
+func _hide_pencil_tip() -> void:
+	if _pencil_tip_active and is_inside_tree():
+		_pencil_tip_active = false
 		_ftue_sweep_chip.visible = false
 
 
@@ -1414,6 +1465,10 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_ftue_drag_swept_count = 0
 	_ftue_sweep_dismissed = false
 	_ftue_sweep_chip.visible = false
+	_pencil_tip_active = false
+	_pencil_tip_shown_here = false
+	_pencil_tip_wait = 0.0
+	_pencil_tip_wanted = IOSBridge.is_ipad() and not _ftue_active and GameState.pencil_tips_shown < GameState.PENCIL_TIP_TIMES
 	_celebration_banner.visible = false
 	_finished_view = false
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
@@ -1478,6 +1533,7 @@ func _process(delta: float) -> void:
 		_push_bloom_uniforms()
 
 	_tick_bulb_tip(delta)
+	_tick_pencil_tip(delta)
 	_tick_reminder_picture(delta)
 	_idle_time += delta
 	if _idle_time >= LAST_SHAPES_PULSE_SEC and not _timelapse_active and not _completed_this_session and _mode == "paint_by_number":
@@ -2016,6 +2072,7 @@ func _handle_canvas_completed() -> void:
 		_ftue_sweep_chip.visible = false
 		GameState.ftue_completed = true
 	_hide_ftue_zoom_tip()
+	_hide_pencil_tip()
 
 	if not bool(GameState.completed_reward_claimed.get(_canvas_id, false)):
 		GameState.completed_reward_claimed[_canvas_id] = true
@@ -4432,6 +4489,7 @@ func _apply_theme() -> void:
 	_palette_rail.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_sweep_chip.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 	_ftue_chip_label.add_theme_color_override("font_color", tokens["text"])
+	UITheme.apply_pill_button(_tip_dismiss_btn, tokens, false, 22)
 	_celebration_banner.add_theme_stylebox_override("panel", UITheme.make_frosted_pill(tokens, 28))
 
 	for btn in [_back_btn, _undo_btn, _redo_btn, _hint_btn, _menu_btn, _swap_rail_btn, _mix_btn, _cancel_clear_btn]:

@@ -5006,6 +5006,41 @@ func _test_feel_fixes(gs: Node) -> void:
 	await process_frame
 	gs.bulb_tip_done = orig_bulb
 
+	# The Apple Pencil tip: once per painting, in three paintings, never again once a Pencil is used.
+	var orig_pencil: int = gs.pencil_tips_shown
+	gs.pencil_tips_shown = 0
+	var pcv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_first_bloom")
+	var pchip := pcv.get("_ftue_sweep_chip") as Control
+	pcv.call("_tick_pencil_tip", 5.0)
+	_assert(not pchip.visible and gs.pencil_tips_shown == 0, "Pencil tip: only on an iPad")
+	pcv.set("_pencil_tip_wanted", true)
+	pcv.call("_tick_pencil_tip", 1.0)
+	_assert(not pchip.visible, "Pencil tip: waits a moment")
+	pcv.call("_tick_pencil_tip", 1.0)
+	_assert(pchip.visible and (pcv.get("_ftue_chip_label") as Label).text.contains("Apple Pencil") and gs.pencil_tips_shown == 1, "Pencil tip: shown and counted")
+	pcv.call("_hide_pencil_tip")
+	pcv.call("_tick_pencil_tip", 5.0)
+	_assert(not pchip.visible and gs.pencil_tips_shown == 1, "Pencil tip: once per painting")
+	(pcv.get("_camera") as Node).set("_stylus_active_idx", 0)
+	pcv.call("_tick_pencil_tip", 0.1)
+	_assert(not pchip.visible and gs.pencil_tips_shown == gs.PENCIL_TIP_TIMES, "Pencil tip: using the Pencil ends it, also after it is gone")
+	(pcv.get("_camera") as Node).set("_stylus_active_idx", -1)
+	var pbtn := pcv.get("_tip_dismiss_btn") as Button
+	for shown_before in [0, 1, 2]:
+		gs.pencil_tips_shown = shown_before
+		pcv.set("_pencil_tip_wanted", true)
+		pcv.set("_pencil_tip_shown_here", false)
+		pcv.call("_tick_pencil_tip", 2.0)
+		_assert(pchip.visible and pbtn.visible == (shown_before < 2), "Pencil tip: Don't show again is there, but not the last time", str(shown_before + 1))
+		if shown_before < 2:
+			pbtn.pressed.emit()
+			_assert(not pchip.visible and gs.pencil_tips_shown == gs.PENCIL_TIP_TIMES, "Pencil tip: Don't show again ends it", str(shown_before + 1))
+	pcv.call("_show_tip_chip", "Another tip")
+	_assert(not pbtn.visible, "Pencil tip: other tips have no button")
+	pcv.queue_free()
+	await process_frame
+	gs.pencil_tips_shown = orig_pencil
+
 	# FEEL-11: the first-session coach ends with a zoom tip that a zoom dismisses.
 	gs.ftue_completed = false
 	gs.reduced_motion = true

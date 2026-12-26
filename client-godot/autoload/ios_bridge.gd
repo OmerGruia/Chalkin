@@ -586,6 +586,11 @@ func _poll_odr(pack_id: String, now_ms: int) -> void:
 		_finish_odr(pack_id, "error", "Pack download timed out.")
 
 
+## iPhones do not work with Apple Pencil.
+func is_ipad() -> bool:
+	return OS.get_name() == "iOS" and OS.get_model_name().begins_with("iPad")
+
+
 func is_pencil_active() -> bool:
 	if _plugin != null and _plugin.has_method("isPencilActive"):
 		return bool(_plugin.call("isPencilActive"))
