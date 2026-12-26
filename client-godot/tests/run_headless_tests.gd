@@ -106,6 +106,7 @@ func _run_all() -> void:
 		{"name": "boss_canvas", "fn": func() -> void: await _test_boss_canvas(game_state)},
 		{"name": "resume_view", "fn": func() -> void: await _test_resume_view(game_state)},
 		{"name": "shapes_left", "fn": func() -> void: await _test_shapes_left(game_state)},
+		{"name": "fading_buttons", "fn": func() -> void: await _test_fading_buttons(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
@@ -7220,5 +7221,353 @@ func _test_shapes_left(gs: Node) -> void:
 	gs.completed_canvases = orig_completed
 	gs.night_mode = orig_night
 	gs.save_settings()
+
+
+func _test_fading_buttons(gs: Node) -> void:
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_reduced: bool = gs.reduced_motion
+	var orig_daily: bool = gs.active_daily_mode
+	var orig_fade_setting: bool = gs.fade_buttons_enabled
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_night: bool = gs.night_mode
+	var orig_extra_hints: int = gs.extra_hints
+	var orig_free_used: int = gs.daily_free_hints_used
+	var orig_free_date: String = gs.daily_free_hints_date
+	var canvas_dir := "res://assets/mock_canvases/demo_conservatory_60"
+	var cid := "demo_conservatory_60"
+	var save_pbn: String = gs.get_save_path(cid, "paint_by_number")
+	var save_free: String = gs.get_save_path(cid, "free_expression")
+	var backups := {}
+	for bp in [save_pbn, save_pbn + ".bak", save_free, save_free + ".bak"]:
+		backups[bp] = FileAccess.get_file_as_bytes(bp) if FileAccess.file_exists(bp) else null
+		if FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(bp))
+
+	# 1. Setting default, persistence, mistype handling, and Comfort drawer switch.
+	var fresh_gs: Node = gs.get_script().new()
+	_assert(bool(fresh_gs.get("fade_buttons_enabled")), "Fading buttons: default setting is on")
+	fresh_gs.free()
+	gs.fade_buttons_enabled = true
+	gs.save_settings()
+	gs.fade_buttons_enabled = false
+	gs.load_settings()
+	_assert(not gs.fade_buttons_enabled, "Fading buttons: saved off state reloads as off")
+	gs.fade_buttons_enabled = true
+	var bad_dict := {"fade_buttons_enabled": "nope"}
+	gs.call("_drop_mistyped_settings", bad_dict)
+	_assert(not bad_dict.has("fade_buttons_enabled"), "Fading buttons: mistyped setting value is dropped")
+
+	var main_scene: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main_scene)
+	await process_frame
+	main_scene.call("_sync_profile_drawer")
+	var fade_check := main_scene.find_child("FadeButtonsCheck", true, false) as CheckButton
+	_assert(fade_check != null, "Fading buttons: Comfort drawer has FadeButtonsCheck")
+	if fade_check != null:
+		_assert(fade_check.text == "Fade Buttons While Painting", "Fading buttons: switch label matches plan", fade_check.text)
+		_assert(fade_check.button_pressed == gs.fade_buttons_enabled, "Fading buttons: switch syncs with GameState")
+		fade_check.button_pressed = false
+		_assert(not gs.fade_buttons_enabled, "Fading buttons: toggling switch off updates GameState")
+		fade_check.button_pressed = true
+		_assert(gs.fade_buttons_enabled, "Fading buttons: toggling switch on updates GameState")
+	main_scene.queue_free()
+	await process_frame
+
+	# 2. Load canvas on small phone portrait (tests reparented _center_pill reference too).
+	gs.ftue_completed = true
+	gs.active_daily_mode = false
+	gs.reduced_motion = true
+	gs.fade_buttons_enabled = true
+	gs.selected_canvas_dir = canvas_dir
+
+	var vp := SubViewport.new()
+	vp.size = Vector2i(375, 667)
+	root.add_child(vp)
+	var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	vp.add_child(cv)
+	for i in range(6):
+		await process_frame
+
+	var left_pill: PanelContainer = cv.get("_left_pill")
+	var center_pill: PanelContainer = cv.get("_center_pill")
+	var right_pill: PanelContainer = cv.get("_right_pill")
+	var left_hbox: Control = left_pill.get_node("LeftMargin/LeftHBox")
+	var center_hbox: Control = cv.get("_center_hbox")
+	var right_hbox: Control = right_pill.get_node("RightMargin/RightHBox")
+	var palette_rail: Control = cv.get("_palette_rail")
+	var hud_fade: RefCounted = cv.get("_hud_fade")
+	_assert(center_pill.get_parent().name == "CenterBannerRow", "Fading buttons: phone layout reparents CenterPill")
+
+	var all_at := func(expected: float) -> bool:
+		return is_equal_approx(left_pill.self_modulate.a, expected) \
+			and is_equal_approx(center_pill.self_modulate.a, expected) \
+			and is_equal_approx(right_pill.self_modulate.a, expected) \
+			and is_equal_approx(left_hbox.modulate.a, expected) \
+			and is_equal_approx(center_hbox.modulate.a, expected) \
+			and is_equal_approx(right_hbox.modulate.a, expected)
+	var pills_modulate_intact := func() -> bool:
+		return is_equal_approx(left_pill.modulate.a, 1.0) \
+			and is_equal_approx(center_pill.modulate.a, 1.0) \
+			and is_equal_approx(right_pill.modulate.a, 1.0)
+
+	var all_regs: Array = cv.get("_regions_list")
+	var fill_cursor := [0]
+	var fill_next := func() -> int:
+		var r: Dictionary = all_regs[int(fill_cursor[0]) % all_regs.size()]
+		fill_cursor[0] = int(fill_cursor[0]) + 1
+		var rid := int(r["id"])
+		var tidx := int(r["target_palette_idx"])
+		var hex := str(cv.call("_get_palette_hex", tidx))
+		cv.call("_apply_paint_action", rid, Vector2(0.5, 0.5), hex, 0)
+		return rid
+
+	# Gap > 1.5 s breaks streak.
+	fill_next.call()
+	hud_fade.call("tick", 1.6, true, true)
+	fill_next.call()
+	hud_fade.call("tick", 0.5, true, true)
+	fill_next.call()
+	_assert(all_at.call(1.0) and not bool(hud_fade.call("is_faded")), "Fading buttons: gap over 1.5 s resets streak")
+	hud_fade.call("reset")
+
+	# 3 quick fills fade immediately under Gentle Motion; pills' modulate and palette rail stay 1.0.
+	fill_next.call()
+	hud_fade.call("tick", 0.4, true, true)
+	fill_next.call()
+	_assert(all_at.call(1.0), "Fading buttons: 2 fills do not fade yet")
+	hud_fade.call("tick", 1.4, true, true)
+	fill_next.call()
+	_assert(all_at.call(0.25) and bool(hud_fade.call("is_faded")), "Fading buttons: 3 fills within 1.5 s fade all pills and contents to 25%")
+	_assert(pills_modulate_intact.call(), "Fading buttons: pill modulate stays 1.0 (only self_modulate and hbox modulate fade)")
+	_assert(is_equal_approx(palette_rail.modulate.a, 1.0) and is_equal_approx(palette_rail.self_modulate.a, 1.0), "Fading buttons: palette rail stays full opacity")
+
+	# 4th fill resets the 1.5 s return timer.
+	hud_fade.call("tick", 1.0, true, true)
+	fill_next.call()
+	hud_fade.call("tick", 1.0, true, true)
+	_assert(all_at.call(0.25), "Fading buttons: 4th fill keeps buttons faded past 1.5 s from 3rd fill")
+	hud_fade.call("tick", 0.6, true, true)
+	_assert(all_at.call(1.0) and not bool(hud_fade.call("is_faded")), "Fading buttons: buttons return after 1.5 s without a fill")
+
+	# Non-fill actions (undo, redo, clear restore, test fill) do not count as fills.
+	fill_next.call()
+	fill_next.call()
+	cv.call("_on_undo_pressed")
+	cv.call("_on_redo_pressed")
+	cv.call("_on_test_fill_pressed")
+	cv.call("_restore_cleared", {"mode": "paint_by_number", "state": cv.get("_region_state").duplicate(true), "history": cv.get("_history").duplicate(true), "undo": cv.get("_undo_stack").duplicate(true), "redo": cv.get("_redo_stack").duplicate(true)})
+	_assert(all_at.call(1.0) and not bool(hud_fade.call("is_faded")), "Fading buttons: undo, redo, test fill and clear restore do not fade")
+	cv.call("_clear_now")
+	fill_cursor[0] = 0
+
+	# Animated fade (reduced_motion = false): uses a single tween over 0.4 s in and 0.15 s out.
+	gs.reduced_motion = false
+	fill_next.call()
+	fill_next.call()
+	fill_next.call()
+	var tw: Tween = hud_fade.get("_tween")
+	_assert(tw != null and tw.is_valid(), "Fading buttons: animated fade creates a tween when Gentle Motion is off")
+	if tw != null and tw.is_valid():
+		tw.custom_step(0.2)
+		_assert(right_pill.self_modulate.a < 0.99 and right_pill.self_modulate.a > 0.26, "Fading buttons: fade out animates partway at 0.2 s", str(right_pill.self_modulate.a))
+		tw.custom_step(0.25)
+	_assert(all_at.call(0.25), "Fading buttons: animated fade lands at 25%")
+	_assert(pills_modulate_intact.call(), "Fading buttons: animated fade never touches pill modulate")
+	hud_fade.call("tick", 1.5, true, false)
+	var tw_in: Tween = hud_fade.get("_tween")
+	_assert(tw_in != null and tw_in.is_valid(), "Fading buttons: animated return creates a tween when Gentle Motion is off")
+	if tw_in != null and tw_in.is_valid():
+		tw_in.custom_step(0.075)
+		_assert(right_pill.self_modulate.a > 0.26 and right_pill.self_modulate.a < 0.99, "Fading buttons: fade in animates partway at 0.075 s", str(right_pill.self_modulate.a))
+		tw_in.custom_step(0.1)
+	_assert(all_at.call(1.0), "Fading buttons: animated return lands at 100%")
+
+	# Start another animated fade to test turning the setting off mid-fade.
+	fill_next.call()
+	fill_next.call()
+	fill_next.call()
+	var tw_mid: Tween = hud_fade.get("_tween")
+	if tw_mid != null and tw_mid.is_valid():
+		tw_mid.custom_step(0.2)
+
+	# Turning the setting off mid-fade brings everything back immediately and stops the tween.
+	gs.fade_buttons_enabled = false
+	_assert(all_at.call(1.0) and not bool(hud_fade.call("is_faded")) and hud_fade.get("_tween") == null, "Fading buttons: turning setting off mid-fade restores immediately")
+	fill_next.call()
+	fill_next.call()
+	fill_next.call()
+	_assert(all_at.call(1.0), "Fading buttons: disabled setting never fades")
+	gs.fade_buttons_enabled = true
+	gs.reduced_motion = true
+
+	# Tap on a faded button works on the first tap and brings all buttons back.
+	fill_next.call()
+	fill_next.call()
+	fill_next.call()
+	_assert(all_at.call(0.25), "Fading buttons: faded before button tap")
+	var undo_btn: Button = cv.get("_undo_btn")
+	var undo_before: int = (cv.get("_undo_stack") as Array).size()
+	var touch_pos: Vector2 = undo_btn.get_global_rect().get_center()
+	var te_down := InputEventScreenTouch.new()
+	te_down.index = 0
+	te_down.pressed = true
+	te_down.position = touch_pos
+	cv.call("_input", te_down)
+	undo_btn.emit_signal("pressed")
+	_assert((cv.get("_undo_stack") as Array).size() == undo_before - 1, "Fading buttons: tapping faded Undo executes on first tap")
+	_assert(all_at.call(1.0) and not bool(hud_fade.call("is_faded")), "Fading buttons: tapping faded button brings all buttons back")
+
+	# Helper to fade, interrupt, and verify immediate restore.
+	var fade_now := func() -> void:
+		hud_fade.call("reset")
+		fill_next.call()
+		fill_next.call()
+		fill_next.call()
+		_assert(all_at.call(0.25), "Fading buttons: helper reached faded state")
+
+	# Open menu restores immediately and prevents fading.
+	fade_now.call()
+	cv.call("_set_studio_menu_open", true)
+	_assert(all_at.call(1.0) and not bool(cv.call("_hud_fade_allowed")), "Fading buttons: opening studio menu restores buttons immediately")
+	cv.call("_set_studio_menu_open", false)
+
+	# Clear dialog restores immediately and prevents fading.
+	fade_now.call()
+	cv.call("_on_clear_requested")
+	_assert(all_at.call(1.0) and not bool(cv.call("_hud_fade_allowed")), "Fading buttons: clear dialog restores buttons immediately")
+	cv.call("_close_clear_confirm")
+
+	# Tip chip restores immediately and prevents fading.
+	fade_now.call()
+	cv.call("_show_tip_chip", "Test tip")
+	_assert(all_at.call(1.0) and not bool(cv.call("_hud_fade_allowed")), "Fading buttons: tip chip restores buttons immediately")
+	(cv.get("_ftue_sweep_chip") as Control).visible = false
+
+	# Calm toast restores immediately and prevents fading.
+	fade_now.call()
+	cv.call("_show_calm_toast", "Test toast")
+	_assert(all_at.call(1.0) and not bool(cv.call("_hud_fade_allowed")), "Fading buttons: calm toast restores buttons immediately")
+	(cv.get("_calm_toast") as Control).visible = false
+
+	# Out-of-hints modal restores immediately and prevents fading.
+	fade_now.call()
+	cv.call("_show_out_of_hints_modal")
+	_assert(all_at.call(1.0) and not bool(cv.call("_hud_fade_allowed")), "Fading buttons: out-of-hints modal restores buttons immediately")
+	cv.call("_close_out_of_hints_modal")
+
+	# Mixing dish restores immediately and prevents fading.
+	fade_now.call()
+	var dish: Control = cv.get("_mixing_dish")
+	cv.call("_on_mix_btn_pressed")
+	_assert(dish.visible and all_at.call(1.0) and not bool(cv.call("_hud_fade_allowed")), "Fading buttons: mixing dish restores buttons immediately")
+	dish.visible = false
+
+	# Hint press restores immediately.
+	gs.extra_hints = 2
+	fade_now.call()
+	cv.call("_on_hint_pressed")
+	_assert(all_at.call(1.0), "Fading buttons: pressing Hint restores buttons immediately")
+
+	# Bulb tip active blocks fading and restores immediately on tick.
+	fade_now.call()
+	cv.set("_bulb_tip_active", true)
+	hud_fade.call("tick", 0.016, bool(cv.call("_hud_fade_allowed")), true)
+	_assert(all_at.call(1.0), "Fading buttons: bulb tip active restores buttons immediately")
+	cv.set("_bulb_tip_active", false)
+
+	# FTUE, Replay, Daily, Party block fading.
+	cv.set("_ftue_active", true)
+	_assert(not bool(cv.call("_hud_fade_allowed")), "Fading buttons: FTUE blocks fading")
+	cv.set("_ftue_active", false)
+
+	cv.set("_timelapse_active", true)
+	_assert(not bool(cv.call("_hud_fade_allowed")), "Fading buttons: replay blocks fading")
+	cv.set("_timelapse_active", false)
+
+	gs.active_daily_mode = true
+	_assert(not bool(cv.call("_hud_fade_allowed")), "Fading buttons: Daily blocks fading")
+	gs.active_daily_mode = false
+
+	cv.set("party_mode", true)
+	_assert(not bool(cv.call("_hud_fade_allowed")), "Fading buttons: Party blocks fading")
+	cv.set("party_mode", false)
+
+	# Mode change restores immediately.
+	fade_now.call()
+	cv.call("_on_mode_pressed")
+	_assert(all_at.call(1.0), "Fading buttons: mode change restores buttons immediately")
+	cv.call("_on_mode_pressed")
+
+	# Theme change restores immediately.
+	fade_now.call()
+	cv.call("_on_theme_changed", true)
+	_assert(all_at.call(1.0), "Fading buttons: theme change restores buttons immediately")
+
+	# Completion while faded restores everything immediately and stops fading.
+	cv.call("_clear_now")
+	var rstate: Dictionary = cv.get("_region_state")
+	for i in range(all_regs.size() - 4):
+		var r: Dictionary = all_regs[i]
+		rstate[int(r["id"])] = {"hex": str(cv.call("_get_palette_hex", int(r["target_palette_idx"]))), "tex": 0, "ts": 1}
+	var last4 := all_regs.slice(all_regs.size() - 4)
+	for i in range(3):
+		var r: Dictionary = last4[i]
+		cv.call("_apply_paint_action", int(r["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", int(r["target_palette_idx"]))), 0)
+	_assert(all_at.call(0.25), "Fading buttons: faded with one shape left")
+	var final_r: Dictionary = last4[3]
+	cv.call("_apply_paint_action", int(final_r["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", int(final_r["target_palette_idx"]))), 0)
+	_assert(bool(cv.get("_completed_this_session")) and all_at.call(1.0) and not bool(hud_fade.call("is_faded")), "Fading buttons: completing while faded brings everything back and stops")
+
+	# Undo from finish card: nothing stays at 25% and fading works again.
+	cv.call("_on_undo_pressed")
+	cv.call("_on_undo_pressed")
+	cv.call("_on_undo_pressed")
+	cv.call("_on_undo_pressed")
+	_assert(not bool(cv.get("_completed_this_session")) and all_at.call(1.0), "Fading buttons: undo from finish card keeps buttons at 100%")
+	cv.call("_apply_paint_action", int(last4[0]["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", int(last4[0]["target_palette_idx"]))), 0)
+	cv.call("_apply_paint_action", int(last4[1]["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", int(last4[1]["target_palette_idx"]))), 0)
+	cv.call("_apply_paint_action", int(last4[2]["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", int(last4[2]["target_palette_idx"]))), 0)
+	_assert(all_at.call(0.25), "Fading buttons: fading works again after undo from finish card")
+	cv.call("_apply_paint_action", int(last4[3]["id"]), Vector2(0.5, 0.5), str(cv.call("_get_palette_hex", int(last4[3]["target_palette_idx"]))), 0)
+	_assert(bool(cv.get("_completed_this_session")) and all_at.call(1.0) and not bool(hud_fade.call("is_faded")), "Fading buttons: completing again brings everything back")
+
+	# Paint Again (Clear): nothing stays at 25% and fading works in the next session.
+	cv.call("_clear_now")
+	_assert(all_at.call(1.0), "Fading buttons: Paint Again starts at 100%")
+	fill_cursor[0] = 0
+	fill_next.call()
+	fill_next.call()
+	fill_next.call()
+	_assert(all_at.call(0.25), "Fading buttons: fading works again after Paint Again")
+
+	# Leaving mid-fade cleans up tween and restores opacity.
+	cv.queue_free()
+	vp.queue_free()
+	await process_frame
+	_assert(hud_fade.get("_tween") == null and not bool(hud_fade.call("is_faded")), "Fading buttons: leaving mid-fade cleans up tween and state")
+
+	for bp in backups.keys():
+		var abs_bp := ProjectSettings.globalize_path(str(bp))
+		if backups[bp] == null:
+			if FileAccess.file_exists(str(bp)):
+				DirAccess.remove_absolute(abs_bp)
+		else:
+			var wf := FileAccess.open(str(bp), FileAccess.WRITE)
+			if wf != null:
+				wf.store_buffer(backups[bp] as PackedByteArray)
+				wf.close()
+	gs.selected_canvas_dir = orig_dir
+	gs.ftue_completed = orig_ftue
+	gs.reduced_motion = orig_reduced
+	gs.active_daily_mode = orig_daily
+	gs.fade_buttons_enabled = orig_fade_setting
+	gs.completed_canvases = orig_completed
+	gs.night_mode = orig_night
+	gs.extra_hints = orig_extra_hints
+	gs.daily_free_hints_used = orig_free_used
+	gs.daily_free_hints_date = orig_free_date
+	gs.save_settings()
+
 
 

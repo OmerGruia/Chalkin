@@ -561,6 +561,14 @@ var magnifying_loupe_enabled: bool = false:
 				settings_changed.emit()
 			save_settings()
 
+var fade_buttons_enabled: bool = true:
+	set(v):
+		if fade_buttons_enabled != v:
+			fade_buttons_enabled = v
+			if not _is_loading_settings:
+				settings_changed.emit()
+			save_settings()
+
 var hide_completed_canvases: bool = false:
 	set(v):
 		if hide_completed_canvases != v:
@@ -1608,6 +1616,7 @@ func save_settings() -> void:
 		"music_split": true,
 		"haptics_enabled": haptics_enabled,
 		"magnifying_loupe_enabled": magnifying_loupe_enabled,
+		"fade_buttons_enabled": fade_buttons_enabled,
 		"hide_completed_canvases": hide_completed_canvases,
 		"ftue_completed": ftue_completed,
 		"ftue_seen": ftue_seen,
@@ -1649,7 +1658,7 @@ func save_settings() -> void:
 ## Removes values of the wrong type so their defaults apply. A failed conversion
 ## would abort load_settings() halfway and block every save this session.
 func _drop_mistyped_settings(parsed: Dictionary) -> void:
-	for key in ["night_mode", "reduced_motion", "night_mode_from_ios", "reduced_motion_from_ios", "larger_text", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "bulb_tip_done", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
+	for key in ["night_mode", "reduced_motion", "night_mode_from_ios", "reduced_motion_from_ios", "larger_text", "colorblind_symbols", "palette_on_right", "muted", "ambient_enabled", "haptics_enabled", "magnifying_loupe_enabled", "fade_buttons_enabled", "hide_completed_canvases", "ftue_completed", "ftue_seen", "bulb_tip_done", "unlock_early", "studio_pass_owned", "gilded_explorer"]:
 		if parsed.has(key) and not typeof(parsed[key]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
 			parsed.erase(key)
 	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints", "pencil_tips_shown"]:
@@ -1683,6 +1692,7 @@ func load_settings() -> void:
 		ambient_enabled = false
 	haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	magnifying_loupe_enabled = bool(parsed.get("magnifying_loupe_enabled", false))
+	fade_buttons_enabled = bool(parsed.get("fade_buttons_enabled", true))
 	hide_completed_canvases = bool(parsed.get("hide_completed_canvases", false))
 	ftue_completed = bool(parsed.get("ftue_completed", false))
 	ftue_seen = bool(parsed.get("ftue_seen", false))

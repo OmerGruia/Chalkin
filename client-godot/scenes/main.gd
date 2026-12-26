@@ -45,6 +45,7 @@ const STUDIO_PASS_CELEBRATION_KEY := "__studio_pass__"
 @onready var _reduced_motion_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ReducedMotionCheck
 @onready var _colorblind_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/ColorblindCheck
 @onready var _magnifying_glass_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/MagnifyingGlassCheck
+@onready var _fade_buttons_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/FadeButtonsCheck
 @onready var _handedness_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/HandednessButton
 @onready var _unlock_early_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/UnlockEarlyCheck
 @onready var _ambient_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/AmbientCheck
@@ -193,6 +194,7 @@ func _ready() -> void:
 	_reduced_motion_check.toggled.connect(_on_reduced_motion_toggled)
 	_colorblind_check.toggled.connect(_on_colorblind_toggled)
 	_magnifying_glass_check.toggled.connect(_on_magnifying_glass_toggled)
+	_fade_buttons_check.toggled.connect(_on_fade_buttons_toggled)
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
 	_ambient_check.toggled.connect(_on_ambient_toggled)
@@ -4300,6 +4302,11 @@ func _on_magnifying_glass_toggled(pressed: bool) -> void:
 		GameState.magnifying_loupe_enabled = pressed
 
 
+func _on_fade_buttons_toggled(pressed: bool) -> void:
+	if not _syncing_drawer:
+		GameState.fade_buttons_enabled = pressed
+
+
 func _on_reset_progress_pressed() -> void:
 	AudioManager.play_button_tap()
 	Modal.confirm(self, "ResetConfirm", 111, "Reset All Progress?",
@@ -4398,6 +4405,7 @@ func _sync_profile_drawer() -> void:
 	_larger_text_check().button_pressed = GameState.larger_text
 	_colorblind_check.button_pressed = GameState.colorblind_symbols
 	_magnifying_glass_check.button_pressed = GameState.magnifying_loupe_enabled
+	_fade_buttons_check.button_pressed = GameState.fade_buttons_enabled
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
 	_unlock_early_check.button_pressed = GameState.unlock_early
 	_ambient_check.button_pressed = GameState.ambient_enabled
@@ -4873,7 +4881,7 @@ func _apply_theme() -> void:
 	UITheme.apply_danger_button(_reset_progress_btn, tokens, 16, "clear")
 	UITheme.hug_icon(_reset_progress_btn)
 
-	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _unlock_early_check, _ambient_check, _haptics_check]
+	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _fade_buttons_check, _unlock_early_check, _ambient_check, _haptics_check]
 	for chk in theme_checks:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])

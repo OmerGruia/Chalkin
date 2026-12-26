@@ -13,6 +13,7 @@ const SwatchButton := preload("res://scenes/canvas/swatch_button.gd")
 const EdgeCue := preload("res://scenes/canvas/edge_cue.gd")
 const ShapeRings := preload("res://scenes/canvas/shape_rings.gd")
 const BossMinimap := preload("res://scenes/canvas/boss_minimap.gd")
+const HudFade := preload("res://scenes/canvas/hud_fade.gd")
 
 const BLOOM_SLOTS := 32
 const BLOOM_DURATION_DEFAULT := 0.34
@@ -228,6 +229,7 @@ var _zoom_out_btn: Button = null
 var _zoom_fit_btn: Button = null
 var _zoom_in_btn: Button = null
 var _calm_toast: Toast = null
+var _hud_fade: RefCounted = null
 var _pending_celebration_reveal: bool = false
 # The library thumbnail render (about 60 ms) waits until the reveal is over, so it
 # does not stall the finishing tap. Back and Next also save it.
@@ -297,6 +299,7 @@ func _ready() -> void:
 	_setup_zoom_pill()
 	_setup_edge_cue()
 	_setup_calm_toast()
+	_setup_hud_fade()
 	_setup_loupe()
 	_setup_daily_mode_ui()
 	_setup_party_mode_ui()
@@ -1109,6 +1112,8 @@ func _connect_ui() -> void:
 
 
 func _exit_tree() -> void:
+	if _hud_fade != null:
+		_hud_fade.cleanup()
 	_flush_pending_save()
 	IOSBridge.set_edge_defer(false)
 	_close_out_of_hints_modal()
@@ -1119,6 +1124,8 @@ func _exit_tree() -> void:
 
 
 func _on_game_state_settings_changed() -> void:
+	if not GameState.fade_buttons_enabled:
+		_reset_hud_fade()
 	_update_hint_button_badge()
 	_update_edge_cue()
 
@@ -1162,6 +1169,7 @@ func _hide_ftue_zoom_tip() -> void:
 
 
 func _show_tip_chip(text: String, can_dismiss: bool = false) -> void:
+	_reset_hud_fade()
 	_ftue_chip_label.text = text
 	_tip_dismiss_btn.visible = can_dismiss
 	_ftue_sweep_chip.visible = true
@@ -1204,6 +1212,7 @@ func _tick_bulb_tip(delta: float) -> void:
 	if not _hint_btn.is_visible_in_tree() or GameState.get_total_hints_remaining() <= 0:
 		return
 	_bulb_tip_active = true
+	_reset_hud_fade()
 	GameState.bulb_tip_done = true
 	_show_tip_chip("Stuck? Tap the bulb for a hint")
 	if not GameState.reduced_motion:
@@ -1263,6 +1272,7 @@ func _on_camera_zoom_changed(z: float) -> void:
 
 
 func _on_theme_changed(_is_night: bool) -> void:
+	_reset_hud_fade()
 	_apply_theme()
 
 
@@ -1476,6 +1486,7 @@ func _load_canvas_bundle(canvas_dir: String) -> void:
 	_pencil_tip_wanted = IOSBridge.is_ipad() and not _ftue_active and GameState.pencil_tips_shown < GameState.PENCIL_TIP_TIMES
 	_celebration_banner.visible = false
 	_finished_view = false
+	_reset_hud_fade()
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
 		_start_living_breath()
 		_enter_finished_view()
@@ -1553,6 +1564,8 @@ func _process(delta: float) -> void:
 	_tick_pencil_tip(delta)
 	_tick_reminder_picture(delta)
 	_tick_resume_view(delta)
+	if _hud_fade != null:
+		_hud_fade.tick(delta, _hud_fade_allowed(), GameState.reduced_motion)
 	_idle_time += delta
 	if _idle_time >= LAST_SHAPES_PULSE_SEC and not _timelapse_active and not _completed_this_session and _mode == "paint_by_number":
 		_idle_time = 0.0
@@ -1605,6 +1618,11 @@ func _is_finish_animating() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if _hud_fade != null and _hud_fade.is_dimmed_or_fading():
+		var is_press := (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed) \
+			or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed)
+		if is_press and _hud_fade.has_point(_get_event_pos(event)):
+			_wake_hud_fade()
 	# Always clear released/canceled swallow state even if the finger lifted over a HUD
 	# control that consumed the event before _unhandled_input().
 	if event is InputEventScreenTouch:
@@ -2063,6 +2081,8 @@ func _apply_paint_action(rid: int, tap_uv: Vector2, new_hex: Variant, new_tex: i
 	var filled_count := _count_filled_regions()
 	if prev_hex == null and new_hex != null:
 		_check_milestone(filled_count)
+	if new_hex != null and _hud_fade != null:
+		_hud_fade.record_fill(_hud_fade_allowed(), GameState.reduced_motion)
 
 	if _ftue_active and new_hex != null:
 		_ftue_taps += 1
@@ -2149,6 +2169,7 @@ func _handle_canvas_completed() -> void:
 	if _completed_this_session:
 		return
 	_completed_this_session = true
+	_reset_hud_fade()
 	_end_stroke()
 	_update_zoom_pill_state()
 	GameState.set_canvas_completion(_canvas_id, 1.0)
@@ -2308,6 +2329,7 @@ func _on_next_canvas_pressed() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	_reset_hud_fade()
 	_save_state_on_leave()
 	await _save_colored_thumbnail()
 	if not is_inside_tree():
@@ -2418,6 +2440,7 @@ func _write_lut_color(rid: int, hex: Variant, tex_id: int) -> void:
 
 
 func _on_undo_pressed() -> void:
+	_wake_hud_fade()
 	if _clear_wash_tween != null and _clear_wash_tween.is_valid():
 		return
 	if party_mode and party_modifiers.has("no_undo"):
@@ -2513,6 +2536,7 @@ func _show_undone_shape(rid: int) -> void:
 
 
 func _on_redo_pressed() -> void:
+	_wake_hud_fade()
 	if party_mode and party_modifiers.has("no_undo"):
 		return
 	if _redo_stack.is_empty() or _timelapse_active:
@@ -2588,6 +2612,7 @@ func _on_clear_pressed() -> void:
 func _restore_cleared(before: Dictionary) -> void:
 	if str(before["mode"]) != _mode or _timelapse_active:
 		return
+	_reset_hud_fade()
 	_region_state.assign(before["state"])
 	_history.assign(before["history"])
 	_undo_stack.assign(before["undo"])
@@ -2628,6 +2653,7 @@ func _clear_now() -> void:
 	if _mode == "paint_by_number" and not party_mode and not GameState.active_daily_mode:
 		GameState.set_canvas_completion(_canvas_id, 0.0)
 	_completed_this_session = false
+	_reset_hud_fade()
 	_wax_seal_stamped = false
 	_wax_seal.remove()
 	_stop_living_breath()
@@ -2681,6 +2707,7 @@ func _on_test_fill_pressed() -> void:
 func _on_mode_pressed() -> void:
 	if _timelapse_active:
 		return
+	_reset_hud_fade()
 	_update_loupe(Vector2.ZERO, false)
 	for i in range(BLOOM_SLOTS):
 		_bloom_region_ids[i] = 0
@@ -2817,9 +2844,63 @@ func _setup_calm_toast() -> void:
 	_hud_layer.add_child(_calm_toast)
 
 
+func _setup_hud_fade() -> void:
+	_hud_fade = HudFade.new()
+	var pills: Array[Control] = []
+	for p in [_left_pill, _center_pill, _right_pill]:
+		if p != null:
+			pills.append(p)
+	var contents: Array[Control] = []
+	var left_hbox := _left_pill.get_node_or_null("LeftMargin/LeftHBox") as Control if _left_pill != null else null
+	var right_hbox := _right_pill.get_node_or_null("RightMargin/RightHBox") as Control if _right_pill != null else null
+	for c in [left_hbox, _center_hbox, right_hbox]:
+		if c != null:
+			contents.append(c)
+	_hud_fade.setup(self, pills, contents)
+
+
+func _hud_fade_allowed() -> bool:
+	if not GameState.fade_buttons_enabled:
+		return false
+	if _ftue_active or _timelapse_active or party_mode or GameState.active_daily_mode:
+		return false
+	if _completed_this_session or _finished_view or _pending_celebration_reveal or _leaving:
+		return false
+	if _bulb_tip_active:
+		return false
+	if _clear_wash_tween != null and _clear_wash_tween.is_valid():
+		return false
+	if _studio_menu != null and _studio_menu.visible:
+		return false
+	if _clear_confirm != null and _clear_confirm.visible:
+		return false
+	if _celebration_banner != null and _celebration_banner.visible:
+		return false
+	if _mixing_dish != null and _mixing_dish.visible:
+		return false
+	if _ftue_sweep_chip != null and _ftue_sweep_chip.visible:
+		return false
+	if _calm_toast != null and _calm_toast.visible:
+		return false
+	if _out_of_hints_modal_layer != null and is_instance_valid(_out_of_hints_modal_layer) and not _out_of_hints_modal_layer.is_queued_for_deletion():
+		return false
+	return true
+
+
+func _reset_hud_fade() -> void:
+	if _hud_fade != null:
+		_hud_fade.reset()
+
+
+func _wake_hud_fade() -> void:
+	if _hud_fade != null:
+		_hud_fade.wake(GameState.reduced_motion)
+
+
 func _show_calm_toast(msg: String, action_text: String = "", action: Callable = Callable()) -> void:
 	if _calm_toast == null:
 		return
+	_reset_hud_fade()
 	var insets := UITheme.get_safe_insets(self)
 	var vp := size if size.x > 0.0 else get_viewport_rect().size
 	_calm_toast.say(msg, GameState.get_tokens(), vp, 72.0 + float(insets.get("top", 0.0)), 110.0 + float(insets.get("bottom", 0.0)), true, action_text, action)
@@ -2921,6 +3002,7 @@ func _stop_living_breath() -> void:
 
 
 func _on_hint_pressed() -> void:
+	_reset_hud_fade()
 	_hide_bulb_tip()
 	GameState.bulb_tip_done = true
 	var best_region: Dictionary = {}
@@ -3048,6 +3130,7 @@ func _close_out_of_hints_modal() -> void:
 
 
 func _show_out_of_hints_modal() -> void:
+	_reset_hud_fade()
 	_stop_resume()
 	_close_out_of_hints_modal()
 	var tokens := GameState.get_tokens()
@@ -3264,6 +3347,7 @@ func _save_pending_completion_thumbnail() -> void:
 func _play_bottom_up_reveal(hold_sec: float = 0.0) -> void:
 	if _timelapse_active:
 		return
+	_reset_hud_fade()
 	var ordered := _build_bottom_up_events()
 	if ordered.is_empty():
 		return
@@ -3338,6 +3422,7 @@ func _enter_finished_view() -> void:
 		return
 	_finished_view = true
 	_completed_this_session = true
+	_reset_hud_fade()
 	_wax_seal_stamped = true
 	_pending_completion_thumbnail = false
 	_reset_soften_lines()
@@ -3394,6 +3479,7 @@ func _apply_art_reveal(v: float) -> void:
 func _on_timelapse_pressed() -> void:
 	if _timelapse_active:
 		return
+	_reset_hud_fade()
 	_cancel_resume(true)
 	if not _region_state.is_empty():
 		_play_bottom_up_reveal()
@@ -3472,6 +3558,7 @@ func _on_back_pressed() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	_reset_hud_fade()
 	_save_state_on_leave()
 	await _save_colored_thumbnail()
 	if not is_inside_tree():
@@ -3972,6 +4059,7 @@ func _rebuild_palette_buttons() -> void:
 		btn.pressed.connect(func():
 			if _is_palette_locked(idx):
 				if typeof(recipe) == TYPE_ARRAY and _mixing_dish != null:
+					_reset_hud_fade()
 					_mixing_dish.visible = true
 					_position_mixing_dish()
 					_mixing_dish.show_recipe_hint(recipe)
@@ -4793,6 +4881,7 @@ func _on_menu_pressed() -> void:
 ## The menu grows out of its button.
 func _set_studio_menu_open(open: bool) -> void:
 	if open:
+		_reset_hud_fade()
 		_stop_resume()
 		_resize_studio_menu()
 		_studio_menu.offset_transform_pivot_ratio = Vector2(0.92, 0.0)
@@ -4808,11 +4897,13 @@ func _on_mix_btn_pressed() -> void:
 		return
 	_mixing_dish.visible = not _mixing_dish.visible
 	if _mixing_dish.visible:
+		_reset_hud_fade()
 		_stop_resume()
 		_position_mixing_dish()
 
 
 func _on_clear_requested() -> void:
+	_reset_hud_fade()
 	_set_studio_menu_open(false)
 	if _timelapse_active or (party_mode and party_modifiers.has("no_undo")):
 		return
