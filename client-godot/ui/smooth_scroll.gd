@@ -19,9 +19,28 @@ const SPRING_RATE := 12.0
 const SPRING_MAX_SPEED := 3000.0
 const GOTO_RATE := 11.0
 
-var mode: Mode = Mode.IDLE
+var mode: Mode = Mode.IDLE:
+	set(v):
+		var stopped := v == Mode.IDLE and mode != Mode.IDLE
+		mode = v
+		if stopped and max_scroll() <= 0.0:
+			_sc.queue_sort() # shrank to fit while moving: back to its own place
 ## Points per second; positive moves towards the end of the list.
 var velocity := 0.0
+## Turn off when a shared ScrollContainer switches to horizontal mode.
+var enabled := true:
+	set(v):
+		if enabled == v:
+			return
+		enabled = v
+		if not enabled:
+			_pressed = false
+			velocity = 0.0
+			mode = Mode.IDLE
+			_pos = _bar.value
+			_applied = _bar.value
+			set_process(false)
+			set_process_input(false)
 
 var _sc: ScrollContainer = null
 var _bar: VScrollBar = null
@@ -74,6 +93,15 @@ func cancel_drag() -> void:
 	set_process_input(false)
 
 
+## Another gesture took the finger, even in the middle of a drag. The list stays put.
+func let_go() -> void:
+	_pressed = false
+	set_process_input(false)
+	if mode == Mode.DRAG:
+		velocity = 0.0
+		mode = Mode.SPRING if absf(_pos - clampf(_pos, 0.0, max_scroll())) > 0.01 else Mode.IDLE
+
+
 func stop() -> void:
 	jump_to(_bar.value)
 
@@ -99,6 +127,8 @@ func scroll_to(value: float) -> void:
 # never starts its own drag. The finger is followed in _input: the card under it may be
 # replaced while the list moves.
 func _on_gui_input(event: InputEvent) -> void:
+	if not enabled:
+		return
 	var mb := event as InputEventMouseButton
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
 		return
@@ -124,7 +154,7 @@ func _on_gui_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _pressed or event.device != InputEvent.DEVICE_ID_EMULATION:
+	if not enabled or not _pressed or event.device != InputEvent.DEVICE_ID_EMULATION:
 		return
 	if event is InputEventMouseMotion:
 		_finger_moved((event as InputEventMouseMotion).position)
@@ -158,6 +188,7 @@ func _begin_drag(from_y: float) -> void:
 	_drag_y = from_y
 	_drag_raw = _unstretched(_pos)
 	# Lets go of any button held under the finger, as ScrollContainer does.
+	_sc.scroll_started.emit()
 	_sc.propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)
 
 
@@ -258,8 +289,10 @@ func _apply() -> void:
 # ScrollContainer rounds to whole points when it lays out; put the list where it belongs,
 # to the nearest real pixel.
 func _place() -> void:
-	if not _sc.is_inside_tree():
+	if not _sc.is_inside_tree() or not enabled:
 		return
+	if mode == Mode.IDLE and max_scroll() <= 0.0:
+		return # it all fits: the list keeps the place its container gave it
 	var at := _bar.value
 	if mode == Mode.DRAG or mode == Mode.SPRING:
 		at = _pos

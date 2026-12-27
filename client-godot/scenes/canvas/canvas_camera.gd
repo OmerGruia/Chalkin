@@ -396,6 +396,9 @@ func look_at_uv(uv: Vector2) -> void:
 func focus_on_world_point(world_pos: Vector2, target_zoom: float = 2.2) -> void:
 	_kill_tween()
 	var clamped_zoom := clampf(maxf(target_zoom, zoom.x), _min_zoom, _max_zoom)
+	if _visible_rect.has_area():
+		# A palette at the side moves the middle of the free area sideways.
+		world_pos.x -= (_visible_rect.get_center().x - get_viewport_rect().size.x * 0.5) / clamped_zoom
 	var clamped_pos := _clamp_world_point(world_pos, clamped_zoom if _fills_height else zoom.x)
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		position = clamped_pos

@@ -107,6 +107,7 @@ func _run_all() -> void:
 		{"name": "resume_view", "fn": func() -> void: await _test_resume_view(game_state)},
 		{"name": "shapes_left", "fn": func() -> void: await _test_shapes_left(game_state)},
 		{"name": "fading_buttons", "fn": func() -> void: await _test_fading_buttons(game_state)},
+		{"name": "side_palette", "fn": func() -> void: await _test_side_palette(game_state)},
 		{"name": "favorites", "fn": func() -> void: await _test_favorites(game_state, asset_cache)},
 		{"name": "surprise_me", "fn": func() -> void: await _test_surprise_me(game_state, asset_cache)},
 		{"name": "sound_sliders", "fn": func() -> void: await _test_sound_sliders(game_state)},
@@ -8688,5 +8689,483 @@ func _test_sound_sliders(gs: Node) -> void:
 			AudioServer.set_bus_volume_db(bidx, float(orig_buses[bname]["db"]))
 			AudioServer.set_bus_mute(bidx, bool(orig_buses[bname]["mute"]))
 	am.call("_sync_ambience_state")
+	if is_instance_valid(old_cam):
+		old_cam.enabled = true
+
+
+func _test_side_palette(gs: Node) -> void:
+	var sp = load("res://scenes/canvas/side_palette.gd")
+	_assert(is_equal_approx(sp.row_gap(700.0, 10), 10.0), "Side palette: a short palette keeps its spacing")
+	for view_h: float in [560.0, 640.0, 722.0, 800.0, 910.0]:
+		var pitch: float = 62.0 + sp.row_gap(view_h, 40)
+		var shown := view_h / pitch
+		_assert(absf(shown - floorf(shown) - 0.5) < 0.01 and pitch >= 68.0 and pitch <= 80.0, "Side palette: a long palette shows half of the next row", "%.0f: %.2f rows, pitch %.1f" % [view_h, shown, pitch])
+	var orig_size := root.size
+	var orig_scale_size := root.content_scale_size
+	var orig_scale_factor := root.content_scale_factor
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_right: bool = gs.palette_on_right
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_reduced: bool = gs.reduced_motion
+	var orig_larger: bool = gs.larger_text
+	var orig_night: bool = gs.night_mode
+	var orig_mixing: bool = gs.mixing_enabled
+	var orig_done: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_last := [gs.last_canvas_dir, gs.last_canvas_title]
+	var old_cam := root.get_camera_2d()
+
+	gs._is_loading_settings = true
+	gs.palette_on_right = true
+	gs.ftue_completed = true
+	gs.reduced_motion = true
+	gs.larger_text = false
+	gs.night_mode = false
+	gs._is_loading_settings = false
+	root.content_scale_factor = 1.0
+
+	var settle := func(frames: int = 4) -> void:
+		for _i in range(frames):
+			await process_frame
+
+	var resize_vp := func(vp: SubViewport, w: int, h: int) -> void:
+		vp.size = Vector2i(w, h)
+		await settle.call(5)
+
+	var make_cv := func(vp: SubViewport, dir: String) -> Control:
+		gs.selected_canvas_dir = dir
+		var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+		vp.add_child(cv)
+		await settle.call(6)
+		return cv
+
+	# 1. Pure helper checks for breakpoints and _compute_home_fit_rect backwards-compat + gain.
+	var side_gd: GDScript = load("res://scenes/canvas/side_palette.gd")
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1194, 834)
+	root.add_child(vp)
+	var cv: Control = await make_cv.call(vp, "res://assets/packs/hero_studio/canvases/hero_celestial_owl")
+	var pal_rail: Control = cv.get("_palette_rail")
+	var pal_scroll: ScrollContainer = cv.get("_palette_scroll")
+	var pal_list: GridContainer = cv.get("_palette_list")
+	var rail_vbox: BoxContainer = cv.get("_rail_vbox")
+	var left_pill: Control = cv.get("_left_pill")
+	var right_pill: Control = cv.get("_right_pill")
+	var spacer: Control = cv.get("_canvas_area_spacer")
+	var cam: Camera2D = cv.get("_camera")
+	var zoom_pill: Control = cv.get("_zoom_pill")
+	var mixing_dish: Control = cv.get("_mixing_dish")
+	var tip_chip: Control = cv.get("_ftue_sweep_chip")
+	var calm_toast: Control = cv.get("_calm_toast")
+	var edge_cue: Control = cv.get("_edge_cue_btn")
+	var banner: Control = cv.get("_celebration_banner")
+	var studio_menu: Control = cv.get("_studio_menu")
+	var wax_seal: Node2D = cv.get("_wax_seal")
+
+	# Exact breakpoint tests across sizes.
+	for sz_case in [
+		{"sz": Vector2i(1194, 834), "side": true, "label": "11\" iPad landscape"},
+		{"sz": Vector2i(1366, 1024), "side": true, "label": "13\" iPad landscape"},
+		{"sz": Vector2i(1000, 800), "side": true, "label": "exact 1000pt wide landscape"},
+		{"sz": Vector2i(999, 800), "side": false, "label": "999pt wide falls back to bottom"},
+		{"sz": Vector2i(1000, 1000), "side": false, "label": "square 1000x1000 falls back to bottom"},
+		{"sz": Vector2i(834, 1194), "side": false, "label": "11\" iPad portrait"},
+		{"sz": Vector2i(1024, 1366), "side": false, "label": "13\" iPad portrait"},
+		{"sz": Vector2i(667, 375), "side": false, "label": "iPhone SE landscape"},
+		{"sz": Vector2i(852, 393), "side": false, "label": "iPhone 15 Pro landscape"},
+		{"sz": Vector2i(956, 440), "side": false, "label": "iPhone 16 Pro Max landscape"},
+	]:
+		var target_sz: Vector2i = sz_case["sz"]
+		await resize_vp.call(vp, target_sz.x, target_sz.y)
+		var expect_side: bool = bool(sz_case["side"])
+		_assert(bool(cv.get("_side_palette_active")) == expect_side,
+			"Side palette: %s -> side=%s" % [str(sz_case["label"]), str(expect_side)],
+			"got %s at %s" % [str(cv.get("_side_palette_active")), str(target_sz)])
+		_assert(pal_list.columns == (2 if expect_side else maxi(1, pal_list.get_child_count())),
+			"Side palette: %s column count" % str(sz_case["label"]), str(pal_list.columns))
+		_assert(rail_vbox.vertical == expect_side,
+			"Side palette: %s rail_vbox axis" % str(sz_case["label"]))
+		_assert(pal_scroll.vertical_scroll_mode == (ScrollContainer.SCROLL_MODE_SHOW_NEVER if expect_side else ScrollContainer.SCROLL_MODE_DISABLED),
+			"Side palette: %s vertical scroll mode" % str(sz_case["label"]))
+		_assert(pal_scroll.horizontal_scroll_mode == (ScrollContainer.SCROLL_MODE_DISABLED if expect_side else ScrollContainer.SCROLL_MODE_SHOW_NEVER),
+			"Side palette: %s horizontal scroll mode" % str(sz_case["label"]))
+		if expect_side:
+			var rr := pal_rail.get_global_rect()
+			_assert(rr.position.x > float(target_sz.x) * 0.5, "Side palette: %s defaults to right" % str(sz_case["label"]), str(rr))
+			_assert(not rr.intersects(left_pill.get_global_rect()) and not rr.intersects(right_pill.get_global_rect()),
+				"Side palette: %s clears top pills" % str(sz_case["label"]), str(rr))
+			_assert(not rr.intersects(spacer.get_global_rect()),
+				"Side palette: %s does not overlap canvas spacer" % str(sz_case["label"]), "%s vs %s" % [rr, spacer.get_global_rect()])
+
+	# 2. Measured picture size gain at 11" (1194x834) and 13" (1366x1024) on both sides.
+	var canvas_sz := Vector2(1200.0, 1600.0)
+	var ipad_insets := {"top": 18.0, "bottom": 16.0}
+	var gain_notes: Array[String] = []
+	for dev in [
+		{"name": "11\" iPad (1194x834)", "vp": Vector2(1194.0, 834.0)},
+		{"name": "13\" iPad (1366x1024)", "vp": Vector2(1366.0, 1024.0)},
+		{"name": "13\" iPad (1180x885 scaled)", "vp": Vector2(1180.0, 885.0)},
+	]:
+		var dvp: Vector2 = dev["vp"]
+		var d_left := Rect2(12.0, 26.0, 144.0, 56.0)
+		var d_right := Rect2(dvp.x - 250.0, 26.0, 238.0, 56.0)
+		var bot_rail_top := dvp.y - 16.0 - 12.0 - 84.0
+		var bot_rect: Rect2 = cv.call("_compute_home_fit_rect", canvas_sz, dvp, ipad_insets, bot_rail_top, 82.0, d_left, d_right, false)
+		var bot_fit := minf(bot_rect.size.x / canvas_sz.x, bot_rect.size.y / canvas_sz.y)
+		var side_w: float = float(side_gd.call("rail_width"))
+		var r_rail := Rect2(dvp.x - 12.0 - side_w, 92.0, side_w, dvp.y - 120.0)
+		var l_rail := Rect2(12.0, 92.0, side_w, dvp.y - 120.0)
+		var right_rect: Rect2 = cv.call("_compute_home_fit_rect", canvas_sz, dvp, ipad_insets, dvp.y, 82.0, d_left, d_right, false, r_rail)
+		var left_rect: Rect2 = cv.call("_compute_home_fit_rect", canvas_sz, dvp, ipad_insets, dvp.y, 82.0, d_left, d_right, false, l_rail)
+		var r_fit := minf(right_rect.size.x / canvas_sz.x, right_rect.size.y / canvas_sz.y)
+		var l_fit := minf(left_rect.size.x / canvas_sz.x, left_rect.size.y / canvas_sz.y)
+		var r_gain := (r_fit / bot_fit - 1.0) * 100.0
+		var l_gain := (l_fit / bot_fit - 1.0) * 100.0
+		gain_notes.append("%s: right +%.1f%%, left +%.1f%%" % [str(dev["name"]), r_gain, l_gain])
+		_assert(r_gain >= 10.5 and l_gain >= 10.5,
+			"Side palette: picture gain at %s" % str(dev["name"]),
+			"right +%.1f%%, left +%.1f%%" % [r_gain, l_gain])
+		_assert(not right_rect.intersects(r_rail) and not right_rect.intersects(d_left) and not right_rect.intersects(d_right),
+			"Side palette: right fit rect clears rail and pills at %s" % str(dev["name"]), str(right_rect))
+		_assert(not left_rect.intersects(l_rail) and not left_rect.intersects(d_left) and not left_rect.intersects(d_right),
+			"Side palette: left fit rect clears rail and pills at %s" % str(dev["name"]), str(left_rect))
+	print("  [side_palette gain] " + " | ".join(gain_notes))
+
+	# 3. Live resize across 1000pt limit in both directions preserves color, zoom, view spot, and progress.
+	await resize_vp.call(vp, 1194, 834)
+	var regs: Array = cv.get("_regions_list")
+	var sample_reg: Dictionary = regs[0]
+	var sample_rid := int(sample_reg["id"])
+	var sample_idx := int(sample_reg["target_palette_idx"])
+	var sample_hex := str(cv.call("_get_palette_hex", sample_idx))
+	cv.call("_apply_paint_action", sample_rid, Vector2(0.5, 0.5), sample_hex, 0)
+	cv.set("_active_palette_idx", mini(sample_idx + 1, (cv.get("_palette") as Array).size()))
+	var kept_color := int(cv.get("_active_palette_idx"))
+	cam.call("zoom_by_factor", 1.8)
+	var kept_zoom := cam.zoom.x
+	var kept_view: Dictionary = cam.call("get_view_state")
+	await resize_vp.call(vp, 920, 834) # cross down to bottom rail
+	_assert(not bool(cv.get("_side_palette_active")), "Side palette: resizing to 920x834 switches to bottom rail")
+	_assert(int(cv.get("_active_palette_idx")) == kept_color, "Side palette: selected color survives side->bottom resize")
+	_assert(is_equal_approx(cam.zoom.x, kept_zoom), "Side palette: zoom survives side->bottom resize", "%f vs %f" % [cam.zoom.x, kept_zoom])
+	_assert((cv.get("_region_state") as Dictionary).has(sample_rid), "Side palette: progress survives side->bottom resize")
+	await resize_vp.call(vp, 1194, 834) # cross back up to side rail
+	_assert(bool(cv.get("_side_palette_active")), "Side palette: resizing back to 1194x834 restores side rail")
+	_assert(int(cv.get("_active_palette_idx")) == kept_color, "Side palette: selected color survives bottom->side resize")
+	_assert(is_equal_approx(cam.zoom.x, kept_zoom), "Side palette: zoom survives bottom->side resize", "%f vs %f" % [cam.zoom.x, kept_zoom])
+	_assert((cv.get("_region_state") as Dictionary).has(sample_rid), "Side palette: progress survives bottom->side resize")
+	var after_view: Dictionary = cam.call("get_view_state")
+	_assert(absf(float(after_view.get("zoom", 0.0)) - float(kept_view.get("zoom", 0.0))) < 0.05,
+		"Side palette: saved view zoom survives round-trip resize", "%s vs %s" % [str(after_view), str(kept_view)])
+
+	# 4. Vertical scrolling of active swatch into view + scroll drag doesn't pick a color + SideFade vertical.
+	var pal_btns: Array = cv.get("_palette_buttons")
+	_assert(pal_btns.size() >= 18, "Side palette: test canvas has large palette to scroll", str(pal_btns.size()))
+	var last_entry: Dictionary = pal_btns[pal_btns.size() - 1]
+	var last_btn: Control = last_entry["btn"]
+	var last_idx := int(last_entry["idx"])
+	var max_sy := int(round(maxf(0.0, pal_list.size.y - pal_scroll.size.y)))
+	_assert(max_sy > 20, "Side palette: 24-color palette overflows vertically on 11\" iPad", "list=%s scroll=%s" % [pal_list.size, pal_scroll.size])
+	pal_scroll.scroll_vertical = 0
+	await settle.call(2)
+	_assert(not bool(cv.call("_is_swatch_in_view", last_btn)), "Side palette: last swatch starts out of vertical view")
+	var target_sy: float = float(cv.call("_get_swatch_target_scroll", last_btn))
+	_assert(target_sy > 0.0, "Side palette: _get_swatch_target_scroll returns positive vertical offset", str(target_sy))
+	cv.set("_active_palette_idx", last_idx)
+	await cv.call("_show_active_swatch")
+	await settle.call(2)
+	_assert(bool(cv.call("_is_swatch_in_view", last_btn)) and pal_scroll.scroll_vertical > 0,
+		"Side palette: _show_active_swatch scrolls last swatch into vertical view", "scroll_v=%d" % pal_scroll.scroll_vertical)
+	var side_fade: Node = pal_scroll.get_node_or_null("SideFade")
+	_assert(side_fade != null and bool(side_fade.get("_last_vert")), "Side palette: SideFade switches to vertical mode")
+
+	# Drag via SmoothScroll does not pick a color.
+	var smooth: Node = cv.get("_palette_smooth_scroll")
+	_assert(smooth != null and bool(smooth.get("enabled")), "Side palette: SmoothScroll enabled in side mode")
+	var before_pick := int(cv.get("_active_palette_idx"))
+	var drag_btn: Button = pal_btns[pal_btns.size() - 2]["btn"]
+	var drag_start := drag_btn.get_global_rect().get_center()
+	var ev_d := InputEventMouseButton.new()
+	ev_d.button_index = MOUSE_BUTTON_LEFT
+	ev_d.pressed = true
+	ev_d.device = InputEvent.DEVICE_ID_EMULATION
+	ev_d.position = drag_start
+	vp.push_input(ev_d)
+	var ev_m := InputEventMouseMotion.new()
+	ev_m.device = InputEvent.DEVICE_ID_EMULATION
+	ev_m.button_mask = MOUSE_BUTTON_MASK_LEFT
+	ev_m.position = drag_start + Vector2(0, 60)
+	ev_m.relative = Vector2(0, 60)
+	vp.push_input(ev_m)
+	var ev_u := InputEventMouseButton.new()
+	ev_u.button_index = MOUSE_BUTTON_LEFT
+	ev_u.pressed = false
+	ev_u.device = InputEvent.DEVICE_ID_EMULATION
+	ev_u.position = drag_start + Vector2(0, 60)
+	vp.push_input(ev_u)
+	await settle.call(2)
+	_assert(int(cv.get("_active_palette_idx")) == before_pick, "Side palette: vertical scroll drag does not pick a color")
+
+	# 5. Live setting toggle (palette_on_right) + no overlap checks on both sides.
+	for on_right in [true, false]:
+		gs.palette_on_right = on_right
+		await settle.call(5)
+		var rr := pal_rail.get_global_rect()
+		if on_right:
+			_assert(rr.position.x > 597.0, "Side palette: palette_on_right=true places rail on right", str(rr))
+		else:
+			_assert(rr.end.x < 597.0, "Side palette: palette_on_right=false places rail on left", str(rr))
+		var free_r: Rect2 = cv.call("_get_canvas_visible_rect")
+		var fit_r: Rect2 = cv.call("_get_canvas_home_fit_rect")
+		_assert(not rr.intersects(free_r), "Side palette: free rect clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, free_r])
+		_assert(not rr.intersects(fit_r), "Side palette: fit rect clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, fit_r])
+
+		# Zoom pill
+		cv.call("_position_zoom_pill")
+		zoom_pill.visible = true
+		await settle.call(2)
+		_assert(not rr.intersects(zoom_pill.get_global_rect()), "Side palette: ZoomPill clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, zoom_pill.get_global_rect()])
+
+		# Mixing dish
+		mixing_dish.visible = true
+		cv.call("_position_mixing_dish")
+		await settle.call(2)
+		_assert(not rr.intersects(mixing_dish.get_global_rect()), "Side palette: MixingDish clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, mixing_dish.get_global_rect()])
+		_assert(not zoom_pill.get_global_rect().intersects(mixing_dish.get_global_rect()), "Side palette: MixingDish clears ZoomPill (right=%s)" % str(on_right), "%s vs %s" % [mixing_dish.get_global_rect(), zoom_pill.get_global_rect()])
+		mixing_dish.visible = false
+
+		# Tip chip
+		cv.call("_show_tip_chip", "Tip: Painting feels best with Apple Pencil", true)
+		await settle.call(2)
+		_assert(not rr.intersects(tip_chip.get_global_rect()), "Side palette: TipChip clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, tip_chip.get_global_rect()])
+		tip_chip.visible = false
+
+		# Calm toast
+		cv.call("_show_calm_toast", "Canvas cleared", "Undo")
+		await settle.call(2)
+		_assert(not rr.intersects(calm_toast.get_global_rect()), "Side palette: CalmToast clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, calm_toast.get_global_rect()])
+		calm_toast.call("dismiss")
+
+		# "More" edge cue
+		if edge_cue != null:
+			cv.set("_active_palette_idx", int(sample_reg["target_palette_idx"]))
+			var sp_wp := Vector2(float(sample_reg.get("centroid_uv", [0.9, 0.5])[0]), float(sample_reg.get("centroid_uv", [0.9, 0.5])[1]))
+			cam.position = (sp_wp + Vector2(0.45, 0.0)) * Vector2(cv.get("_canvas_size"))
+			cv.call("_update_edge_cue")
+			if edge_cue.visible:
+				_assert(not rr.intersects(edge_cue.get_global_rect()), "Side palette: EdgeCue clears rail (right=%s)" % str(on_right), "%s vs %s" % [rr, edge_cue.get_global_rect()])
+		zoom_pill.visible = false
+
+		# Studio menu draws above palette rail (later child of HUDLayer than HUDMargin)
+		var hud_layer: CanvasLayer = cv.get("_hud_layer")
+		var hud_margin: Node = cv.get("_hud_vbox").get_parent()
+		_assert(studio_menu.get_parent() == hud_layer and hud_margin.get_parent() == hud_layer and studio_menu.get_index() > hud_margin.get_index(),
+			"Side palette: StudioMenu draws cleanly above PaletteRail (right=%s)" % str(on_right),
+			"menu=%d hud=%d" % [studio_menu.get_index(), hud_margin.get_index()])
+
+	# 6. Left-side edge swipe back never picks a color; ordinary tap on left edge swatch picks!
+	gs.palette_on_right = false
+	await settle.call(4)
+	pal_scroll.scroll_vertical = 0
+	await settle.call(2)
+	var first_sw: Button = pal_btns[0]["btn"]
+	var second_sw: Button = pal_btns[1]["btn"]
+	cv.set("_active_palette_idx", int(pal_btns[1]["idx"]))
+	var first_rect := first_sw.get_global_rect()
+	var edge_x := clampf(26.0, first_rect.position.x + 1.0, minf(28.0, first_rect.end.x - 1.0))
+	var edge_pos := Vector2(edge_x, first_rect.get_center().y)
+	_assert(edge_pos.x <= 28.0 and first_rect.has_point(edge_pos),
+		"Side palette: test tap sits inside both 28pt left edge zone and first swatch",
+		"%s in %s" % [str(edge_pos), str(first_rect)])
+	# Edge swipe right starting on the left-column swatch
+	var swipe_node: Node = null
+	for ch in cv.get_children():
+		if ch.name == "EdgeSwipeBack":
+			swipe_node = ch
+			break
+	_assert(swipe_node != null, "Side palette: EdgeSwipeBack attached to canvas view")
+	var leave_count := [0]
+	swipe_node.set("_on_back", func() -> void: leave_count[0] += 1)
+	var t_down := InputEventScreenTouch.new()
+	t_down.index = 0
+	t_down.pressed = true
+	t_down.position = edge_pos
+	var first_down := [0]
+	first_sw.button_down.connect(func() -> void: first_down[0] += 1)
+	var emu := func(at: Vector2, kind: String) -> void: # iOS: the emulated mouse comes first
+		var ev: InputEventMouse = InputEventMouseMotion.new() if kind == "move" else InputEventMouseButton.new()
+		ev.device = InputEvent.DEVICE_ID_EMULATION
+		ev.position = at
+		ev.button_mask = 0 if kind == "up" else MOUSE_BUTTON_MASK_LEFT
+		if ev is InputEventMouseButton:
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = kind == "down"
+		vp.push_input(ev)
+	emu.call(edge_pos, "down")
+	vp.push_input(t_down)
+	_assert(first_down[0] == 1, "Side palette: the swipe starts with the swatch held")
+	var t_part := InputEventScreenDrag.new()
+	t_part.index = 0
+	t_part.position = edge_pos + Vector2(40.0, 9.0)
+	emu.call(t_part.position, "move")
+	vp.push_input(t_part)
+	var list_at := pal_scroll.scroll_vertical
+	emu.call(edge_pos + Vector2(60.0, 16.0), "move")
+	_assert(pal_scroll.scroll_vertical == list_at and not bool(smooth.get("_pressed")), "Side palette: the palette does not scroll during a swipe back")
+	var t_drag := InputEventScreenDrag.new()
+	t_drag.index = 0
+	t_drag.position = edge_pos + Vector2(96.0, 2.0)
+	t_drag.relative = Vector2(96.0, 2.0)
+	emu.call(t_drag.position, "move")
+	vp.push_input(t_drag)
+	var t_up := InputEventScreenTouch.new()
+	t_up.index = 0
+	t_up.pressed = false
+	t_up.position = edge_pos + Vector2(96.0, 2.0)
+	emu.call(t_up.position, "up")
+	vp.push_input(t_up)
+	await settle.call(2)
+	_assert(leave_count[0] == 1 and int(cv.get("_active_palette_idx")) == int(pal_btns[1]["idx"]),
+		"Side palette: left-edge swipe back fires without picking a swatch",
+		"back=%d active=%d" % [leave_count[0], int(cv.get("_active_palette_idx"))])
+	# VoiceOver presses a button without a touch: it must work right after a swipe.
+	first_sw.pressed.emit()
+	_assert(int(cv.get("_active_palette_idx")) == int(pal_btns[0]["idx"]), "Side palette: the next press after a swipe back works")
+	cv.set("_active_palette_idx", int(pal_btns[1]["idx"]))
+	# Ordinary tap at x<=28 on swatch picks color without triggering back
+	var m_down := InputEventMouseButton.new()
+	m_down.button_index = MOUSE_BUTTON_LEFT
+	m_down.pressed = true
+	m_down.position = edge_pos
+	vp.push_input(m_down)
+	var m_up := InputEventMouseButton.new()
+	m_up.button_index = MOUSE_BUTTON_LEFT
+	m_up.pressed = false
+	m_up.position = edge_pos
+	vp.push_input(m_up)
+	await settle.call(2)
+	_assert(leave_count[0] == 1 and int(cv.get("_active_palette_idx")) == int(pal_btns[0]["idx"]),
+		"Side palette: ordinary tap inside left 28pt edge picks swatch without going back",
+		"back=%d active=%d want=%d rect=%s pos=%s" % [leave_count[0], int(cv.get("_active_palette_idx")), int(pal_btns[0]["idx"]), str(first_rect), str(edge_pos)])
+	_assert(second_sw != null, "Side palette: second swatch present")
+
+	# 6b. Free Expression: the tray and eraser fit, on both sides.
+	_assert((cv.get("_mix_btn") as Control).custom_minimum_size.y >= 44.0, "Side palette: the Mix button is at least 44 pt tall")
+	cv.call("_on_mode_pressed")
+	await settle.call(4)
+	for on_right: bool in [false, true]:
+		gs.palette_on_right = on_right
+		await settle.call(4)
+		var fr := pal_rail.get_global_rect()
+		_assert((cv.get("_aux_box") as Control).get_child_count() > 0, "Side palette: Free Expression shows its buttons")
+		_assert(absf(fr.size.x - float(side_gd.call("rail_width"))) < 1.0 and fr.position.x >= 0.0 and fr.end.x <= 1194.0, "Side palette: Free Expression keeps the palette width (right=%s)" % on_right, str(fr))
+		for ab: Control in (cv.get("_aux_box") as Control).get_children():
+			_assert(ab.size.y >= 44.0, "Side palette: %s is at least 44 pt tall" % ab.name, str(ab.size))
+	cv.call("_on_mode_pressed")
+	await settle.call(4)
+
+	# 7. Finish card, spacer collapse, and wax seal clear of palette.
+	gs.palette_on_right = true
+	await settle.call(3)
+	cam.call("reset_zoom")
+	await settle.call(2)
+	var paint_zoom := cam.zoom.x
+	cv.call("_enter_finished_view")
+	await settle.call(4)
+	_assert(not pal_rail.visible, "Side palette: palette hides in finished view")
+	var side_spacer: Control = cv.get("_side_rail_spacer")
+	_assert(side_spacer != null and not side_spacer.visible, "Side palette: side rail spacer hides in finished view so picture centers")
+	_assert(banner.visible and banner.size.x <= 401.0, "Side palette: finish card visible and centered", str(banner.get_global_rect()))
+	_assert(wax_seal != null, "Side palette: wax seal exists in finished view")
+
+	# Leaving the finished view gives the picture back its painting size.
+	cv.call("_on_mode_pressed")
+	await settle.call(5)
+	_assert(side_spacer.visible and pal_rail.visible, "Side palette: the palette is back after the finished view")
+	_assert(absf(cam.zoom.x - paint_zoom) < 0.01, "Side palette: the picture is as large as before the finish card", "%.3f vs %.3f" % [cam.zoom.x, paint_zoom])
+	_assert(not (cv.call("_get_canvas_home_fit_rect") as Rect2).intersects(pal_rail.get_global_rect()), "Side palette: and clear of the palette")
+	# On the finish the palette only fades, but the picture already has its room.
+	cv.set("_completed_this_session", true)
+	cv.call("_sync_side_rail_spacer_visibility")
+	await settle.call(2)
+	_assert(pal_rail.visible and not side_spacer.visible and absf((cv.call("_get_canvas_home_fit_rect") as Rect2).get_center().x - 597.0) < 2.0, "Side palette: the finished picture is in the middle while the palette fades", str(cv.call("_get_canvas_home_fit_rect")))
+	cv.set("_completed_this_session", false)
+
+	# Clean up owl canvas
+	cv.queue_free()
+	await settle.call(3)
+
+	# 8. Small palette (4 colors) looks centered & clean without overflow.
+	var sm_cv: Control = await make_cv.call(vp, "res://assets/packs/hero_studio/canvases/hero_first_bloom")
+	var sm_list: GridContainer = sm_cv.get("_palette_list")
+	var sm_scroll: ScrollContainer = sm_cv.get("_palette_scroll")
+	_assert(bool(sm_cv.get("_side_palette_active")) and sm_list.columns == 2, "Side palette: small palette uses 2 columns on 11\" iPad")
+	_assert(sm_list.size.y <= sm_scroll.size.y + 1.0, "Side palette: small palette fits without vertical scroll overflow", "%s vs %s" % [sm_list.size, sm_scroll.size])
+	var sm_top := sm_list.get_global_rect().position.y - sm_scroll.get_global_rect().position.y
+	var sm_under := sm_scroll.get_global_rect().end.y - sm_list.get_global_rect().end.y
+	_assert(sm_top > 40.0 and absf(sm_top - sm_under) < 3.0, "Side palette: a small palette sits in the middle", "%.1f above, %.1f below" % [sm_top, sm_under])
+	await resize_vp.call(vp, 834, 1194)
+	var b_btn: Control = (sm_cv.get("_palette_buttons") as Array)[0]["btn"]
+	var b_top := b_btn.get_global_rect().get_center().y - sm_scroll.get_global_rect().get_center().y
+	_assert(absf(b_top) < 2.0, "Side palette: the bottom row keeps its swatches in the middle", "%.1f" % b_top)
+	await resize_vp.call(vp, 1194, 834)
+	# Larger Text + Night Mode compatibility check
+	gs.night_mode = true
+	gs.larger_text = true
+	root.content_scale_factor = 1.16
+	sm_cv.call("_apply_theme")
+	sm_cv.call("_on_viewport_resized")
+	await settle.call(4)
+	_assert(bool(sm_cv.get("_side_palette_active")), "Side palette: stays active with Larger Text (1.16x) on 11\" iPad")
+	root.content_scale_factor = 1.0
+	gs.larger_text = false
+	gs.night_mode = false
+	sm_cv.queue_free()
+	await settle.call(3)
+
+	# 9. Grand Canvas ALWAYS keeps bottom rail, even at 11" and 13" iPad landscape.
+	_make_test_boss("user://test_boss_side")
+	var boss_cv: Control = await make_cv.call(vp, "user://test_boss_side")
+	for bsz in [Vector2i(1194, 834), Vector2i(1366, 1024)]:
+		await resize_vp.call(vp, bsz.x, bsz.y)
+		_assert(not bool(boss_cv.get("_side_palette_active")), "Side palette: Grand Canvas keeps bottom rail at %s" % str(bsz))
+	boss_cv.queue_free()
+	vp.queue_free()
+	await settle.call(3)
+
+	# 10. Settings row label text and iPad-only visibility.
+	var main_inst: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main_inst)
+	await settle.call(4)
+	var hand_btn: Button = main_inst.get("_handedness_btn")
+	gs.palette_on_right = true
+	main_inst.call("_sync_profile_drawer")
+	_assert(hand_btn.text == "Palette Side: Right", "Side palette: settings row reads Right", hand_btn.text)
+	_assert(hand_btn.visible == bool(root.get_node("IOSBridge").call("is_ipad")), "Side palette: settings row visibility matches iPad")
+	main_inst.call("_on_handedness_pressed")
+	_assert(not gs.palette_on_right and hand_btn.text == "Palette Side: Left", "Side palette: pressing settings row flips to Left", hand_btn.text)
+	main_inst.queue_free()
+	await settle.call(2)
+
+	# Clean up test boss dir and restore all state.
+	var tb_abs := ProjectSettings.globalize_path("user://test_boss_side")
+	if DirAccess.dir_exists_absolute(tb_abs):
+		for fn in DirAccess.get_files_at(tb_abs):
+			DirAccess.remove_absolute(tb_abs.path_join(fn))
+		DirAccess.remove_absolute(tb_abs)
+	gs._is_loading_settings = true
+	gs.selected_canvas_dir = orig_dir
+	gs.palette_on_right = orig_right
+	gs.ftue_completed = orig_ftue
+	gs.reduced_motion = orig_reduced
+	gs.larger_text = orig_larger
+	gs.night_mode = orig_night
+	gs.mixing_enabled = orig_mixing
+	gs.completed_canvases = orig_done
+	gs.last_canvas_dir = orig_last[0]
+	gs.last_canvas_title = orig_last[1]
+	gs._is_loading_settings = false
+	root.size = orig_size
+	root.content_scale_size = orig_scale_size
+	root.content_scale_factor = orig_scale_factor
 	if is_instance_valid(old_cam):
 		old_cam.enabled = true

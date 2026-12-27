@@ -4545,7 +4545,7 @@ func _sync_profile_drawer() -> void:
 	_stamps_label.visible = false
 	_apple_signin_btn.visible = false
 	_unlock_early_check.visible = false
-	_handedness_btn.visible = false
+	_handedness_btn.visible = IOSBridge.is_ipad()
 
 	_drawer_title.text = "Settings"
 	_display_name_edit.text = GameState.display_name

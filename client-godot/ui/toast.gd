@@ -59,7 +59,8 @@ func _init(node_name: String = "Toast") -> void:
 
 
 ## `top` and `bottom` are the clear distances from the screen edges.
-func say(msg: String, tokens: Dictionary, vp: Vector2, top: float, bottom: float, prefer_top: bool = false, action_text: String = "", action: Callable = Callable()) -> void:
+## When `area` is non-empty, centers horizontally within that rect instead of the full viewport.
+func say(msg: String, tokens: Dictionary, vp: Vector2, top: float, bottom: float, prefer_top: bool = false, action_text: String = "", action: Callable = Callable(), area: Rect2 = Rect2()) -> void:
 	var sb := UITheme.make_frosted_pill(tokens, 20)
 	sb.bg_color.a = 1.0
 	sb.border_color.a = 1.0
@@ -75,12 +76,22 @@ func say(msg: String, tokens: Dictionary, vp: Vector2, top: float, bottom: float
 		_button.text = action_text
 		UITheme.apply_pill_button(_button, tokens, false, 18)
 		extra += maxf(72.0, _button.get_combined_minimum_size().x) + 14.0
-	var max_w := minf(MAX_WIDTH, vp.x - 32.0)
+	var has_area := area.has_area()
+	var max_w := minf(MAX_WIDTH, (area.size.x - 24.0) if has_area else (vp.x - 32.0))
 	var text_w := label.get_theme_font("font").get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 4.0
 	var w := minf(max_w, text_w + extra)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if text_w + extra > max_w else TextServer.AUTOWRAP_OFF
-	offset_left = -w * 0.5
-	offset_right = w * 0.5
+	if has_area:
+		var x := clampf(area.get_center().x - w * 0.5, area.position.x + 12.0, maxf(area.position.x + 12.0, area.end.x - w - 12.0))
+		anchor_left = 0.0
+		anchor_right = 0.0
+		offset_left = x
+		offset_right = x + w
+	else:
+		anchor_left = 0.5
+		anchor_right = 0.5
+		offset_left = -w * 0.5
+		offset_right = w * 0.5
 	# A finger that just pressed something where the toast would sit sends it to the top.
 	_at_top = prefer_top or TapGuard.last_press().y > vp.y - bottom - 90.0
 	anchor_top = 0.0 if _at_top else 1.0

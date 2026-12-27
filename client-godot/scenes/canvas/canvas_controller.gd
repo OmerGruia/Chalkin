@@ -14,6 +14,7 @@ const EdgeCue := preload("res://scenes/canvas/edge_cue.gd")
 const ShapeRings := preload("res://scenes/canvas/shape_rings.gd")
 const BossMinimap := preload("res://scenes/canvas/boss_minimap.gd")
 const HudFade := preload("res://scenes/canvas/hud_fade.gd")
+const SidePalette := preload("res://scenes/canvas/side_palette.gd")
 const HeartBtn := preload("res://ui/heart_button.gd")
 
 const BLOOM_SLOTS := 32
@@ -54,7 +55,7 @@ const PAINT_REACH_PX := 14.0
 @onready var _palette_rail: PanelContainer = $HUDLayer/HUDMargin/HUD/PaletteRail
 @onready var _aux_box: BoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/AuxBox
 @onready var _palette_scroll: ScrollContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll
-@onready var _palette_list: HBoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll/PaletteList
+@onready var _palette_list: GridContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll/PaletteList
 @onready var _swap_rail_btn: Button = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/SwapRailButton
 @onready var _mix_btn: Button = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/MixButton
 @onready var _rail_vbox: BoxContainer = $HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox
@@ -172,6 +173,12 @@ var _finished_view: bool = false
 var _mixing_dish: MixingDish
 var _has_mix_swatches: bool = false
 var _is_compact_layout: bool = false
+var _side_palette_active: bool = false
+var _side_rail_spacer: Control = null
+var _palette_smooth_scroll: SmoothScroll = null
+var _last_palette_on_right: bool = true
+var _last_synced_rail_rect: Rect2 = Rect2()
+var _entrance_tween: Tween = null
 var _palette_buttons: Array[Dictionary] = []
 
 var _ftue_active: bool = false
@@ -311,6 +318,7 @@ func _ready() -> void:
 	_setup_party_mode_ui()
 	_connect_ui()
 	_load_canvas_bundle(GameState.selected_canvas_dir)
+	_last_palette_on_right = GameState.palette_on_right
 	_apply_theme()
 	_apply_safe_area_insets()
 	_update_responsive_layout()
@@ -326,6 +334,9 @@ func _ready() -> void:
 		func() -> bool:
 			return not _leaving and not _is_finish_animating() and not _clear_confirm.visible and not _studio_menu.visible and not Modal.any_open(self) and (_mixing_dish == null or not _mixing_dish.visible) and not _camera.is_multi_touch_active(),
 		func() -> void:
+			_palette_smooth_scroll.let_go()
+			# Drops the press of any palette button, as a scroll does, so letting go picks nothing.
+			_palette_rail.propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)
 			_cancel_pending_touch()
 			_is_painting = false
 			_last_swept_region_id = 0
@@ -336,7 +347,7 @@ func _ready() -> void:
 	_play_entrance()
 
 
-## The palette rises and the buttons drop in as the curtain opens, swatches one by one.
+## The palette rises (or slides in from the side) and the buttons drop in as the curtain opens, swatches one by one.
 func _play_entrance() -> void:
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless" or not TransitionManager.is_busy():
 		return
@@ -344,29 +355,48 @@ func _play_entrance() -> void:
 	var swatches: Array[Control] = []
 	for entry in _palette_buttons:
 		swatches.append(entry["btn"] as Control)
+	var is_side := _side_palette_active
+	var side_sign := 1.0 if GameState.palette_on_right else -1.0
 	for c: Control in tops + [_palette_rail]:
 		c.offset_transform_enabled = true
-		c.offset_transform_position.y = 24.0 if c == _palette_rail else -12.0
+		if c == _palette_rail and is_side:
+			c.offset_transform_position.x = 24.0 * side_sign
+			c.offset_transform_position.y = 0.0
+		else:
+			c.offset_transform_position.y = 24.0 if c == _palette_rail else -12.0
 		c.modulate.a = 0.0
 	for c in swatches:
-		c.offset_transform_position.y = 14.0
+		if is_side:
+			c.offset_transform_position.x = 14.0 * side_sign
+		else:
+			c.offset_transform_position.y = 14.0
 	await TransitionManager.uncovering
 	if not is_inside_tree():
 		return
 	FramePacer.wake()
 	var tw := create_tween().set_parallel(true)
+	_entrance_tween = tw
 	for c: Control in tops + [_palette_rail]:
 		tw.tween_property(c, "modulate:a", 1.0, 0.22).set_delay(0.08)
-		tw.tween_property(c, "offset_transform_position:y", 0.0, 0.34).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		var prop := "offset_transform_position:x" if (c == _palette_rail and is_side) else "offset_transform_position:y"
+		tw.tween_property(c, prop, 0.0, 0.34).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	# The wave runs over the swatches on screen: about 6 on a phone, 16 or more on an iPad.
+	var vert := _palette_is_vertical()
+	var scroll_pos := float(_get_palette_scroll_value())
+	var vis_len := _palette_scroll.size.y if vert else _palette_scroll.size.x
 	var order := {}
 	for c in swatches:
-		if is_instance_valid(c) and c.position.x + c.size.x > _palette_scroll.scroll_horizontal and c.position.x < _palette_scroll.scroll_horizontal + _palette_scroll.size.x:
+		if not is_instance_valid(c):
+			continue
+		var c_start := c.position.y if vert else c.position.x
+		var c_end := c_start + (c.size.y if vert else c.size.x)
+		if c_end > scroll_pos and c_start < scroll_pos + vis_len:
 			order[c] = order.size()
 	var step := minf(0.025, 0.3 / maxf(1.0, float(order.size())))
+	var sw_prop := "offset_transform_position:x" if is_side else "offset_transform_position:y"
 	for c in swatches:
 		if is_instance_valid(c):
-			tw.tween_property(c, "offset_transform_position:y", 0.0, 0.32).set_delay(0.12 + step * float(order.get(c, 0))).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(c, sw_prop, 0.0, 0.32).set_delay(0.12 + step * float(order.get(c, 0))).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## The finish card: name, coins, the stamp button; once stamped, a big Next and four
@@ -529,6 +559,7 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 			if ctrl != null:
 				ctrl.modulate.a = target_alpha
 				ctrl.visible = not dimmed
+		_sync_side_rail_spacer_visibility()
 		return
 	_hud_dim_tween = create_tween()
 	_hud_dim_tween.set_parallel(true)
@@ -538,11 +569,14 @@ func _set_celebration_hud_dimmed(dimmed: bool) -> void:
 		if not dimmed:
 			ctrl.visible = true
 		_hud_dim_tween.tween_property(ctrl, "modulate:a", target_alpha, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not dimmed:
+		_sync_side_rail_spacer_visibility()
 	if dimmed:
 		_hud_dim_tween.chain().tween_callback(func() -> void:
 			for ctrl in [_palette_rail, _right_pill]:
 				if is_instance_valid(ctrl):
 					ctrl.visible = false
+			_sync_side_rail_spacer_visibility()
 		)
 
 
@@ -1085,6 +1119,11 @@ func _connect_ui() -> void:
 	_menu_btn.pressed.connect(_on_menu_pressed)
 	_palette_scroll.scroll_started.connect(_cancel_swatch_peek)
 	SideFade.attach(_palette_scroll)
+	_palette_smooth_scroll = SmoothScroll.attach(_palette_scroll)
+	_palette_smooth_scroll.enabled = false
+	if _main_hbox != null:
+		_main_hbox.sort_children.connect(_sync_palette_rail_rect)
+	_palette_scroll.resized.connect(_fit_side_rows)
 	_mix_btn.pressed.connect(_on_mix_btn_pressed)
 
 	_mode_btn.pressed.connect(func():
@@ -1158,6 +1197,11 @@ func _exit_tree() -> void:
 func _on_game_state_settings_changed() -> void:
 	if not GameState.fade_buttons_enabled:
 		_reset_hud_fade()
+	if GameState.palette_on_right != _last_palette_on_right:
+		_last_palette_on_right = GameState.palette_on_right
+		_update_palette_rail_side()
+		_refit_after_resize()
+		_show_active_swatch_after_layout()
 	_update_hint_button_badge()
 	_update_edge_cue()
 	_refresh_favorite_controls()
@@ -1274,17 +1318,35 @@ func _show_tip_chip(text: String, can_dismiss: bool = false) -> void:
 	_place_tip_chip()
 
 
-## Under the top row on a phone. An iPad has room above the paints, clear of the picture's
-## upper shapes the tips talk about.
+## Under the top row on a phone. An iPad with the bottom rail sits above the paints;
+## with the side palette it sits at bottom-center of the free canvas area.
 func _place_tip_chip() -> void:
-	# In a narrow window the button goes under the words.
-	_tip_chip_row.vertical = UITheme.is_phone_portrait(self)
-	var height := maxf(40.0, _ftue_sweep_chip.get_combined_minimum_size().y)
+	if not is_inside_tree():
+		return
+	var is_phone := UITheme.is_phone_portrait(self)
+	_tip_chip_row.vertical = is_phone
+	var min_sz := _ftue_sweep_chip.get_combined_minimum_size()
+	var height := maxf(40.0, min_sz.y)
+	if _side_palette_active:
+		var free_rect := _get_canvas_visible_rect()
+		var r := SidePalette.tip_chip_rect(maxf(240.0, min_sz.x), height, free_rect)
+		_ftue_sweep_chip.anchor_left = 0.0
+		_ftue_sweep_chip.anchor_right = 0.0
+		_ftue_sweep_chip.offset_left = r.position.x
+		_ftue_sweep_chip.offset_right = r.end.x
+		_ftue_sweep_chip.offset_top = r.position.y
+		_ftue_sweep_chip.offset_bottom = r.end.y
+		return
 	var top := 64.0 + float(UITheme.get_safe_insets(self).get("top", 0.0))
-	if not UITheme.is_phone_portrait(self):
+	if not is_phone:
 		var rail := _palette_rail.get_global_rect()
 		if rail.position.y > 200.0:
 			top = rail.position.y - 12.0 - height
+	_ftue_sweep_chip.anchor_left = 0.5
+	_ftue_sweep_chip.anchor_right = 0.5
+	var w := maxf(240.0, min_sz.x)
+	_ftue_sweep_chip.offset_left = -w * 0.5
+	_ftue_sweep_chip.offset_right = w * 0.5
 	_ftue_sweep_chip.offset_top = top
 	_ftue_sweep_chip.offset_bottom = top + height
 
@@ -2298,7 +2360,11 @@ func _handle_canvas_completed() -> void:
 	IOSBridge.trigger_haptic("canvas_complete")
 	_start_living_breath()
 	_hide_edge_cue()
-	_refit_glide()
+	if _side_palette_active:
+		_sync_side_rail_spacer_visibility() # the picture gets the palette's room at once
+		_refit_next_frame()
+	else:
+		_refit_glide()
 	var defer_banner := (not _region_state.is_empty()) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion
 	_pending_celebration_reveal = defer_banner
 	_pending_completion_thumbnail = defer_banner
@@ -2599,7 +2665,7 @@ func _on_undo_pressed() -> void:
 				_leave_finished_view()
 				_set_celebration_hud_dimmed(false)
 				_sync_selected_palette_shader()
-				_refit_boss()
+				_refit_next_frame()
 
 
 ## The undone colour lifts off instead of vanishing in one frame.
@@ -2762,7 +2828,7 @@ func _clear_now() -> void:
 	_celebration_banner.visible = false
 	_leave_finished_view()
 	_set_celebration_hud_dimmed(false)
-	_refit_boss()
+	_refit_next_frame()
 	_sync_selected_palette_shader()
 	var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
 	if FileAccess.file_exists(thumb_path):
@@ -2834,7 +2900,7 @@ func _on_mode_pressed() -> void:
 		_celebration_banner.visible = false
 		_set_art_reveal(0.0)
 		_set_celebration_hud_dimmed(false)
-		_refit_boss()
+		_refit_next_frame()
 	_load_saved_state_for_mode(_mode)
 	if _mode == "paint_by_number" and not _regions_list.is_empty() and _count_filled_regions() >= _regions_list.size():
 		_start_living_breath()
@@ -3004,7 +3070,8 @@ func _show_calm_toast(msg: String, action_text: String = "", action: Callable = 
 	_reset_hud_fade()
 	var insets := UITheme.get_safe_insets(self)
 	var vp := size if size.x > 0.0 else get_viewport_rect().size
-	_calm_toast.say(msg, GameState.get_tokens(), vp, 72.0 + float(insets.get("top", 0.0)), 110.0 + float(insets.get("bottom", 0.0)), true, action_text, action)
+	var area := _get_canvas_visible_rect() if _side_palette_active else Rect2()
+	_calm_toast.say(msg, GameState.get_tokens(), vp, 72.0 + float(insets.get("top", 0.0)), 110.0 + float(insets.get("bottom", 0.0)), true, action_text, action, area)
 
 
 func _update_zoom_pill_state() -> void:
@@ -3027,7 +3094,18 @@ func _position_zoom_pill() -> void:
 	var right_pad := float(insets.get("right", 0.0)) + (10.0 if is_phone else 18.0)
 	_zoom_pill.reset_size()
 	var pill_size := _zoom_pill.get_combined_minimum_size()
-	if is_phone:
+	if _side_palette_active:
+		var free_rect := _get_canvas_visible_rect()
+		var off := SidePalette.zoom_pill_offsets(pill_size, free_rect, GameState.palette_on_right)
+		_zoom_pill.anchor_left = 0.0
+		_zoom_pill.anchor_right = 0.0
+		_zoom_pill.anchor_top = 0.0
+		_zoom_pill.anchor_bottom = 0.0
+		_zoom_pill.offset_left = float(off["left"])
+		_zoom_pill.offset_right = float(off["right"])
+		_zoom_pill.offset_top = float(off["top"])
+		_zoom_pill.offset_bottom = float(off["bottom"])
+	elif is_phone:
 		var vp_h := size.y if size.y > 0.0 else get_viewport_rect().size.y
 		var rail_top := _palette_rail.get_global_rect().position.y if (_palette_rail != null and _palette_rail.visible and _palette_rail.get_global_rect().position.y > 0.0) else (vp_h - float(insets.get("bottom", 0.0)) - 80.0)
 		var bottom_y := rail_top - 10.0
@@ -3540,12 +3618,13 @@ func _enter_finished_view() -> void:
 	if _hud_dim_tween != null and _hud_dim_tween.is_valid():
 		_hud_dim_tween.kill()
 	_palette_rail.visible = false
+	_sync_side_rail_spacer_visibility()
 	_undo_btn.visible = false
 	_refresh_hud_labels()
 	_sync_selected_palette_shader()
 	_update_zoom_pill_state()
 	_hide_edge_cue()
-	_refit_boss()
+	_refit_next_frame()
 	_pending_celebration_reveal = true
 	if GameState.reduced_motion or DisplayServer.get_name() == "headless":
 		_set_art_reveal(1.0 if _has_art_color else 0.0)
@@ -3831,30 +3910,67 @@ func _check_swatch_completion(palette_idx: int) -> void:
 				return
 
 
+func _palette_is_vertical() -> bool:
+	return _side_palette_active
+
+
+func _palette_scroll_prop() -> String:
+	return "scroll_vertical" if _palette_is_vertical() else "scroll_horizontal"
+
+
+func _get_palette_scroll_value() -> int:
+	if _palette_scroll == null:
+		return 0
+	return _palette_scroll.scroll_vertical if _palette_is_vertical() else _palette_scroll.scroll_horizontal
+
+
+func _set_palette_scroll_value(val: int) -> void:
+	if _palette_scroll == null:
+		return
+	if _palette_is_vertical():
+		_palette_scroll.scroll_vertical = val
+	else:
+		_palette_scroll.scroll_horizontal = val
+
+
 func _get_swatch_target_scroll(target_btn: Control) -> float:
-	var vis_w := _palette_scroll.size.x
-	var max_scroll := maxf(0.0, _palette_list.size.x - vis_w)
-	return clampf(target_btn.position.x - (vis_w - target_btn.size.x) * 0.5, 0.0, max_scroll)
+	if _palette_scroll == null or _palette_list == null or target_btn == null:
+		return 0.0
+	var vert := _palette_is_vertical()
+	var vis := _palette_scroll.size.y if vert else _palette_scroll.size.x
+	var list_len := _palette_list.size.y if vert else _palette_list.size.x
+	var btn_pos := target_btn.position.y if vert else target_btn.position.x
+	var btn_len := target_btn.size.y if vert else target_btn.size.x
+	var max_scroll := maxf(0.0, list_len - vis)
+	return clampf(btn_pos - (vis - btn_len) * 0.5, 0.0, max_scroll)
 
 
 func _is_swatch_in_view(btn: Control) -> bool:
-	if _palette_scroll == null or btn == null or _palette_scroll.size.x <= 0.0:
+	if _palette_scroll == null or btn == null:
 		return true
-	var x := btn.position.x - float(_palette_scroll.scroll_horizontal)
-	return x >= -1.0 and x + btn.size.x <= _palette_scroll.size.x + 1.0
+	var vert := _palette_is_vertical()
+	var vis := _palette_scroll.size.y if vert else _palette_scroll.size.x
+	if vis <= 0.0:
+		return true
+	var start := (btn.position.y if vert else btn.position.x) - float(_get_palette_scroll_value())
+	var btn_len := btn.size.y if vert else btn.size.x
+	return start >= -1.0 and start + btn_len <= vis + 1.0
 
 
 ## Shows an off-screen swatch for a moment, then returns to where the player had the rail.
 func _peek_swatch(btn: Control) -> void:
+	if _palette_scroll == null or btn == null:
+		return
+	var prop := _palette_scroll_prop()
 	if _swatch_peek_home < 0:
-		_swatch_peek_home = _palette_scroll.scroll_horizontal
+		_swatch_peek_home = _get_palette_scroll_value()
 	if _swatch_scroll_tween != null and _swatch_scroll_tween.is_valid():
 		_swatch_scroll_tween.kill()
 	var travel := 0.0 if GameState.reduced_motion else 0.28
 	_swatch_scroll_tween = create_tween()
-	_swatch_scroll_tween.tween_property(_palette_scroll, "scroll_horizontal", int(round(_get_swatch_target_scroll(btn))), travel).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_swatch_scroll_tween.tween_property(_palette_scroll, prop, int(round(_get_swatch_target_scroll(btn))), travel).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_swatch_scroll_tween.tween_interval(0.7)
-	_swatch_scroll_tween.tween_property(_palette_scroll, "scroll_horizontal", _swatch_peek_home, travel).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_swatch_scroll_tween.tween_property(_palette_scroll, prop, _swatch_peek_home, travel).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_swatch_scroll_tween.tween_callback(func() -> void: _swatch_peek_home = -1)
 
 
@@ -3877,18 +3993,19 @@ func _scroll_swatch_idx_into_view(target_idx: int) -> void:
 func _scroll_swatch_into_view(target_btn: Control) -> void:
 	if _palette_scroll == null or target_btn == null or not is_instance_valid(target_btn):
 		return
-	var vis_w := _palette_scroll.size.x
-	if vis_w <= 0.0:
+	var vert := _palette_is_vertical()
+	var vis := _palette_scroll.size.y if vert else _palette_scroll.size.x
+	if vis <= 0.0:
 		return
 	_swatch_peek_home = -1
-	var target_scroll := _get_swatch_target_scroll(target_btn)
+	var target_scroll := int(round(_get_swatch_target_scroll(target_btn)))
 	if DisplayServer.get_name() == "headless" or GameState.reduced_motion:
-		_palette_scroll.scroll_horizontal = int(round(target_scroll))
+		_set_palette_scroll_value(target_scroll)
 	else:
 		if _swatch_scroll_tween != null and _swatch_scroll_tween.is_valid():
 			_swatch_scroll_tween.kill()
 		_swatch_scroll_tween = create_tween()
-		_swatch_scroll_tween.tween_property(_palette_scroll, "scroll_horizontal", int(round(target_scroll)), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_swatch_scroll_tween.tween_property(_palette_scroll, _palette_scroll_prop(), target_scroll, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _is_free_tray_mode() -> bool:
@@ -4043,7 +4160,16 @@ func _pick_open_color() -> void:
 			return
 
 
-## Puts the chosen colour in view at once, after the rail has its width.
+## The palette changed shape: its size and row spacing settle over the next two frames.
+func _show_active_swatch_after_layout() -> void:
+	for _i in range(2):
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	_show_active_swatch()
+
+
+## Puts the chosen colour in view at once, after the rail has its size.
 func _show_active_swatch() -> void:
 	if not is_inside_tree():
 		return
@@ -4053,7 +4179,7 @@ func _show_active_swatch() -> void:
 	for entry in _palette_buttons:
 		var btn := entry["btn"] as Control
 		if int(entry["idx"]) == _active_palette_idx and is_instance_valid(btn) and not _is_swatch_in_view(btn):
-			_palette_scroll.scroll_horizontal = int(round(_get_swatch_target_scroll(btn)))
+			_set_palette_scroll_value(int(round(_get_swatch_target_scroll(btn))))
 
 
 func _fill_finishes_swatch(rid: int) -> bool:
@@ -4099,8 +4225,9 @@ func _rebuild_palette_buttons() -> void:
 		child.queue_free()
 
 	var is_phone := UITheme.is_phone_portrait(self)
+	var is_side := _side_palette_active
 	var tokens := GameState.get_tokens()
-	var aux_size := Vector2(44, 44) if is_phone else (Vector2(72, 34) if _is_compact_layout else Vector2(106, 34))
+	var aux_size := Vector2(0, 44) if is_side else (Vector2(44, 44) if is_phone else (Vector2(72, 34) if _is_compact_layout else Vector2(106, 34)))
 
 	if _is_free_tray_mode():
 		var tray_info := _get_active_tray_info()
@@ -4109,6 +4236,7 @@ func _rebuild_palette_buttons() -> void:
 		tray_btn.text = "Tray: " + str(tray_info.get("name", "Conservatory")).split(" ")[0]
 		tray_btn.tooltip_text = "Cycle unlocked swatch tray (%s)" % str(tray_info.get("name", ""))
 		tray_btn.custom_minimum_size = aux_size
+		tray_btn.size_flags_horizontal = Control.SIZE_FILL if is_side else Control.SIZE_SHRINK_CENTER
 		tray_btn.focus_mode = Control.FOCUS_NONE
 		UITheme.apply_pill_button(tray_btn, tokens, false, 14)
 		if is_phone:
@@ -4122,6 +4250,7 @@ func _rebuild_palette_buttons() -> void:
 		erase_btn.text = "Eraser"
 		erase_btn.tooltip_text = "Eraser"
 		erase_btn.custom_minimum_size = aux_size
+		erase_btn.size_flags_horizontal = Control.SIZE_FILL if is_side else Control.SIZE_SHRINK_CENTER
 		erase_btn.focus_mode = Control.FOCUS_NONE
 		UITheme.apply_pill_button(erase_btn, tokens, _erase_tool, 14)
 		UITheme.set_button_icon(erase_btn, "eraser", tokens, _erase_tool, is_phone)
@@ -4132,8 +4261,11 @@ func _rebuild_palette_buttons() -> void:
 		_aux_box.add_child(erase_btn)
 
 	_aux_box.visible = _aux_box.get_child_count() > 0
+	for ab in _aux_box.get_children():
+		_fit_aux_button(ab as Button)
 
 	var effective_pal := _get_effective_palette()
+	_palette_list.columns = SidePalette.COLUMNS if is_side else maxi(1, effective_pal.size())
 	for p in effective_pal:
 		var idx := int(p["idx"])
 		var hex := str(p["hex"])
@@ -4176,6 +4308,7 @@ func _rebuild_palette_buttons() -> void:
 		)
 
 	_update_palette_buttons_in_place()
+	_fit_side_rows()
 
 
 func _count_total_for_swatch(palette_idx: int) -> int:
@@ -4717,30 +4850,54 @@ func _compute_home_fit_rect(
 	top_row_bottom: float,
 	left_pill_rect: Rect2,
 	right_pill_rect: Rect2,
-	center_pill_visible: bool
+	center_pill_visible: bool,
+	rail_side_rect: Rect2 = Rect2()
 ) -> Rect2:
 	var edge_pad := 4.0 if viewport_size.x < 600.0 else FIT_EDGE_PAD
 	var safe_left := float(insets.get("left", 0.0)) + edge_pad
 	var safe_right := viewport_size.x - float(insets.get("right", 0.0)) - edge_pad
 	var safe_top := float(insets.get("top", 0.0)) + edge_pad
 	var safe_bottom := minf(rail_top - edge_pad, viewport_size.y - float(insets.get("bottom", 0.0)) - edge_pad)
+	var has_side_rail := rail_side_rect.has_area()
+	if has_side_rail:
+		var rail_on_right := rail_side_rect.get_center().x >= viewport_size.x * 0.5
+		if rail_on_right:
+			safe_right = minf(safe_right, rail_side_rect.position.x - edge_pad)
+		else:
+			safe_left = maxf(safe_left, rail_side_rect.end.x + edge_pad)
 
 	# Candidate A: below TopRow
 	var top_a := maxf(safe_top, top_row_bottom + FIT_TOP_ROW_PAD)
 	var rect_a := Rect2(safe_left, top_a, maxf(1.0, safe_right - safe_left), maxf(1.0, safe_bottom - top_a))
 	var fit_a := minf(rect_a.size.x / maxf(1.0, canvas_size.x), rect_a.size.y / maxf(1.0, canvas_size.y))
 
-	# Candidate B: full-height symmetrically centered between corner pills
+	# Candidate B: full-height between corner pills (centered in free area when side rail active)
 	if not center_pill_visible and safe_bottom > safe_top:
-		var gap_left := (left_pill_rect.end.x + FIT_PILL_PAD) if left_pill_rect.size.x > 0.0 else safe_left
-		var gap_right := (right_pill_rect.position.x - FIT_PILL_PAD) if right_pill_rect.size.x > 0.0 else safe_right
-		var cx := viewport_size.x * 0.5
-		var sym_half_w := minf(cx - maxf(safe_left, gap_left), minf(safe_right, gap_right) - cx)
+		var gap_left := maxf(safe_left, (left_pill_rect.end.x + FIT_PILL_PAD) if left_pill_rect.size.x > 0.0 else safe_left)
+		var gap_right := minf(safe_right, (right_pill_rect.position.x - FIT_PILL_PAD) if right_pill_rect.size.x > 0.0 else safe_right)
+		var free_cx := (safe_left + safe_right) * 0.5 if has_side_rail else viewport_size.x * 0.5
+		var sym_half_w := minf(free_cx - gap_left, gap_right - free_cx)
+		var best_rect := rect_a
+		var best_fit := fit_a
 		if sym_half_w > 0.0:
-			var rect_b := Rect2(cx - sym_half_w, safe_top, sym_half_w * 2.0, safe_bottom - safe_top)
+			var rect_b := Rect2(free_cx - sym_half_w, safe_top, sym_half_w * 2.0, safe_bottom - safe_top)
 			var fit_b := minf(rect_b.size.x / maxf(1.0, canvas_size.x), rect_b.size.y / maxf(1.0, canvas_size.y))
-			if fit_b > fit_a:
-				return rect_b
+			if fit_b > best_fit:
+				best_fit = fit_b
+				best_rect = rect_b
+		# With a side palette on the left, the wider RightPill may limit strict symmetry around
+		# free_cx while the full-height picture still fits cleanly between LeftPill and RightPill.
+		if has_side_rail and gap_right > gap_left:
+			var avail_h := safe_bottom - safe_top
+			var need_w := minf(gap_right - gap_left, avail_h * (canvas_size.x / maxf(1.0, canvas_size.y)))
+			if need_w > 0.0:
+				var bx := clampf(free_cx - need_w * 0.5, gap_left, gap_right - need_w)
+				var rect_c := Rect2(bx, safe_top, need_w, avail_h)
+				var fit_c := minf(rect_c.size.x / maxf(1.0, canvas_size.x), rect_c.size.y / maxf(1.0, canvas_size.y))
+				if fit_c > best_fit:
+					best_fit = fit_c
+					best_rect = rect_c
+		return best_rect
 
 	return rect_a
 
@@ -4750,15 +4907,26 @@ func _get_canvas_home_fit_rect() -> Rect2:
 	if _canvas_area_spacer == null or vp.x <= 0.0 or vp.y <= 0.0:
 		return _get_canvas_visible_rect()
 	var insets := UITheme.get_safe_insets(self)
-	var rail_rect := _palette_rail.get_global_rect() if _palette_rail != null and _palette_rail.visible else Rect2(0.0, vp.y, vp.x, 0.0)
-	if (_palette_rail == null or not _palette_rail.visible) and _celebration_banner != null and _celebration_banner.visible:
-		var b_rect := _celebration_banner.get_global_rect()
-		if b_rect.position.y > 0.0:
-			rail_rect = b_rect
-	if rail_rect.position.y <= 0.0:
-		return _get_canvas_visible_rect()
-	if _shows_minimap():
-		rail_rect.position.y -= BossMinimap.H + 12.0
+	# On the finish the side palette only fades out; its room is already free.
+	var rail_vis := _palette_rail != null and _palette_rail.visible and not (_side_palette_active and _completed_this_session)
+	var rail_side_rect := Rect2()
+	var rail_top := vp.y
+	if _side_palette_active and rail_vis:
+		if _side_rail_spacer != null and _side_rail_spacer.visible and _side_rail_spacer.size.x > 0.0:
+			rail_side_rect = _side_rail_spacer.get_global_rect()
+		elif _palette_rail.size.x > 0.0:
+			rail_side_rect = _palette_rail.get_global_rect()
+	else:
+		var rail_rect := _palette_rail.get_global_rect() if rail_vis else Rect2(0.0, vp.y, vp.x, 0.0)
+		if (not rail_vis) and _celebration_banner != null and _celebration_banner.visible:
+			var b_rect := _celebration_banner.get_global_rect()
+			if b_rect.position.y > 0.0:
+				rail_rect = b_rect
+		if rail_rect.position.y <= 0.0:
+			return _get_canvas_visible_rect()
+		rail_top = rail_rect.position.y
+		if _shows_minimap():
+			rail_top -= BossMinimap.H + 12.0
 	var top_row_node := _left_pill.get_parent() as Control if _left_pill != null else null
 	var top_row_bottom := top_row_node.get_global_rect().end.y if top_row_node != null and top_row_node.visible else 0.0
 	var hud_vbox := _hud_margin.get_node_or_null("HUDVBox") as VBoxContainer if _hud_margin != null else null
@@ -4769,7 +4937,7 @@ func _get_canvas_home_fit_rect() -> Rect2:
 	var left_rect := _left_pill.get_global_rect() if _left_pill != null and _left_pill.visible else Rect2()
 	var right_rect := _right_pill.get_global_rect() if _right_pill != null and _right_pill.visible else Rect2()
 	var center_vis := _center_pill != null and _center_pill.visible
-	return _compute_home_fit_rect(_canvas_size, vp, insets, rail_rect.position.y, top_row_bottom, left_rect, right_rect, center_vis)
+	return _compute_home_fit_rect(_canvas_size, vp, insets, rail_top, top_row_bottom, left_rect, right_rect, center_vis, rail_side_rect)
 
 
 func _sync_camera_bounds(reset_view: bool) -> void:
@@ -4846,8 +5014,8 @@ func _update_minimap_dots() -> void:
 
 
 ## Between painting and the finished view an iPhone changes how a Grand Canvas is fitted.
-func _refit_boss() -> void:
-	if not _is_boss() or not is_inside_tree():
+func _refit_next_frame() -> void:
+	if not (_is_boss() or _side_palette_active) or not is_inside_tree():
 		return
 	await get_tree().process_frame
 	_refit_glide()
@@ -4862,11 +5030,79 @@ func _position_mixing_dish() -> void:
 	if _mixing_dish == null:
 		return
 	var dish_size := _mixing_dish.get_combined_minimum_size()
+	if _side_palette_active:
+		var free_rect := _get_canvas_visible_rect()
+		var zp_rect := _zoom_pill.get_global_rect() if (_zoom_pill != null and _zoom_pill.visible) else Rect2()
+		_mixing_dish.position = SidePalette.mixing_dish_pos(dish_size, free_rect, GameState.palette_on_right, zp_rect)
+		return
 	var vp := get_viewport_rect().size
 	var rail_rect := _palette_rail.get_global_rect()
 	var x := clampf((vp.x - dish_size.x) * 0.5, 12.0, maxf(12.0, vp.x - dish_size.x - 12.0))
 	var y := maxf(64.0, rail_rect.position.y - dish_size.y - 10.0)
 	_mixing_dish.position = Vector2(x, y)
+
+
+func _ensure_side_rail_spacer() -> void:
+	if _side_rail_spacer != null or _main_hbox == null:
+		return
+	_side_rail_spacer = Control.new()
+	_side_rail_spacer.name = "SideRailSpacer"
+	_side_rail_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_rail_spacer.visible = false
+	_side_rail_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side_rail_spacer.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_main_hbox.add_child(_side_rail_spacer)
+
+
+func _sync_side_rail_spacer_visibility() -> void:
+	if _side_rail_spacer == null:
+		return
+	var show_spacer := _side_palette_active and _palette_rail != null and _palette_rail.visible and not _completed_this_session
+	if _side_rail_spacer.visible != show_spacer:
+		_side_rail_spacer.visible = show_spacer
+		if _main_hbox != null:
+			_main_hbox.queue_sort()
+	if show_spacer:
+		_sync_palette_rail_rect.call_deferred()
+
+
+func _sync_palette_rail_rect() -> void:
+	if not is_inside_tree() or not _side_palette_active or _palette_rail == null or _side_rail_spacer == null or not _side_rail_spacer.visible:
+		return
+	var r := _side_rail_spacer.get_global_rect()
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return
+	var changed := not r.is_equal_approx(_last_synced_rail_rect)
+	_last_synced_rail_rect = r
+	_palette_rail.position = r.position
+	_palette_rail.size = r.size
+	_fit_side_rows()
+	if changed:
+		_position_zoom_pill()
+		if _mixing_dish != null and _mixing_dish.visible:
+			_position_mixing_dish()
+		if _ftue_sweep_chip != null and _ftue_sweep_chip.visible:
+			_place_tip_chip()
+		_update_edge_cue()
+
+
+## The side palette is narrow: a long tray name is shortened instead of widening it.
+func _fit_aux_button(btn: Button) -> void:
+	if btn == null:
+		return
+	btn.clip_text = _side_palette_active
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _side_palette_active else TextServer.OVERRUN_NO_TRIMMING
+	if btn.name == "TrayButton" and not UITheme.is_phone_portrait(self):
+		var tray := str(_get_active_tray_info().get("name", "Conservatory")).split(" ")[0]
+		btn.text = tray if _side_palette_active else "Tray: " + tray
+
+
+func _fit_side_rows() -> void:
+	if not _side_palette_active or _palette_list == null:
+		return
+	var gap := roundi(SidePalette.row_gap(_palette_scroll.size.y, _palette_buttons.size()))
+	if _palette_list.get_theme_constant("v_separation") != gap:
+		_palette_list.add_theme_constant_override("v_separation", gap)
 
 
 func _update_responsive_layout() -> void:
@@ -4924,18 +5160,86 @@ func _update_responsive_layout() -> void:
 			if center_row != null:
 				center_row.visible = false
 	_update_hint_button_badge()
-	_palette_rail.custom_minimum_size = Vector2(0, 72 if is_phone else 84)
-	_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_END
+	var use_side := SidePalette.should_use_side(self, _is_boss())
+	var axis_changed := use_side != _side_palette_active
+	if axis_changed:
+		_cancel_swatch_peek()
+		if _swatch_scroll_tween != null and _swatch_scroll_tween.is_valid():
+			_swatch_scroll_tween.kill()
+		_last_synced_rail_rect = Rect2()
+		if _entrance_tween != null and _entrance_tween.is_valid():
+			_entrance_tween.kill()
+			for c: Control in [_left_pill, _center_pill, _right_pill, _palette_rail]:
+				c.offset_transform_position = Vector2.ZERO
+				c.modulate.a = 1.0
+		_palette_rail.offset_transform_position = Vector2.ZERO
+		for entry in _palette_buttons:
+			var sb_ctrl := entry.get("btn") as Control
+			if sb_ctrl != null:
+				sb_ctrl.offset_transform_position = Vector2.ZERO
+	_side_palette_active = use_side
+	_ensure_side_rail_spacer()
+	if _side_rail_spacer != null:
+		_side_rail_spacer.custom_minimum_size = Vector2(SidePalette.rail_width(), 0.0) if use_side else Vector2.ZERO
+		_sync_side_rail_spacer_visibility()
+	if _main_hbox != null:
+		_main_hbox.add_theme_constant_override("separation", int(SidePalette.RAIL_GAP) if use_side else 0)
 	var rail_margin := _palette_rail.get_node_or_null("RailMargin") as MarginContainer
-	if rail_margin != null:
-		rail_margin.add_theme_constant_override("margin_left", 10 if is_phone else 14)
-		rail_margin.add_theme_constant_override("margin_right", 10 if is_phone else 14)
-		rail_margin.add_theme_constant_override("margin_top", 6 if is_phone else 8)
-		rail_margin.add_theme_constant_override("margin_bottom", 6 if is_phone else 8)
-	_palette_scroll.size_flags_vertical = Control.SIZE_FILL
-	if _palette_list != null:
-		_palette_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_palette_list.add_theme_constant_override("separation", 8 if is_phone else 10)
+	if use_side:
+		_palette_rail.top_level = true
+		_palette_rail.custom_minimum_size = Vector2(SidePalette.rail_width(), 0.0)
+		_palette_rail.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_palette_rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		if rail_margin != null:
+			rail_margin.add_theme_constant_override("margin_left", int(SidePalette.MARGIN_H))
+			rail_margin.add_theme_constant_override("margin_right", int(SidePalette.MARGIN_H))
+			rail_margin.add_theme_constant_override("margin_top", int(SidePalette.MARGIN_V))
+			rail_margin.add_theme_constant_override("margin_bottom", int(SidePalette.MARGIN_V))
+		_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_palette_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		_palette_scroll.size_flags_horizontal = Control.SIZE_FILL
+		_palette_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		if _palette_list != null:
+			_palette_list.columns = SidePalette.COLUMNS
+			_palette_list.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+			_palette_list.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+			_palette_list.add_theme_constant_override("h_separation", int(SidePalette.COL_GAP))
+	else:
+		_palette_rail.top_level = false
+		_palette_rail.custom_minimum_size = Vector2(0, 72 if is_phone else 84)
+		_palette_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_palette_rail.size_flags_vertical = Control.SIZE_SHRINK_END
+		if rail_margin != null:
+			rail_margin.add_theme_constant_override("margin_left", 10 if is_phone else 14)
+			rail_margin.add_theme_constant_override("margin_right", 10 if is_phone else 14)
+			rail_margin.add_theme_constant_override("margin_top", 6 if is_phone else 8)
+			rail_margin.add_theme_constant_override("margin_bottom", 6 if is_phone else 8)
+		_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		_palette_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_palette_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_palette_scroll.size_flags_vertical = Control.SIZE_FILL
+		if _palette_list != null:
+			_palette_list.columns = maxi(1, _palette_list.get_child_count())
+			_palette_list.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+			_palette_list.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+			_palette_list.add_theme_constant_override("h_separation", 8 if is_phone else 10)
+			_palette_list.add_theme_constant_override("v_separation", 0)
+		if axis_changed:
+			_palette_scroll.scroll_vertical = 0
+			_palette_rail.reset_size()
+			if _hud_vbox != null:
+				_hud_vbox.queue_sort()
+	if _palette_smooth_scroll != null:
+		_palette_smooth_scroll.enabled = use_side
+	_mix_btn.custom_minimum_size = Vector2(0, 44) if use_side else Vector2.ZERO
+	if _aux_box != null:
+		var aux_sz := Vector2(0, 44) if use_side else (Vector2(44, 44) if is_phone else (Vector2(72, 34) if _is_compact_layout else Vector2(106, 34)))
+		for ab in _aux_box.get_children():
+			var ab_ctrl := ab as Control
+			if ab_ctrl != null:
+				ab_ctrl.custom_minimum_size = aux_sz
+				ab_ctrl.size_flags_horizontal = Control.SIZE_FILL if use_side else Control.SIZE_SHRINK_CENTER
+			_fit_aux_button(ab as Button)
 	for entry in _palette_buttons:
 		var sbtn := entry.get("btn") as Control
 		if sbtn != null:
@@ -4961,18 +5265,29 @@ func _update_responsive_layout() -> void:
 		var lsz := Vector2(124, 124) if is_phone else Vector2(168, 168)
 		_loupe_ctrl.size = lsz
 		_loupe_ctrl.custom_minimum_size = lsz
-	_rail_vbox.vertical = false
-	_aux_box.vertical = false
+	_rail_vbox.vertical = use_side
+	_aux_box.vertical = use_side
 	_swap_rail_btn.visible = false
 	_update_palette_rail_side()
+	if axis_changed:
+		_show_active_swatch_after_layout()
 	if _celebration_banner != null and _celebration_banner.visible:
 		call_deferred("_fit_celebration_banner_size")
 
 
 func _update_palette_rail_side() -> void:
+	if _side_palette_active and _side_rail_spacer != null and _main_hbox != null:
+		var want_idx := 1 if GameState.palette_on_right else 0
+		if _side_rail_spacer.get_index() != want_idx:
+			_main_hbox.move_child(_side_rail_spacer, want_idx)
+		_main_hbox.queue_sort()
+		_sync_palette_rail_rect.call_deferred()
 	if _mixing_dish != null and _mixing_dish.visible:
 		_position_mixing_dish()
 	_position_zoom_pill()
+	if _ftue_sweep_chip != null and _ftue_sweep_chip.visible:
+		_place_tip_chip.call_deferred()
+	_update_edge_cue()
 
 
 func _on_menu_pressed() -> void:

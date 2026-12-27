@@ -198,11 +198,13 @@ scroll_deadzone = 12
 horizontal_scroll_mode = 3
 vertical_scroll_mode = 0
 
-[node name="PaletteList" type="HBoxContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll"]
+[node name="PaletteList" type="GridContainer" parent="HUDLayer/HUDMargin/HUD/PaletteRail/RailMargin/RailVBox/PaletteScroll"]
 layout_mode = 2
 size_flags_horizontal = 6
 size_flags_vertical = 4
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 0
+columns = 1
 
 [node name="StudioMenu" type="PanelContainer" parent="HUDLayer"]
 visible = false

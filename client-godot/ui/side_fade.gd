@@ -1,5 +1,5 @@
 class_name SideFade extends Control
-## Softens the left and right ends of a sideways list, only where more of it is hidden.
+## Softens the leading and trailing ends of a horizontal or vertical list, only where more is hidden.
 
 const W := 18.0
 
@@ -7,6 +7,7 @@ var _list: ScrollContainer = null
 var _color := Color.WHITE
 var _color_given := false
 var _last := Vector2(-1, -1)
+var _last_vert := false
 
 
 static func attach(list: ScrollContainer) -> SideFade:
@@ -55,10 +56,12 @@ func _process(_delta: float) -> void:
 	_place()
 	if not _color_given:
 		_follow_panel()
-	var bar := _list.get_h_scroll_bar()
+	var vert := _list.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+	var bar: ScrollBar = _list.get_v_scroll_bar() if vert else _list.get_h_scroll_bar()
 	var now := Vector2(clampf(bar.value / W, 0.0, 1.0), clampf((bar.max_value - bar.page - bar.value) / W, 0.0, 1.0))
-	if now != _last:
+	if now != _last or vert != _last_vert:
 		_last = now
+		_last_vert = vert
 		queue_redraw()
 
 
@@ -69,6 +72,11 @@ func _draw() -> void:
 		if a <= 0.0:
 			continue
 		var solid := Color(_color, a)
-		var x0 := 0.0 if side == 0 else size.x
-		var x1 := W if side == 0 else size.x - W
-		draw_polygon(PackedVector2Array([Vector2(x0, 0), Vector2(x1, 0), Vector2(x1, size.y), Vector2(x0, size.y)]), PackedColorArray([solid, clear, clear, solid]))
+		if _last_vert:
+			var y0 := 0.0 if side == 0 else size.y
+			var y1 := W if side == 0 else size.y - W
+			draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(size.x, y0), Vector2(size.x, y1), Vector2(0, y1)]), PackedColorArray([solid, solid, clear, clear]))
+		else:
+			var x0 := 0.0 if side == 0 else size.x
+			var x1 := W if side == 0 else size.x - W
+			draw_polygon(PackedVector2Array([Vector2(x0, 0), Vector2(x1, 0), Vector2(x1, size.y), Vector2(x0, size.y)]), PackedColorArray([solid, clear, clear, solid]))
