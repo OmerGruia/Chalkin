@@ -125,7 +125,7 @@ static func make_row(tokens: Dictionary, is_phone: bool, on_pressed: Callable) -
 	return row
 
 
-## Draws a 4-point sparkle in the app's 2px rounded-stroke icon style, centered
+## Draws a tilted die showing five in the app's rounded-stroke icon style, centered
 ## beside the button label at any font size or theme.
 class _SurpriseButton extends Button:
 	func _draw() -> void:
@@ -139,20 +139,21 @@ class _SurpriseButton extends Button:
 		var text_x := left + maxf(0.0, (room - text_w) * 0.5)
 		var center := Vector2(text_x - ICON_GAP - ICON_SLOT * 0.5, size.y * 0.5)
 		var col := get_theme_color("font_disabled_color" if disabled else "font_color")
-		_draw_sparkle(center + Vector2(-1.0, 0.5), 6.5, col, 1.75)
-		_draw_sparkle(center + Vector2(5.5, -5.0), 2.7, col, 1.4)
+		_draw_die(center, col)
 
-	func _draw_sparkle(c: Vector2, r: float, col: Color, width: float) -> void:
-		var inner := r * 0.30
-		var pts := PackedVector2Array([
-			c + Vector2(0.0, -r),
-			c + Vector2(inner, -inner),
-			c + Vector2(r, 0.0),
-			c + Vector2(inner, inner),
-			c + Vector2(0.0, r),
-			c + Vector2(-inner, inner),
-			c + Vector2(-r, 0.0),
-			c + Vector2(-inner, -inner),
-			c + Vector2(0.0, -r),
-		])
-		draw_polyline(pts, col, width, true)
+	func _draw_die(c: Vector2, col: Color) -> void:
+		const HALF := 7.25
+		const RADIUS := 2.6
+		const PIP := 3.3
+		const STEPS := 6
+		var turn := deg_to_rad(-12.0)
+		var pts := PackedVector2Array()
+		for corner in 4:
+			var mid := Vector2(HALF - RADIUS, HALF - RADIUS).rotated(corner * PI * 0.5)
+			for step in STEPS + 1:
+				var angle := (corner + float(step) / STEPS) * PI * 0.5
+				pts.append(c + (mid + Vector2.from_angle(angle) * RADIUS).rotated(turn))
+		pts.append(pts[0])
+		draw_polyline(pts, col, 1.75, true)
+		for pip: Vector2 in [Vector2.ZERO, Vector2(-PIP, -PIP), Vector2(PIP, -PIP), Vector2(-PIP, PIP), Vector2(PIP, PIP)]:
+			draw_circle(c + pip.rotated(turn), 1.25, col, true, -1.0, true)
