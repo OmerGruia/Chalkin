@@ -47,7 +47,7 @@ Plan: [plans/10-feel-and-comfort.md](plans/10-feel-and-comfort.md). Full suite: 
 
 **Tests:** a leftover free pack in this Mac's default test data makes three Home tests fail (41 cards instead of 27). Run the suite with a fresh `HOME`; split by `--filter` into three parts it takes about 10 seconds.
 
-## 1c. Home Screen widget (branch `feat/home-widget`, 27 December 2026)
+## 1c. Home Screen widget (merged to `main` 27 December 2026)
 
 - Game side: `autoload/home_widget.gd` picks the painting, writes `.widget_request` and owns the one pending tap from `.widget_tap`. Each scene answers `widget_tap_state()` with WAIT, FORGET or OPEN. Photo paintings are never sent.
 - Native side: `chalkin_widget.h` and `.swift` in the plugin; the widget is in `client-godot/ios/widget/`. App Group `group.com.omergruia.chalkin`, signed with the free Apple team.

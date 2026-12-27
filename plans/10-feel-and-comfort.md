@@ -1,6 +1,6 @@
 # Feel and comfort: 11 features
 
-Written 26 December 2026 against `main` @ `ae939dbd`. 2 to 6 and 8 to 10 are built and merged (27 December 2026). 12 is built on `feat/home-widget`. **7 and 11: do not build until the owner says so.**
+Written 26 December 2026 against `main` @ `ae939dbd`. 2 to 6, 8 to 10 and 12 are built and merged (27 December 2026). **7 and 11: do not build until the owner says so.**
 Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in three rounds on 26 December 2026 by Opus 5.5 (high), ending in LGTM. Line numbers move, so search for the names.
 
 **Release rule (owner):** no fixed split. What is finished and tested before 1.0 is submitted ships in 1.0; the rest ships in an update. Never hold 1.0 for this plan. Merge each feature on its own, so `main` can always be released.
