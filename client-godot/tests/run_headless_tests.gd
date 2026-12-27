@@ -109,6 +109,7 @@ func _run_all() -> void:
 		{"name": "fading_buttons", "fn": func() -> void: await _test_fading_buttons(game_state)},
 		{"name": "favorites", "fn": func() -> void: await _test_favorites(game_state, asset_cache)},
 		{"name": "surprise_me", "fn": func() -> void: await _test_surprise_me(game_state, asset_cache)},
+		{"name": "sound_sliders", "fn": func() -> void: await _test_sound_sliders(game_state)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
@@ -1487,12 +1488,14 @@ func _test_atomic_json_and_about(gs: Node) -> void:
 		main_node._sync_profile_drawer()
 		var grid := main_node.find_child("AboutButtonsGrid", true, false) as GridContainer
 		var ver_lbl := main_node.find_child("AboutVersionLabel", true, false) as Label
-		var sfx_chk := main_node.find_child("SfxCheck", true, false) as CheckButton
+		var snd_slider := main_node.find_child("SoundSlider", true, false) as Control
+		var mus_slider := main_node.find_child("MusicSlider", true, false) as Control
 		var rate_btn := main_node.find_child("AboutRateBtn", true, false) as Button
 		_assert(grid != null and grid.get_child_count() == 4 and rate_btn != null and rate_btn.get_parent() != grid, "Settings About: four buttons in pairs, Rate on its own row")
 		_assert(rate_btn != null, "AboutRateBtn exists in ProfileDrawer")
 		_assert(ver_lbl != null and ver_lbl.text.begins_with("Chalkin v"), "Settings About shows version label", ver_lbl.text if ver_lbl != null else "null")
-		_assert(sfx_chk != null and sfx_chk.button_pressed == (not gs.muted), "Settings Sound toggle matches GameState.muted")
+		_assert(snd_slider != null and bool(snd_slider.call("is_muted")) == gs.muted and int(snd_slider.call("get_value")) == gs.sound_volume, "Settings Painting Sounds slider matches GameState")
+		_assert(mus_slider != null and int(mus_slider.call("get_value")) == gs.music_volume, "Settings Music slider matches GameState")
 		main_node._show_info_modal("Credits & Licenses", "Test body")
 		var modal := main_node.get_node_or_null("SettingsInfoModal")
 		_assert(modal != null, "Settings info modal opens")
@@ -2757,6 +2760,9 @@ func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	gs.framed_packs["hero_studio"] = true
 	gs.ftue_completed = true
 	gs.magnifying_loupe_enabled = true
+	gs.music_volume = 35
+	gs.sound_volume = 40
+	gs.muted = true
 	gs.set_canvas_completion("reset_probe_canvas", 1.0)
 	gs.save_submission_state("reset_probe_canvas", {"filled": [1]})
 	var probe_path: String = gs.get_save_path("reset_probe_canvas")
@@ -2769,6 +2775,7 @@ func _test_reset_all_progress(gs: Node, nc: Node) -> void:
 	_assert(gs.owned_sounds.is_empty() and gs.active_sound == "classic" and gs.framed_packs.is_empty(), "Reset removes bought sounds and pack frames")
 	_assert(not gs.ftue_completed, "Reset clears FTUE completion")
 	_assert(not gs.magnifying_loupe_enabled, "Reset restores default settings")
+	_assert(gs.music_volume == 100 and gs.sound_volume == 100 and not gs.muted and gs.ambient_enabled, "Reset restores default sound levels")
 	_assert(gs.get_canvas_completion("reset_probe_canvas") < 0.001, "Reset clears canvas completion")
 	_assert(not FileAccess.file_exists(probe_path), "Reset deletes canvas save files")
 	_assert(DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(gs.SAVES_DIR)), "Reset recreates saves dir")
@@ -6170,7 +6177,7 @@ func _test_polish_sound(gs: Node) -> void:
 	var was_ambient: bool = gs.ambient_enabled
 	gs.muted = true
 	gs.ambient_enabled = true
-	_assert(bool(am.call("is_music_on")), "Sound: Music keeps playing with Sound Effects off")
+	_assert(bool(am.call("is_music_on")), "Sound: Music keeps playing with Painting Sounds off")
 	am.call("set_other_audio", true)
 	_assert(not bool(am.call("is_music_on")), "Sound: music pauses while another app plays")
 	gs.muted = false
@@ -6326,7 +6333,9 @@ func _settings_touch(pos: Vector2, pressed: bool) -> void:
 
 ## A finger put down on any row of Settings scrolls it, and a plain tap still works.
 func _test_settings_drag(gs: Node) -> void:
-	var was_music: bool = gs.get("ambient_enabled")
+	var was_music_vol: int = gs.get("music_volume")
+	var was_sound_vol: int = gs.get("sound_volume")
+	var was_haptics: bool = gs.get("haptics_enabled")
 	var old_size := root.size
 	var old_scale := root.content_scale_size
 	root.size = Vector2i(375, 667)
@@ -6365,14 +6374,16 @@ func _test_settings_drag(gs: Node) -> void:
 		_settings_touch(at - Vector2(0, way * 50.0), false)
 		s.call("stop")
 	_assert(stuck.is_empty(), "Settings: a drag from any row scrolls the list", ", ".join(stuck))
-	_assert(gs.get("ambient_enabled") == was_music, "Settings: a drag does not flip a switch")
-	var music := m.get("_ambient_check") as Control
-	s.call("jump_to", music.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical)
+	_assert(gs.get("music_volume") == was_music_vol and gs.get("sound_volume") == was_sound_vol and gs.get("haptics_enabled") == was_haptics, "Settings: a drag does not flip a switch or move a slider")
+	var haptics := m.get("_haptics_check") as Control
+	s.call("jump_to", haptics.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical)
 	await process_frame
-	_settings_touch(music.get_global_rect().get_center(), true)
-	_settings_touch(music.get_global_rect().get_center(), false)
-	_assert(gs.get("ambient_enabled") != was_music, "Settings: a tap still flips a switch")
-	gs.set("ambient_enabled", was_music)
+	_settings_touch(haptics.get_global_rect().get_center(), true)
+	_settings_touch(haptics.get_global_rect().get_center(), false)
+	_assert(gs.get("haptics_enabled") != was_haptics, "Settings: a tap still flips a switch")
+	gs.set("haptics_enabled", was_haptics)
+	gs.set("music_volume", was_music_vol)
+	gs.set("sound_volume", was_sound_vol)
 	root.size = Vector2i(1024, 1366)
 	root.content_scale_size = Vector2i(1024, 1366)
 	for i in range(3):
@@ -8232,3 +8243,450 @@ func _test_surprise_me(gs: Node, ac: Node) -> void:
 	root.content_scale_factor = orig_scale
 	gs.save_settings()
 	gs.call("_save_grant_files")
+
+
+## One finger as Godot sends it on iOS: the emulated mouse first, then the touch.
+func _slider_finger(pos: Vector2, pressed: bool) -> void:
+	_settings_touch(pos, pressed)
+	var ev := InputEventScreenTouch.new()
+	ev.pressed = pressed
+	ev.position = pos
+	root.push_input(ev, true)
+
+
+func _slider_drag(pos: Vector2) -> void:
+	var mv := InputEventMouseMotion.new()
+	mv.device = InputEvent.DEVICE_ID_EMULATION
+	mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+	mv.position = pos
+	mv.global_position = pos
+	root.push_input(mv, true)
+	var ev := InputEventScreenDrag.new()
+	ev.position = pos
+	root.push_input(ev, true)
+
+
+func _test_sound_sliders(gs: Node) -> void:
+	# A painting left by a test before this one would zoom the drawer.
+	var old_cam := root.get_camera_2d()
+	if old_cam != null:
+		old_cam.enabled = false
+	root.canvas_transform = Transform2D.IDENTITY
+	var am := root.get_node("AudioManager")
+	var orig_music_vol: int = gs.music_volume
+	var orig_sound_vol: int = gs.sound_volume
+	var orig_muted: bool = gs.muted
+	var orig_ambient: bool = gs.ambient_enabled
+	var orig_larger: bool = gs.larger_text
+	var orig_reduced: bool = gs.reduced_motion
+	var orig_ftue: bool = gs.ftue_completed
+	var orig_win_size := root.size
+	var orig_scale_size := root.content_scale_size
+	var orig_scale_factor := root.content_scale_factor
+	gs.save_settings()
+	var orig_settings_bytes := FileAccess.get_file_as_bytes(gs.SETTINGS_PATH) if FileAccess.file_exists(gs.SETTINGS_PATH) else PackedByteArray()
+
+	# Save original bus state
+	var orig_buses := {}
+	for bname in ["Music", "Ambience", "SFX", "Foley"]:
+		var bidx := AudioServer.get_bus_index(bname)
+		if bidx != -1:
+			orig_buses[bname] = {"db": AudioServer.get_bus_volume_db(bidx), "mute": AudioServer.is_bus_mute(bidx)}
+
+	# 1. Defaults on a fresh GameState instance
+	var fresh: Node = gs.get_script().new()
+	_assert(fresh.music_volume == 100 and fresh.sound_volume == 100 and not fresh.muted and fresh.ambient_enabled, "Sound sliders: fresh defaults are 100/100 unmuted")
+	fresh.free()
+
+	# 2. All four old music_split:true combinations (no volume_sliders) + second start
+	var combos := [
+		{"muted": false, "ambient_enabled": true, "exp_music": 100, "exp_amb": true, "exp_muted": false, "label": "both on"},
+		{"muted": false, "ambient_enabled": false, "exp_music": 0, "exp_amb": false, "exp_muted": false, "label": "music off, sound on"},
+		{"muted": true, "ambient_enabled": true, "exp_music": 100, "exp_amb": true, "exp_muted": true, "label": "music on, sound off"},
+		{"muted": true, "ambient_enabled": false, "exp_music": 0, "exp_amb": false, "exp_muted": true, "label": "both off"},
+	]
+	for c in combos:
+		var old_cfg := {"music_split": true, "muted": c["muted"], "ambient_enabled": c["ambient_enabled"]}
+		var wf := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+		wf.store_string(JSON.stringify(old_cfg))
+		wf.close()
+		gs.load_settings()
+		_assert(gs.music_volume == int(c["exp_music"]) and gs.sound_volume == 100 and gs.ambient_enabled == bool(c["exp_amb"]) and gs.muted == bool(c["exp_muted"]),
+			"Sound sliders migration (%s)" % str(c["label"]),
+			"music=%d sound=%d amb=%s muted=%s" % [gs.music_volume, gs.sound_volume, str(gs.ambient_enabled), str(gs.muted)])
+		# Second start: read back whatever was persisted on disk
+		gs.load_settings()
+		_assert(gs.music_volume == int(c["exp_music"]) and gs.sound_volume == 100 and gs.ambient_enabled == bool(c["exp_amb"]) and gs.muted == bool(c["exp_muted"]),
+			"Sound sliders migration persists on second start (%s)" % str(c["label"]))
+		var persisted: Variant = JSON.parse_string(FileAccess.get_file_as_string(gs.SETTINGS_PATH))
+		_assert(typeof(persisted) == TYPE_DICTIONARY and bool((persisted as Dictionary).get("volume_sliders", false)),
+			"Sound sliders migration marks volume_sliders on disk (%s)" % str(c["label"]))
+
+	# 3. Pre-music_split legacy save (muted:true, ambient_enabled:true, no music_split)
+	var pre_split := {"muted": true, "ambient_enabled": true}
+	var wf2 := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+	wf2.store_string(JSON.stringify(pre_split))
+	wf2.close()
+	gs.load_settings()
+	_assert(gs.muted and not gs.ambient_enabled and gs.music_volume == 0 and gs.sound_volume == 100, "Sound sliders: legacy pre-music_split muted save silences music")
+	gs.load_settings()
+	_assert(gs.muted and not gs.ambient_enabled and gs.music_volume == 0, "Sound sliders: legacy pre-music_split stays silent on second start")
+
+	# 4. Damaged values, NaN, Inf, and out-of-range clamping
+	for bad_val in ["loud", null, true, [], {}, NAN, INF, -INF]:
+		var damaged := {"volume_sliders": true, "music_volume": bad_val, "sound_volume": bad_val, "ambient_enabled": true}
+		gs.call("_drop_mistyped_settings", damaged)
+		_assert(not damaged.has("music_volume") and not damaged.has("sound_volume"), "Sound sliders: _drop_mistyped_settings drops damaged value", str(bad_val))
+	var bad_flag := {"volume_sliders": "yes", "music_volume": 40, "sound_volume": 40}
+	gs.call("_drop_mistyped_settings", bad_flag)
+	_assert(not bad_flag.has("volume_sliders"), "Sound sliders: _drop_mistyped_settings drops mistyped volume_sliders flag")
+
+	var oor_cfg := {"volume_sliders": true, "music_volume": -50, "sound_volume": 250}
+	var wf3 := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+	wf3.store_string(JSON.stringify(oor_cfg))
+	wf3.close()
+	gs.load_settings()
+	_assert(gs.music_volume == 0 and not gs.ambient_enabled and gs.sound_volume == 100, "Sound sliders: out-of-range values clamp to 0..100", "%d/%d" % [gs.music_volume, gs.sound_volume])
+	_assert(int(gs.call("_clean_volume", 1.0e20)) == 100 and int(gs.call("_clean_volume", -1.0e20)) == 0, "Sound sliders: huge finite floats clamp safely")
+
+	# 5. Bus volumes (linear_to_db(v / 100.0)), 100 == 0 dB, 0 stops playback
+	gs.muted = false
+	gs.music_volume = 100
+	gs.sound_volume = 100
+	var music_bus := AudioServer.get_bus_index("Music")
+	var amb_bus := AudioServer.get_bus_index("Ambience")
+	var sfx_bus := AudioServer.get_bus_index("SFX")
+	var foley_bus := AudioServer.get_bus_index("Foley")
+	_assert(is_equal_approx(AudioServer.get_bus_volume_db(music_bus), 0.0) and not AudioServer.is_bus_mute(music_bus), "Sound sliders: Music 100 is 0 dB unmuted")
+	_assert(is_equal_approx(AudioServer.get_bus_volume_db(amb_bus), 0.0) and not AudioServer.is_bus_mute(amb_bus), "Sound sliders: Ambience 100 is 0 dB unmuted")
+	_assert(is_equal_approx(AudioServer.get_bus_volume_db(sfx_bus), 0.0) and not AudioServer.is_bus_mute(sfx_bus), "Sound sliders: SFX 100 is 0 dB unmuted")
+	_assert(is_equal_approx(AudioServer.get_bus_volume_db(foley_bus), 0.0) and not AudioServer.is_bus_mute(foley_bus), "Sound sliders: Foley 100 is 0 dB unmuted")
+
+	gs.music_volume = 50
+	gs.sound_volume = 25
+	var exp_m_db := linear_to_db(0.5)
+	var exp_s_db := linear_to_db(0.25)
+	_assert(absf(AudioServer.get_bus_volume_db(music_bus) - exp_m_db) < 0.01 and absf(AudioServer.get_bus_volume_db(amb_bus) - exp_m_db) < 0.01,
+		"Sound sliders: Music & Ambience buses use linear_to_db(v/100)", "%.3f vs %.3f" % [AudioServer.get_bus_volume_db(music_bus), exp_m_db])
+	_assert(absf(AudioServer.get_bus_volume_db(sfx_bus) - exp_s_db) < 0.01 and absf(AudioServer.get_bus_volume_db(foley_bus) - exp_s_db) < 0.01,
+		"Sound sliders: SFX & Foley buses use linear_to_db(v/100)", "%.3f vs %.3f" % [AudioServer.get_bus_volume_db(sfx_bus), exp_s_db])
+
+	gs.music_volume = -20
+	_assert(gs.music_volume == 0 and not gs.ambient_enabled and AudioServer.is_bus_mute(music_bus) and AudioServer.is_bus_mute(amb_bus), "Sound sliders: Music 0 mutes Music/Ambience buses and clears ambient_enabled")
+	var amb_player := am.get("_ambience_player") as AudioStreamPlayer
+	var mus_player := am.get("_music_player") as AudioStreamPlayer
+	_assert(not amb_player.playing and not mus_player.playing, "Sound sliders: Music 0 stops ambience and music players")
+	gs.music_volume = 40
+	_assert(gs.ambient_enabled and not AudioServer.is_bus_mute(music_bus) and amb_player.playing, "Sound sliders: raising Music from 0 restarts ambience")
+
+	# ambient_enabled stays in sync both ways
+	gs.ambient_enabled = false
+	_assert(gs.music_volume == 0, "Sound sliders: ambient_enabled=false sets music_volume=0")
+	gs.ambient_enabled = true
+	_assert(gs.music_volume == 100, "Sound sliders: ambient_enabled=true from 0 sets music_volume=100")
+	gs.music_volume = 42
+	gs.ambient_enabled = true
+	_assert(gs.music_volume == 42, "Sound sliders: ambient_enabled=true keeps non-zero music_volume")
+
+	gs.sound_volume = 0
+	var note_player := am.get("_note_player") as AudioStreamPlayer
+	var stinger_player := am.get("_stinger_player") as AudioStreamPlayer
+	var any_foley_playing := false
+	for fp in am.get("_foley_players"):
+		if (fp as AudioStreamPlayer).playing:
+			any_foley_playing = true
+	_assert(AudioServer.is_bus_mute(sfx_bus) and AudioServer.is_bus_mute(foley_bus) and not note_player.playing and not stinger_player.playing and not any_foley_playing,
+		"Sound sliders: Painting Sounds 0 mutes SFX/Foley and stops all effect players")
+	_reset_foley_players(am)
+	am.call("play_swatch_pick")
+	_assert(not _foley_started(am), "Sound sliders: Painting Sounds 0 blocks foley playback")
+	gs.sound_volume = 65
+	_assert(not AudioServer.is_bus_mute(sfx_bus) and note_player.playing, "Sound sliders: raising Painting Sounds from 0 restarts note player")
+
+	# 6. Mute keeps level and unmute restores earlier level
+	gs.muted = true
+	_assert(not bool(am.call("is_sound_on")) and AudioServer.is_bus_mute(sfx_bus) and not note_player.playing and gs.sound_volume == 65,
+		"Sound sliders: mute silences playback without losing level")
+	gs.muted = false
+	_assert(bool(am.call("is_sound_on")) and gs.sound_volume == 65 and absf(AudioServer.get_bus_volume_db(sfx_bus) - linear_to_db(0.65)) < 0.01,
+		"Sound sliders: unmute returns to earlier level (65)")
+
+	# 7. Painting menu quick mute + unmute when level is 0
+	gs.ftue_completed = true
+	var cv: Node = await _feel_open_canvas(gs, "res://assets/packs/hero_studio/canvases/hero_camellia_teacup")
+	var mute_btn := cv.get("_mute_btn") as Button
+	gs.sound_volume = 72
+	gs.muted = false
+	cv.call("_refresh_hud_labels")
+	mute_btn.pressed.emit()
+	_assert(gs.muted and gs.sound_volume == 72, "Sound sliders: painting menu quick mute keeps level 72")
+	mute_btn.pressed.emit()
+	_assert(not gs.muted and gs.sound_volume == 72, "Sound sliders: painting menu quick unmute returns to 72")
+	gs.sound_volume = 0
+	gs.muted = false
+	cv.call("_refresh_hud_labels")
+	mute_btn.pressed.emit()
+	_assert(not gs.muted and gs.sound_volume == int(gs.UNMUTE_FALLBACK_VOLUME), "Sound sliders: painting menu unmute from 0 raises to fallback level", str(gs.sound_volume))
+	gs.sound_volume = 0
+	gs.muted = true
+	cv.call("_refresh_hud_labels")
+	mute_btn.pressed.emit()
+	_assert(not gs.muted and gs.sound_volume == int(gs.UNMUTE_FALLBACK_VOLUME), "Sound sliders: painting menu unmute from muted+0 raises to fallback level", str(gs.sound_volume))
+	cv.queue_free()
+	await process_frame
+
+	# 8. Settings drawer UI: size, Larger Text on small iPhone, muted label, single save per drag, cancel mid-drag, touch vs emulated mouse, drawer scroll
+	root.size = Vector2i(375, 667)
+	root.content_scale_size = Vector2i(375, 667)
+	gs.larger_text = true
+	gs.muted = true
+	gs.sound_volume = 60
+	gs.music_volume = 80
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	m.call("_set_profile_drawer_open", true)
+	for i in range(4):
+		await process_frame
+	var sc := (m.get("_profile_drawer") as Control).find_child("DrawerScroll", true, false) as ScrollContainer
+	var snd_sl := m.find_child("SoundSlider", true, false) as Control
+	var mus_sl := m.find_child("MusicSlider", true, false) as Control
+	_assert(snd_sl != null and mus_sl != null, "Sound sliders: both sliders exist in Settings drawer")
+	_assert(snd_sl.size.y >= 44.0 and mus_sl.size.y >= 44.0, "Sound sliders: touch target is at least 44 pt", "%s, %s" % [snd_sl.size, mus_sl.size])
+	_assert(snd_sl.size.x <= sc.size.x + 1.0 and mus_sl.size.x <= sc.size.x + 1.0, "Sound sliders: fit inside small iPhone drawer with Larger Text", "%s vs %s" % [snd_sl.size, sc.size])
+	_assert(str(snd_sl.call("_value_text")) == "Muted" and bool(snd_sl.call("_display_muted")), "Sound sliders: Painting Sounds shows Muted while muted")
+	_assert(not snd_sl.accessibility_name.is_empty() and snd_sl.accessibility_name.contains("Muted") and not mus_sl.accessibility_name.is_empty(),
+		"Sound sliders: VoiceOver labels set", "%s | %s" % [snd_sl.accessibility_name, mus_sl.accessibility_name])
+
+	var s_scroller: Node = load("res://ui/smooth_scroll.gd").attach(sc)
+	var save_emits := [0]
+	var on_sc := func() -> void: save_emits[0] += 1
+	gs.settings_changed.connect(on_sc)
+
+	# 8a. Horizontal emulated-mouse drag on muted Painting Sounds: bus changes live, 0 saves mid-drag, drawer does not scroll, 1 save on release, unmutes!
+	s_scroller.call("jump_to", snd_sl.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical)
+	await process_frame
+	var scroll_before := sc.scroll_vertical
+	var tr: Rect2 = snd_sl.call("_track_rect")
+	var row_xform := snd_sl.get_global_transform_with_canvas()
+	var start_pt := row_xform * Vector2(tr.position.x + tr.size.x * 0.6, tr.get_center().y)
+	var mid_pt := row_xform * Vector2(tr.position.x + tr.size.x * 0.3, tr.get_center().y)
+	var end_pt := row_xform * Vector2(tr.position.x + tr.size.x * 0.25, tr.get_center().y)
+	_slider_finger(start_pt, true)
+	for i in range(1, 5):
+		var mv := InputEventMouseMotion.new()
+		mv.device = InputEvent.DEVICE_ID_EMULATION
+		mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+		mv.position = start_pt.lerp(mid_pt, float(i) / 4.0)
+		mv.global_position = mv.position
+		_slider_drag(mv.position)
+	_assert(save_emits[0] == 0 and gs.sound_volume == 60 and gs.muted, "Sound sliders: drag does not write to GameState mid-drag", "emits=%d vol=%d" % [save_emits[0], gs.sound_volume])
+	_assert(absf(AudioServer.get_bus_volume_db(sfx_bus) - linear_to_db(0.3)) < 0.15 and not AudioServer.is_bus_mute(sfx_bus),
+		"Sound sliders: drag updates SFX bus live", "%.2f dB" % AudioServer.get_bus_volume_db(sfx_bus))
+	_assert(sc.scroll_vertical == scroll_before, "Sound sliders: horizontal drag does not scroll drawer", "%d -> %d" % [scroll_before, sc.scroll_vertical])
+	_slider_finger(end_pt, false)
+	_assert(save_emits[0] == 1 and not gs.muted and absi(gs.sound_volume - 25) <= 2,
+		"Sound sliders: release writes once and unmutes Painting Sounds", "emits=%d muted=%s vol=%d" % [save_emits[0], str(gs.muted), gs.sound_volume])
+
+	# 8b. Touch drag + duplicate emulated mouse events: handled only once!
+	save_emits[0] = 0
+	var mus_tr: Rect2 = mus_sl.call("_track_rect")
+	var mus_xform := mus_sl.get_global_transform_with_canvas()
+	var t_start := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.8, mus_tr.get_center().y)
+	var t_end := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.5, mus_tr.get_center().y)
+	var st_down := InputEventScreenTouch.new()
+	st_down.index = 0
+	st_down.pressed = true
+	st_down.position = t_start
+	_settings_touch(t_start, true) # Godot sends the emulated mouse first
+	root.push_input(st_down, true)
+	for i in range(1, 5):
+		var sd := InputEventScreenDrag.new()
+		sd.index = 0
+		sd.position = t_start.lerp(t_end, float(i) / 4.0)
+		var mm_echo := InputEventMouseMotion.new()
+		mm_echo.device = InputEvent.DEVICE_ID_EMULATION
+		mm_echo.button_mask = MOUSE_BUTTON_MASK_LEFT
+		mm_echo.position = sd.position
+		root.push_input(mm_echo, true)
+		root.push_input(sd, true)
+	_assert(save_emits[0] == 0 and gs.music_volume == 80, "Sound sliders: touch drag changes only bus mid-drag")
+	var st_up := InputEventScreenTouch.new()
+	st_up.index = 0
+	st_up.pressed = false
+	st_up.position = t_end
+	_settings_touch(t_end, false)
+	root.push_input(st_up, true)
+	_assert(save_emits[0] == 1 and absi(gs.music_volume - 50) <= 2,
+		"Sound sliders: touch + emulated mouse echo commits exactly once", "emits=%d vol=%d" % [save_emits[0], gs.music_volume])
+
+	# 8c. Cancel mid-drag (canceled ScreenTouch) saves once and ignores subsequent release
+	save_emits[0] = 0
+	var c_start := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.5, mus_tr.get_center().y)
+	var c_mid := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.2, mus_tr.get_center().y)
+	var c_down := InputEventScreenTouch.new()
+	c_down.index = 0
+	c_down.pressed = true
+	c_down.position = c_start
+	_settings_touch(c_start, true)
+	root.push_input(c_down, true)
+	var c_drag := InputEventScreenDrag.new()
+	c_drag.index = 0
+	c_drag.position = c_mid
+	root.push_input(c_drag, true)
+	_assert(save_emits[0] == 0, "Sound sliders: cancel test starts uncommitted")
+	var c_cancel := InputEventScreenTouch.new()
+	c_cancel.index = 0
+	c_cancel.pressed = false
+	c_cancel.canceled = true
+	c_cancel.position = c_mid
+	_settings_touch(c_mid, false)
+	root.push_input(c_cancel, true)
+	_assert(save_emits[0] == 1 and absi(gs.music_volume - 20) <= 2,
+		"Sound sliders: canceled touch commits once", "emits=%d vol=%d" % [save_emits[0], gs.music_volume])
+
+	# Cancelled before it moved: not a tap on the track.
+	save_emits[0] = 0
+	for down: bool in [true, false]:
+		_settings_touch(c_start, down)
+		var ct := InputEventScreenTouch.new()
+		ct.pressed = down
+		ct.canceled = not down
+		ct.position = c_start
+		root.push_input(ct, true)
+	_assert(save_emits[0] == 0 and absi(gs.music_volume - 20) <= 2, "Sound sliders: a touch iOS cancels is not a tap", str(gs.music_volume))
+
+	# A thumb moves in an arc: mostly sideways belongs to the slider, not to the list.
+	var arc_scroll := sc.scroll_vertical
+	_slider_finger(c_mid, true)
+	for step: Vector2 in [Vector2(13, 6), Vector2(25, 12), Vector2(60, 25)]:
+		_slider_drag(c_mid + step)
+	_assert(bool(mus_sl.call("is_dragging")) and sc.scroll_vertical == arc_scroll, "Sound sliders: an arched swipe moves the slider, not the list")
+	_slider_finger(c_mid + Vector2(60, 25), false)
+	_assert(save_emits[0] == 1 and gs.music_volume > 30, "Sound sliders: an arched swipe is written once", str(gs.music_volume))
+	gs.music_volume = 20
+	_assert(not bool(s_scroller.get("only_vertical")), "Sound sliders: the list scrolls as before afterwards")
+
+	# 8d. Drawer closing mid-drag commits once
+	save_emits[0] = 0
+	var d_start := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.2, mus_tr.get_center().y)
+	var d_mid := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.7, mus_tr.get_center().y)
+	_slider_finger(d_start, true)
+	var d_mv := InputEventMouseMotion.new()
+	d_mv.device = InputEvent.DEVICE_ID_EMULATION
+	d_mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+	d_mv.position = d_mid
+	_slider_drag(d_mv.position)
+	m.call("_set_profile_drawer_open", false)
+	_assert(save_emits[0] == 1 and absi(gs.music_volume - 70) <= 2,
+		"Sound sliders: closing drawer mid-drag commits once", "emits=%d vol=%d" % [save_emits[0], gs.music_volume])
+	_slider_finger(d_mid, false)
+	_assert(save_emits[0] == 1, "Sound sliders: no duplicate commit after drawer closed")
+
+	# 8e. Vertical drag starting on a slider scrolls the drawer without changing volume
+	m.call("_set_profile_drawer_open", true)
+	await process_frame
+	var v_before_scroll := sc.scroll_vertical
+	var v_before_vol: int = gs.music_volume
+	var v_start := mus_sl.get_global_rect().get_center()
+	var v_way := 1.0 if v_before_scroll < 60 else -1.0
+	_slider_finger(v_start, true)
+	for i in range(1, 6):
+		var vmv := InputEventMouseMotion.new()
+		vmv.device = InputEvent.DEVICE_ID_EMULATION
+		vmv.button_mask = MOUSE_BUTTON_MASK_LEFT
+		vmv.position = v_start - Vector2(0, v_way * 10.0 * i)
+		_slider_drag(vmv.position)
+	_slider_finger(v_start - Vector2(0, v_way * 50.0), false)
+	_assert(absi(sc.scroll_vertical - v_before_scroll) >= 25 and gs.music_volume == v_before_vol,
+		"Sound sliders: vertical drag scrolls drawer without changing level", "scroll %d->%d vol %d->%d" % [v_before_scroll, sc.scroll_vertical, v_before_vol, gs.music_volume])
+
+	# 8f. App pause mid-drag commits once
+	save_emits[0] = 0
+	s_scroller.call("jump_to", mus_sl.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical)
+	await process_frame
+	mus_xform = mus_sl.get_global_transform_with_canvas()
+	var p_start := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.7, mus_tr.get_center().y)
+	var p_mid := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.35, mus_tr.get_center().y)
+	_slider_finger(p_start, true)
+	var p_mv := InputEventMouseMotion.new()
+	p_mv.device = InputEvent.DEVICE_ID_EMULATION
+	p_mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+	p_mv.position = p_mid
+	_slider_drag(p_mv.position)
+	mus_sl.notification(NOTIFICATION_APPLICATION_PAUSED)
+	_assert(save_emits[0] == 1 and absi(gs.music_volume - 35) <= 2,
+		"Sound sliders: app pause mid-drag commits once", "emits=%d vol=%d" % [save_emits[0], gs.music_volume])
+	_slider_finger(p_mid, false)
+
+	# 8g. A slider scrolled out of the list, or under the header, gets no touch.
+	m.call("_set_profile_drawer_open", true)
+	s_scroller.call("jump_to", 0.0)
+	await process_frame
+	save_emits[0] = 0
+	var hidden_pt := Vector2.ZERO
+	for sl: Control in [snd_sl, mus_sl]:
+		var at: Vector2 = sl.get_global_transform_with_canvas() * (sl.call("_track_rect") as Rect2).get_center()
+		if not sc.get_global_rect().has_point(at):
+			hidden_pt = at
+	_assert(hidden_pt != Vector2.ZERO, "Sound sliders: a slider is scrolled out of the list")
+	for down: bool in [true, false]:
+		var ht := InputEventScreenTouch.new()
+		ht.pressed = down
+		ht.position = hidden_pt
+		root.push_input(ht, true)
+	_assert(save_emits[0] == 0, "Sound sliders: a slider scrolled out of the list gets no touch", str(hidden_pt))
+
+	# 8h. Music to 0 in the middle of a fade: the fade does not bring it back.
+	gs.music_volume = 60
+	am.call("_fade_ambience_to", -7.0, 5.0)
+	gs.music_volume = 0
+	_assert(am.get("_ambience_tween") == null and not (am.get("_ambience_player") as AudioStreamPlayer).playing, "Sound sliders: Music at 0 ends a running fade")
+	gs.music_volume = 60
+
+	# 8i. The page goes away mid-drag: nothing is written, the buses go back to the saved level.
+	s_scroller.call("jump_to", mus_sl.get_global_rect().get_center().y - sc.get_global_rect().get_center().y + sc.scroll_vertical)
+	await process_frame
+	save_emits[0] = 0
+	mus_xform = mus_sl.get_global_transform_with_canvas()
+	var x_from := mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.6, mus_tr.get_center().y)
+	_slider_finger(x_from, true)
+	var x_mv := InputEventMouseMotion.new()
+	x_mv.device = InputEvent.DEVICE_ID_EMULATION
+	x_mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+	x_mv.position = mus_xform * Vector2(mus_tr.position.x + mus_tr.size.x * 0.1, mus_tr.get_center().y)
+	_slider_drag(x_mv.position)
+	_assert(bool(mus_sl.call("is_dragging")), "Sound sliders: the slider is held when the page goes away")
+	root.remove_child(m)
+	_assert(save_emits[0] == 0 and gs.music_volume == 60, "Sound sliders: a page going away writes nothing")
+	_assert(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) - linear_to_db(0.6)) < 0.1, "Sound sliders: and the bus is back at the saved level")
+
+	gs.settings_changed.disconnect(on_sc)
+	m.queue_free()
+	await process_frame
+
+	# Restore all state, settings file, and audio buses
+	gs._is_loading_settings = true
+	gs.music_volume = orig_music_vol
+	gs.sound_volume = orig_sound_vol
+	gs.muted = orig_muted
+	gs.ambient_enabled = orig_ambient
+	gs.larger_text = orig_larger
+	gs.reduced_motion = orig_reduced
+	gs.ftue_completed = orig_ftue
+	gs._is_loading_settings = false
+	root.size = orig_win_size
+	root.content_scale_size = orig_scale_size
+	root.content_scale_factor = orig_scale_factor
+	var rf := FileAccess.open(gs.SETTINGS_PATH, FileAccess.WRITE)
+	rf.store_buffer(orig_settings_bytes)
+	rf.close()
+	gs.load_settings() # the migration checks above changed other settings too
+	for bname in orig_buses.keys():
+		var bidx := AudioServer.get_bus_index(bname)
+		if bidx != -1:
+			AudioServer.set_bus_volume_db(bidx, float(orig_buses[bname]["db"]))
+			AudioServer.set_bus_mute(bidx, bool(orig_buses[bname]["mute"]))
+	am.call("_sync_ambience_state")
+	if is_instance_valid(old_cam):
+		old_cam.enabled = true

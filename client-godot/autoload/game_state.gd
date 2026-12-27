@@ -529,6 +529,8 @@ var palette_on_right: bool = true:
 				settings_changed.emit()
 			save_settings()
 
+const UNMUTE_FALLBACK_VOLUME := 50
+
 var muted: bool = false:
 	set(v):
 		if muted != v:
@@ -542,8 +544,54 @@ var ambient_enabled: bool = true:
 		if ambient_enabled != v:
 			ambient_enabled = v
 			if not _is_loading_settings:
+				if not v and music_volume != 0:
+					music_volume = 0
+					return
+				if v and music_volume == 0:
+					music_volume = 100
+					return
 				settings_changed.emit()
 			save_settings()
+
+var music_volume: int = 100:
+	set(v):
+		var clamped := clampi(v, 0, 100)
+		if music_volume != clamped:
+			music_volume = clamped
+			if not _is_loading_settings:
+				if (clamped > 0) != ambient_enabled:
+					ambient_enabled = clamped > 0
+					return
+				settings_changed.emit()
+			save_settings()
+
+var sound_volume: int = 100:
+	set(v):
+		var clamped := clampi(v, 0, 100)
+		if sound_volume != clamped:
+			sound_volume = clamped
+			if not _is_loading_settings:
+				settings_changed.emit()
+			save_settings()
+
+
+## Sets sound_volume (and optionally clears muted) with a single save and signal.
+func set_sound_volume(v: int, unmute: bool = false) -> void:
+	var clamped := clampi(v, 0, 100)
+	var changed := false
+	var was_loading := _is_loading_settings
+	_is_loading_settings = true
+	if sound_volume != clamped:
+		sound_volume = clamped
+		changed = true
+	if unmute and muted:
+		muted = false
+		changed = true
+	_is_loading_settings = was_loading
+	if changed:
+		if not _is_loading_settings:
+			settings_changed.emit()
+		save_settings()
 
 var haptics_enabled: bool = true:
 	set(v):
@@ -1645,7 +1693,10 @@ func save_settings() -> void:
 		"palette_on_right": palette_on_right,
 		"muted": muted,
 		"ambient_enabled": ambient_enabled,
+		"music_volume": music_volume,
+		"sound_volume": sound_volume,
 		"music_split": true,
+		"volume_sliders": true,
 		"haptics_enabled": haptics_enabled,
 		"magnifying_loupe_enabled": magnifying_loupe_enabled,
 		"fade_buttons_enabled": fade_buttons_enabled,
@@ -1697,6 +1748,13 @@ func _drop_mistyped_settings(parsed: Dictionary) -> void:
 	for key in ["palette_stamps", "custom_photos_created_count", "last_review_prompt_count", "coins", "daily_free_hints_used", "extra_hints", "pencil_tips_shown"]:
 		if parsed.has(key) and (not typeof(parsed[key]) in [TYPE_INT, TYPE_FLOAT] or absf(float(parsed[key])) > 1.0e9):
 			parsed.erase(key)
+	for key in ["music_volume", "sound_volume"]:
+		if parsed.has(key):
+			var raw_vol: Variant = parsed[key]
+			if not typeof(raw_vol) in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(raw_vol)):
+				parsed.erase(key)
+	if parsed.has("volume_sliders") and typeof(parsed["volume_sliders"]) != TYPE_BOOL:
+		parsed.erase("volume_sliders")
 	if parsed.has("favorites") and typeof(parsed["favorites"]) != TYPE_ARRAY:
 		parsed.erase("favorites")
 	var done: Variant = parsed.get("completed_canvases")
@@ -1725,6 +1783,17 @@ func load_settings() -> void:
 	# "Sound" used to silence the music as well: whoever had it off keeps a silent app.
 	if muted and not parsed.has("music_split"):
 		ambient_enabled = false
+	var has_sliders := bool(parsed.get("volume_sliders", false))
+	var fallback_music := 100 if ambient_enabled else 0
+	if has_sliders and parsed.has("music_volume"):
+		music_volume = _clean_volume(parsed["music_volume"])
+		ambient_enabled = music_volume > 0
+	else:
+		music_volume = fallback_music
+	if has_sliders and parsed.has("sound_volume"):
+		sound_volume = _clean_volume(parsed["sound_volume"])
+	else:
+		sound_volume = 100
 	haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	magnifying_loupe_enabled = bool(parsed.get("magnifying_loupe_enabled", false))
 	fade_buttons_enabled = bool(parsed.get("fade_buttons_enabled", true))
@@ -1819,6 +1888,12 @@ func load_settings() -> void:
 	last_canvas_dir = str(parsed.get("last_canvas_dir", ""))
 	last_canvas_title = str(parsed.get("last_canvas_title", ""))
 	_is_loading_settings = false
+	if not has_sliders:
+		save_settings()
+
+
+static func _clean_volume(raw: Variant) -> int:
+	return clampi(int(roundf(clampf(float(raw), 0.0, 100.0))), 0, 100)
 
 
 # ---------------------------------------------------------------- grants

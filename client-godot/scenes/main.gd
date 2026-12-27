@@ -2,6 +2,7 @@ extends Control
 
 const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
 const SurpriseMe := preload("res://ui/surprise_me.gd")
+const VolumeSlider := preload("res://ui/volume_slider.gd")
 const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
 const TAB_ORDER := {"worlds": 0, "daily": 1, "create": 2, "shop": 3, "my_art": 4}
 const UnlockCelebration := preload("res://scenes/shop/unlock_celebration.gd")
@@ -49,8 +50,9 @@ const STUDIO_PASS_CELEBRATION_KEY := "__studio_pass__"
 @onready var _fade_buttons_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/FadeButtonsCheck
 @onready var _handedness_btn: Button = $ProfileDrawer/DrawerMargin/DrawerVBox/HandednessButton
 @onready var _unlock_early_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/UnlockEarlyCheck
-@onready var _ambient_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/AmbientCheck
 @onready var _haptics_check: CheckButton = $ProfileDrawer/DrawerMargin/DrawerVBox/HapticsCheck
+var _sound_slider: VolumeSlider = null
+var _music_slider: VolumeSlider = null
 
 var _paper_grain_tex: Texture2D
 var _reveal_shader: Shader
@@ -202,7 +204,6 @@ func _ready() -> void:
 	_fade_buttons_check.toggled.connect(_on_fade_buttons_toggled)
 	_handedness_btn.pressed.connect(_on_handedness_pressed)
 	_unlock_early_check.toggled.connect(_on_unlock_early_toggled)
-	_ambient_check.toggled.connect(_on_ambient_toggled)
 	_haptics_check.toggled.connect(_on_haptics_toggled)
 	_display_name_edit.text_submitted.connect(_on_display_name_submitted)
 	_display_name_edit.focus_exited.connect(_on_display_name_focus_exited)
@@ -439,6 +440,7 @@ func _exit_tree() -> void:
 		GameState.settings_changed.disconnect(_on_settings_changed)
 	if IOSBridge.photo_picked.is_connected(_on_ios_photo_picked):
 		IOSBridge.photo_picked.disconnect(_on_ios_photo_picked)
+	AudioManager.sync_bus_volumes() # a slider may have been held
 	if IOSBridge.photo_built.is_connected(_on_ios_photo_built):
 		IOSBridge.photo_built.disconnect(_on_ios_photo_built)
 	if IOSBridge.iap_purchase_result.is_connected(_on_ios_iap_purchase_result):
@@ -4412,6 +4414,7 @@ func _on_profile_pressed() -> void:
 
 func _set_profile_drawer_open(open: bool) -> void:
 	if not open:
+		_finish_sound_slider_drags()
 		if _profile_drawer.visible:
 			Modal.hide_panel(_drawer_scrim, _profile_drawer, 24.0, 1.0)
 		return
@@ -4478,11 +4481,6 @@ func _on_handedness_pressed() -> void:
 func _on_unlock_early_toggled(pressed: bool) -> void:
 	if not _syncing_drawer:
 		GameState.unlock_early = pressed
-
-
-func _on_ambient_toggled(pressed: bool) -> void:
-	if not _syncing_drawer:
-		GameState.ambient_enabled = pressed
 
 
 func _on_haptics_toggled(pressed: bool) -> void:
@@ -4562,7 +4560,6 @@ func _sync_profile_drawer() -> void:
 	_fade_buttons_check.button_pressed = GameState.fade_buttons_enabled
 	_handedness_btn.text = "Palette Side: Right" if GameState.palette_on_right else "Palette Side: Left"
 	_unlock_early_check.button_pressed = GameState.unlock_early
-	_ambient_check.button_pressed = GameState.ambient_enabled
 	_haptics_check.button_pressed = GameState.haptics_enabled
 	_syncing_drawer = false
 
@@ -4609,7 +4606,7 @@ func _sync_profile_drawer() -> void:
 	if _close_drawer_btn != null:
 		_close_drawer_btn.custom_minimum_size = Vector2(44, 44)
 
-	_ensure_profile_sfx_toggle()
+	_ensure_profile_sound_sliders()
 	_sync_reminder_switch()
 	_ensure_profile_about_section()
 	for check in _profile_drawer.find_children("", "CheckButton", true, false):
@@ -4683,31 +4680,60 @@ func _wire_switch_feedback(check: CheckButton) -> void:
 	)
 
 
-func _ensure_profile_sfx_toggle() -> void:
+func _finish_sound_slider_drags() -> void:
+	if _sound_slider != null and is_instance_valid(_sound_slider):
+		_sound_slider.finish_drag(true)
+	if _music_slider != null and is_instance_valid(_music_slider):
+		_music_slider.finish_drag(true)
+
+
+func _ensure_profile_sound_sliders() -> void:
 	var content_vbox := _profile_drawer.find_child("DrawerVBox", true, false) as VBoxContainer
 	if content_vbox == null:
 		return
 	var tokens := GameState.get_tokens()
-	var sfx_chk := content_vbox.get_node_or_null("SfxCheck") as CheckButton
-	if sfx_chk == null:
-		sfx_chk = CheckButton.new()
-		sfx_chk.name = "SfxCheck"
-		sfx_chk.text = "Sound Effects"
-		sfx_chk.custom_minimum_size = Vector2(0, 44)
-		sfx_chk.toggled.connect(func(pressed: bool) -> void:
-			if not _syncing_drawer:
-				GameState.muted = not pressed
-		)
-		content_vbox.add_child(sfx_chk)
-		var amb_idx := _ambient_check.get_index() if _ambient_check != null and _ambient_check.get_parent() == content_vbox else -1
-		if amb_idx >= 0:
-			content_vbox.move_child(sfx_chk, amb_idx)
-	_syncing_drawer = true
-	sfx_chk.button_pressed = not GameState.muted
-	_syncing_drawer = false
-	sfx_chk.add_theme_color_override("font_color", tokens["text"])
-	sfx_chk.add_theme_color_override("font_hover_color", tokens["text"])
-	sfx_chk.add_theme_color_override("font_pressed_color", tokens["text"])
+	if _sound_slider == null or not is_instance_valid(_sound_slider):
+		_sound_slider = content_vbox.get_node_or_null("SoundSlider") as VolumeSlider
+		if _sound_slider == null:
+			_sound_slider = VolumeSlider.new()
+			_sound_slider.name = "SoundSlider"
+			_sound_slider.set_label("Painting Sounds")
+			_sound_slider.value_previewed.connect(func(val: int) -> void:
+				AudioManager.set_sound_bus_volume(val)
+			)
+			_sound_slider.value_committed.connect(func(val: int, moved_from_muted: bool, user_released: bool) -> void:
+				GameState.set_sound_volume(val, moved_from_muted)
+				if user_released:
+					AudioManager.play_volume_note()
+			)
+			content_vbox.add_child(_sound_slider)
+			var hap_idx := _haptics_check.get_index() if _haptics_check != null and _haptics_check.get_parent() == content_vbox else -1
+			if hap_idx >= 0:
+				content_vbox.move_child(_sound_slider, hap_idx)
+	if _music_slider == null or not is_instance_valid(_music_slider):
+		_music_slider = content_vbox.get_node_or_null("MusicSlider") as VolumeSlider
+		if _music_slider == null:
+			_music_slider = VolumeSlider.new()
+			_music_slider.name = "MusicSlider"
+			_music_slider.set_label("Music")
+			_music_slider.value_previewed.connect(func(val: int) -> void:
+				AudioManager.set_music_bus_volume(val)
+			)
+			_music_slider.value_committed.connect(func(val: int, _moved_from_muted: bool, _user_released: bool) -> void:
+				GameState.music_volume = val
+			)
+			content_vbox.add_child(_music_slider)
+			var hap_idx := _haptics_check.get_index() if _haptics_check != null and _haptics_check.get_parent() == content_vbox else -1
+			if hap_idx >= 0:
+				content_vbox.move_child(_music_slider, hap_idx)
+	_sound_slider.set_tokens(tokens)
+	_music_slider.set_tokens(tokens)
+	if not _sound_slider.is_dragging():
+		_sound_slider.set_muted(GameState.muted)
+		_sound_slider.set_value(GameState.sound_volume)
+	if not _music_slider.is_dragging():
+		_music_slider.set_muted(false)
+		_music_slider.set_value(0 if not GameState.ambient_enabled else GameState.music_volume)
 
 
 func _ensure_profile_about_section() -> void:
@@ -5035,12 +5061,12 @@ func _apply_theme() -> void:
 	UITheme.apply_danger_button(_reset_progress_btn, tokens, 16, "clear")
 	UITheme.hug_icon(_reset_progress_btn)
 
-	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _fade_buttons_check, _unlock_early_check, _ambient_check, _haptics_check]
+	var theme_checks: Array = [_night_check, _reduced_motion_check, _colorblind_check, _magnifying_glass_check, _fade_buttons_check, _unlock_early_check, _haptics_check]
 	for chk in theme_checks:
 		chk.add_theme_color_override("font_color", tokens["text"])
 		chk.add_theme_color_override("font_hover_color", tokens["text"])
 		chk.add_theme_color_override("font_pressed_color", tokens["text"])
-	_ensure_profile_sfx_toggle()
+	_ensure_profile_sound_sliders()
 	_sync_reminder_switch()
 	_ensure_profile_about_section()
 

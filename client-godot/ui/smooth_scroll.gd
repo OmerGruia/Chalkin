@@ -30,6 +30,9 @@ var _applied := 0.0
 var _goto := 0.0
 var _pressed := false
 var _press_y := 0.0
+var _press_x := 0.0
+## A slider is under the finger: only a mostly vertical move scrolls.
+var only_vertical := false
 var _drag_y := 0.0
 var _drag_raw := 0.0
 var _samples: Array[Vector2] = [] # (usec since press, finger y)
@@ -61,6 +64,14 @@ func is_moving() -> bool:
 
 func max_scroll() -> float:
 	return maxf(0.0, _bar.max_value - _bar.page)
+
+
+## The finger belongs to something inside the list now (a slider): do not follow it.
+func cancel_drag() -> void:
+	if mode == Mode.DRAG:
+		return
+	_pressed = false
+	set_process_input(false)
 
 
 func stop() -> void:
@@ -96,7 +107,9 @@ func _on_gui_input(event: InputEvent) -> void:
 	_sc.accept_event()
 	_adopt_outside_change()
 	_pressed = true
-	_press_y = (_sc.get_global_transform_with_canvas() * mb.position).y
+	var at := _sc.get_global_transform_with_canvas() * mb.position
+	_press_x = at.x
+	_press_y = at.y
 	_drag_y = _press_y
 	_press_usec = Time.get_ticks_usec()
 	_samples = [Vector2(0.0, _press_y)]
@@ -114,19 +127,22 @@ func _input(event: InputEvent) -> void:
 	if not _pressed or event.device != InputEvent.DEVICE_ID_EMULATION:
 		return
 	if event is InputEventMouseMotion:
-		_finger_moved((event as InputEventMouseMotion).position.y)
+		_finger_moved((event as InputEventMouseMotion).position)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_release()
 
 
-func _finger_moved(y: float) -> void:
+func _finger_moved(at: Vector2) -> void:
+	var y := at.y
 	_samples.append(Vector2(float(Time.get_ticks_usec() - _press_usec), y))
 	while _samples.size() > 2 and _samples[-1].x - _samples[1].x >= SAMPLE_USEC:
 		_samples.remove_at(0)
 	if mode != Mode.DRAG:
 		if absf(y - _press_y) <= SLOP or max_scroll() <= 0.0:
+			return
+		if only_vertical and absf(y - _press_y) < absf(at.x - _press_x):
 			return
 		# Start from the edge of the slop, so the list does not jump.
 		_begin_drag(_press_y + signf(y - _press_y) * SLOP)

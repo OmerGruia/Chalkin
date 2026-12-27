@@ -137,7 +137,7 @@ Managed inside [`client-godot/scenes/main.gd`](file:///Users/omergruia/.t3/proje
 - Magnifying Glass / Loupe (`magnifying_loupe_enabled`)
 - Hide Completed Paintings (`hide_completed_canvases`)
 - Unlock Early (`unlock_early`)
-- Ambient Sound (`ambient_enabled`)
+- Music and Painting Sounds sliders (`music_volume`, `sound_volume`; quick mute is `muted`)
 - Haptics (`haptics_enabled`)
 - Navigation shortcuts: Daily Battle, Studio Party
 - **Reset All Progress** (two-tap confirm): wipes saves, custom photos, thumbnails, coins, unlocks, settings, and invalidates caches.

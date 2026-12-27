@@ -462,8 +462,8 @@ func _make_sound_row(sound: Dictionary) -> Control:
 	mark.color = _tokens["accent"]
 	play.add_child(mark)
 	play.pressed.connect(func() -> void:
-		if GameState.muted:
-			host.call("_show_shop_toast", "Sound Effects are off in Settings")
+		if not AudioManager.is_sound_on():
+			host.call("_show_shop_toast", "Painting Sounds are off in Settings")
 		else:
 			AudioManager.preview_sound(sid)
 	)

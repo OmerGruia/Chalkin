@@ -1,7 +1,8 @@
 extends Node
 ## Music, ambience and every sound effect.
-## "Music" (ambience and phrases) and "Sound Effects" are separate switches:
-## GameState.ambient_enabled and GameState.muted. Effects come from scripts/build_sounds.py
+## "Music" (ambience and phrases) and "Painting Sounds" have separate 0..100 levels:
+## GameState.music_volume (kept in sync with ambient_enabled) and GameState.sound_volume
+## with quick mute GameState.muted. Effects come from scripts/build_sounds.py
 ## and share one scale with the music, D major pentatonic.
 
 const STREAK_RESET_SEC := 1.8
@@ -124,7 +125,9 @@ func _ready() -> void:
 	_note_player.stream = poly
 	_note_player.bus = "SFX"
 	add_child(_note_player)
-	_note_player.play()
+	sync_bus_volumes()
+	if is_sound_on():
+		_note_player.play()
 
 	_ambience_player = AudioStreamPlayer.new()
 	_ambience_player.bus = "Ambience"
@@ -180,7 +183,7 @@ func _notification(what: int) -> void:
 					fp.stop()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			_app_paused = false
-			if _note_player != null and is_instance_valid(_note_player) and not _note_player.playing:
+			if _note_player != null and is_instance_valid(_note_player) and is_sound_on() and not _note_player.playing:
 				_note_player.play()
 			if _ambience_player != null and is_instance_valid(_ambience_player):
 				_ambience_player.stream_paused = false
@@ -230,8 +233,61 @@ func _load_audio_stream(res_path: String) -> AudioStream:
 	return stream
 
 
+static func volume_to_db(vol: int) -> float:
+	var clamped := clampi(vol, 0, 100)
+	return SILENT_DB if clamped <= 0 else linear_to_db(float(clamped) / 100.0)
+
+
+## Buses follow the levels. Another app playing does not mute them: the players fade out.
+func _apply_bus_volume(bus_name: String, vol: int, muted: bool = false) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx == -1:
+		return
+	var clamped := clampi(vol, 0, 100)
+	AudioServer.set_bus_mute(idx, muted or clamped <= 0)
+	AudioServer.set_bus_volume_db(idx, volume_to_db(clamped))
+
+
+func sync_bus_volumes() -> void:
+	_ensure_audio_buses()
+	var m_vol := 0 if not GameState.ambient_enabled else GameState.music_volume
+	_apply_bus_volume("Music", m_vol)
+	_apply_bus_volume("Ambience", m_vol)
+	var s_vol := GameState.sound_volume
+	var s_muted := not is_sound_on()
+	_apply_bus_volume("SFX", s_vol, s_muted)
+	_apply_bus_volume("Foley", s_vol, s_muted)
+
+
+## Live preview during slider drag: changes only the Music and Ambience buses.
+func set_music_bus_volume(vol: int) -> void:
+	_ensure_audio_buses()
+	_apply_bus_volume("Music", vol)
+	_apply_bus_volume("Ambience", vol)
+
+
+## Live preview during slider drag: changes only the SFX and Foley buses.
+func set_sound_bus_volume(vol: int) -> void:
+	_ensure_audio_buses()
+	_apply_bus_volume("SFX", vol)
+	_apply_bus_volume("Foley", vol)
+
+
 func is_music_on() -> bool:
-	return GameState.ambient_enabled and not _other_audio
+	return GameState.ambient_enabled and GameState.music_volume > 0 and not _other_audio
+
+
+func is_sound_on() -> bool:
+	return not GameState.muted and GameState.sound_volume > 0
+
+
+## Plays a single note at the current sound level (none when muted or at 0).
+func play_volume_note() -> void:
+	if not is_sound_on():
+		return
+	if _note_player != null and not _note_player.playing and not _app_paused:
+		_note_player.play()
+	_play_note(3, 0.0)
 
 
 ## iOS says whether another app is playing (its "secondary audio should be silenced" hint).
@@ -303,8 +359,10 @@ func preview_sound(sound_id: String, wait_sec: float = 0.0) -> void:
 		await get_tree().create_timer(wait_sec).timeout
 	var paths := sound_paths(sound_id)
 	for i in range(5):
-		if GameState.muted or serial != _preview_serial or not is_inside_tree() or _note_player == null:
+		if not is_sound_on() or serial != _preview_serial or not is_inside_tree() or _note_player == null:
 			return
+		if not _note_player.playing and not _app_paused:
+			_note_player.play()
 		if _note_player.playing:
 			var playback := _note_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 			var stream := _load_audio_stream(paths[i])
@@ -329,8 +387,10 @@ func _play_note(idx: int, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 
 
 func play_fill_note() -> void:
-	if GameState.muted:
+	if not is_sound_on():
 		return
+	if _note_player != null and not _note_player.playing and not _app_paused:
+		_note_player.play()
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_fill_note_time < FILL_NOTE_COOLDOWN_SEC:
 		return
@@ -364,8 +424,10 @@ func next_note_index(idx: int) -> int:
 
 
 func play_swatch_complete() -> void:
-	if GameState.muted:
+	if not is_sound_on():
 		return
+	if _note_player != null and not _note_player.playing and not _app_paused:
+		_note_player.play()
 	_last_note_time = Time.get_ticks_msec() / 1000.0
 	var root := mini(_streak_idx, _notes.size() - 1)
 	_play_note(root, -1.0)
@@ -428,7 +490,7 @@ func play_art_reveal() -> void:
 
 func play_canvas_complete() -> void:
 	hold_music(12.0)
-	if GameState.muted:
+	if not is_sound_on():
 		return
 	var stinger := _load_audio_stream(STINGER_COMPLETE_PATH)
 	if stinger != null and _stinger_player != null:
@@ -517,7 +579,7 @@ func _play_sfx(sound: String, volume_db: float, pitch: float = 1.0) -> void:
 
 
 func _play_foley(res_path: String, pitch: float = 1.0, volume_db: float = -5.0) -> void:
-	if GameState.muted or _foley_players.is_empty():
+	if not is_sound_on() or _foley_players.is_empty():
 		return
 	var sfx := _load_audio_stream(res_path)
 	if sfx == null:
@@ -547,7 +609,7 @@ func _stop_effects() -> void:
 			fp.stop()
 	if _note_player != null and _note_player.playing:
 		_note_player.stop()
-		_note_player.play()
+	_note_ends.clear()
 
 
 func set_world_biome(biome_id: String) -> void:
@@ -592,15 +654,24 @@ func _pack_biome_theme(pack_id: String) -> String:
 
 
 func _sync_ambience_state() -> void:
+	sync_bus_volumes()
 	if _ambience_player == null:
 		return
-	if GameState.muted:
+	if not is_sound_on():
 		_stop_effects()
+	elif _note_player != null and not _note_player.playing and not _app_paused:
+		_note_player.play()
 	if not is_music_on():
 		_ambience_crossfading = false
+		if _music_tween != null and _music_tween.is_valid():
+			_music_tween.kill()
+		_music_tween = null
 		if _music_player != null and _music_player.playing:
 			_music_player.stop()
-		if DisplayServer.get_name() == "headless":
+		if DisplayServer.get_name() == "headless" or GameState.music_volume <= 0 or not GameState.ambient_enabled:
+			if _ambience_tween != null and _ambience_tween.is_valid():
+				_ambience_tween.kill()
+			_ambience_tween = null
 			_ambience_player.volume_db = SILENT_DB
 			_ambience_player.stop()
 		elif _ambience_player.playing:
@@ -610,6 +681,8 @@ func _sync_ambience_state() -> void:
 			)
 		return
 
+	if _app_paused:
+		return # coming back starts it
 	if _ambience_crossfading:
 		return
 	if _target_biome_stream != null and _ambience_player.stream != _target_biome_stream:

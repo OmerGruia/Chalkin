@@ -1113,8 +1113,14 @@ func _connect_ui() -> void:
 		_refresh_hud_labels()
 	)
 	_mute_btn.pressed.connect(func():
-		GameState.muted = not GameState.muted
-		AudioManager.play_switch(not GameState.muted)
+		var sound_on := not GameState.muted and GameState.sound_volume > 0
+		if sound_on:
+			GameState.muted = true
+		elif GameState.sound_volume <= 0:
+			GameState.set_sound_volume(GameState.UNMUTE_FALLBACK_VOLUME, true)
+		else:
+			GameState.muted = false
+		AudioManager.play_switch(not GameState.muted and GameState.sound_volume > 0)
 		_refresh_hud_labels()
 	)
 	_test_fill_btn = TestFill.add_button(_clear_btn, _on_test_fill_pressed)
@@ -5030,8 +5036,8 @@ func _refresh_hud_labels() -> void:
 	_mix_btn.visible = GameState.mixing_enabled and _has_mix_swatches and _mode == "paint_by_number"
 	_night_btn.text = "Night Mode"
 	_symbols_btn.text = "Color Symbols"
-	_mute_btn.text = "Sound Effects"
-	for row: Array in [[_night_btn, GameState.night_mode], [_symbols_btn, GameState.colorblind_symbols], [_mute_btn, not GameState.muted]]:
+	_mute_btn.text = "Painting Sounds"
+	for row: Array in [[_night_btn, GameState.night_mode], [_symbols_btn, GameState.colorblind_symbols], [_mute_btn, not GameState.muted and GameState.sound_volume > 0]]:
 		var knob := (row[0] as Button).get_node_or_null("Switch") as SwitchKnob
 		if knob == null:
 			knob = SwitchKnob.on_row(row[0])
