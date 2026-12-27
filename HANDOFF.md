@@ -30,22 +30,22 @@
 
 ---
 
-## 1b. Branch `feat/feel-and-comfort` (built 27 December 2026, not merged)
+## 1b. Feel and comfort features (merged to `main` 27 December 2026)
 
-Plan: [plans/10-feel-and-comfort.md](plans/10-feel-and-comfort.md). Full suite on the branch: 1710 passed, 0 failed. Nothing is pushed or on a device.
+Plan: [plans/10-feel-and-comfort.md](plans/10-feel-and-comfort.md). Full suite: 1710 passed, 0 failed. Installed as a Debug build on Omer's iPhone; Omer's iPad has the build before the dice icon.
 
 **Built, reviewed and committed:** 2 resume spot, 3 shapes left, 4 fading buttons, 5 iPad side palette, 6 Smarter Next, 8 Favorites, 9 Surprise Me, 10 sound sliders.
 
-**Not in the branch:**
+**Not built:**
 - 1 Hold to pick a color: `.git/feel-patches/01-hold-to-pick.patch` (this Mac only). Three reviews without approval; the last fix passed the tests but was not reviewed. It conflicts with feature 2 in `canvas_controller.gd` and the tests.
 - 7 Card grows into the painting, 11 Move My Progress, 12 Home Screen widget: not started (they need devices, native code or the developer account).
 
-**Omer must check before merging:**
+**Device checks not yet confirmed by Omer:**
 - iPhone: the resume glide, fading buttons, both sound sliders on the phone speaker, hearts, Surprise Me.
 - iPad landscape: paint one picture with the side palette, both sides (Settings, Palette Side); swipe back from the left edge with the palette on the left; rotate and use Split View while painting.
 
 **Known small points:**
-- After Undo from the finish card, on layouts with the bottom palette, the picture may keep its smaller size until Fit to Screen or a reopen. It was like this before the branch; only the side palette refits.
+- After Undo from the finish card, on layouts with the bottom palette, the picture may keep its smaller size until Fit to Screen or a reopen. It was like this before these features; only the side palette refits.
 - A pinch out to exactly the fitted view right after stopping the resume glide can keep the old spot.
 
 **Tests:** a leftover free pack in this Mac's default test data makes three Home tests fail (41 cards instead of 27). Run the suite with a fresh `HOME`; split by `--filter` into three parts it takes about 10 seconds.
