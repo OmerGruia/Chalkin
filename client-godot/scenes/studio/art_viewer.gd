@@ -9,6 +9,7 @@ signal closed
 const LAYER := 106
 const OPEN_SEC := 0.30
 const CLOSE_SEC := 0.20
+const SWAP_SEC := 0.24
 const MAX_ZOOM := 3.0
 const SWIPE_CLOSE := 90.0
 const TAP_SLOP := 14.0
@@ -19,8 +20,13 @@ var _dim: ColorRect
 var _stage: Control # catches every touch
 var _pic: Control # FramedArt or a rounded picture
 var _chrome: Control # title, buttons, close
+var _title_label: Label = null
+var _subtitle_label: Label = null
+var _target_title := ""
+var _target_subtitle := ""
 var _heart: Button = null
 var _row: Container = null
+var _load_full_enabled := true
 var _rest := Rect2()
 var _from := Rect2()
 var _zoom := 1.0
@@ -32,12 +38,16 @@ var _pinched := false
 var _pinch_span := 0.0
 var _last_tap_ms := -10000
 var _tap_serial := 0
+var _swap_serial := 0
+var _swap_pic: Control = null
+var _swap_tween: Tween = null
 var _tween: Tween = null
 var _closing := false
 
 
 ## config: {item, title, subtitle, texture, tier (-1: no frame), from: Rect2,
 ##   favorite_id: String (optional; omitted on Shop preview and photo paintings),
+##   load_full: bool (default true; false keeps the supplied preview texture only),
 ##   actions: [{name, text, icon, primary, danger, call: Callable(button)}]}
 static func open(host: Control, node_name: String, config: Dictionary) -> ArtViewer:
 	var v := ArtViewer.new()
@@ -64,18 +74,10 @@ func _build(config: Dictionary) -> void:
 	_stage.gui_input.connect(_on_stage_input)
 	add_child(_stage)
 
+	_load_full_enabled = bool(config.get("load_full", true))
 	var tex := config.get("texture") as Texture2D
 	var tier := int(config.get("tier", -1))
-	if tier >= 0:
-		var framed := FramedArt.new(tier)
-		framed.set_art(tex)
-		_pic = framed
-	else:
-		var art := RoundedArt.new(RoundedArt.all(14.0))
-		art.texture = tex
-		_pic = art
-	_pic.name = "Picture"
-	_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pic = _make_pic(tex, tier)
 	_stage.add_child(_pic)
 
 	_chrome = Control.new()
@@ -92,7 +94,8 @@ func _build(config: Dictionary) -> void:
 	_layout()
 	_stage.resized.connect(_layout)
 	_from = config.get("from", Rect2())
-	_load_full(config.get("item", {}))
+	if _load_full_enabled:
+		_load_full(config.get("item", {}), _swap_serial)
 	if DisplayServer.get_name() == "headless":
 		return
 	FramePacer.hold(OPEN_SEC + 0.15)
@@ -112,6 +115,28 @@ func _build(config: Dictionary) -> void:
 	else:
 		_pic.modulate.a = 0.0
 		_tween.tween_property(_pic, "modulate:a", 1.0, 0.2)
+
+
+func _make_pic(tex: Texture2D, tier: int) -> Control:
+	var pic: Control
+	if tier >= 0:
+		var framed := FramedArt.new(tier)
+		framed.set_art(tex)
+		pic = framed
+	else:
+		var art := RoundedArt.new(RoundedArt.all(14.0))
+		art.texture = tex
+		pic = art
+	pic.name = "Picture"
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pic
+
+
+func _exit_tree() -> void:
+	_kill_swap()
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_tween = null
 
 
 func _build_chrome(config: Dictionary, tokens: Dictionary) -> void:
@@ -150,22 +175,26 @@ func _build_chrome(config: Dictionary, tokens: Dictionary) -> void:
 	foot.offset_right = -14.0 - float(insets["right"])
 	foot.offset_bottom = -maxf(16.0, float(insets["bottom"]) + 8.0)
 	foot.offset_top = foot.offset_bottom
-	var title := Label.new()
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.text = str(config.get("title", ""))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	UITheme.apply_serif_title(title, 20 if is_phone else 24)
-	title.add_theme_color_override("font_color", Color("#F7F0E4"))
-	foot.add_child(title)
-	if not str(config.get("subtitle", "")).is_empty():
-		var sub := Label.new()
-		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sub.text = str(config["subtitle"])
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sub.add_theme_font_size_override("font_size", 13)
-		sub.add_theme_color_override("font_color", Color("#CFC4B4"))
-		foot.add_child(sub)
+	_target_title = str(config.get("title", ""))
+	_target_subtitle = str(config.get("subtitle", ""))
+	_title_label = Label.new()
+	_title_label.name = "TitleLabel"
+	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_label.text = _target_title
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UITheme.apply_serif_title(_title_label, 20 if is_phone else 24)
+	_title_label.add_theme_color_override("font_color", Color("#F7F0E4"))
+	foot.add_child(_title_label)
+	_subtitle_label = Label.new()
+	_subtitle_label.name = "SubtitleLabel"
+	_subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_subtitle_label.text = _target_subtitle
+	_subtitle_label.visible = not _target_subtitle.is_empty()
+	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_label.add_theme_font_size_override("font_size", 13)
+	_subtitle_label.add_theme_color_override("font_color", Color("#CFC4B4"))
+	foot.add_child(_subtitle_label)
 	var actions: Array = config.get("actions", [])
 	if actions.is_empty():
 		return
@@ -267,8 +296,120 @@ func _place_between(t: float) -> void:
 	_pic.position = c - _rest.size * s * 0.5
 
 
+## Shows or hides an action button by its configured name.
+func set_action_visible(action_name: String, is_visible: bool) -> void:
+	if _row == null:
+		return
+	var btn := _row.get_node_or_null(action_name) as Control
+	if btn != null:
+		btn.visible = is_visible
+
+
+## Cross-fades to another painting and its title, fitting the new frame/aspect and
+## resetting zoom and pan. Instant with Gentle Motion (reduced_motion). Safe under
+## rapid repeated calls or closing mid-fade.
+func swap_item(config: Dictionary) -> void:
+	if _closing:
+		return
+	_swap_serial += 1
+	var serial := _swap_serial
+	var animate := not GameState.reduced_motion and bool(config.get("animate", DisplayServer.get_name() != "headless")) and is_inside_tree()
+	# Clean up any previous fade before capturing the current picture as outgoing.
+	_kill_swap()
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+		_tween = null
+	_dim.modulate.a = 1.0
+	_chrome.modulate.a = 1.0
+	_chrome.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+
+	var old_pic := _pic
+	_zoom = 1.0
+	_pan = Vector2.ZERO
+	_touches.clear()
+	_moved = false
+	_pinched = false
+	_last_tap_ms = -10000
+
+	var item: Dictionary = config.get("item", {})
+	if config.has("load_full"):
+		_load_full_enabled = bool(config.get("load_full", true))
+	_target_title = str(config.get("title", ""))
+	_target_subtitle = str(config.get("subtitle", ""))
+	set_favorite_target("" if bool(item.get("is_custom_photo", false)) else str(config.get("favorite_id", "")))
+
+	var tex := config.get("texture") as Texture2D
+	var tier := int(config.get("tier", -1))
+	_pic = _make_pic(tex, tier)
+	_stage.add_child(_pic)
+	if not animate:
+		if old_pic != null and is_instance_valid(old_pic):
+			if old_pic.get_parent() != null:
+				old_pic.get_parent().remove_child(old_pic)
+			old_pic.queue_free()
+		_layout()
+		_apply_target_labels()
+		if _load_full_enabled:
+			_load_full(item, serial)
+		return
+
+	_swap_pic = old_pic
+	_stage.move_child(_swap_pic, _pic.get_index())
+	_pic.modulate.a = 0.0
+	_layout()
+
+	FramePacer.hold(SWAP_SEC + 0.12)
+	var swapped_text := [false]
+	_swap_tween = create_tween().set_parallel(true)
+	_swap_tween.tween_property(_swap_pic, "modulate:a", 0.0, SWAP_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_swap_tween.tween_property(_pic, "modulate:a", 1.0, SWAP_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_swap_tween.tween_method(func(t: float) -> void:
+		if _closing or serial != _swap_serial or not is_inside_tree():
+			return
+		if t >= 0.5 and not swapped_text[0]:
+			swapped_text[0] = true
+			_apply_target_labels()
+		var a := absf(1.0 - t * 2.0)
+		if _title_label != null and is_instance_valid(_title_label):
+			_title_label.modulate.a = a
+		if _subtitle_label != null and is_instance_valid(_subtitle_label):
+			_subtitle_label.modulate.a = a
+	, 0.0, 1.0, SWAP_SEC)
+	_swap_tween.chain().tween_callback(func() -> void:
+		if serial == _swap_serial:
+			_kill_swap()
+	)
+	if _load_full_enabled:
+		_load_full(item, serial)
+
+
+func _apply_target_labels() -> void:
+	if _title_label != null and is_instance_valid(_title_label):
+		_title_label.text = _target_title
+		_title_label.modulate.a = 1.0
+	if _subtitle_label != null and is_instance_valid(_subtitle_label):
+		_subtitle_label.text = _target_subtitle
+		_subtitle_label.visible = not _target_subtitle.is_empty()
+		_subtitle_label.modulate.a = 1.0
+
+
+func _kill_swap() -> void:
+	if _swap_tween != null:
+		if _swap_tween.is_valid():
+			_swap_tween.kill()
+		_swap_tween = null
+	if _swap_pic != null and is_instance_valid(_swap_pic):
+		if _swap_pic.get_parent() != null:
+			_swap_pic.get_parent().remove_child(_swap_pic)
+		_swap_pic.queue_free()
+	_swap_pic = null
+	if _pic != null and is_instance_valid(_pic):
+		_pic.modulate.a = 1.0
+	_apply_target_labels()
+
+
 ## The card's small picture shows at once; the full one replaces it when it is loaded.
-func _load_full(item: Dictionary) -> void:
+func _load_full(item: Dictionary, serial: int = _swap_serial) -> void:
 	if item.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	var path := FramedExport.full_art_path(item)
@@ -280,19 +421,20 @@ func _load_full(item: Dictionary) -> void:
 			return
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await get_tree().process_frame
-			if not is_inside_tree():
+			if not is_inside_tree() or _closing or serial != _swap_serial:
 				return
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
 			tex = ResourceLoader.load_threaded_get(path) as Texture2D
 	else:
 		await get_tree().create_timer(OPEN_SEC + 0.05).timeout
-		if is_inside_tree():
-			tex = FramedExport.full_texture(item)
-	if tex == null or not is_inside_tree() or _closing:
+		if not is_inside_tree() or _closing or serial != _swap_serial:
+			return
+		tex = FramedExport.full_texture(item)
+	if tex == null or not is_inside_tree() or _closing or serial != _swap_serial:
 		return
 	if _tween != null and _tween.is_valid():
 		await _tween.finished
-	if not is_inside_tree() or _closing:
+	if not is_inside_tree() or _closing or serial != _swap_serial:
 		return
 	if _pic is FramedArt:
 		(_pic as FramedArt).set_art(tex)
@@ -302,14 +444,25 @@ func _load_full(item: Dictionary) -> void:
 		_layout()
 
 
-func close() -> void:
+func is_closing() -> bool:
+	return _closing
+
+
+func close(animate: bool = true) -> void:
 	if _closing:
+		if not animate and not is_queued_for_deletion():
+			queue_free() # do not wait for the closing animation
 		return
 	_closing = true
+	_swap_serial += 1
+	_kill_swap()
 	_stage.mouse_filter = Control.MOUSE_FILTER_STOP
 	_chrome.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	closed.emit()
-	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+	if not animate or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		if _tween != null and _tween.is_valid():
+			_tween.kill()
+		_tween = null
 		queue_free()
 		return
 	if _tween != null and _tween.is_valid():
@@ -364,6 +517,7 @@ func _on_stage_input(e: InputEvent) -> void:
 
 
 func _finger_down(i: int, pos: Vector2) -> void:
+	_kill_swap()
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 		_dim.modulate.a = 1.0
@@ -443,6 +597,7 @@ func _tapped(pos: Vector2) -> void:
 
 
 func _zoom_at(at: Vector2, factor: float) -> void:
+	_kill_swap()
 	var z := clampf(_zoom * factor, 0.8, MAX_ZOOM * 1.15)
 	var local := (at - _rest.position - _pan) / _zoom
 	_pan = at - _rest.position - local * z

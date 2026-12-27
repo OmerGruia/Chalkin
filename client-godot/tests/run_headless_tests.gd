@@ -108,6 +108,7 @@ func _run_all() -> void:
 		{"name": "shapes_left", "fn": func() -> void: await _test_shapes_left(game_state)},
 		{"name": "fading_buttons", "fn": func() -> void: await _test_fading_buttons(game_state)},
 		{"name": "favorites", "fn": func() -> void: await _test_favorites(game_state, asset_cache)},
+		{"name": "surprise_me", "fn": func() -> void: await _test_surprise_me(game_state, asset_cache)},
 		{"name": "new_albums", "fn": func() -> void: await _test_new_albums(game_state, asset_cache)},
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
@@ -7865,5 +7866,369 @@ func _test_favorites(gs: Node, ac: Node) -> void:
 	gs.save_settings()
 
 
+func _test_surprise_me(gs: Node, ac: Node) -> void:
+	var surprise_script = load("res://ui/surprise_me.gd")
+	var viewer_script = load("res://scenes/studio/art_viewer.gd")
+	var tm := root.get_node("TransitionManager")
 
+	var orig_completed: Dictionary = gs.completed_canvases.duplicate(true)
+	var orig_favs: Array = gs.favorites.duplicate()
+	var orig_owned_packs: Array = gs.owned_packs.duplicate()
+	var orig_storekit_skus: Dictionary = (gs.get("_storekit_current_skus") as Dictionary).duplicate(true)
+	var orig_promo_dates: Dictionary = gs.promo_purchase_dates.duplicate(true)
+	var orig_studio_pass: bool = bool(gs.studio_pass_owned)
+	var orig_hide: bool = bool(gs.hide_completed_canvases)
+	var orig_dir: String = gs.selected_canvas_dir
+	var orig_return: Dictionary = gs.home_return_state.duplicate(true)
+	var orig_reduced: bool = bool(gs.reduced_motion)
+	var orig_night: bool = bool(gs.night_mode)
+	var orig_larger: bool = bool(gs.larger_text)
+	var orig_ftue: bool = bool(gs.ftue_completed)
+	var orig_last := [gs.last_canvas_dir, gs.last_canvas_title]
+	var orig_win_size := root.size
+	var orig_scale := root.content_scale_factor
 
+	# 0. Deprecated API scan on new/edited scripts.
+	for spath in ["res://ui/surprise_me.gd", "res://scenes/studio/art_viewer.gd"]:
+		var src := FileAccess.get_file_as_string(spath)
+		_assert(src.find("Image.create(") == -1 and src.find("AudioEffectLimiter") == -1 and src.find("Color8(") == -1, "Surprise Me: no deprecated APIs in %s" % spath)
+
+	# 1. Pool filtering rules.
+	var fake_items: Array = [
+		{"id": "ok_1", "dir": "res://a/ok_1", "title": "One"},
+		{"id": "ok_2", "dir": "res://a/ok_2", "title": "Two"},
+		{"id": "ok_3", "dir": "res://a/ok_3", "title": "Three"},
+		{"id": "boss_1", "dir": "res://a/boss_1", "title": "Grand", "is_boss": true},
+		{"id": "photo_1", "dir": "user://custom/photo_1", "title": "Photo", "is_custom_photo": true},
+		{"id": "locked_1", "dir": "res://a/locked_1", "title": "Locked", "is_locked": true},
+		{"id": "started_1", "dir": "res://a/started_1", "title": "Started"},
+		{"id": "done_1", "dir": "res://a/done_1", "title": "Done"},
+		{"id": "", "dir": "res://a/no_id", "title": "No ID"},
+		{"id": "no_dir", "dir": "", "title": "No Dir"},
+	]
+	var prog_map := {"started_1": 0.05, "done_1": 1.0}
+	var pool: Array = surprise_script.build_pool(fake_items, func(cid: String) -> float: return float(prog_map.get(cid, 0.0)))
+	var pool_ids: Array[String] = []
+	for p in pool:
+		pool_ids.append(str((p as Dictionary)["id"]))
+	_assert(pool_ids.size() == 3 and pool_ids.has("ok_1") and pool_ids.has("ok_2") and pool_ids.has("ok_3"), "Surprise Me: pool keeps only 0% non-boss non-photo non-locked entries", str(pool_ids))
+
+	# 2. No repeat until exhausted, then no back-to-back repeat across cycle boundary.
+	var picker = surprise_script.new()
+	var prev_id := ""
+	var boundary_ok := true
+	var cycles_ok := true
+	for cycle in range(3):
+		var seen := {}
+		for _i in range(pool.size()):
+			var picked: Dictionary = picker.pick(pool)
+			var pid := str(picked.get("id", ""))
+			if seen.has(pid):
+				cycles_ok = false
+			if pid == prev_id:
+				boundary_ok = false
+			seen[pid] = true
+			prev_id = pid
+		if seen.size() != pool.size():
+			cycles_ok = false
+	_assert(cycles_ok, "Surprise Me: no repeats until pool is used up across 3 cycles")
+	_assert(boundary_ok, "Surprise Me: cycle restart never shows same painting twice in a row")
+	var empty_pool: Array[Dictionary] = []
+	_assert(picker.pick(empty_pool).is_empty(), "Surprise Me: empty pool returns empty dict")
+
+	# 3. Single painting pool always returns that painting.
+	var single_pool: Array[Dictionary] = [fake_items[0]]
+	picker.clear_history()
+	_assert(str(picker.pick(single_pool).get("id", "")) == "ok_1", "Surprise Me: single-item pool picks its painting")
+	_assert(str(picker.pick(single_pool).get("id", "")) == "ok_1", "Surprise Me: single-item pool repeats when only one remains")
+
+	# 4. Library button visibility, filters, themes, small iPhone + Larger Text, live pool updates.
+	gs._is_loading_settings = true
+	gs.completed_canvases.clear()
+	gs.favorites.clear()
+	gs.owned_packs.clear()
+	gs.studio_pass_owned = false
+	gs.hide_completed_canvases = false
+	gs.night_mode = false
+	gs.larger_text = false
+	gs.reduced_motion = true
+	gs.ftue_completed = true
+	gs._is_loading_settings = false
+
+	# Verify unowned pack paintings are excluded from Library pool.
+	var all_store: Array = gs.get_store_painting_packs()
+	var probe_pack_id := ""
+	for sp in all_store:
+		var sp_id := str((sp as Dictionary).get("id", ""))
+		var sp_canvases: Array = ac.list_store_pack_canvases(sp_id)
+		var has_non_boss := false
+		for sc in sp_canvases:
+			if not bool((sc as Dictionary).get("is_boss", false)):
+				has_non_boss = true
+				break
+		if not sp_id.is_empty() and has_non_boss and not gs.has_store_pack(sp_id):
+			probe_pack_id = sp_id
+			break
+	var base_lib_pool: Array = surprise_script.build_pool(ac.list_all_library_canvases())
+	_assert(not probe_pack_id.is_empty(), "Surprise Me: found an unowned store pack for ownership test")
+	var found_unowned := false
+	for item in base_lib_pool:
+		if str((item as Dictionary).get("pack_id", "")) == probe_pack_id:
+			found_unowned = true
+	_assert(not found_unowned, "Surprise Me: unowned pack paintings are excluded from pool")
+
+	root.size = Vector2i(375, 667)
+	var main_inst := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Control
+	root.add_child(main_inst)
+	await process_frame
+	await process_frame
+
+	# Packs view: hidden.
+	_assert(str(main_inst.get("_home_browse_mode")) == "packages", "Surprise Me: starts in Packs view")
+	_assert(main_inst.find_child("SurpriseMeButton", true, false) == null, "Surprise Me: hidden in Packs view")
+
+	# Paintings view (All): shown.
+	main_inst.call("_on_home_browse_mode_selected", "all")
+	await process_frame
+	var sbtn := main_inst.find_child("SurpriseMeButton", true, false) as Button
+	_assert(sbtn != null and sbtn.visible, "Surprise Me: shown in Paintings (All) view")
+	_assert(sbtn != null and sbtn.custom_minimum_size.y >= 44.0 and sbtn.size.y >= 44.0, "Surprise Me: button meets 44pt height", str(sbtn.size) if sbtn != null else "missing")
+
+	# Small iPhone + Larger Text + Dark theme layout check.
+	gs.larger_text = true
+	gs.night_mode = true
+	main_inst.call("_apply_theme")
+	await process_frame
+	await process_frame
+	sbtn = main_inst.find_child("SurpriseMeButton", true, false) as Button
+	var filter_btn := main_inst.find_child("LibraryFilterButton", true, false) as Button
+	var vp_w := main_inst.get_viewport_rect().size.x
+	_assert(sbtn != null and sbtn.visible and sbtn.get_global_rect().position.x >= -1.0 and sbtn.get_global_rect().end.x <= vp_w + 1.0, "Surprise Me: fits small iPhone with Larger Text and dark theme", str(sbtn.get_global_rect()) if sbtn != null else "missing")
+	_assert(filter_btn != null and filter_btn.visible and filter_btn.get_global_rect().end.x <= vp_w + 1.0, "Surprise Me: filter button still fits small iPhone with Larger Text", str(filter_btn.get_global_rect()) if filter_btn != null else "missing")
+	gs.larger_text = false
+	gs.night_mode = false
+	await process_frame
+
+	# Unfinished filter: shown.
+	main_inst.call("_on_library_filter_chosen", "unfinished")
+	await process_frame
+	_assert(main_inst.find_child("SurpriseMeButton", true, false) != null, "Surprise Me: shown under Unfinished filter")
+
+	# Framed & Favorites filters: hidden.
+	main_inst.call("_on_library_filter_chosen", "framed")
+	await process_frame
+	_assert(main_inst.find_child("SurpriseMeButton", true, false) == null, "Surprise Me: hidden under Framed filter")
+	main_inst.call("_on_library_filter_chosen", "favorites")
+	await process_frame
+	_assert(main_inst.find_child("SurpriseMeButton", true, false) == null, "Surprise Me: hidden under Favorites filter")
+
+	# Back to All filter for viewer & pool-change tests.
+	main_inst.call("_on_library_filter_chosen", "all")
+	await process_frame
+
+	# Empty pool (all eligible started): button hides; leaving 1 hides Try Another.
+	var eligible_now: Array = surprise_script.build_pool(ac.list_all_library_canvases())
+	var only_one_id := str((eligible_now[0] as Dictionary)["id"])
+	gs._is_loading_settings = true
+	for i in range(1, eligible_now.size()):
+		gs.completed_canvases[str((eligible_now[i] as Dictionary)["id"])] = 0.1
+	gs._is_loading_settings = false
+	gs.settings_changed.emit()
+	await process_frame
+	sbtn = main_inst.find_child("SurpriseMeButton", true, false) as Button
+	_assert(sbtn != null and sbtn.visible, "Surprise Me: button stays visible with 1 painting left")
+	sbtn.pressed.emit()
+	await process_frame
+	var viewer := main_inst.get_node_or_null("SurpriseViewer") as CanvasLayer
+	_assert(viewer != null, "Surprise Me: button opens SurpriseViewer")
+	var try_btn := viewer.find_child("TryAnotherButton", true, false) as Button
+	var paint_btn := viewer.find_child("PaintButton", true, false) as Button
+	_assert(try_btn != null and not try_btn.visible, "Surprise Me: Try Another hidden with 1 painting left")
+	_assert(paint_btn != null and paint_btn.visible and paint_btn.custom_minimum_size.y >= 44.0, "Surprise Me: Paint button visible and >= 44pt")
+	_assert(not bool(viewer.get("_load_full_enabled")), "Surprise Me: does not load full art_color texture")
+	viewer.call("close", false)
+	await process_frame
+
+	# Start the last remaining painting -> empty pool hides button.
+	gs.set_canvas_completion(only_one_id, 0.25)
+	await process_frame
+	_assert(main_inst.find_child("SurpriseMeButton", true, false) == null, "Surprise Me: empty pool hides button")
+
+	# Buying a pack brings its unstarted paintings into the pool -> button reappears.
+	gs.unlock_store_pack_with_iap(probe_pack_id)
+	await process_frame
+	_assert(main_inst.find_child("SurpriseMeButton", true, false) != null, "Surprise Me: buying a pack updates pool and shows button")
+
+	# Reset All Progress clears progress so pool fills back up and button shows.
+	gs.reset_all_progress()
+	await process_frame
+	sbtn = main_inst.find_child("SurpriseMeButton", true, false) as Button
+	_assert(sbtn != null and sbtn.visible, "Surprise Me: Reset All Progress refills pool and shows button")
+	sbtn.pressed.emit()
+	await process_frame
+	viewer = main_inst.get_node_or_null("SurpriseViewer") as CanvasLayer
+	try_btn = viewer.find_child("TryAnotherButton", true, false) as Button
+	_assert(try_btn != null and try_btn.visible, "Surprise Me: Try Another visible with multiple paintings left")
+	var first_pick_id := str((main_inst.get("_surprise_current") as Dictionary).get("id", ""))
+	var heart_btn := viewer.get("_heart") as Button
+	_assert(heart_btn != null and str(heart_btn.call("get_canvas_id")) == first_pick_id, "Surprise Me: heart targets first pick")
+	heart_btn.pressed.emit()
+	await process_frame
+	_assert(gs.is_favorite(first_pick_id), "Surprise Me: heart toggles first pick into favorites")
+	try_btn.pressed.emit()
+	await process_frame
+	var second_pick_id := str((main_inst.get("_surprise_current") as Dictionary).get("id", ""))
+	_assert(second_pick_id != first_pick_id, "Surprise Me: Try Another picks a different painting")
+	_assert(str(heart_btn.call("get_canvas_id")) == second_pick_id and not bool(heart_btn.call("is_favorited")), "Surprise Me: heart follows new pick and shows its own state")
+	heart_btn.pressed.emit()
+	await process_frame
+	_assert(gs.is_favorite(first_pick_id) and gs.is_favorite(second_pick_id), "Surprise Me: favoriting second pick keeps first favorite")
+
+	# 5. ArtViewer.swap_item: zoom/pan reset, aspect fit, Gentle Motion instant, animated rapid taps & close mid-fade.
+	var portrait_img := Image.create_empty(40, 80, false, Image.FORMAT_RGBA8)
+	portrait_img.fill(Color(0.8, 0.4, 0.3, 1.0))
+	var portrait_tex := ImageTexture.create_from_image(portrait_img)
+	var land_img := Image.create_empty(80, 40, false, Image.FORMAT_RGBA8)
+	land_img.fill(Color(0.3, 0.5, 0.7, 1.0))
+	var land_tex := ImageTexture.create_from_image(land_img)
+
+	viewer.set("_zoom", 2.4)
+	viewer.set("_pan", Vector2(45.0, -30.0))
+	gs.reduced_motion = true
+	viewer.call("swap_item", {"item": {"id": "swap_p"}, "title": "Portrait", "subtitle": "Easy", "texture": portrait_tex, "favorite_id": "swap_p", "animate": true})
+	var rest_p: Rect2 = viewer.get("_rest")
+	_assert(is_equal_approx(float(viewer.get("_zoom")), 1.0) and (viewer.get("_pan") as Vector2).is_zero_approx(), "ArtViewer swap_item: resets zoom and pan")
+	_assert(rest_p.size.y > rest_p.size.x, "ArtViewer swap_item: portrait aspect fits tall rect", str(rest_p.size))
+	_assert(viewer.get("_swap_pic") == null and viewer.get("_swap_tween") == null, "ArtViewer swap_item: Gentle Motion swaps instantly with no tween")
+	_assert((viewer.get("_title_label") as Label).text == "Portrait", "ArtViewer swap_item: updates title immediately under Gentle Motion")
+
+	gs.reduced_motion = false
+	viewer.call("swap_item", {"item": {"id": "swap_l1"}, "title": "Landscape One", "subtitle": "Medium", "texture": land_tex, "favorite_id": "swap_l1", "animate": true})
+	var rest_l: Rect2 = viewer.get("_rest")
+	_assert(rest_l.size.x > rest_l.size.y, "ArtViewer swap_item: landscape aspect fits wide rect", str(rest_l.size))
+	_assert(viewer.get("_swap_pic") != null and viewer.get("_swap_tween") != null, "ArtViewer swap_item: animated cross-fade creates outgoing picture and tween")
+	# Quick repeated taps while mid-fade: never accumulates stale pictures.
+	viewer.call("swap_item", {"item": {"id": "swap_l2"}, "title": "Landscape Two", "subtitle": "Detailed", "texture": portrait_tex, "favorite_id": "swap_l2", "animate": true})
+	viewer.call("swap_item", {"item": {"id": "swap_l3"}, "title": "Landscape Three", "subtitle": "Easy", "texture": land_tex, "favorite_id": "swap_l3", "animate": true})
+	var stage := viewer.get("_stage") as Control
+	_assert(stage.get_child_count() == 2, "ArtViewer swap_item: rapid taps keep at most outgoing + incoming picture", str(stage.get_child_count()))
+	# Closing mid-fade cleans up outgoing picture and tween cleanly.
+	viewer.call("close", true)
+	_assert(viewer.get("_swap_pic") == null and viewer.get("_swap_tween") == null, "ArtViewer swap_item: closing mid-fade clears outgoing picture and tween")
+	_assert((viewer.get("_title_label") as Label).text == "Landscape Three", "ArtViewer swap_item: closing mid-fade preserves latest title")
+	_assert(stage.get_child_count() == 1, "ArtViewer swap_item: closing mid-fade leaves only active picture", str(stage.get_child_count()))
+	await process_frame
+	_assert(not is_instance_valid(viewer), "ArtViewer swap_item: the closed view is gone")
+	gs.reduced_motion = true
+
+	# The pool changes while the large view is open.
+	sbtn = main_inst.find_child("SurpriseMeButton", true, false) as Button
+	sbtn.pressed.emit()
+	sbtn.pressed.emit()
+	await process_frame
+	viewer = main_inst.get_node_or_null("SurpriseViewer") as CanvasLayer
+	_assert(viewer != null and viewer == main_inst.get("_surprise_viewer"), "Surprise Me: opening it twice leaves one working view")
+	var shown_id := str((main_inst.get("_surprise_current") as Dictionary).get("id", ""))
+	gs.set_canvas_completion(shown_id, 0.3)
+	await process_frame
+	var next_id := str((main_inst.get("_surprise_current") as Dictionary).get("id", ""))
+	_assert(next_id != shown_id and gs.get_canvas_completion(next_id) <= 0.0, "Surprise Me: a painting that left the pool makes way for another")
+	gs._is_loading_settings = true
+	for it in surprise_script.build_pool(ac.list_all_library_canvases()):
+		if str(it["id"]) != next_id:
+			gs.completed_canvases[str(it["id"])] = 0.1
+	gs._is_loading_settings = false
+	gs.settings_changed.emit()
+	_assert(not (viewer.find_child("TryAnotherButton", true, false) as Button).visible and str((main_inst.get("_surprise_current") as Dictionary)["id"]) == next_id, "Surprise Me: Try Another goes away when the shown painting is the last one")
+	gs._is_loading_settings = true
+	gs.completed_canvases[next_id] = 0.1
+	gs._is_loading_settings = false
+	var dir_before: String = gs.selected_canvas_dir
+	main_inst.call("_on_surprise_paint")
+	_assert(gs.selected_canvas_dir == dir_before and bool(viewer.call("is_closing")), "Surprise Me: Paint does not open a painting that left the pool")
+	await process_frame
+	gs.completed_canvases.clear()
+	gs.settings_changed.emit()
+	await process_frame
+
+	# 6. Undownloaded pick: cover fallback thumb exists & Paint routes through _open_canvas -> _download_and_open.
+	var undownloaded_item := {
+		"id": "missing_canvas_probe",
+		"pack_id": probe_pack_id,
+		"dir": "res://assets/packs/%s/canvases/missing_canvas_probe" % probe_pack_id,
+		"title": "Cloud Painting",
+		"difficulty": "Easy",
+		"thumb_path": "res://assets/packs/%s/canvases/missing_canvas_probe/thumb.webp" % probe_pack_id,
+	}
+	var fallback_path: String = surprise_script.fallback_thumb_path(undownloaded_item)
+	_assert(not fallback_path.is_empty(), "Surprise Me: undownloaded pick resolves pack cover fallback thumb", fallback_path)
+	var fallback_tex = main_inst.call("_load_surprise_texture", undownloaded_item)
+	_assert(fallback_tex != null, "Surprise Me: undownloaded pick loads a usable fallback texture")
+
+	main_inst.call("_on_surprise_me_pressed")
+	# On offer, but its files are not here.
+	undownloaded_item["id"] = str((main_inst.get("_surprise_current") as Dictionary)["id"])
+	main_inst.set("_surprise_current", undownloaded_item)
+	main_inst.call("_on_surprise_paint")
+	var awaited_now: Array = (main_inst.get("_awaited_painting") as Array).duplicate()
+	var overlay_shown := bool((tm.get("_startup_overlay") as Control).visible)
+	await process_frame
+	var retry_btn := tm.find_child("DownloadRetryButton", true, false) as Button
+	_assert(awaited_now == [probe_pack_id, "missing_canvas_probe"] or (overlay_shown and retry_btn != null and retry_btn.visible), "Surprise Me: Paint on undownloaded pick routes through _download_and_open", "awaited=%s overlay=%s retry=%s" % [str(awaited_now), str(overlay_shown), str(retry_btn != null and retry_btn.visible)])
+	_assert(overlay_shown, "Surprise Me: Paint on undownloaded pick shows download overlay")
+	main_inst.call("_stop_waiting_for_painting")
+	tm.call("hide_download_overlay")
+	# Paint started a download: leave none behind for the tests after this one.
+	var downloads := root.get_node("PackDownloads")
+	downloads.set("_opening", [] as Array[String])
+	(downloads.get("_tapped") as Array).clear()
+	(downloads.get("_failed") as Dictionary).clear()
+	(downloads.get("_progress") as Dictionary).clear()
+	downloads.set("_current", "")
+	downloads.set("_next_in", 0.5)
+
+	# 7. Local bundled pick: Paint uses _open_canvas (preserves browse_mode="all" return state).
+	var local_pick: Dictionary = {}
+	for h in ac.list_hero_canvases():
+		if not bool((h as Dictionary).get("is_boss", false)):
+			local_pick = h
+			break
+	tm.set("_is_transitioning", true) # prevents scene swap while letting _open_canvas run normally
+	main_inst.call("_on_surprise_me_pressed")
+	main_inst.set("_surprise_current", local_pick)
+	main_inst.call("_on_surprise_paint")
+	await process_frame
+	_assert(gs.selected_canvas_dir == str(local_pick.get("dir", "")), "Surprise Me: Paint sets selected_canvas_dir via _open_canvas")
+	_assert(str(gs.home_return_state.get("browse_mode", "")) == "all", "Surprise Me: Paint captures Library return state via _open_canvas", str(gs.home_return_state))
+	tm.set("_is_transitioning", false)
+	tm.set("_startup_active", false)
+
+	main_inst.queue_free()
+	await process_frame
+
+	_assert(viewer_script != null, "ArtViewer script loads cleanly")
+	gs._is_loading_settings = true
+	gs.completed_canvases = orig_completed
+	gs.favorites.clear()
+	for fid in orig_favs:
+		gs.favorites.append(str(fid))
+	gs.owned_packs.clear()
+	for op in orig_owned_packs:
+		gs.owned_packs.append(str(op))
+	gs.set("_storekit_current_skus", orig_storekit_skus)
+	gs.promo_purchase_dates = orig_promo_dates
+	gs.studio_pass_owned = orig_studio_pass
+	gs.hide_completed_canvases = orig_hide
+	gs.selected_canvas_dir = orig_dir
+	gs.home_return_state = orig_return
+	gs.reduced_motion = orig_reduced
+	gs.night_mode = orig_night
+	gs.larger_text = orig_larger
+	gs.ftue_completed = orig_ftue
+	gs.last_canvas_dir = orig_last[0]
+	gs.last_canvas_title = orig_last[1]
+	gs._is_loading_settings = false
+	root.size = orig_win_size
+	root.content_scale_factor = orig_scale
+	gs.save_settings()
+	gs.call("_save_grant_files")

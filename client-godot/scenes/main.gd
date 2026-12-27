@@ -1,6 +1,7 @@
 extends Control
 
 const DifficultyTier := preload("res://scenes/atlas/difficulty_tier.gd")
+const SurpriseMe := preload("res://ui/surprise_me.gd")
 const HOME_CATEGORIES := ["All", "Botanical", "Portraits", "Cozy Spaces", "Celestial", "Wildlife", "Travel"]
 const TAB_ORDER := {"worlds": 0, "daily": 1, "create": 2, "shop": 3, "my_art": 4}
 const UnlockCelebration := preload("res://scenes/shop/unlock_celebration.gd")
@@ -90,6 +91,9 @@ var _category_bar: ScrollContainer = null
 var _category_hbox: HBoxContainer = null
 var _category_buttons: Dictionary = {}
 var _filter_btn: LibraryFilter = null
+var _surprise := SurpriseMe.new()
+var _surprise_current: Dictionary = {}
+var _surprise_viewer: ArtViewer = null
 var _bar_tween: Tween = null
 var _chip_tween: Tween = null
 var _shop_toast: Toast = null
@@ -1679,6 +1683,7 @@ func _library_packs_in_order() -> Array[Dictionary]:
 
 
 func _build_world_books() -> void:
+	(_cards_grid.get_parent() as ListColumn).clear_wide()
 	_view_build_gen += 1
 	var build_gen := _view_build_gen
 	for child in _cards_grid.get_children():
@@ -1740,6 +1745,7 @@ func _build_world_books() -> void:
 		return
 
 	var newly_id := GameState.newly_completed_canvas_id
+	_update_surprise_row(tokens)
 	_painting_items.clear()
 	_painting_items_built = 0
 	_painting_newly_id = newly_id
@@ -1788,6 +1794,113 @@ func _build_world_books() -> void:
 		else:
 			_world_books_empty = false
 	_animate_cards_stagger()
+
+
+func _surprise_pool() -> Array[Dictionary]:
+	return SurpriseMe.build_pool(AssetCache.list_all_library_canvases())
+
+
+func _update_surprise_row(tokens: Dictionary) -> void:
+	if _home_browse_mode != "all" or _showing_filter_view():
+		return
+	if _surprise_pool().is_empty():
+		return
+	var column := _cards_grid.get_parent() as ListColumn
+	if column != null:
+		column.set_row(SurpriseMe.make_row(tokens, UITheme.is_phone_portrait(self), _on_surprise_me_pressed))
+
+
+func _load_surprise_texture(item: Dictionary) -> Texture2D:
+	var thumb_path := str(item.get("thumb_path", str(item.get("dir", "")) + "/thumb.webp"))
+	var tex := _load_texture(thumb_path)
+	if tex == null:
+		var fallback := SurpriseMe.fallback_thumb_path(item)
+		if not fallback.is_empty():
+			tex = _load_texture(fallback)
+	return tex
+
+
+func _on_surprise_me_pressed() -> void:
+	var pool := _surprise_pool()
+	if pool.is_empty():
+		return
+	var item := _surprise.pick(pool)
+	if item.is_empty():
+		return
+	_surprise_current = item
+	if is_instance_valid(_surprise_viewer):
+		_surprise_viewer.close(false)
+		if _surprise_viewer.get_parent() == self:
+			remove_child(_surprise_viewer)
+	var cid := str(item.get("id", ""))
+	var actions: Array[Dictionary] = [
+		{"name": "TryAnotherButton", "text": "Try Another", "icon": "swap", "call": func(_b: Button) -> void: _on_surprise_try_another()},
+		{"name": "PaintButton", "text": "Paint", "icon": "brush", "primary": true, "call": func(_b: Button) -> void: _on_surprise_paint()},
+	]
+	_surprise_viewer = ArtViewer.open(self, "SurpriseViewer", {
+		"item": item,
+		"title": str(item.get("title", cid)),
+		"subtitle": str(item.get("difficulty", item.get("badge", ""))),
+		"texture": _load_surprise_texture(item),
+		"favorite_id": cid,
+		"load_full": false,
+		"actions": actions,
+	})
+	_surprise_viewer.set_action_visible("TryAnotherButton", pool.size() > 1)
+
+
+func _surprise_is_open() -> bool:
+	return is_instance_valid(_surprise_viewer) and not _surprise_viewer.is_closing()
+
+
+func _on_surprise_try_another() -> void:
+	if not _surprise_is_open():
+		return
+	var pool := _surprise_pool()
+	if pool.is_empty():
+		_surprise_viewer.close()
+		return
+	_surprise_viewer.set_action_visible("TryAnotherButton", pool.size() > 1)
+	if pool.size() == 1 and _surprise_has_current(pool):
+		return
+	var item := _surprise.pick(pool)
+	_surprise_current = item
+	var cid := str(item.get("id", ""))
+	_surprise_viewer.swap_item({
+		"item": item,
+		"title": str(item.get("title", cid)),
+		"subtitle": str(item.get("difficulty", item.get("badge", ""))),
+		"texture": _load_surprise_texture(item),
+		"favorite_id": cid,
+		"load_full": false,
+	})
+
+
+func _surprise_has_current(pool: Array[Dictionary]) -> bool:
+	var cid := str(_surprise_current.get("id", ""))
+	return pool.any(func(it: Dictionary) -> bool: return str(it.get("id", "")) == cid)
+
+
+## The large view is open while packs or progress change (a refund, iCloud): a painting
+## that is no longer on offer makes way for another one.
+func _sync_surprise_viewer() -> void:
+	if not _surprise_is_open():
+		return
+	var pool := _surprise_pool()
+	if _surprise_has_current(pool):
+		_surprise_viewer.set_action_visible("TryAnotherButton", pool.size() > 1)
+	else:
+		_on_surprise_try_another()
+
+
+func _on_surprise_paint() -> void:
+	if not _surprise_is_open():
+		return
+	if not _surprise_has_current(_surprise_pool()):
+		_sync_surprise_viewer()
+		return
+	_surprise_viewer.close(false)
+	_open_canvas(str(_surprise_current.get("dir", "")))
 
 
 ## Builds the painting cards at these list positions, each in place of its slot.
@@ -4351,6 +4464,7 @@ func _on_reset_progress_pressed() -> void:
 	Modal.confirm(self, "ResetConfirm", 111, "Reset All Progress?",
 		"Your painted progress will be erased. Purchases stay yours.", "Erase Progress",
 		func() -> void:
+			_surprise.clear_history()
 			GameState.reset_all_progress()
 			get_tree().call_deferred("reload_current_scene")
 	, true)
@@ -4404,6 +4518,7 @@ func _on_settings_changed() -> void:
 	_suppress_card_stagger = true
 	_build_current_view()
 	_suppress_card_stagger = was_suppressed
+	_sync_surprise_viewer()
 	_apply_atmosphere_uniforms()
 	_update_coin_pill()
 	if is_instance_valid(_pack_preview_modal_layer) and not _pack_preview_pack.is_empty():
