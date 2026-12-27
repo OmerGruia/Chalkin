@@ -357,4 +357,5 @@ func _draw() -> void:
 	var c := Vector2(cx, cy)
 	draw_circle(c + Vector2(0, 1.2), r + 0.6, Color(0, 0, 0, 0.16), true, -1.0, true)
 	var knob_col := (Color("#B5ABA0") if night else Color("#E5DED4")) if muted_now else Color("#FBF8F3")
-	draw_circle(c, r, knob_col, true, -1.0, true)
+	draw_circle(c, r, accent, true, -1.0, true) # a ring, or the knob is lost on the pale panel
+	draw_circle(c, r - 2.0, knob_col, true, -1.0, true)
