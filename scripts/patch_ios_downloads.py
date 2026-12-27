@@ -60,10 +60,18 @@ def add_release_gate(text: str) -> str:
         f'\t\t\tshellPath = /bin/sh;\n\t\t\tshellScript = "{script}";\n\t\t}};\n'
         "/* End PBXShellScriptBuildPhase section */\n\n"
     )
-    text, phases = re.subn(r"(\t\t\tbuildPhases = \(\n)", rf"\g<1>\t\t\t\t{GATE_ID} /* Release gate */,\n", text)
     section = "/* Begin PBXSourcesBuildPhase section */"
-    if phases != 1 or text.count(section) != 1:
-        sys.exit("The Xcode project looks different: no place for the release gate")
+    app_target_m = re.search(r"(\w{24} /\* Chalkin \*/ = \{\s*isa = PBXNativeTarget;.*?\t\t\};)", text, flags=re.S)
+    if app_target_m:
+        orig_block = app_target_m.group(1)
+        new_block, phases = re.subn(r"(\t\t\tbuildPhases = \(\n)", rf"\g<1>\t\t\t\t{GATE_ID} /* Release gate */,\n", orig_block)
+        if phases != 1 or text.count(section) != 1:
+            sys.exit("The Xcode project looks different: no place for the release gate")
+        text = text.replace(orig_block, new_block, 1)
+    else:
+        text, phases = re.subn(r"(\t\t\tbuildPhases = \(\n)", rf"\g<1>\t\t\t\t{GATE_ID} /* Release gate */,\n", text)
+        if phases != 1 or text.count(section) != 1:
+            sys.exit("The Xcode project looks different: no place for the release gate")
     return text.replace(section, phase + section)
 
 

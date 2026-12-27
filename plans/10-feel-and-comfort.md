@@ -1,6 +1,6 @@
 # Feel and comfort: 11 features
 
-Written 26 December 2026 against `main` @ `ae939dbd`. 2 to 6 and 8 to 10 are built and merged (27 December 2026). **7, 11 and 12: do not build until the owner says so.**
+Written 26 December 2026 against `main` @ `ae939dbd`. 2 to 6 and 8 to 10 are built and merged (27 December 2026). 12 is built on `feat/home-widget`. **7 and 11: do not build until the owner says so.**
 Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in three rounds on 26 December 2026 by Opus 5.5 (high), ending in LGTM. Line numbers move, so search for the names.
 
 **Release rule (owner):** no fixed split. What is finished and tested before 1.0 is submitted ships in 1.0; the rest ships in an update. Never hold 1.0 for this plan. Merge each feature on its own, so `main` can always be released.
@@ -32,7 +32,7 @@ Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in th
 | C | 5 | L | iPad check |
 | D | 7 | L | iPhone and iPad check |
 | E | 11 | L | Plugin rebuild, two devices |
-| F | 12 | L | Approved developer account, new Xcode target, plugin rebuild, the link handling from step E |
+| F | 12 | L | New Xcode target, plugin rebuild. Works with a free Apple team |
 
 A comes first: most play time is spent there. 8 comes before 11, because the file includes favorites.
 

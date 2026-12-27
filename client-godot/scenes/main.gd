@@ -114,6 +114,7 @@ var _welcome_gift: WelcomeGift = null
 var _launch_offer: LaunchOffer = null
 var _celebration_key: String = ""
 var _iap_restore_pending: bool = false
+var _home_ready: bool = false
 var _restore_btn: Button = null
 var _pack_preview_pack: Dictionary = {}
 var _studio_tab_bar: StudioTabs = null
@@ -304,8 +305,15 @@ func _ready() -> void:
 	Reminders.changed.connect(_sync_reminder_switch)
 	Reminders.blocked.connect(_on_reminders_blocked)
 	Reminders.painting_tapped.connect(_open_reminded_painting)
-	if pending_open.is_empty() and not Reminders.pending_tap.is_empty():
-		_open_reminded_painting(Reminders.pending_tap)
+	var had_pending_open := not pending_open.is_empty()
+	var rem_tap := Reminders.pending_tap
+	if not had_pending_open and not rem_tap.is_empty():
+		HomeWidget.clear_pending_tap()
+		_open_reminded_painting(rem_tap)
+	elif had_pending_open:
+		HomeWidget.clear_pending_tap()
+	_home_ready = true
+	_update_home_widget_when_ready()
 
 
 func _on_reminders_blocked() -> void:
@@ -343,6 +351,38 @@ func _open_reminded_painting(canvas_dir: String) -> void:
 		return
 	for item in AssetCache.list_all_library_canvases() + AssetCache.list_custom_canvases():
 		if str(item.get("dir", "")) == canvas_dir:
+			_open_canvas(canvas_dir)
+			return
+
+
+func _close_widget_dismissable_overlays() -> void:
+	if _profile_drawer != null and _profile_drawer.visible:
+		_set_profile_drawer_open(false)
+	for child in get_children():
+		if child is ArtViewer and is_instance_valid(child):
+			(child as ArtViewer).close(false)
+
+
+func _update_home_widget_when_ready() -> void:
+	HomeWidget.queue_update()
+
+
+## Tells HomeWidget whether a pending tap should WAIT, FORGET, or OPEN right now.
+func widget_tap_state(_target_id: String = "") -> String:
+	if Modal.any_open(self) or _iap_restore_pending or IOSBridge.is_purchase_in_flight() or IOSBridge.is_restore_in_flight():
+		return "FORGET"
+	if not _home_ready or TransitionManager.is_busy():
+		return "WAIT"
+	return "OPEN"
+
+
+## Closes dismissable Home overlays and opens a tapped widget painting.
+func open_from_widget(canvas_dir: String, _title: String = "", _target_id: String = "") -> void:
+	if canvas_dir.is_empty() or TransitionManager.is_busy():
+		return
+	_close_widget_dismissable_overlays()
+	for item in AssetCache.list_all_library_canvases():
+		if str(item.get("dir", "")) == canvas_dir and HomeWidget.is_allowed_item(item):
 			_open_canvas(canvas_dir)
 			return
 
@@ -3708,6 +3748,7 @@ func _confirm_paint_again(item: Dictionary) -> void:
 			if FileAccess.file_exists(thumb_path):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
 			_invalidate_tex_cache_for_canvas(cid)
+			HomeWidget.queue_update()
 			_close_my_art_lightbox()
 			var target_dir := str(item.get("dir", ""))
 			if not target_dir.is_empty():
@@ -4469,6 +4510,7 @@ func _on_reset_progress_pressed() -> void:
 		func() -> void:
 			_surprise.clear_history()
 			GameState.reset_all_progress()
+			HomeWidget.queue_update()
 			get_tree().call_deferred("reload_current_scene")
 	, true)
 

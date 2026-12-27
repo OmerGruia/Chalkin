@@ -14,9 +14,12 @@ if [[ -z "$ARCHIVE" || ! -d "$ARCHIVE/Products" ]]; then
   exit 1
 fi
 python3 - "$ROOT" "$ARCHIVE" <<'PY'
-import json, re, sys, urllib.request
+import json, plistlib, re, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+APP_GROUP = "group.com.omergruia.chalkin"
+APP_GROUP_KEY = "com.apple.security.application-groups"
 
 root, archive = Path(sys.argv[1]), Path(sys.argv[2])
 assets = root / "client-godot" / "assets"
@@ -26,6 +29,40 @@ app = next((archive / "Products" / "Applications").glob("*.app"))
 bad = [f"{f.relative_to(archive)} is inside" for f in (archive / "Products").rglob("Unreleased.pck")]
 if (app / "OnDemandResources.plist").exists():
     bad.append("On-Demand Resources are inside: run scripts/patch_ios_downloads.py")
+
+
+def read_entitlements(bundle: Path) -> dict:
+    done = subprocess.run(
+        ["codesign", "-d", "--entitlements", "-", "--xml", str(bundle)],
+        capture_output=True,
+    )
+    if done.returncode != 0:
+        return {}
+    try:
+        return plistlib.loads(done.stdout)
+    except Exception:
+        return {}
+
+
+def has_app_group(bundle: Path) -> bool:
+    groups = read_entitlements(bundle).get(APP_GROUP_KEY, [])
+    return isinstance(groups, list) and APP_GROUP in groups
+
+
+widget = app / "PlugIns" / "ChalkinWidget.appex"
+if not widget.is_dir():
+    bad.append("ChalkinWidget.appex is missing: run scripts/patch_ios_widget.py")
+else:
+    app_info = plistlib.loads((app / "Info.plist").read_bytes())
+    widget_info = plistlib.loads((widget / "Info.plist").read_bytes())
+    app_ver = (str(app_info.get("CFBundleShortVersionString", "")), str(app_info.get("CFBundleVersion", "")))
+    widget_ver = (str(widget_info.get("CFBundleShortVersionString", "")), str(widget_info.get("CFBundleVersion", "")))
+    if widget_ver != app_ver:
+        bad.append(f"ChalkinWidget version {widget_ver[0]} ({widget_ver[1]}) differs from app {app_ver[0]} ({app_ver[1]})")
+    if not has_app_group(widget):
+        bad.append(f"ChalkinWidget is missing App Group entitlement {APP_GROUP}")
+if not has_app_group(app):
+    bad.append(f"Chalkin app is missing App Group entitlement {APP_GROUP}")
 url = re.search(r'^const BASE_URL := "(.*)"$', (root / "client-godot/autoload/painting_fetch.gd").read_text(), re.M).group(1)
 pck = (app / "Chalkin.pck").read_bytes()
 bad += [f"{h} is named in Chalkin.pck" for h in sorted(hidden) if h.encode() in pck]

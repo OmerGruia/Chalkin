@@ -20,6 +20,7 @@ import hashlib
 import io
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -45,6 +46,9 @@ GODOT = os.environ.get("GODOT", "godot")
 BUNDLE_ID = "com.omergruia.chalkin"
 USER_DIR = "Library/Application Support/Godot/app_userdata/Chalkin"
 ICLOUD = "com.apple.developer.ubiquity-kvstore-identifier"
+APP_GROUP = "group.com.omergruia.chalkin"
+APP_GROUP_KEY = "com.apple.security.application-groups"
+WIDGET_ENTITLEMENTS = CLIENT / "ios/widget/ChalkinWidget.entitlements"
 
 
 class Failed(Exception):
@@ -98,6 +102,65 @@ def check_icloud(_tmp: Path) -> str:
     if ICLOUD not in (XCODE / "Chalkin/Chalkin.entitlements").read_text(encoding="utf-8"):
         raise Failed("iCloud is not in Chalkin.entitlements: AFTER_ENROLLMENT.md, part B")
     return "gifts are kept in iCloud"
+
+
+def _has_app_group(entitlements_path: Path) -> bool:
+    if not entitlements_path.is_file():
+        return False
+    data = plistlib.loads(entitlements_path.read_bytes())
+    groups = data.get(APP_GROUP_KEY, [])
+    return isinstance(groups, list) and APP_GROUP in groups
+
+
+def _widget_versions(pbxproj: Path) -> list[tuple[str, str]]:
+    text = pbxproj.read_text(encoding="utf-8")
+    target_m = re.search(
+        r"\w{24} /\* ChalkinWidget \*/ = \{\s*isa = PBXNativeTarget;.*?buildConfigurationList = (\w{24})",
+        text,
+        flags=re.S,
+    )
+    if not target_m:
+        return []
+    list_m = re.search(
+        rf"{target_m.group(1)} /\*[^*]*\*/ = \{{.*?buildConfigurations = \((.*?)\);",
+        text,
+        flags=re.S,
+    )
+    if not list_m:
+        return []
+    out = []
+    for cid in re.findall(r"\w{24}", list_m.group(1)):
+        block_m = re.search(rf"{cid} /\*[^*]*\*/ = \{{.*?buildSettings = \{{(.*?)\}};", text, flags=re.S)
+        if not block_m:
+            continue
+        block = block_m.group(1)
+        mv = re.search(r"MARKETING_VERSION = ([^;]+);", block)
+        bv = re.search(r"CURRENT_PROJECT_VERSION = ([^;]+);", block)
+        out.append((mv.group(1).strip() if mv else "", bv.group(1).strip() if bv else ""))
+    return out
+
+
+def check_widget(_tmp: Path) -> str:
+    pbxproj = XCODE / "Chalkin.xcodeproj/project.pbxproj"
+    if not pbxproj.is_file():
+        raise Failed("project.pbxproj is missing")
+    versions = _widget_versions(pbxproj)
+    if not versions:
+        raise Failed("ChalkinWidget target is missing: run scripts/patch_ios_widget.py")
+    app_v, app_b = version()
+    for wv, wb in versions:
+        if (wv, wb) != (app_v, app_b):
+            raise Failed(f"ChalkinWidget version {wv} ({wb}) differs from app {app_v} ({app_b}): run scripts/set_version.py")
+    if not _has_app_group(XCODE / "Chalkin/Chalkin.entitlements"):
+        raise Failed(f"{APP_GROUP} is missing from Chalkin.entitlements: run scripts/patch_ios_widget.py")
+    if not _has_app_group(WIDGET_ENTITLEMENTS):
+        raise Failed(f"{APP_GROUP} is missing from ChalkinWidget.entitlements: run scripts/patch_ios_widget.py")
+    info_plist = XCODE / "Chalkin/Chalkin-Info.plist"
+    info = plistlib.loads(info_plist.read_bytes()) if info_plist.is_file() else {}
+    schemes = [s for entry in info.get("CFBundleURLTypes", []) if isinstance(entry, dict) for s in entry.get("CFBundleURLSchemes", [])]
+    if "chalkin" not in schemes:
+        raise Failed("chalkin URL scheme is missing from Chalkin-Info.plist: run scripts/patch_ios_widget.py")
+    return f"ChalkinWidget {app_v} ({app_b}) and App Group are set up"
 
 
 def check_pytest(tmp: Path) -> str:
@@ -185,6 +248,7 @@ CHECKS = [
     ("Everything is committed", check_git),
     ("New version number", check_version),
     ("iCloud is on", check_icloud),
+    ("Home Screen widget", check_widget),
     ("Script tests", check_pytest),
     ("Game tests", check_suite),
     ("Game file for the app", check_export),

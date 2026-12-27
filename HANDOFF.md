@@ -37,7 +37,7 @@ Plan: [plans/10-feel-and-comfort.md](plans/10-feel-and-comfort.md). Full suite: 
 **Built, reviewed and committed:** 2 resume spot, 3 shapes left, 4 fading buttons, 5 iPad side palette, 6 Smarter Next, 8 Favorites, 9 Surprise Me, 10 sound sliders.
 
 **Not built** (hold to pick a color was dropped by Omer):
-- 7 Card grows into the painting, 11 Move My Progress, 12 Home Screen widget: not started (they need devices, native code or the developer account).
+- 7 Card grows into the painting, 11 Move My Progress: not started, Omer does not want them now.
 
 **Device checks:** Omer tested the features and confirmed they look good (27 December 2026).
 
@@ -46,6 +46,13 @@ Plan: [plans/10-feel-and-comfort.md](plans/10-feel-and-comfort.md). Full suite: 
 - A pinch out to exactly the fitted view right after stopping the resume glide can keep the old spot.
 
 **Tests:** a leftover free pack in this Mac's default test data makes three Home tests fail (41 cards instead of 27). Run the suite with a fresh `HOME`; split by `--filter` into three parts it takes about 10 seconds.
+
+## 1c. Home Screen widget (branch `feat/home-widget`, 27 December 2026)
+
+- Game side: `autoload/home_widget.gd` picks the painting, writes `.widget_request` and owns the one pending tap from `.widget_tap`. Each scene answers `widget_tap_state()` with WAIT, FORGET or OPEN. Photo paintings are never sent.
+- Native side: `chalkin_widget.h` and `.swift` in the plugin; the widget is in `client-godot/ios/widget/`. App Group `group.com.omergruia.chalkin`, signed with the free Apple team.
+- `scripts/patch_ios_widget.py` adds the target to `build-ios/`. Run it again after a full Godot export. `render_previews.swift` draws the widget on the Mac.
+- Known small point: a reminder tap and a widget tap waiting at the same cold start can both try to open.
 
 ---
 
@@ -113,7 +120,7 @@ xcrun devicectl device process launch --device 00008122-001270D9226B801C com.ome
 
 > **Full export (checked 25 December 2026):** export from a throwaway copy of `client-godot` into another folder and compare; never over `build-ios/`. Godot refuses to export while `import_etc2_astc=false`, so set it to `true` in that copy only. A fresh export lacks `Unreleased.pck`, portrait iPhone, the A12 minimum and the small engine library, and has empty permission texts.
 
-> **Warning:** Avoid running `--export-debug "iOS"` blindly — it can overwrite custom edits in `build-ios/Chalkin.xcodeproj` (such as `Unreleased.pck`, `Chalkin.storekit` ref, and orientation patches). Use `--export-pack` for GDScript/asset updates; only re-run full project export when plugin/plist config changes, then re-apply `scripts/patch_ios_orientations.py` and `scripts/patch_ios_downloads.py` and verify `project.pbxproj`.
+> **Warning:** Avoid running `--export-debug "iOS"` blindly — it can overwrite custom edits in `build-ios/Chalkin.xcodeproj` (such as `Unreleased.pck`, `Chalkin.storekit` ref, and orientation patches). Use `--export-pack` for GDScript/asset updates; only re-run full project export when plugin/plist config changes, then re-apply `scripts/patch_ios_orientations.py`, `scripts/patch_ios_downloads.py`, and `scripts/patch_ios_widget.py`, and verify `project.pbxproj`.
 
 ---
 
@@ -164,7 +171,9 @@ The entitlement was deliberately **not** added yet: without a paid team it can b
 
 ### Native archive
 
-`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state`; on 2026-12-26 for painting reminders, `chalkin_notify.h` and for pack downloads side by side (`.odr_ready.<pack>`, `.odr_progress.<pack>`) ; later that day without the On-Demand Resources code, with mobile data in `.system_state`, for iOS 17 (SHA-256 `fada77aa4babf670cdc7b721c6aff2d06722f32a3c34d23ecf753558b921722d`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-24 and an unsigned Debug build links it (`Security.framework` is auto-linked). After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+`libchalkin_share.a` was rebuilt for device arm64 (min iOS 15.0) with a fourth object, `chalkin_grants.o`, again for the launch offer (below), again for the review fixes, again for the video reply file `.video_ready`, and again on 2026-12-25 for the launch polish: `chalkin_video.h` (1080x1440 film with music), the `canvas_complete` haptic, the display rate request and `.system_state`; on 2026-12-26 for painting reminders, `chalkin_notify.h` and for pack downloads side by side (`.odr_ready.<pack>`, `.odr_progress.<pack>`) ; later that day without the On-Demand Resources code, with mobile data in `.system_state`, for iOS 17; on 2026-12-27 with the Home Screen widget bridge (`chalkin_widget.h` and fifth object `chalkin_widget.o`, SHA-256 `8de339d37b926aa86b883c4b1389612627baeaaa0987883986a3881b6ce9b9fd`). The copy in `build-ios/Chalkin/ios/plugins/chalkin_share/` was updated on 2026-12-27. After each rebuild, copy the archive there again. **Never keep another `libchalkin_share.a` anywhere under `build-ios/`**: the project's library search path is `$(PROJECT_DIR)/**`, so Xcode can silently link the wrong one.
+
+After a full Godot iOS export, re-apply `scripts/patch_ios_orientations.py`, `scripts/patch_ios_downloads.py`, and `scripts/patch_ios_widget.py` (in that order) so orientations, `Unreleased.pck` exclusion, the release gate, the `ChalkinWidget` target, App Group `group.com.omergruia.chalkin` entitlements, and the `chalkin://` URL scheme are restored.
 
 Step-by-step setup and test guide: [AFTER_ENROLLMENT.md](AFTER_ENROLLMENT.md). Rebuild recipe (reproduces the previous archive's objects at identical sizes and symbols):
 
@@ -174,7 +183,8 @@ xcrun --sdk iphoneos clang -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-ve
 xcrun --sdk iphoneos clang++ -x objective-c++ -fobjc-arc -arch arm64 -miphoneos-version-min=17.0 -isysroot $SDK -O2 -std=c++17 -c $P/chalkin_photo_seg.mm -o chalkin_photo_seg.o
 xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk $SDK -parse-as-library -module-name chalkin_storekit -O -emit-object $P/chalkin_storekit.swift -o chalkin_storekit.o
 xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk $SDK -parse-as-library -module-name chalkin_grants -O -emit-object $P/chalkin_grants.swift -o chalkin_grants.o
-xcrun ar rcs libchalkin_share.a chalkin_share.o chalkin_photo_seg.o chalkin_storekit.o chalkin_grants.o && xcrun ranlib libchalkin_share.a
+xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk $SDK -parse-as-library -module-name chalkin_widget -O -emit-object $P/chalkin_widget.swift -o chalkin_widget.o
+xcrun ar rcs libchalkin_share.a chalkin_share.o chalkin_photo_seg.o chalkin_storekit.o chalkin_grants.o chalkin_widget.o && xcrun ranlib libchalkin_share.a
 ```
 
 Rebuilding the Swift objects is not byte-identical: only the 16-byte `__LLVM,__swift_modhash` section changes between builds; code (`otool -tV`) and symbols (`nm`) are identical.

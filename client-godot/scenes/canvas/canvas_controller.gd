@@ -247,6 +247,9 @@ var _pending_celebration_reveal: bool = false
 # does not stall the finishing tap. Back and Next also save it.
 var _pending_completion_thumbnail: bool = false
 var _thumb_state_hash: int = 0
+var _widget_state_hash: int = 0
+var _widget_image_canvas_id: String = ""
+var _test_thumb_capture: Callable = Callable()
 var _leaving: bool = false
 var _swatch_flash_tween: Tween = null
 var _loupe_ctrl: ColorRect = null
@@ -295,6 +298,8 @@ func _notification(what: int) -> void:
 		if not _canvas_id.is_empty() and not party_mode:
 			_save_state_on_leave()
 			Reminders.plan()
+		if what == NOTIFICATION_APPLICATION_PAUSED:
+			_update_home_widget_on_pause()
 	elif what == NOTIFICATION_OS_MEMORY_WARNING:
 		# Drop optional CPU copies; GPU textures remain valid and re-decompress lazily if exporting
 		_lineart_img = null
@@ -713,21 +718,25 @@ func _refit_glide() -> void:
 
 
 func _capture_gpu_canvas_image(out_w: int) -> Image:
+	if _test_thumb_capture.is_valid():
+		return await _test_thumb_capture.call(out_w)
 	if DisplayServer.get_name() == "headless":
 		return null
 	if _canvas_sprite == null or _canvas_sprite.texture == null or _shader_mat == null:
 		return null
-	var prev_selected: Variant = _shader_mat.get_shader_parameter("selected_palette_idx")
-	var prev_hovered: Variant = _shader_mat.get_shader_parameter("hovered_region_id")
-	var prev_highlight: Variant = _shader_mat.get_shader_parameter("hint_region_id")
-	var prev_flash: Variant = _shader_mat.get_shader_parameter("swatch_flash_intensity")
-	var prev_breath: Variant = _shader_mat.get_shader_parameter("living_breath")
-	_shader_mat.set_shader_parameter("selected_palette_idx", -1)
-	_shader_mat.set_shader_parameter("hovered_region_id", 0)
-	_shader_mat.set_shader_parameter("hint_region_id", 0)
-	_shader_mat.set_shader_parameter("outline_region_id", 0)
-	_shader_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
-	_shader_mat.set_shader_parameter("living_breath", 0.0)
+	# Duplicate the shader material so live canvas uniforms never flash on screen.
+	var capture_mat := _shader_mat.duplicate() as ShaderMaterial
+	if capture_mat == null:
+		return null
+	capture_mat.set_shader_parameter("selected_palette_idx", -1)
+	capture_mat.set_shader_parameter("hovered_region_id", 0)
+	capture_mat.set_shader_parameter("hint_region_id", 0)
+	capture_mat.set_shader_parameter("outline_region_id", 0)
+	capture_mat.set_shader_parameter("swatch_flash_intensity", 0.0)
+	capture_mat.set_shader_parameter("living_breath", 0.0)
+	capture_mat.set_shader_parameter("fill_fade", 0.0)
+	if _completed_this_session or _finished_view:
+		capture_mat.set_shader_parameter("reveal_progress", 1.0)
 
 	var aspect := _canvas_size.y / maxf(_canvas_size.x, 1.0)
 	var out_h := maxi(1, int(round(float(out_w) * aspect)))
@@ -739,20 +748,13 @@ func _capture_gpu_canvas_image(out_w: int) -> Image:
 	spr.texture = _canvas_sprite.texture
 	spr.centered = false
 	spr.position = Vector2.ZERO
-	spr.material = _shader_mat
+	spr.material = capture_mat
 	spr.scale = Vector2(float(out_w) / maxf(_canvas_size.x, 1.0), float(out_h) / maxf(_canvas_size.y, 1.0))
 	vp.add_child(spr)
 	add_child(vp)
 	await get_tree().process_frame
 	if is_inside_tree():
 		await RenderingServer.frame_post_draw
-	if _shader_mat != null:
-		_shader_mat.set_shader_parameter("selected_palette_idx", prev_selected)
-		_shader_mat.set_shader_parameter("hovered_region_id", prev_hovered)
-		_shader_mat.set_shader_parameter("hint_region_id", prev_highlight)
-		_shader_mat.set_shader_parameter("outline_region_id", _outlined_rid)
-		_shader_mat.set_shader_parameter("swatch_flash_intensity", prev_flash)
-		_shader_mat.set_shader_parameter("living_breath", prev_breath)
 	if not is_inside_tree():
 		if is_instance_valid(vp):
 			vp.queue_free()
@@ -1357,7 +1359,7 @@ func _tick_reminder_picture(delta: float) -> void:
 	if not GameState.reminders_enabled or _reminder_picture_in <= 0.0:
 		return
 	_reminder_picture_in -= delta
-	if _reminder_picture_in <= 0.0 and not _leaving and not _finished_view and not _completed_this_session and not _timelapse_active and not party_mode:
+	if _reminder_picture_in <= 0.0 and not _leaving and not _finished_view and not _completed_this_session and not _timelapse_active and not party_mode and _mode == "paint_by_number":
 		_save_colored_thumbnail()
 
 
@@ -2375,8 +2377,8 @@ func _handle_canvas_completed() -> void:
 		# selected colour must not hatch over the finished picture.
 		_commit_all_fills()
 		_sync_selected_palette_shader()
-		_save_colored_thumbnail()
 		_set_art_reveal(1.0)
+		_save_finished_thumbnail_and_update_widget()
 		_play_finish_music()
 	_set_celebration_hud_dimmed(true)
 
@@ -2497,7 +2499,14 @@ func _on_next_canvas_pressed() -> void:
 	_leaving = true
 	_reset_hud_fade()
 	_save_state_on_leave()
-	await _save_colored_thumbnail()
+	var had_pending_thumb := _pending_completion_thumbnail
+	_pending_completion_thumbnail = false
+	if _mode == "paint_by_number":
+		if had_pending_thumb or _completed_this_session or _finished_view:
+			_commit_all_fills()
+		await _save_colored_thumbnail()
+		if had_pending_thumb:
+			HomeWidget.queue_update()
 	if not is_inside_tree():
 		return
 	GameState.active_daily_mode = false
@@ -2791,6 +2800,11 @@ func _restore_cleared(before: Dictionary) -> void:
 	_loaded_has_save = true
 	_completion_dirty = true
 	_save_state(true)
+	if _mode == "paint_by_number":
+		_thumb_state_hash = 0
+		_widget_state_hash = 0
+		_widget_image_canvas_id = ""
+		_save_restored_thumbnail_and_update_widget()
 	if not GameState.reduced_motion:
 		var tw := create_tween()
 		tw.tween_method(func(v: float) -> void: _shader_mat.set_shader_parameter("fill_fade", v), 1.0, 0.0, 0.3)
@@ -2830,9 +2844,10 @@ func _clear_now() -> void:
 	_set_celebration_hud_dimmed(false)
 	_refit_next_frame()
 	_sync_selected_palette_shader()
-	var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
-	if FileAccess.file_exists(thumb_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
+	if _mode == "paint_by_number":
+		var thumb_path := "user://thumbs/%s.png" % _canvas_id.validate_filename()
+		if FileAccess.file_exists(thumb_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
 	_sync_label_overlay()
 	_update_palette_buttons_in_place()
 	_refresh_hud_labels()
@@ -2840,6 +2855,11 @@ func _clear_now() -> void:
 	_paint_dirty_since_load = true
 	_loaded_has_save = true
 	_save_state()
+	if _mode == "paint_by_number":
+		_thumb_state_hash = 0
+		_widget_state_hash = 0
+		_widget_image_canvas_id = ""
+		HomeWidget.update()
 
 
 func _on_test_fill_pressed() -> void:
@@ -3514,11 +3534,24 @@ func _fire_pending_confetti() -> void:
 		_spawn_completion_confetti()
 
 
+func _save_finished_thumbnail_and_update_widget() -> void:
+	if _mode == "paint_by_number":
+		_commit_all_fills()
+		await _save_colored_thumbnail()
+	HomeWidget.update()
+
+
+func _save_restored_thumbnail_and_update_widget() -> void:
+	if _mode == "paint_by_number":
+		await _save_colored_thumbnail()
+	HomeWidget.update()
+
+
 func _save_pending_completion_thumbnail() -> void:
 	if not _pending_completion_thumbnail or not is_inside_tree():
 		return
 	_pending_completion_thumbnail = false
-	_save_colored_thumbnail()
+	await _save_finished_thumbnail_and_update_widget()
 
 
 ## Fades the colours out softly (after `hold_sec` on the full picture), paints them back
@@ -3740,7 +3773,14 @@ func _on_back_pressed() -> void:
 	_leaving = true
 	_reset_hud_fade()
 	_save_state_on_leave()
-	await _save_colored_thumbnail()
+	var had_pending_thumb := _pending_completion_thumbnail
+	_pending_completion_thumbnail = false
+	if _mode == "paint_by_number":
+		if had_pending_thumb or _completed_this_session or _finished_view:
+			_commit_all_fills()
+		await _save_colored_thumbnail()
+		if had_pending_thumb:
+			HomeWidget.queue_update()
 	if not is_inside_tree():
 		return
 	Reminders.just_left = _canvas_id
@@ -3752,6 +3792,120 @@ func _on_back_pressed() -> void:
 			_set_packs_return_state()
 		TransitionManager.transition_to_scene("res://scenes/main.tscn")
 	_leaving = false
+
+
+func _is_custom_photo_canvas() -> bool:
+	return bool(_meta.get("is_custom_photo", false)) or str(_meta.get("pack_id", "")) == "custom_photos" or GameState.selected_canvas_dir.begins_with(AssetCache.CUSTOM_CANVASES_DIR)
+
+
+func _update_home_widget_on_pause() -> void:
+	if not HomeWidget.is_available():
+		return
+	# Inside party_view.tscn, HomeWidget._notification already updates once.
+	if party_mode and get_tree().current_scene != self:
+		return
+	if _canvas_id.is_empty() or party_mode or GameState.active_daily_mode or _is_custom_photo_canvas() or _mode != "paint_by_number" or _count_filled_regions() <= 0:
+		HomeWidget.update()
+		return
+	var choice := HomeWidget.choose_request_item()
+	var chosen_item: Dictionary = choice.get("item", {})
+	if str(chosen_item.get("id", "")) != _canvas_id:
+		HomeWidget.update("", "", choice)
+		return
+	var state_hash := _region_state.hash()
+	var override_img := HomeWidget.get_last_written_image_path()
+	if state_hash != _widget_state_hash or _widget_image_canvas_id != _canvas_id or override_img.is_empty():
+		var img := _render_colored_image(HomeWidget.IMAGE_WIDTH)
+		if img != null and not img.is_empty():
+			var saved_path := HomeWidget.write_widget_image(img)
+			if not saved_path.is_empty():
+				_widget_state_hash = state_hash
+				_widget_image_canvas_id = _canvas_id
+				override_img = saved_path
+	HomeWidget.update(_canvas_id, override_img if _widget_image_canvas_id == _canvas_id else "", choice)
+
+
+func _close_widget_dismissable_overlays() -> void:
+	if _studio_menu != null and _studio_menu.visible:
+		_set_studio_menu_open(false)
+	if _mixing_dish != null and _mixing_dish.visible:
+		_mixing_dish.visible = false
+	for child in get_children():
+		if child is ArtViewer and is_instance_valid(child):
+			(child as ArtViewer).close(false)
+
+
+## Tells HomeWidget whether a pending tap should WAIT, FORGET, or OPEN right now.
+func widget_tap_state(target_id: String = "") -> String:
+	if party_mode or GameState.active_daily_mode:
+		return "FORGET"
+	if Modal.any_open(self) or _clear_confirm.visible or IOSBridge.is_purchase_in_flight() or IOSBridge.is_restore_in_flight():
+		return "FORGET"
+	# If already leaving or transitioning, WAIT even if the tap matches the outgoing canvas.
+	if TransitionManager.is_busy() or _leaving:
+		return "WAIT"
+	if not target_id.is_empty() and target_id == _canvas_id:
+		return "FORGET"
+	if _is_finish_animating() or (_clear_wash_tween != null and _clear_wash_tween.is_valid()):
+		return "WAIT"
+	return "OPEN"
+
+
+## Leaves the current painting through the normal save-and-exit path and opens
+## a painting chosen from the Home Screen widget.
+func open_from_widget(target_dir: String, title: String = "", target_id: String = "") -> void:
+	if target_dir.is_empty() or _leaving or party_mode or GameState.active_daily_mode:
+		return
+	if TransitionManager.is_busy() or _is_finish_animating() or (_clear_wash_tween != null and _clear_wash_tween.is_valid()):
+		return
+	if not target_id.is_empty() and target_id == _canvas_id:
+		return
+	_close_widget_dismissable_overlays()
+	_leaving = true
+	_reset_hud_fade()
+	_save_state_on_leave()
+	var had_pending_thumb := _pending_completion_thumbnail
+	_pending_completion_thumbnail = false
+	if _mode == "paint_by_number":
+		_commit_all_fills()
+		await _save_colored_thumbnail()
+		if had_pending_thumb:
+			HomeWidget.queue_update()
+	if not is_inside_tree():
+		return
+	# Re-check after awaiting thumbnail save: never mutate GameState or get stuck leaving if busy.
+	if TransitionManager.is_busy():
+		_leaving = false
+		return
+	Reminders.just_left = ""
+	GameState.active_daily_calendar_date = ""
+	GameState.active_daily_mode = false
+	if not FileAccess.file_exists(target_dir + "/meta.json") and target_dir.begins_with(AssetCache.RES_PACKS_DIR):
+		var rel := target_dir.substr(AssetCache.RES_PACKS_DIR.length())
+		var parts := rel.split("/", false)
+		if parts.size() >= 3 and parts[1] == "canvases":
+			var pack_id := parts[0]
+			var canvas_id := parts[2]
+			var here := AssetCache.get_canvas_dir(pack_id, canvas_id)
+			if FileAccess.file_exists(here + "/meta.json"):
+				target_dir = here
+			else:
+				GameState.pending_open_canvas = {"pack_id": pack_id, "canvas_id": canvas_id}
+				TransitionManager.transition_to_scene("res://scenes/main.tscn")
+				if not bool(TransitionManager.get("_is_transitioning")) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion:
+					_leaving = false
+				return
+	var prev_selected := GameState.selected_canvas_dir
+	var prev_last_dir := GameState.last_canvas_dir
+	var prev_last_title := GameState.last_canvas_title
+	GameState.selected_canvas_dir = target_dir
+	GameState.set_last_canvas(target_dir, title)
+	TransitionManager.transition_to_scene("res://scenes/canvas/canvas_view.tscn", title)
+	if not bool(TransitionManager.get("_is_transitioning")) and DisplayServer.get_name() != "headless" and not GameState.reduced_motion:
+		GameState.selected_canvas_dir = prev_selected
+		GameState.last_canvas_dir = prev_last_dir
+		GameState.last_canvas_title = prev_last_title
+		_leaving = false
 
 
 func _render_colored_image(out_w: int) -> Image:
@@ -3828,10 +3982,20 @@ func _save_colored_thumbnail() -> void:
 		out_img = _render_colored_image(_picture_width(320))
 	if out_img == null:
 		return
-	_thumb_state_hash = state_hash
 	var thumbs_dir := ProjectSettings.globalize_path("user://thumbs")
 	DirAccess.make_dir_recursive_absolute(thumbs_dir)
-	out_img.save_png("user://thumbs/%s.png" % _canvas_id.validate_filename())
+	var dst := "user://thumbs/%s.png" % _canvas_id.validate_filename()
+	var tmp := dst + ".tmp"
+	var bytes := out_img.save_png_to_buffer()
+	if bytes.is_empty():
+		return
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_buffer(bytes)
+	f.close()
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(dst)) == OK:
+		_thumb_state_hash = state_hash
 
 
 func _on_submit_daily_pressed() -> void:
@@ -4565,7 +4729,7 @@ func _save_state_on_leave() -> void:
 	if _mode != "paint_by_number" or GameState.active_daily_mode:
 		_save_state(true)
 		return
-	if _save_dirty or _paint_dirty_since_load:
+	if _save_dirty or _paint_dirty_since_load or _completion_dirty:
 		_save_state(true)
 		return
 	if not _loaded_has_save or _count_filled_regions() <= 0:

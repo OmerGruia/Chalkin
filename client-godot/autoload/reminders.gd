@@ -132,15 +132,18 @@ func should_offer() -> bool:
 
 ## The painting opened last if it is unfinished, otherwise the newest unfinished one.
 ## {"item", "progress"} or {}.
-func find_unfinished() -> Dictionary:
+func find_unfinished(include_photos: bool = true) -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	candidates.append_array(AssetCache.list_all_library_canvases())
-	candidates.append_array(AssetCache.list_custom_canvases())
+	if include_photos:
+		candidates.append_array(AssetCache.list_custom_canvases())
 	var best_item: Dictionary = {}
 	var best_progress := 0.0
 	var best_mtime := -1
 	var last_dir := GameState.last_canvas_dir
 	for item in candidates:
+		if not include_photos and (bool(item.get("is_custom_photo", false)) or str(item.get("dir", "")).begins_with(AssetCache.CUSTOM_CANVASES_DIR) or str(item.get("pack_id", "")) == "custom_photos"):
+			continue
 		var cid := str(item.get("id", ""))
 		if cid.is_empty():
 			continue

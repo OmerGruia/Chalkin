@@ -251,3 +251,372 @@ def test_an_urgent_fix_leaves_out_only_the_friends_and_the_slow_rollout(gate):
     steps = gate.open_steps(gate.new_record("1.1.0", "2", False, []))
     urgent = gate.open_steps(gate.new_record("1.1.1", "3", True, []))
     assert set(urgent) < set(steps) and len(steps) - len(urgent) == 2
+
+
+FULL_PBXPROJ = """// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 54;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		D07CD44E1C5D589C00B7FB28 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D07CD44D1C5D589C00B7FB28 /* Images.xcassets */; };
+		D0BCFE7818AEBFEB004A7AAE /* Chalkin.pck in Resources */ = {isa = PBXBuildFile; fileRef = D0BCFE7718AEBFEB004A7AAE /* Chalkin.pck */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		90A13CD024AA68E500E8464F /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		D07CD44D1C5D589C00B7FB28 /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
+		D0BCFE3418AEBDA2004A7AAE /* Chalkin.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Chalkin.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0BCFE7718AEBFEB004A7AAE /* Chalkin.pck */ = {isa = PBXFileReference; lastKnownFileType = file; path = Chalkin.pck; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D0BCFE3118AEBDA2004A7AAE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D0BCFE2B18AEBDA2004A7AAE = {
+			isa = PBXGroup;
+			children = (
+				D0BCFE7718AEBFEB004A7AAE /* Chalkin.pck */,
+				D0BCFE3518AEBDA2004A7AAE /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D0BCFE3518AEBDA2004A7AAE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D0BCFE3418AEBDA2004A7AAE /* Chalkin.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D0BCFE3318AEBDA2004A7AAE /* Chalkin */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0BCFE7118AEBDA3004A7AAE /* Build configuration list for PBXNativeTarget "Chalkin" */;
+			buildPhases = (
+				D0BCFE3018AEBDA2004A7AAE /* Sources */,
+				D0BCFE3118AEBDA2004A7AAE /* Frameworks */,
+				D0BCFE3218AEBDA2004A7AAE /* Resources */,
+				90A13CD024AA68E500E8464F /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Chalkin;
+			productName = Chalkin;
+			productReference = D0BCFE3418AEBDA2004A7AAE /* Chalkin.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D0BCFE2C18AEBDA2004A7AAE /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				TargetAttributes = {
+					D0BCFE3318AEBDA2004A7AAE = {
+						DevelopmentTeam = V8K325A2N2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D0BCFE2F18AEBDA2004A7AAE /* Build configuration list for PBXProject "Chalkin" */;
+			mainGroup = D0BCFE2B18AEBDA2004A7AAE;
+			productRefGroup = D0BCFE3518AEBDA2004A7AAE /* Products */;
+			targets = (
+				D0BCFE3318AEBDA2004A7AAE /* Chalkin */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D0BCFE3218AEBDA2004A7AAE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D07CD44E1C5D589C00B7FB28 /* Images.xcassets in Resources */,
+				D0BCFE7818AEBFEB004A7AAE /* Chalkin.pck in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D0BCFE3018AEBDA2004A7AAE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		D0BCFE6F18AEBDA3004A7AAE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+			};
+			name = Debug;
+		};
+		D0BCFE7018AEBDA3004A7AAE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+			};
+			name = Release;
+		};
+		D0BCFE7218AEBDA3004A7AAE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = V8K325A2N2;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.omergruia.chalkin;
+			};
+			name = Debug;
+		};
+		D0BCFE7318AEBDA3004A7AAE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = V8K325A2N2;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.omergruia.chalkin;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D0BCFE2F18AEBDA2004A7AAE /* Build configuration list for PBXProject "Chalkin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0BCFE6F18AEBDA3004A7AAE /* Debug */,
+				D0BCFE7018AEBDA3004A7AAE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D0BCFE7118AEBDA3004A7AAE /* Build configuration list for PBXNativeTarget "Chalkin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0BCFE7218AEBDA3004A7AAE /* Debug */,
+				D0BCFE7318AEBDA3004A7AAE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D0BCFE2C18AEBDA2004A7AAE /* Project object */;
+}
+"""
+
+
+def test_patch_ios_widget_preserves_entitlements_versions_and_is_idempotent(tmp_path):
+    import plistlib
+    import subprocess
+
+    widget = load("patch_ios_widget")
+    set_ver = load("set_version")
+
+    client = tmp_path / "client-godot"
+    xcode = tmp_path / "build-ios"
+    client.mkdir()
+    (xcode / "Chalkin.xcodeproj").mkdir(parents=True)
+    (xcode / "Chalkin").mkdir(parents=True)
+    for name in ("export_presets.cfg", "project.godot"):
+        shutil.copy(ROOT / "client-godot" / name, client / name)
+
+    pbx = xcode / "Chalkin.xcodeproj/project.pbxproj"
+    app_plist = xcode / "Chalkin/Chalkin-Info.plist"
+    app_ent = xcode / "Chalkin/Chalkin.entitlements"
+    widget_ent = tmp_path / "ChalkinWidget.entitlements"
+    pbx.write_text(FULL_PBXPROJ, encoding="utf-8")
+    with app_plist.open("wb") as f:
+        plistlib.dump({"CFBundleIdentifier": "com.omergruia.chalkin"}, f)
+    with app_ent.open("wb") as f:
+        plistlib.dump({"com.apple.developer.ubiquity-kvstore-identifier": "$(TeamIdentifierPrefix)com.omergruia.chalkin"}, f)
+    with widget_ent.open("wb") as f:
+        plistlib.dump({}, f)
+
+    assert widget.main(pbx, app_plist, app_ent, widget_ent)
+    assert not widget.main(pbx, app_plist, app_ent, widget_ent), "second run changes nothing"
+
+    lint = subprocess.run(["plutil", "-lint", str(pbx)], capture_output=True, text=True)
+    assert lint.returncode == 0, lint.stdout + lint.stderr
+
+    text = pbx.read_text(encoding="utf-8")
+    assert text.count(f"{widget.IDS['target_widget']} /* ChalkinWidget */ = {{") == 1
+    assert text.count('productType = "com.apple.product-type.app-extension";') == 1
+    assert text.count("PRODUCT_BUNDLE_IDENTIFIER = com.omergruia.chalkin.widget;") == 2
+    assert "ENABLE_ON_DEMAND_RESOURCES" not in text
+
+    ent_data = plistlib.loads(app_ent.read_bytes())
+    assert ent_data["com.apple.developer.ubiquity-kvstore-identifier"] == "$(TeamIdentifierPrefix)com.omergruia.chalkin"
+    assert widget.APP_GROUP in ent_data[widget.APP_GROUP_KEY]
+    w_ent_data = plistlib.loads(widget_ent.read_bytes())
+    assert widget.APP_GROUP in w_ent_data[widget.APP_GROUP_KEY]
+    plist_data = plistlib.loads(app_plist.read_bytes())
+    assert any("chalkin" in e.get("CFBundleURLSchemes", []) for e in plist_data["CFBundleURLTypes"])
+
+    # set_version updates both app and widget entries (4 MARKETING_VERSION + 4 CURRENT_PROJECT_VERSION).
+    assert set_ver.main(["2.3.4", "12"], tmp_path, xcode) == 0
+    assert set_ver.main([], tmp_path, xcode) == 0
+    updated = pbx.read_text(encoding="utf-8")
+    assert updated.count("MARKETING_VERSION = 2.3.4;") == 4
+    assert updated.count("CURRENT_PROJECT_VERSION = 12;") == 4
+
+
+def test_patch_scripts_produce_same_result_in_either_order(tmp_path):
+    import plistlib
+    import subprocess
+
+    dl = load("patch_ios_downloads")
+    widget = load("patch_ios_widget")
+
+    def run_order(name: str, first_dl: bool) -> str:
+        d = tmp_path / name
+        d.mkdir()
+        pbx = d / "project.pbxproj"
+        app_plist = d / "Chalkin-Info.plist"
+        app_ent = d / "Chalkin.entitlements"
+        widget_ent = d / "ChalkinWidget.entitlements"
+        pbx.write_text(FULL_PBXPROJ, encoding="utf-8")
+        app_plist.write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.omergruia.chalkin"}))
+        app_ent.write_bytes(plistlib.dumps({}))
+        widget_ent.write_bytes(plistlib.dumps({}))
+        if first_dl:
+            dl.main(pbx)
+            widget.main(pbx, app_plist, app_ent, widget_ent)
+        else:
+            widget.main(pbx, app_plist, app_ent, widget_ent)
+            dl.main(pbx)
+        # Re-running both must be a complete no-op.
+        assert not dl.main(pbx)
+        assert not widget.main(pbx, app_plist, app_ent, widget_ent)
+        lint = subprocess.run(["plutil", "-lint", str(pbx)], capture_output=True, text=True)
+        assert lint.returncode == 0, lint.stdout + lint.stderr
+        return pbx.read_text(encoding="utf-8")
+
+    dw = run_order("dw", first_dl=True)
+    wd = run_order("wd", first_dl=False)
+    assert dw == wd
+
+
+def test_release_check_widget_checks_target_version_entitlements_and_scheme(tmp_path, monkeypatch):
+    import plistlib
+
+    mod = load("release_check")
+    widget = load("patch_ios_widget")
+    xcode = tmp_path / "build-ios"
+    (xcode / "Chalkin.xcodeproj").mkdir(parents=True)
+    (xcode / "Chalkin").mkdir(parents=True)
+    pbx = xcode / "Chalkin.xcodeproj/project.pbxproj"
+    app_ent = xcode / "Chalkin/Chalkin.entitlements"
+    app_plist = xcode / "Chalkin/Chalkin-Info.plist"
+    widget_ent = tmp_path / "ChalkinWidget.entitlements"
+
+    monkeypatch.setattr(mod, "XCODE", xcode)
+    monkeypatch.setattr(mod, "WIDGET_ENTITLEMENTS", widget_ent)
+    monkeypatch.setattr(mod, "version", lambda: ("1.2.3", "7"))
+
+    pbx.write_text(
+        f"""// !$*UTF8*$!
+{{
+	objects = {{
+		{widget.IDS['target_widget']} /* ChalkinWidget */ = {{
+			isa = PBXNativeTarget;
+			buildConfigurationList = {widget.IDS['cfg_list_widget']} /* list */;
+		}};
+		{widget.IDS['cfg_list_widget']} /* list */ = {{
+			buildConfigurations = (
+				{widget.IDS['cfg_debug_widget']} /* Debug */,
+				{widget.IDS['cfg_release_widget']} /* Release */,
+			);
+		}};
+		{widget.IDS['cfg_debug_widget']} /* Debug */ = {{
+			buildSettings = {{
+				CURRENT_PROJECT_VERSION = 7;
+				MARKETING_VERSION = 1.2.3;
+			}};
+		}};
+		{widget.IDS['cfg_release_widget']} /* Release */ = {{
+			buildSettings = {{
+				CURRENT_PROJECT_VERSION = 7;
+				MARKETING_VERSION = 1.2.3;
+			}};
+		}};
+	}};
+}}
+""",
+        encoding="utf-8",
+    )
+    app_ent.write_bytes(plistlib.dumps({widget.APP_GROUP_KEY: [widget.APP_GROUP]}))
+    widget_ent.write_bytes(plistlib.dumps({widget.APP_GROUP_KEY: [widget.APP_GROUP]}))
+    app_plist.write_bytes(plistlib.dumps({"CFBundleURLTypes": [{"CFBundleURLSchemes": ["chalkin"]}]}))
+
+    assert "1.2.3 (7)" in mod.check_widget(tmp_path)
+
+    # Version mismatch fails.
+    monkeypatch.setattr(mod, "version", lambda: ("1.2.4", "8"))
+    with pytest.raises(mod.Failed, match="differs"):
+        mod.check_widget(tmp_path)
+    monkeypatch.setattr(mod, "version", lambda: ("1.2.3", "7"))
+
+    # Missing App Group on widget fails.
+    widget_ent.write_bytes(plistlib.dumps({}))
+    with pytest.raises(mod.Failed, match="ChalkinWidget.entitlements"):
+        mod.check_widget(tmp_path)
+    widget_ent.write_bytes(plistlib.dumps({widget.APP_GROUP_KEY: [widget.APP_GROUP]}))
+
+    # Missing App Group on app fails.
+    app_ent.write_bytes(plistlib.dumps({}))
+    with pytest.raises(mod.Failed, match="Chalkin.entitlements"):
+        mod.check_widget(tmp_path)
+    app_ent.write_bytes(plistlib.dumps({widget.APP_GROUP_KEY: [widget.APP_GROUP]}))
+
+    # Missing URL scheme fails.
+    app_plist.write_bytes(plistlib.dumps({}))
+    with pytest.raises(mod.Failed, match="URL scheme"):
+        mod.check_widget(tmp_path)
+    app_plist.write_bytes(plistlib.dumps({"CFBundleURLTypes": [{"CFBundleURLSchemes": ["chalkin"]}]}))
+
+    # Missing widget target fails.
+    pbx.write_text("// empty\n", encoding="utf-8")
+    with pytest.raises(mod.Failed, match="missing"):
+        mod.check_widget(tmp_path)

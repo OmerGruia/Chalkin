@@ -115,6 +115,7 @@ func _run_all() -> void:
 		{"name": "pack_downloads", "fn": func() -> void: await _test_pack_downloads(game_state, asset_cache)},
 		{"name": "painting_fetch", "fn": func() -> void: await _test_painting_fetch(asset_cache)},
 		{"name": "reminders", "fn": func() -> void: await _test_reminders(game_state, asset_cache)},
+		{"name": "home_widget", "fn": func() -> void: await _test_home_widget(game_state, asset_cache)},
 		{"name": "reset_all_progress", "fn": func() -> void: _test_reset_all_progress(game_state, network_client)},
 	]
 
@@ -8692,7 +8693,6 @@ func _test_sound_sliders(gs: Node) -> void:
 	if is_instance_valid(old_cam):
 		old_cam.enabled = true
 
-
 func _test_side_palette(gs: Node) -> void:
 	var sp = load("res://scenes/canvas/side_palette.gd")
 	_assert(is_equal_approx(sp.row_gap(700.0, 10), 10.0), "Side palette: a short palette keeps its spacing")
@@ -9169,3 +9169,621 @@ func _test_side_palette(gs: Node) -> void:
 	root.content_scale_factor = orig_scale_factor
 	if is_instance_valid(old_cam):
 		old_cam.enabled = true
+
+
+## plans/10-feel-and-comfort.md section 12: Home Screen widget
+func _test_home_widget(gs: Node, ac: Node) -> void:
+	var rem := root.get_node("Reminders")
+	var hw := root.get_node("HomeWidget")
+	var tm := root.get_node("TransitionManager")
+	var bridge := root.get_node("IOSBridge")
+
+	var orig_done: Dictionary = gs.completed_canvases.duplicate()
+	var orig_last: String = gs.last_canvas_dir
+	var orig_selected: String = gs.selected_canvas_dir
+	var orig_daily: bool = gs.active_daily_mode
+	var orig_owned_packs: Array[String] = gs.owned_packs.duplicate()
+	var orig_studio_pass: bool = bool(gs.studio_pass_owned)
+	var orig_pending_open: Dictionary = gs.pending_open_canvas.duplicate()
+	var orig_custom: Array[Dictionary] = ac.get("_custom_cache").duplicate(true)
+	var orig_custom_loaded: bool = bool(ac.get("_custom_cache_loaded"))
+	var orig_reward_claimed: Dictionary = gs.completed_reward_claimed.duplicate()
+	var orig_coin_claimed: Dictionary = gs.coin_reward_claimed.duplicate()
+	var orig_stamps: int = int(gs.palette_stamps)
+	var orig_coins: int = int(gs.coins)
+	var orig_current_scene: Node = root.get_tree().current_scene
+	var orig_rem_override: int = int(rem.available_override)
+	var orig_hw_override: int = int(hw.available_override)
+	var orig_rem_tap: String = str(rem.pending_tap)
+	var orig_rem_enabled: bool = bool(gs.reminders_enabled)
+	var orig_buy_flight: bool = bool(bridge.get("_waiting_for_iap_purchase"))
+	var orig_restore_flight: bool = bool(bridge.get("_waiting_for_iap_restore"))
+
+	var heroes: Array = ac.call("list_hero_canvases")
+	var h0: Dictionary = heroes[0]
+	var h1: Dictionary = heroes[1]
+	var h0_id := str(h0["id"])
+	var h1_id := str(h1["id"])
+	var h0_dir := str(h0["dir"])
+	var h1_dir := str(h1["dir"])
+	var h0_pack := str(h0["pack_id"])
+	var h1_pack := str(h1["pack_id"])
+	var test_photo_id := "__widget_test_photo__"
+	var test_photo_dir := "user://custom_canvases/" + test_photo_id
+	var test_thumb_0 := "user://thumbs/%s.png" % h0_id.validate_filename()
+	var test_thumb_1 := "user://thumbs/%s.png" % h1_id.validate_filename()
+	var had_thumb_0 := FileAccess.file_exists(test_thumb_0)
+	var had_thumb_1 := FileAccess.file_exists(test_thumb_1)
+	var orig_thumb_0_bytes := FileAccess.get_file_as_bytes(test_thumb_0) if had_thumb_0 else PackedByteArray()
+	var orig_thumb_1_bytes := FileAccess.get_file_as_bytes(test_thumb_1) if had_thumb_1 else PackedByteArray()
+
+	var save0_pbn := str(gs.get_save_path(h0_id, "paint_by_number"))
+	var save0_free := str(gs.get_save_path(h0_id, "free_expression"))
+	var save1_pbn := str(gs.get_save_path(h1_id, "paint_by_number"))
+	var had_save0_pbn := FileAccess.file_exists(save0_pbn)
+	var had_save0_free := FileAccess.file_exists(save0_free)
+	var had_save1_pbn := FileAccess.file_exists(save1_pbn)
+	var orig_save0_pbn := FileAccess.get_file_as_bytes(save0_pbn) if had_save0_pbn else PackedByteArray()
+	var orig_save0_free := FileAccess.get_file_as_bytes(save0_free) if had_save0_free else PackedByteArray()
+	var orig_save1_pbn := FileAccess.get_file_as_bytes(save1_pbn) if had_save1_pbn else PackedByteArray()
+
+	var make_png := func(col: Color) -> PackedByteArray:
+		var im := Image.create_empty(8, 8, false, Image.FORMAT_RGB8)
+		im.fill(col)
+		return im.save_png_to_buffer()
+
+	var make_img := func(col: Color) -> Image:
+		var im := Image.create_empty(8, 8, false, Image.FORMAT_RGB8)
+		im.fill(col)
+		return im
+
+	var write_bytes := func(path: String, bytes: PackedByteArray) -> void:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(bytes)
+			f.close()
+
+	var clear_tm := func() -> void:
+		tm.set("_is_transitioning", false)
+		tm.set("_startup_active", false)
+		tm.set("_busy_active", false)
+		tm.set("_download_active", false)
+		var rb: Variant = tm.get("_download_retry_btn")
+		if rb is CanvasItem:
+			(rb as CanvasItem).visible = false
+		var cb: Variant = tm.get("_download_cancel_btn")
+		if cb is CanvasItem:
+			(cb as CanvasItem).visible = false
+
+	var free_extra_scene := func(inst: Variant) -> void:
+		var cur: Node = root.get_tree().current_scene
+		if cur != null and cur != orig_current_scene and is_instance_valid(cur):
+			cur.queue_free()
+		if is_instance_valid(inst) and inst != cur:
+			(inst as Node).queue_free()
+		root.get_tree().current_scene = orig_current_scene
+
+	var list_widget_imgs := func() -> Array[String]:
+		var out: Array[String] = []
+		var exports_abs := ProjectSettings.globalize_path("user://exports")
+		var d := DirAccess.open(exports_abs)
+		if d != null:
+			for fn in d.get_files():
+				if fn.begins_with("widget_img_") and not fn.ends_with(".tmp"):
+					out.append(fn)
+		out.sort()
+		return out
+
+	rem.available_override = 0
+	rem.pending_tap = ""
+	hw.available_override = 1
+	hw.call("reset_cache")
+	gs.active_daily_mode = false
+	gs.pending_open_canvas = {}
+	bridge.set("_waiting_for_iap_purchase", false)
+	bridge.set("_waiting_for_iap_restore", false)
+	clear_tm.call()
+
+	# 1. Photo filtering (custom_photos, dir, is_custom_photo flag) + empty/finished fallback.
+	var photo_list: Array[Dictionary] = [{"id": test_photo_id, "pack_id": "custom_photos", "title": "Secret Photo", "dir": test_photo_dir, "is_custom_photo": true}]
+	ac.set("_custom_cache", photo_list)
+	ac.set("_custom_cache_loaded", true)
+	gs.completed_canvases = {test_photo_id: 0.5, h1_id: 0.424}
+	gs.last_canvas_dir = test_photo_dir
+	_assert(str((rem.call("find_unfinished", true) as Dictionary)["item"]["id"]) == test_photo_id, "Widget: Reminders keeps photo paintings by default")
+	_assert(str((rem.call("find_unfinished", false) as Dictionary)["item"]["id"]) == h1_id, "Widget: find_unfinished(false) skips photo even when last opened")
+	_assert(not bool(hw.call("is_allowed_item", {"id": "flagged", "pack_id": "hero_studio", "dir": h0_dir, "is_custom_photo": true})), "Widget: is_custom_photo flag alone blocks item")
+
+	gs.completed_canvases = {test_photo_id: 0.6}
+	hw.call("reset_cache")
+	_assert(bool(hw.call("update")) and str(hw.sent[0]["kind"]) == "empty", "Widget: sends empty when only photo has progress")
+
+	if FileAccess.file_exists(test_thumb_0):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_thumb_0))
+	gs.completed_canvases = {h0_id: 1.0}
+	gs.last_canvas_dir = h0_dir
+	hw.call("reset_cache")
+	_assert(bool(hw.call("update")) and str(hw.sent[0]["kind"]) == "finished" and int(hw.sent[0]["percent"]) == 100, "Widget: sends finished painting when none unfinished")
+	var fb_img := str(hw.sent[0]["image"])
+	_assert(not fb_img.is_empty() and not fb_img.begins_with("res://") and fb_img.get_file().begins_with("widget_img_") and FileAccess.file_exists(fb_img), "Widget: fallback copied to unique real file", fb_img)
+
+	# 2. Unique filenames, keep newest 2, never delete protected file even if clock moved back, content dedupe.
+	write_bytes.call("user://exports/widget_thumb.png", make_png.call(Color("#111111")))
+	write_bytes.call("user://exports/widget_img_0000000000001_0001.png.tmp", make_png.call(Color("#222222")))
+	var p1: String = str(hw.call("write_widget_image", make_img.call(Color("#FF0000"))))
+	var p2: String = str(hw.call("write_widget_image", make_img.call(Color("#00FF00"))))
+	var p3: String = str(hw.call("write_widget_image", make_img.call(Color("#0000FF"))))
+	_assert(p1 != p2 and p2 != p3 and p1 != p3, "Widget: each new image gets a unique filename")
+	_assert(not FileAccess.file_exists("user://exports/widget_thumb.png") and not FileAccess.file_exists("user://exports/widget_img_0000000000001_0001.png.tmp"), "Widget: legacy and tmp leftovers cleaned up")
+	var remaining: Array[String] = list_widget_imgs.call()
+	_assert(remaining.size() == 2 and FileAccess.file_exists(p2) and FileAccess.file_exists(p3) and not FileAccess.file_exists(p1), "Widget: keeps newest 2 images", str(remaining))
+	# Clock moved backward: older-sorted protected file must NOT be deleted.
+	var back_clock_path := "user://exports/widget_img_0000000000002_0001.png"
+	write_bytes.call(back_clock_path, make_png.call(Color("#ABCDEF")))
+	hw.call("_cleanup_old_widget_images", 2, back_clock_path.get_file())
+	_assert(FileAccess.file_exists(back_clock_path), "Widget: cleanup never deletes protected file even if clock moved back")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(back_clock_path))
+
+	var dup_path := "user://exports/widget_img_9999999999999_0001.png"
+	write_bytes.call(dup_path, make_png.call(Color("#0000FF")))
+	gs.completed_canvases = {h0_id: 0.42}
+	hw.call("reset_cache")
+	_assert(bool(hw.call("update", h0_id, p3)), "Widget: initial send with unique path")
+	_assert(not bool(hw.call("update", h0_id, dup_path)) and hw.sent.size() == 1, "Widget: dedupes by image content even when filename differs")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dup_path))
+
+	write_bytes.call(test_thumb_0, make_png.call(Color("#C46B50")))
+	hw.call("reset_cache")
+	_assert(bool(hw.call("update")), "Widget: initial send with user thumb")
+	_assert(not bool(hw.call("update")) and hw.sent.size() == 1, "Widget: identical request skipped")
+	write_bytes.call(test_thumb_0, make_png.call(Color("#2B6CB0")))
+	_assert(bool(hw.call("update")) and hw.sent.size() == 2, "Widget: picture-only change triggers send")
+
+	# 3. queue_update held during transition and flushed once settled.
+	hw.call("reset_cache")
+	gs.completed_canvases = {h0_id: 0.5}
+	tm.set("_is_transitioning", true)
+	hw.call("queue_update")
+	await process_frame
+	_assert(hw.sent.is_empty() and bool(hw.get("_queued_update_waiting")), "Widget: queue_update held during transition")
+	clear_tm.call()
+	hw.call("_process", 0.05)
+	_assert(hw.sent.size() == 1, "Widget: held queue_update flushes once transition ends")
+
+	# 4. Real unowned store pack rejected.
+	var unowned_pack_id := ""
+	var unowned_canvas_id := ""
+	for sp_entry in gs.get_store_painting_packs():
+		var spid := str((sp_entry as Dictionary).get("id", ""))
+		if spid.is_empty() or spid == "hero_studio":
+			continue
+		var pack_items: Array = ac.call("list_store_pack_canvases", spid)
+		if not pack_items.is_empty():
+			unowned_pack_id = spid
+			unowned_canvas_id = str((pack_items[0] as Dictionary).get("id", ""))
+			break
+	gs.studio_pass_owned = false
+	gs.owned_packs.erase(unowned_pack_id)
+	gs.completed_canvases = {unowned_canvas_id: 0.55}
+	hw.call("reset_cache")
+	_assert(bool(hw.call("update")) and str(hw.sent[0]["kind"]) == "empty", "Widget: unowned store pack never sent")
+	_assert(not bool(hw.call("handle_tap_json", JSON.stringify({"pack": unowned_pack_id, "id": unowned_canvas_id}))), "Widget: unowned store pack tap ignored")
+
+	# 5. Malformed taps, disk polling (.claimed), expiration (>15s), download error forget.
+	var valid_tap_h0 := JSON.stringify({"pack": h0_pack, "id": h0_id})
+	var valid_tap_h1 := JSON.stringify({"pack": h1_pack, "id": h1_id})
+	for bad_tap in ["", "not json", "[]", "{}", "{\"pack\":1,\"id\":2}", "{\"pack\":\"../etc\",\"id\":\"passwd\"}", "{\"pack\":\"hero_studio\",\"id\":\"missing_id\"}", "{\"pack\":\"custom_photos\",\"id\":\"%s\"}" % test_photo_id]:
+		_assert(not bool(hw.call("handle_tap_json", bad_tap)), "Widget: rejects bad tap: %s" % bad_tap)
+
+	root.get_tree().current_scene = null
+	hw.call("reset_cache")
+	write_bytes.call(str(hw.TAP_PATH), valid_tap_h1.to_utf8_buffer())
+	hw.set("_poll_in", 0.0)
+	hw.call("_process", 0.5)
+	_assert(not FileAccess.file_exists(str(hw.TAP_PATH)) and not FileAccess.file_exists(str(hw.TAP_PATH) + ".claimed"), "Widget: polled tap renamed and cleaned up")
+	_assert(str(hw.pending_tap) == h1_dir, "Widget: tap from disk before Home ready is remembered")
+
+	# Expired tap (>15s) is forgotten.
+	hw.set("_pending_tap_at_ms", Time.get_ticks_msec() - 16000)
+	hw.call("_process", 0.05)
+	_assert(str(hw.pending_tap).is_empty(), "Widget: tap older than 15s expires and is forgotten")
+
+	# Download overlay / error forgets tap.
+	hw.call("handle_tap_json", valid_tap_h1)
+	tm.set("_download_active", true)
+	var rb_node: Variant = tm.get("_download_retry_btn")
+	if rb_node is CanvasItem:
+		(rb_node as CanvasItem).visible = true
+	hw.call("_process", 0.05)
+	_assert(str(hw.pending_tap).is_empty(), "Widget: download error forgets pending tap")
+	clear_tm.call()
+
+	# 6. pending_open and reminder-tap precedence at launch.
+	hw.call("reset_cache")
+	hw.pending_tap = h1_dir
+	gs.pending_open_canvas = {"pack_id": h0_pack, "canvas_id": h0_id}
+	var main_po: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main_po)
+	root.get_tree().current_scene = main_po
+	for _i in range(4):
+		await process_frame
+	_assert(str(hw.pending_tap).is_empty(), "Widget: pending_open clears HomeWidget.pending_tap")
+	free_extra_scene.call(main_po)
+	await process_frame
+	clear_tm.call()
+
+	rem.pending_tap = h0_dir
+	hw.pending_tap = h1_dir
+	gs.selected_canvas_dir = ""
+	var main_both: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main_both)
+	root.get_tree().current_scene = main_both
+	for _i in range(4):
+		await process_frame
+	_assert(str(rem.pending_tap).is_empty() and str(hw.pending_tap).is_empty() and gs.selected_canvas_dir == h0_dir, "Widget: reminder wins over widget tap at launch", gs.selected_canvas_dir)
+	free_extra_scene.call(main_both)
+	await process_frame
+	clear_tm.call()
+
+	# 7. Home overlays: ArtViewer closed by our code (checked BEFORE scene freed),
+	#    Settings drawer closed by our code (checked BEFORE scene freed),
+	#    blocking states forget, mid-transition keeps latest tap.
+	var make_main := func() -> Control:
+		var m: Control = load("res://scenes/main.tscn").instantiate()
+		root.add_child(m)
+		root.get_tree().current_scene = m
+		return m
+
+	var main_h: Control = make_main.call()
+	for _i in range(3):
+		await process_frame
+	gs.selected_canvas_dir = h0_dir
+
+	var dlg: Node = (load("res://ui/modal.gd") as GDScript).call("confirm", main_h, "WidgetTestModal", 120, "Hold", "Wait", "OK", func() -> void: pass)
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: modal on Home forgets tap")
+	if is_instance_valid(dlg):
+		dlg.queue_free()
+	await process_frame
+	await process_frame
+
+	main_h.set("_iap_restore_pending", true)
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: restore pending on Home forgets tap")
+	main_h.set("_iap_restore_pending", false)
+
+	bridge.set("_waiting_for_iap_purchase", true)
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: purchase in flight on Home forgets tap")
+	bridge.set("_waiting_for_iap_purchase", false)
+
+	# (d) ArtViewer closed synchronously by open_from_widget before scene swap.
+	var viewer_cls := load("res://scenes/studio/art_viewer.gd") as GDScript
+	var av: CanvasLayer = viewer_cls.call("open", main_h, "WidgetTestViewer", {"title": "Test", "subtitle": "", "from": Rect2()})
+	await process_frame
+	tm.set("_is_transitioning", true)
+	main_h.call("_close_widget_dismissable_overlays")
+	_assert(not is_instance_valid(av) or av.is_queued_for_deletion(), "Widget: ArtViewer closed by our code before scene freed")
+	# (e) Settings drawer closed synchronously by open_from_widget before scene swap.
+	var drawer: Control = main_h.get("_profile_drawer")
+	drawer.visible = true
+	main_h.call("open_from_widget", h1_dir, "", h1_id) # refused while busy
+	main_h.call("_close_widget_dismissable_overlays")
+	_assert(not drawer.visible, "Widget: Settings drawer closed by our code before scene freed")
+
+	# Two quick taps mid-transition -> latest wins without mutating GameState while busy.
+	hw.call("handle_tap_json", valid_tap_h0)
+	hw.call("handle_tap_json", valid_tap_h1)
+	_assert(gs.selected_canvas_dir == h0_dir and str(hw.pending_tap) == h1_dir, "Widget: mid-transition keeps latest tap without changing GameState")
+	clear_tm.call()
+	hw.call("_process", 0.05)
+	for _i in range(4):
+		await process_frame
+	_assert(gs.selected_canvas_dir == h1_dir, "Widget: after transition finishes, latest tap wins")
+	free_extra_scene.call(main_h)
+	await process_frame
+	clear_tm.call()
+
+	# 8. party_view.tscn: tap forgotten, single pause send.
+	var pv: Control = load("res://scenes/party/party_view.tscn").instantiate()
+	root.add_child(pv)
+	root.get_tree().current_scene = pv
+	await process_frame
+	hw.call("reset_cache")
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: party_view tap ignored and forgotten")
+	gs.completed_canvases = {h1_id: 0.45}
+	hw.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	pv.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_assert(hw.sent.size() == 1, "Widget: party_view pause sends once")
+	free_extra_scene.call(pv)
+	await process_frame
+	clear_tm.call()
+
+	# 9. Canvas tests: (a) wait on transition & clear wash, (b) modal/clear_confirm/purchase/restore forget,
+	#    (c) studio menu & mixing dish closed before switch, tap during Back survives to Home,
+	#    refused transition leaves canvas usable, tap during switch wins after settle.
+	gs.selected_canvas_dir = h0_dir
+	gs.last_canvas_dir = h0_dir
+	gs.completed_canvases = {h0_id: 0.1}
+	var cv: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	root.add_child(cv)
+	root.get_tree().current_scene = cv
+	for _i in range(5):
+		await process_frame
+
+	# (a) Wait on transition and clear wash.
+	tm.set("_is_transitioning", true)
+	_assert(str(cv.call("widget_tap_state", h1_id)) == "WAIT", "Widget: canvas WAITs during transition")
+	clear_tm.call()
+	var wash_tw := cv.create_tween()
+	wash_tw.tween_interval(1.0)
+	cv.set("_clear_wash_tween", wash_tw)
+	_assert(str(cv.call("widget_tap_state", h1_id)) == "WAIT", "Widget: canvas WAITs during clear wash")
+	wash_tw.kill()
+	cv.set("_clear_wash_tween", null)
+
+	# (b) Blocking states on canvas forget.
+	var c_dlg: Node = (load("res://ui/modal.gd") as GDScript).call("confirm", cv, "CanvasModal", 120, "Hold", "Wait", "OK", func() -> void: pass)
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: modal on canvas forgets tap")
+	if is_instance_valid(c_dlg):
+		c_dlg.queue_free()
+	await process_frame
+	await process_frame
+
+	var clear_confirm: Control = cv.get("_clear_confirm")
+	clear_confirm.visible = true
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: clear confirm on canvas forgets tap")
+	clear_confirm.visible = false
+
+	bridge.set("_waiting_for_iap_purchase", true)
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: purchase in flight on canvas forgets tap")
+	bridge.set("_waiting_for_iap_purchase", false)
+
+	bridge.set("_waiting_for_iap_restore", true)
+	_assert(not bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap).is_empty(), "Widget: restore in flight on canvas forgets tap")
+	bridge.set("_waiting_for_iap_restore", false)
+
+	# Tap during Back (_leaving = true) survives scene change to Home and opens after Home settles.
+	cv.set("_leaving", true)
+	_assert(bool(hw.call("handle_tap_json", valid_tap_h1)) and str(hw.pending_tap) == h1_dir, "Widget: tap during Back stays pending")
+	cv.queue_free()
+	var main_after_back: Control = make_main.call()
+	for _i in range(4):
+		await process_frame
+	hw.call("_process", 0.05)
+	for _i in range(4):
+		await process_frame
+	_assert(gs.selected_canvas_dir == h1_dir and str(hw.pending_tap).is_empty(), "Widget: tap during Back opens after Home settles", gs.selected_canvas_dir)
+	free_extra_scene.call(main_after_back)
+	await process_frame
+	clear_tm.call()
+
+	# Fresh canvas for studio menu/mixing dish close, refused transition, tap-during-switch, Free Expression guards.
+	gs.selected_canvas_dir = h0_dir
+	gs.last_canvas_dir = h0_dir
+	gs.completed_canvases = {h0_id: 0.2}
+	var cv2: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	root.add_child(cv2)
+	root.get_tree().current_scene = cv2
+	for _i in range(5):
+		await process_frame
+	var r2: Array = cv2.get("_regions_list")
+	var rs2: Dictionary = cv2.get("_region_state")
+	if not r2.is_empty():
+		rs2[int((r2[0] as Dictionary)["id"])] = {"hex": "#C46B50", "tex": 0, "ts": 100}
+	cv2.set("_thumb_state_hash", 0)
+
+	# Refused transition (busy flips true during async capture) leaves _leaving false and GameState unchanged.
+	var refuse_capture := func(_w: int) -> Image:
+		await process_frame
+		tm.set("_is_transitioning", true)
+		return make_img.call(Color("#445566"))
+	cv2.set("_test_thumb_capture", refuse_capture)
+	cv2.call("open_from_widget", h1_dir, "", h1_id)
+	for _i in range(3):
+		await process_frame
+	_assert(not bool(cv2.get("_leaving")) and gs.selected_canvas_dir == h0_dir, "Widget: refused transition leaves canvas usable and GameState unchanged")
+	clear_tm.call()
+	cv2.set("_test_thumb_capture", Callable())
+
+	# Free Expression _clear_now and _tick_reminder_picture must NOT damage paint-by-number thumbnail.
+	var pbn_bytes: PackedByteArray = make_png.call(Color("#123456"))
+	write_bytes.call(test_thumb_0, pbn_bytes)
+	cv2.set("_mode", "free_expression")
+	if not r2.is_empty():
+		rs2[int((r2[0] as Dictionary)["id"])] = {"hex": "#FF00AA", "tex": 0, "ts": 999}
+	cv2.set("_thumb_state_hash", 0)
+	gs.reminders_enabled = true
+	cv2.set("_reminder_picture_in", 0.01)
+	cv2.call("_tick_reminder_picture", 0.1)
+	_assert(FileAccess.get_file_as_bytes(test_thumb_0) == pbn_bytes, "Widget: Free Expression _tick_reminder_picture does not overwrite thumbnail")
+	cv2.call("_clear_now")
+	_assert(FileAccess.file_exists(test_thumb_0) and FileAccess.get_file_as_bytes(test_thumb_0) == pbn_bytes, "Widget: Free Expression _clear_now does not delete paint-by-number thumbnail")
+	gs.reminders_enabled = false
+
+	# (c) Studio menu and mixing dish closed by our code (checked before scene is freed).
+	var studio_menu: Control = cv2.get("_studio_menu")
+	var mixing_dish: Control = cv2.get("_mixing_dish")
+	studio_menu.visible = true
+	if mixing_dish != null:
+		mixing_dish.visible = true
+	cv2.call("_close_widget_dismissable_overlays")
+	_assert(not studio_menu.visible and (mixing_dish == null or not mixing_dish.visible), "Widget: studio menu and mixing dish closed before switch")
+
+	# Pause with _completion_dirty flushes percent and saves before send.
+	cv2.set("_mode", "paint_by_number")
+	var expected_dirty_pct := 0
+	if r2.size() >= 2:
+		for i in range(maxi(1, r2.size() / 2)):
+			rs2[int((r2[i] as Dictionary)["id"])] = {"hex": "#C46B50", "tex": 0, "ts": 100 + i}
+		cv2.set("_completion_dirty", true)
+		cv2.set("_paint_dirty_since_load", false)
+		cv2.set("_save_dirty", false)
+		expected_dirty_pct = clampi(int((float(maxi(1, r2.size() / 2)) / float(r2.size())) * 100.0), 1, 99)
+	hw.call("reset_cache")
+	hw.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	cv2.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_assert(hw.sent.size() == 1 and int(hw.sent[0]["percent"]) == expected_dirty_pct, "Widget: pause flushes _completion_dirty before sending updated percent")
+	_assert(not (gs.load_submission_state(h0_id, "paint_by_number") as Dictionary).is_empty(), "Widget: save exists after pause send")
+
+	# (f) Finish waits for async stand-in thumbnail capture that REALLY suspends a frame!
+	if FileAccess.file_exists(test_thumb_0):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_thumb_0))
+	cv2.set("_thumb_state_hash", 0)
+	cv2.set("_completed_this_session", false)
+	for r_entry in r2:
+		rs2[int((r_entry as Dictionary)["id"])] = {"hex": "#C46B50", "tex": 0, "ts": 400}
+	var slow_capture := func(_w: int) -> Image:
+		await process_frame
+		return make_img.call(Color("#33AA77"))
+	cv2.set("_test_thumb_capture", slow_capture)
+	hw.call("reset_cache")
+	cv2.call("_handle_canvas_completed")
+	_assert(hw.sent.is_empty(), "Widget: finish does NOT send before async thumbnail finishes")
+	for _i in range(3):
+		await process_frame
+	_assert(FileAccess.file_exists(test_thumb_0) and hw.sent.size() == 1 and str(hw.sent[0]["kind"]) == "finished", "Widget: finish sends once AFTER async thumbnail finishes", str(hw.sent))
+	cv2.set("_test_thumb_capture", Callable())
+
+	# Tap during a widget switch survives and opens after the new scene settles.
+	var tap_during_switch := func(_w: int) -> Image:
+		await process_frame
+		return make_img.call(Color("#7733AA"))
+	cv2.set("_thumb_state_hash", 0)
+	cv2.set("_test_thumb_capture", tap_during_switch)
+	cv2.call("open_from_widget", h1_dir, "", h1_id)
+	hw.call("handle_tap_json", valid_tap_h0)
+	_assert(str(hw.pending_tap) == h0_dir, "Widget: tap during switch stays pending")
+	for _i in range(5):
+		await process_frame
+	hw.call("_process", 0.05)
+	for _i in range(4):
+		await process_frame
+	_assert(gs.selected_canvas_dir == h0_dir, "Widget: tap during switch opens after new scene settles", gs.selected_canvas_dir)
+	free_extra_scene.call(cv2)
+	await process_frame
+	clear_tm.call()
+
+	# 10. Next right after finishing queues update only when finish thumb was pending.
+	gs.selected_canvas_dir = h0_dir
+	gs.last_canvas_dir = h0_dir
+	var cv_nx: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	root.add_child(cv_nx)
+	root.get_tree().current_scene = cv_nx
+	for _i in range(5):
+		await process_frame
+	if FileAccess.file_exists(test_thumb_0):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_thumb_0))
+	var nx_r: Array = cv_nx.get("_regions_list")
+	var nx_s: Dictionary = cv_nx.get("_region_state")
+	for r_entry in nx_r:
+		nx_s[int((r_entry as Dictionary)["id"])] = {"hex": "#2B6CB0", "tex": 0, "ts": 500}
+	gs.completed_canvases = {h0_id: 1.0}
+	cv_nx.set("_thumb_state_hash", 0)
+	cv_nx.set("_completed_this_session", true)
+	cv_nx.set("_pending_completion_thumbnail", true)
+	hw.call("reset_cache")
+	cv_nx.call("_on_next_canvas_pressed")
+	for _i in range(4):
+		await process_frame
+	_assert(FileAccess.file_exists(test_thumb_0) and hw.sent.size() == 1 and str(hw.sent[0]["kind"]) == "finished", "Widget: Next with pending finish thumb saves and queues update", str(hw.sent))
+	free_extra_scene.call(cv_nx)
+	await process_frame
+	clear_tm.call()
+
+	# 11. Clear + Undo resets _thumb_state_hash, remakes thumbnail, refreshes widget.
+	gs.selected_canvas_dir = h0_dir
+	gs.last_canvas_dir = h0_dir
+	gs.completed_canvases = {h0_id: 0.3}
+	var cv_cu: Control = load("res://scenes/canvas/canvas_view.tscn").instantiate()
+	root.add_child(cv_cu)
+	root.get_tree().current_scene = cv_cu
+	for _i in range(5):
+		await process_frame
+	var cu_r: Array = cv_cu.get("_regions_list")
+	var cu_s: Dictionary = cv_cu.get("_region_state")
+	if not cu_r.is_empty():
+		cu_s[int((cu_r[0] as Dictionary)["id"])] = {"hex": "#C46B50", "tex": 0, "ts": 300}
+	var before_snap := {"mode": "paint_by_number", "state": cu_s.duplicate(true), "history": [], "undo": [], "redo": []}
+	cv_cu.set("_thumb_state_hash", 999999)
+	hw.call("reset_cache")
+	cv_cu.call("_clear_now")
+	_assert(int(cv_cu.get("_thumb_state_hash")) == 0 and hw.sent.size() >= 1 and str(hw.sent[hw.sent.size() - 1]["kind"]) == "empty", "Widget: _clear_now resets hash and sends empty")
+	hw.call("reset_cache")
+	cv_cu.call("_restore_cleared", before_snap)
+	for _i in range(2):
+		await process_frame
+	_assert(FileAccess.file_exists(test_thumb_0) and hw.sent.size() >= 1 and str(hw.sent[hw.sent.size() - 1]["id"]) == h0_id, "Widget: _restore_cleared remakes thumb and refreshes widget")
+	free_extra_scene.call(cv_cu)
+	await process_frame
+	clear_tm.call()
+
+	# 12. (g) Reset Progress queues an update itself, checked BEFORE the reload.
+	var main_rp: Control = make_main.call()
+	for _i in range(3):
+		await process_frame
+	gs.completed_canvases = {h1_id: 0.55}
+	hw.call("reset_cache")
+	hw.call("update")
+	_assert(hw.sent.size() == 1 and str(hw.sent[0]["id"]) == h1_id, "Widget: shows h1 before Reset Progress")
+	main_rp.call("_on_reset_progress_pressed")
+	var rp_modal: Node = main_rp.find_child("ResetConfirm", true, false)
+	if rp_modal != null:
+		for btn in rp_modal.find_children("", "Button", true, false):
+			if (btn as Button).text == "Erase Progress":
+				(btn as Button).pressed.emit()
+				break
+	_assert(bool(hw.get("_update_queued")) or bool(hw.get("_queued_update_waiting")), "Widget: Reset Progress queues update itself before reload")
+	for _i in range(4):
+		await process_frame
+	_assert(hw.sent.size() == 2 and str(hw.sent[1]["kind"]) == "empty", "Widget: real Reset Progress updates widget to empty")
+	free_extra_scene.call(main_rp)
+	await process_frame
+	clear_tm.call()
+
+	# Clean up all created files and restore state.
+	hw.call("_cleanup_old_widget_images", 0)
+	for extra in [str(hw.TAP_PATH), str(hw.TAP_PATH) + ".claimed"]:
+		if FileAccess.file_exists(extra):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(extra))
+	if had_thumb_0:
+		write_bytes.call(test_thumb_0, orig_thumb_0_bytes)
+	elif FileAccess.file_exists(test_thumb_0):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_thumb_0))
+	if had_thumb_1:
+		write_bytes.call(test_thumb_1, orig_thumb_1_bytes)
+	elif FileAccess.file_exists(test_thumb_1):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_thumb_1))
+	if had_save0_pbn:
+		write_bytes.call(save0_pbn, orig_save0_pbn)
+	elif FileAccess.file_exists(save0_pbn):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save0_pbn))
+	if had_save0_free:
+		write_bytes.call(save0_free, orig_save0_free)
+	elif FileAccess.file_exists(save0_free):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save0_free))
+	if had_save1_pbn:
+		write_bytes.call(save1_pbn, orig_save1_pbn)
+	elif FileAccess.file_exists(save1_pbn):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save1_pbn))
+
+	hw.call("reset_cache")
+	hw.available_override = orig_hw_override
+	rem.available_override = orig_rem_override
+	rem.just_left = ""
+	rem.pending_tap = orig_rem_tap
+	gs.reminders_enabled = orig_rem_enabled
+	bridge.set("_waiting_for_iap_purchase", orig_buy_flight)
+	bridge.set("_waiting_for_iap_restore", orig_restore_flight)
+	ac.set("_custom_cache", orig_custom)
+	ac.set("_custom_cache_loaded", orig_custom_loaded)
+	gs.owned_packs = orig_owned_packs
+	gs.studio_pass_owned = orig_studio_pass
+	gs.completed_canvases = orig_done
+	gs.last_canvas_dir = orig_last
+	gs.selected_canvas_dir = orig_selected
+	gs.active_daily_mode = orig_daily
+	gs.pending_open_canvas = orig_pending_open
+	gs.completed_reward_claimed = orig_reward_claimed
+	gs.coin_reward_claimed = orig_coin_claimed
+	gs.palette_stamps = orig_stamps
+	gs.coins = orig_coins
+	gs.save_settings()
