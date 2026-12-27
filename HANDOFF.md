@@ -36,13 +36,10 @@ Plan: [plans/10-feel-and-comfort.md](plans/10-feel-and-comfort.md). Full suite: 
 
 **Built, reviewed and committed:** 2 resume spot, 3 shapes left, 4 fading buttons, 5 iPad side palette, 6 Smarter Next, 8 Favorites, 9 Surprise Me, 10 sound sliders.
 
-**Not built:**
-- 1 Hold to pick a color: `.git/feel-patches/01-hold-to-pick.patch` (this Mac only). Three reviews without approval; the last fix passed the tests but was not reviewed. It conflicts with feature 2 in `canvas_controller.gd` and the tests.
+**Not built** (hold to pick a color was dropped by Omer):
 - 7 Card grows into the painting, 11 Move My Progress, 12 Home Screen widget: not started (they need devices, native code or the developer account).
 
-**Device checks not yet confirmed by Omer:**
-- iPhone: the resume glide, fading buttons, both sound sliders on the phone speaker, hearts, Surprise Me.
-- iPad landscape: paint one picture with the side palette, both sides (Settings, Palette Side); swipe back from the left edge with the palette on the left; rotate and use Split View while painting.
+**Device checks:** Omer tested the features and confirmed they look good (27 December 2026).
 
 **Known small points:**
 - After Undo from the finish card, on layouts with the bottom palette, the picture may keep its smaller size until Fit to Screen or a reopen. It was like this before these features; only the side palette refits.

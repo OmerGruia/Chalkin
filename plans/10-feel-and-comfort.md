@@ -1,6 +1,6 @@
-# Feel and comfort: 12 features
+# Feel and comfort: 11 features
 
-Written 26 December 2026 against `main` @ `ae939dbd`. **Plan only: do not build until the owner says so.**
+Written 26 December 2026 against `main` @ `ae939dbd`. 2 to 6 and 8 to 10 are built and merged (27 December 2026). **7, 11 and 12: do not build until the owner says so.**
 Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in three rounds on 26 December 2026 by Opus 5.5 (high), ending in LGTM. Line numbers move, so search for the names.
 
 **Release rule (owner):** no fixed split. What is finished and tested before 1.0 is submitted ships in 1.0; the rest ships in an update. Never hold 1.0 for this plan. Merge each feature on its own, so `main` can always be released.
@@ -9,7 +9,6 @@ Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in th
 
 | # | Feature | Decision |
 |---|---|---|
-| 1 | Hold to pick a color | Selects the color only; painting still needs a tap. Finger only, not Apple Pencil |
 | 2 | Pick up where you left off | Whole picture first, then glide to the last spot, last color selected |
 | 3 | Shapes left | Count on the selected color only. Finished colors stay in place, as today |
 | 4 | Fading buttons | Top buttons fade to 25%, palette stays. Settings switch, on by default |
@@ -22,13 +21,13 @@ Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in th
 | 11 | Move My Progress | A file sent with AirDrop or the share sheet. Combines both devices. Includes photo paintings; coins, hints and bought sounds stay |
 | 12 | Home Screen widget | Continue painting. Never shows photo paintings |
 
-**Rejected:** save as wallpaper, studio journal, automatic iCloud sync, hiding or moving finished colors.
+**Rejected:** hold to pick a color (was feature 1, dropped 27 December 2026), save as wallpaper, studio journal, automatic iCloud sync, hiding or moving finished colors.
 
 ## Order
 
 | Step | Features | Size | Needs |
 |---|---|---|---|
-| A | 1, 2, 3, 4, 6 | S each | Plugin rebuild for feature 1 on iPad only |
+| A | 2, 3, 4, 6 | S each | - |
 | B | 8, 9, 10 | S to M | - |
 | C | 5 | L | iPad check |
 | D | 7 | L | iPhone and iPad check |
@@ -38,19 +37,6 @@ Follow [00-shared-rules.md](00-shared-rules.md). Reviewed against the code in th
 A comes first: most play time is spent there. 8 comes before 11, because the file includes favorites.
 
 ---
-
-## 1. Hold to pick a color (S)
-
-- `canvas_controller.gd`: a finger that stays within `TOUCH_DRAG_COMMIT_PX` for 0.35 s on an unfilled shape of another color selects that color. Use the shape directly under the finger, not the nearest match. Haptic `selection` and the usual pick sound.
-- When the hold fires, drop the waiting touch and ignore the rest of the gesture with `_swallow_press_until_release`. Without this, a small slide after the hold paints the shape.
-- The palette scrolls to the color and stays there. Do not use `_peek_swatch`: it scrolls back.
-- A pan, a pinch, a second finger or an early release cancels it. An early release is a normal tap, as today.
-- Locked mix color: open the mixing hint, as a tap on its swatch does.
-- Holding a shape of the current color, a filled shape or the background does nothing new. Paint by number only.
-- **Not with Apple Pencil.** A resting Pencil looks like a finger until it moves. `IOSBridge.is_pencil_active()` cannot answer this today: the shipped plugin (`chalkin_share`) has no Pencil code, so it always returns false. The plugin must report the touch type when the touch starts. Until that is built, turn holding off on iPad and ship it on iPhone.
-- Add it to How to Play as text in an existing step, with no new picture.
-
-**Done when:** tests, sent as `InputEventScreenTouch`, cover hold, slide after a hold, early release, second finger, filled shape and locked color. A Pencil resting on the iPad changes nothing.
 
 ## 2. Pick up where you left off (S)
 
